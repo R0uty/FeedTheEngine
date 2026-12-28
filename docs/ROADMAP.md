@@ -1,0 +1,90 @@
+# Roadmap
+
+**Current: Milestone 0 complete (2026-12-28). Milestone 1 not started.**
+
+Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun. Meet each exit criterion in the running game before starting the next.
+
+## Milestone 0: Foundation (done)
+
+**Objective:** a working development environment with the layer boundaries enforced.
+
+**Acceptance criteria**
+- The app shows a Phaser canvas under a React HUD.
+- The stack in `AGENTS.md` is installed with versions confirmed to work together.
+- A minimal simulation ticks at 20 per second. The HUD shows the tick count and has a working pause button, proving the UI to clock to HUD path.
+- The command queue exists. A headless test applies a trivial command, including while paused.
+- The factory clock pauses when the tab is hidden.
+- Lint fails if `src/simulation`, `src/world` or `src/data` imports Phaser or React, and this was tried.
+- One Vitest test covers the clock, including the 10-tick cap. One Playwright test loads the app, sees the tick advance and pauses it.
+- README lists the commands.
+
+**Non-goals:** terrain, placement, buildings, saves, art, empty folders for later systems.
+
+**Verify:** `npm run typecheck && npm run lint && npm test && npm run test:e2e && npm run build`
+
+**Exit:** all of the above pass from a fresh clone after `npm ci` and `npx playwright install chromium`.
+
+## Milestone 1: The World
+
+- 256 x 256 map with terrain and placeholder deposits
+- Camera pan, zoom and bounds
+- Placement preview, rotation, rejection reasons, selection, removal
+- Belt drawing by dragging
+- Phaser 4 check: 10,000 moving sprites on the map, frame rate recorded
+
+**Exit:** at every zoom level, the highlighted tile is the one under the pointer, and a 50-tile belt line with corners can be drawn without misplacement.
+
+## Milestone 2: The First Foundry
+
+- Iron deposit, Extractor, Conveyor, Furnace, iron plate recipe
+- The Engine with stage 1, fed by belt
+- Speed controls: 1x, 2x, 4x
+- Machine inspector with the reason a machine is stopped
+- Serialization, determinism and item-accounting tests
+
+**Exit:** a player builds ore to plates to Engine from an empty map and completes stage 1. The tests in `SIMULATION.md`, apart from power and splitters, pass.
+
+**Fun gate:** the owner and at least two other people play it. Record in `DECISIONS.md` whether they wanted to keep building. If not, fix that before adding content.
+
+## Milestone 3: Industrialisation
+
+- Remaining resources, recipes and buildings from `GAME_DESIGN.md`
+- The Core and construction costs
+- Splitters, junctions and power
+- Engine stages 2 to 4
+- Production statistics
+
+**Exit:** stage 4 is completed from a normal start without developer tools. The no-dead-end invariant is tested. The benchmark in `ARCHITECTURE.md` is run and recorded.
+
+## Milestone 4: Persistence
+
+- IndexedDB, manual save, load, rotating autosave
+- Save versions, migrations, recovery from a corrupt save
+
+**Exit:** a stage 4 factory survives a browser restart and continues identically. A deliberately damaged save falls back to the previous one.
+
+## Milestone 5: Grimdark World
+
+- Original sprites for everything in Milestones 2 and 3
+- Animation, smoke, sparks, lighting, sound, volume settings
+
+**Exit:** no placeholder art remains, and the benchmark still meets its targets.
+
+## Milestone 6: The Feeding
+
+- Insight, technology tree and building gates
+- Crystal, the Deep Extractor and further Engine stages
+- A short guided start and basic settings
+
+**Exit:** a new player gets from start to the last stage without help from the owner.
+
+**Decision point:** release a free web demo, continue, or stop.
+
+## Expansions
+
+| Milestone | Contents |
+|---|---|
+| 7: Infernal Industry | Soul Essence, Soul Forges, Infernal Energy, Soulsteel |
+| 8: Demon Engines | Autonomous constructs, corruption |
+| 9: Planetary Expansion | Multiple planets, hazards, interplanetary logistics |
+| 10: Commercial Release | Balancing, full tutorial, store or web release, privacy requirements |

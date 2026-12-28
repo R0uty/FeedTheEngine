@@ -1,0 +1,49 @@
+# Decisions
+
+Newest last. Add an entry when a choice is not obvious or changes the spec.
+
+## 2026-12-28: revision from spec v1 to v2
+
+The owner asked for this revision after a review. **"Reviewed"** items were recommended in that review. **"Drafted"** items were added while writing, to fill gaps, and the owner has not yet looked at them.
+
+| # | Change | Reason | Origin |
+|---|---|---|---|
+| 1 | Phaser 4 instead of 3 | 4.x is the current line; the last 3.x minor was in May 2025. Checked in Milestones 0 and 1 | Reviewed |
+| 2 | A basic Engine in Milestone 2, not 6 | It is the point of the game and must be tested early | Reviewed |
+| 3 | Top-down view instead of isometric | Simpler belts, rotation and selection, and far less art. Cost: less natural grandeur, so the Engine must supply it | Reviewed |
+| 4 | Milestones 7 to 10 are expansions | Keeps the first game finishable | Reviewed |
+| 5 | No advertising; free web demo and a paid version | Ads suit a full-viewport PC-style game poorly | Reviewed |
+| 6 | `AGENTS.md` split up, one home per fact | The roadmap existed twice and would drift | Reviewed |
+| 7 | Determinism, tick order, belts and power defined | v1 required them without saying how | Reviewed; details drafted |
+| 8 | Factory pauses in hidden tabs | Browsers throttle them; catching up risks long freezes | Drafted |
+| 9 | Research is paid for by feeding the Engine | v1 had research but no milestone for it. This keeps the Engine central | Drafted |
+| 10 | The Core, starting stock and full refunds | Makes a dead end impossible | Drafted |
+| 11 | Basic extraction and smelting need no power | Prevents a blackout that cannot be repaired | Drafted |
+| 12 | Infernal Energy is power, not an item | v1 listed it as both | Drafted |
+| 13 | One Extractor instead of four | The deposit already decides the output | Drafted |
+| 14 | Cog, Relay, Arc Furnace and Deep Extractor added | v1 had "components" without naming any, and no source for Crystal | Drafted |
+| 15 | Endless deposits | Keeps the focus on throughput and avoids dead ends | Drafted |
+| 16 | One sprite per machine, port markers for rotation | Quarter of the machine art | Drafted |
+| 17 | Fun gate after Milestone 2 | The cheapest moment to find out | Drafted |
+| 18 | Pause and speed belong to the clock, not the simulation; building works while paused | A pause command could not be undone | Drafted |
+| 19 | No preparation in code for souls, planets and other later systems. v1 asked to design for them | Unused abstractions cost time and are usually wrong. Risk: multiple planets in Milestone 9 may need refactoring | Drafted |
+| 20 | Analytics, SEO pages, the future Supabase database and the optional minimap dropped from the plan | Not needed for Milestones 0 to 6; can return if the owner wants them | Drafted |
+
+The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
+
+## 2026-12-28: Milestone 0
+
+| # | Choice | Reason |
+|---|---|---|
+| 21 | TypeScript 6.0 instead of 7.1 | `typescript-eslint` 8.77 supports TypeScript below 6.1 only. Upgrade when it supports 7 |
+| 22 | `rename_factory` is the first command | Exercises the queue, including a rejection, without starting on gameplay. It has no UI yet |
+| 23 | Boundary lint rules have their own unit test | A lint rule that silently stops matching looks the same as clean code |
+| 24 | Speed controls scheduled for Milestone 2 | They were specified but in no milestone, and there is nothing to speed up earlier |
+
+## Open questions for the owner
+
+None blocks Milestones 0 to 2.
+
+1. **Price and platform** of the paid version. Decide by the end of Milestone 6.
+2. **Where souls come from.** This sets the game's tone and probably its age rating. Decide before Milestone 7.
+3. **Licence.** The GitHub repository is public. Without a licence file, others may read the code but have no permission to reuse it. Decide whether that is intended, and whether it should be public if the game will be sold.

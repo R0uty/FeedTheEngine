@@ -1,0 +1,26 @@
+@import 'tailwindcss';
+
+/* Palette from docs/ART_DIRECTION.md */
+@theme {
+  --color-iron: #121214;
+  --color-charcoal: #1d1c1e;
+  --color-bronze: #7a5a36;
+  --color-bone: #e4dccb;
+}
+
+body {
+  overflow: hidden;
+  background: var(--color-charcoal);
+}
+
+#world {
+  position: fixed;
+  inset: 0;
+}
+
+/* The HUD lies over the world and lets the pointer through except on its own controls. */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}

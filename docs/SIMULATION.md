@@ -1,0 +1,121 @@
+# Simulation
+
+Values for content (recipes, costs, sizes) are in `GAME_DESIGN.md`. This file defines behaviour.
+
+## Tick order
+
+1. Apply queued commands in the order received. While paused, only this step runs, once per frame, and the tick counter does not advance.
+2. Power: compute supply, demand and satisfaction for each network.
+3. Machines: advance crafts, finish into output buffers, start new crafts.
+4. Logistics: move belts, splitters and junctions; hand items to and from machines.
+5. Engine: check the stage. Update statistics.
+6. Increase the tick counter.
+
+Within a step, process entities by ascending numeric ID unless stated otherwise. IDs come from a counter in the state and are never reused. Never depend on object key order or on render order.
+
+All quantities are integers. This avoids rounding drift and keeps hashes comparable.
+
+## State
+
+```typescript
+type EntityId = number;
+type Rotation = 0 | 1 | 2 | 3; // quarter turns clockwise; 0 = output faces east
+
+interface MachineState {
+  id: EntityId;
+  type: string;            // key into building definitions
+  x: number;               // north-west tile of the footprint
+  y: number;
+  rotation: Rotation;
+  enabled: boolean;        // the player's switch
+  recipeId: string | null; // selected or fixed recipe
+  crafting: boolean;       // inputs were consumed, craft in progress
+  progress: number;        // work done, 1000 = one tick at full power
+  input: Record<string, number>;
+  output: Record<string, number>;
+}
+
+interface BeltState {
+  id: EntityId;
+  x: number;
+  y: number;
+  rotation: Rotation;      // direction of travel
+  items: { item: string; pos: number }[]; // front first
+  nextInput: 0 | 1 | 2;    // merge cursor: rear, left, right
+}
+```
+
+These two shapes cover Milestone 2. Buildings that need more get their own state type, added here when built: Storage keeps an ordered item list, a Generator keeps its remaining fuel energy in joules, a splitter keeps its buffer and next-output cursor, a junction keeps its two buffers, and the Engine keeps its stage, deliveries and lifetime totals.
+
+Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_power` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
+
+## Machines
+
+- A craft starts when the machine is enabled, all inputs are present and the output buffer has room for the whole result. Inputs leave the buffer at the start but count as `consumed` in the statistics only when the craft completes.
+- Each tick adds 1000 to `progress`, or less under low power. The craft completes at `recipe.ticks * 1000`. The next craft may start in the same step; leftover progress is discarded.
+- An input buffer accepts an item only if the recipe uses it, up to two crafts' worth. The output buffer holds up to two crafts' worth, and at least one craft.
+- Changing the recipe or demolishing returns all contents, including the inputs of an unfinished craft, to the Core. Before the Core exists (Milestone 2), they are discarded and counted as `voided`.
+- Extractors are machines with a recipe that has no inputs.
+
+## Ports
+
+Machines exchange items only through ports, which rotate with the building. At rotation 0, inputs are on the west side and the output is on the east side. Rows count from the north, starting at 0.
+
+| Footprint | Input rows | Output row |
+|---|---|---|
+| 2 x 2 | 0 | 0 |
+| 3 x 3 | 0 and 2 | 1 |
+
+A building without inputs or outputs omits those ports. The Core and the Engine accept items on every edge tile. An item enters a machine when a belt, splitter or junction points into an input port. Two machines placed side by side do not exchange items directly.
+
+## Belts
+
+Each belt is one tile with a single lane. Positions are fixed-point:
+
+| Constant | Value |
+|---|---|
+| Tile length | 256 |
+| Minimum spacing | 64 |
+| Speed per tick | 16 |
+
+That gives 1.25 tiles per second and **300 items per minute**.
+
+**Order.** Process belts downstream first: each belt after the one it feeds. This lets a full line move as one. For a closed loop, start at the lowest ID. A loop may run below full throughput, and a completely full loop stops.
+
+**Movement.** From front to back, each item moves up to 16 without coming closer than 64 to the item ahead. The front item of a belt may go up to:
+
+- 256 if the next tile is empty or is not a belt
+- `min(256, last.pos + 192)`, where `last` is the rear item of the next belt
+
+Items never move backwards.
+
+**Transfer.** An item at 256 waits to leave. It enters the next belt at position 0 if that belt is empty or its rear item is at 64 or more. It enters a machine if the machine accepts it. Otherwise it stays, and the line backs up behind it. That is backpressure; nothing is dropped.
+
+**Merging.** A belt accepts items from its rear and both sides, always at position 0. Belts and machine outputs that feed the same belt are processed in rotating order from `nextInput`, skipping sides with no feeder. When one succeeds, the cursor moves past it, so saturated inputs share evenly.
+
+**Mixed belts** are allowed. A front item that the machine does not accept blocks the belt. That is the player's problem to solve, and the inspector must show the reason.
+
+**Splitter** (1 x 1): one input, up to three outputs, a one-item buffer. Outputs take turns; a blocked output is skipped.
+
+**Junction** (1 x 1): two straight paths cross without mixing, each with a one-item buffer.
+
+A splitter or junction buffer is processed like a belt: it releases its item before the belt feeding it is processed, so it does not reduce throughput.
+
+## Power (Milestone 3)
+
+- Poles connect to poles within range and serve buildings inside their area. Each connected group is an independent network.
+- Energy is counted in joules per tick: 1 kW = 50 J per tick.
+- A machine demands power only while crafting.
+- `satisfaction = min(1000, floor(1000 * supply / demand))`, or 1000 when demand is zero. Powered machines add `satisfaction` to `progress` instead of 1000, so shortages slow the factory evenly.
+- Generators share the load by ascending ID and burn fuel only for energy delivered. Unused energy in a piece of fuel stays in the generator's state.
+- A machine that needs power and has no network makes no progress.
+
+## Required tests
+
+- Extraction, each recipe, missing input, full output
+- Rotation of footprints and ports; placement rejection reasons
+- Belt throughput of 300 per minute over a long line, backpressure and release, even merging and splitting
+- Item accounting: `extracted + crafted + starting stock = consumed + delivered + voided + spent on standing buildings + present`, where `present` includes the inputs of unfinished crafts. Fuel counts as `consumed` when a generator converts it to stored energy
+- Power shortage slows machines in proportion; separate networks stay separate
+- Determinism: two runs of 10,000 ticks with the same commands have equal hashes, whether ticks are run one at a time or in batches
+- Save at tick N, load, continue to tick M: equal to a run that never stopped

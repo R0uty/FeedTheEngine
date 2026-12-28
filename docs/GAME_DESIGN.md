@@ -1,0 +1,132 @@
+# Game design
+
+All numbers are **starting values for playtesting**, chosen for simple ratios. Change them here and in `src/data` together.
+
+## Pillars
+
+1. **Automation first.** Most play time goes into designing and improving production.
+2. **Scale.** A few machines grow into an enormous complex.
+3. **Everything feeds the Engine.** Each resource leads to it, directly or through something it demands.
+4. **Freedom.** Goals say what to deliver, never how to build it.
+5. **Oppressive atmosphere.** The world provides it; the interface stays clear.
+
+## Resources (Milestones 2 and 3)
+
+| ID | Name | Source |
+|---|---|---|
+| `iron_ore` | Iron Ore | Extractor |
+| `copper_ore` | Copper Ore | Extractor |
+| `coal` | Coal | Extractor; fuel and steel |
+| `stone` | Stone | Extractor; construction |
+| `iron_plate` | Iron Plate | Furnace |
+| `copper_plate` | Copper Plate | Furnace |
+| `cog` | Cog | Assembler |
+| `relay` | Relay | Assembler |
+| `steel` | Steel | Arc Furnace |
+
+Crystal arrives in Milestone 6. Soul Essence, Refined Essence and Soulsteel arrive in Milestone 7. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by the power network.
+
+Each definition has an ID, name, description, icon reference and category. Deposits never run out, so a working factory is never stopped by the map.
+
+## Recipes
+
+20 ticks = 1 second.
+
+| Output | Inputs | Machine | Ticks | Output per minute |
+|---|---|---|---|---|
+| 1 ore, coal or stone | none | Extractor | 40 | 30 |
+| 1 iron plate | 1 iron ore | Furnace | 40 | 30 |
+| 1 copper plate | 1 copper ore | Furnace | 40 | 30 |
+| 1 cog | 2 iron plate | Assembler | 40 | 30 |
+| 1 relay | 1 iron plate, 2 copper plate | Assembler | 40 | 30 |
+| 1 steel | 3 iron plate, 1 coal | Arc Furnace | 80 | 15 |
+
+One extractor supplies one furnace. One belt carries the output of ten.
+
+A furnace picks its recipe from the first ore that arrives and may switch when empty. Assembler recipes are chosen by the player.
+
+## Buildings
+
+| Building | Size | Power | Cost | From |
+|---|---|---|---|---|
+| Conveyor | 1 x 1 | none | 1 iron plate | M2 |
+| Extractor | 2 x 2 | none | 10 iron plate, 5 stone | M2 |
+| Furnace | 2 x 2 | none | 10 stone | M2 |
+| Splitter | 1 x 1 | none | 5 iron plate | M3 |
+| Junction | 1 x 1 | none | 5 iron plate | M3 |
+| Storage | 2 x 2 | none | 20 iron plate | M3 |
+| Generator | 2 x 2 | makes 900 kW | 20 iron plate, 10 copper plate | M3 |
+| Power Pole | 1 x 1 | none | 1 iron plate, 1 copper plate | M3 |
+| Assembler | 3 x 3 | 150 kW | 20 iron plate, 10 copper plate | M3 |
+| Arc Furnace | 3 x 3 | 300 kW | 20 stone, 10 cog, 10 relay | M3 |
+| The Core | 4 x 4 | none | pre-placed | M3 |
+| The Engine | 8 x 8 | none | pre-placed | M2 |
+
+- **Extractor:** one building for all basic deposits. All four tiles must cover the same resource, which decides what it extracts.
+- **Storage:** holds 200 items of any type, first in, first out. It is a buffer and does not supply construction.
+- **Generator:** one coal holds 3,600 kJ, so full load burns 15 coal per minute. One coal extractor supports two generators.
+- **Power Pole:** connects to poles up to 7 tiles away and serves buildings touching the 5 x 5 area around it.
+
+## Construction and the Core
+
+Building is free in Milestone 2. Costs begin in Milestone 3 with **the Core**, the manufactorum's surviving heart.
+
+- Building spends items from the Core. Belts can deliver any item to it. It has no output and no capacity limit.
+- Demolishing refunds the full cost to the Core, plus any contents.
+- The game starts with 100 iron plates and 50 stone in the Core.
+- The starting area always has iron, copper, coal and stone within 30 tiles of the Core.
+
+**This makes a dead end impossible.** Core stock plus the value of standing buildings never falls, and the starting stock pays for an iron line back to the Core: an extractor, a furnace and up to 90 belts. Basic extraction and smelting need no power, so a blackout cannot lock the player out either. Test the invariant, and keep it when changing costs.
+
+## The Engine
+
+The Engine stands in the world and is fed by belts. It accepts items the current stage still needs and refuses others, which creates backpressure. After the last available stage it accepts any item from earlier stages and keeps a lifetime total, so the factory never stalls.
+
+| Stage | Demand | From |
+|---|---|---|
+| 1. Ignition | 100 iron plate | M2 |
+| 2. First Hunger | 300 iron plate, 200 copper plate | M3 |
+| 3. The Mechanism | 150 cog, 150 relay | M3 |
+| 4. Iron Will | 300 steel | M3 |
+
+Each stage must visibly and audibly change the Engine: placeholder effects first, final ones in Milestone 5. Stages 1 to 4 have no unlocks until Milestone 6; before that, all buildings are available.
+
+There is no penalty for feeding slowly.
+
+## Progression and research (Milestone 6)
+
+Feeding **is** the research system. Each completed stage grants Insight, spent in a small technology tree on buildings, recipes and upgrades. There is no separate science item or lab.
+
+Milestone 6 adds the tree, building gates, Crystal (from a powered Deep Extractor), and more stages. Write their numbers here before implementing them.
+
+## Later systems
+
+Direction only. Do not build or prepare code for these early. Each needs a design section here, approved by the owner, before its milestone starts.
+
+- **Soul Forges (M7):** turn Soul Essence into Refined Essence and Soulsteel, and introduce Infernal Energy. Where souls come from is undecided.
+- **Demon Engines (M8):** enormous autonomous constructs for specialised work.
+- **Corruption (M8):** a planetary condition with real effects on production, never only cosmetic.
+- **Planets (M9):** new terrain, hazards and resources, linked by logistics.
+
+## Interface
+
+It should look like a professional desktop strategy game: dense, compact and quiet. The factory fills the viewport.
+
+- **Top:** stock, rates, power, speed controls
+- **Bottom:** build bar with categories and hotkeys
+- **Side, only when something is selected:** inspector with contents, recipe, power and the reason it is stopped
+- **Engine progress:** a compact line that expands on click
+
+Avoid oversized cards, mobile-style buttons, large rounded panels, permanent quest panels and unnecessary popups.
+
+| Input | Action |
+|---|---|
+| WASD / arrows, middle-drag | Move the camera |
+| Wheel | Zoom towards the pointer |
+| 1 to 9 | Choose a building |
+| R / Shift+R | Rotate |
+| Left click / drag | Place or select / draw a belt line |
+| Right click, Esc | Cancel |
+| X | Demolish mode |
+| Q | Pick the building under the pointer |
+| Space | Pause |
