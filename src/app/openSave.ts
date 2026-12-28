@@ -20,7 +20,10 @@ export function openSave(text: string): Simulation {
   }
 }
 
-function checkFactory({ state, world, buildingAt }: Simulation): void {
+function checkFactory({ state, world, buildingAt, insight }: Simulation): void {
+  const { technologies } = state;
+  if (insight < 0 || new Set(technologies).size < technologies.length)
+    throw new Error('The technologies cost more Insight than there was');
   for (const building of state.buildings) {
     const fits = footprint(building).every(
       ({ x, y }) => world.terrainAt(x, y) !== null && buildingAt(x, y)?.id === building.id,

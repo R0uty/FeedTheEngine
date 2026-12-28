@@ -9,6 +9,7 @@ import {
   noise,
   plank,
   ring,
+  splinter,
   turned,
   without,
   type Material,
@@ -66,6 +67,16 @@ const fire = (glow = 1): Material => ({
 });
 const WHITE_HOT: Material = { color: [255, 226, 180], grime: 0.1, glow: 1.6 };
 const ORANGE: Vec = [255, 132, 48];
+
+const CRYSTAL: Material = {
+  color: [132, 188, 222],
+  shine: 1.3,
+  grime: 0.35,
+  wear: 0.5,
+  glow: 0.12,
+};
+const COLD: Vec = [96, 170, 230];
+const cold = (glow: number): Material => ({ color: [112, 186, 240], grime: 0.6, glow });
 
 const rivets = (points: readonly (readonly [number, number])[], z: number, radius = 2): Part[] =>
   points.map(([x, y]) => ball([x, y, z], radius, BRASS));
@@ -303,6 +314,68 @@ function arcFurnace(phase: number, working: boolean): Scene {
   };
 }
 
+/** A tower over a deep shaft. A quarter turn of the bit looks like the start again. */
+function deepExtractor(phase: number, working: boolean): Scene {
+  const s = 3 * T;
+  const c = s / 2;
+  const turn = (phase * Math.PI) / 2;
+  const corners = [
+    [30, 30],
+    [s - 30, 30],
+    [30, s - 30],
+    [s - 30, s - 30],
+  ] as const;
+  const shaft = column([c, c, 0], 58, 40, PIT);
+  return {
+    parts: [
+      ...slab(3).map((part) => without(part, shaft)),
+      // Something glimmers at the bottom.
+      column([c, c, 0], 58, 2, {
+        ...PIT,
+        ...(working && {
+          color: [70, 128, 172],
+          glow: 0.5,
+          pattern: (x, y) => 0.12 + 1.6 * Math.max(noise(x / 9, y / 9, 7) - 0.45, 0) * 2,
+        }),
+      }),
+      column([c, c, 4], 68, 16, IRON, { hole: 56 }),
+      ring([c, c, 16], 62, 3.5, COPPER),
+      // The bit: a spiral of teeth around a thick shaft.
+      ...steps(4).flatMap((i): Part[] => {
+        const a = turn + (i * Math.PI) / 2;
+        const at = (r: number, d: number, z: number): Vec => [
+          c + Math.cos(a + d) * r,
+          c + Math.sin(a + d) * r,
+          z,
+        ];
+        return [
+          plank(at(8, 0, 14), at(46, 0.35, 8), 13, 7, BRONZE),
+          ball(at(47, 0.35, 9), 7, IRON),
+          bar(at(50, 0.2, 9), at(54, 0.1, 6), 2.4, BONE),
+        ];
+      }),
+      column([c, c, 4], 15, 52, DARK),
+      gear([c, c, 34], 27, 43, { teeth: 12, spokes: 4, turn, tooth: 6 }, BRASS),
+      // Four legs carry the motor above it.
+      ...corners.flatMap(([x, y]) => [
+        box([x - 14, y - 14, 4], [x + 14, y + 14, 16], IRON, 3),
+        bar([x, y, 14], [c + (x - c) * 0.32, c + (y - c) * 0.32, 66], 6, IRON),
+        ball([x, y, 17], 6, BRASS),
+      ]),
+      column([c, c, 58], 30, 74, IRON, { top: 26, round: 3 }),
+      ring([c, c, 74], 25, 3, BRONZE),
+      column([c, c, 72], 13, 86, COPPER, { top: 9 }),
+      column([c, c, 85], 6, 90, working ? cold(1.3) : DARK),
+      // What it brings up leaves in the middle of the east side.
+      box([s - 42, c - 16, 4], [s - 6, c + 16, 22], IRON, 3),
+      box([s - 38, c - 9, 20], [s - 8, c + 9, 25], working ? cold(0.7) : DARK, 2),
+      bar([40, 30, 12], [s - 40, 30, 12], 5, COPPER),
+      bar([30, 40, 12], [30, s - 40, 12], 5, COPPER),
+    ],
+    lamps: working ? [{ at: [c, c, 14], color: COLD, reach: 62 }] : [],
+  };
+}
+
 /** A wheel with blades under an open cage. An eighth of a turn looks like the start again. */
 function generator(phase: number, working: boolean): Scene {
   const [cx, cy] = [58, 62];
@@ -444,13 +517,15 @@ function core(): Scene {
 }
 
 /**
- * Every completed stage opens the maw wider and lights three more of the twelve channels.
+ * Every completed stage opens the maw wider. The first four light three of the twelve channels each,
+ * the last two raise a crown of Crystal around the heart: first half of it, then all.
  * `awake` is how it looks at the height of its breath.
  */
 function engine(stage: number, awake: boolean): Scene {
   const s = 8 * T;
   const c = s / 2;
-  const maw = 34 + stage * 15;
+  const maw = Math.min(34 + stage * 15, 94 + stage);
+  const crown = steps(12).filter((i) => stage >= 6 || (stage === 5 && i % 2 === 0));
   const heat = awake ? 1 : 0;
   const around = (r: number, a: number, z: number): Vec => [
     c + Math.cos(a) * r,
@@ -548,8 +623,28 @@ function engine(stage: number, awake: boolean): Scene {
         const a = (i * Math.PI) / 12;
         return ball(around(130, a, 72), 4, BRASS);
       }),
+      ...crown.flatMap((i): Part[] => {
+        const a = (i * Math.PI) / 6;
+        const stone = { ...CRYSTAL, glow: awake ? 0.45 : 0.1 };
+        return [
+          column(around(146, a, 56), 13, 68, BRONZE, { top: 11 }),
+          splinter(around(146, a, 66), 11, stage >= 6 ? 116 : 100, stone),
+          splinter(around(146, a + 0.075, 64), 7, 86, stone),
+          splinter(around(146, a - 0.075, 64), 6, 80, stone),
+        ];
+      }),
+      ...(stage >= 6 ? [ring([c, c, 66], 117, 3.5, cold(awake ? 1.1 : 0.35))] : []),
     ],
-    lamps: awake ? [{ at: [c, c, 40], color: ORANGE, reach: 60 + maw * 1.5 }] : [],
+    lamps: awake
+      ? [
+          { at: [c, c, 40], color: ORANGE, reach: 60 + maw * 1.5 },
+          ...crown.map((i) => ({
+            at: around(150, (i * Math.PI) / 6, 84),
+            color: COLD,
+            reach: 34,
+          })),
+        ]
+      : [],
   };
 }
 
@@ -670,7 +765,7 @@ const port = (kind: 'in' | 'out', rotation: number): Scene => {
 
 export const ITEM_SIZE = 24;
 
-export function lumps(material: Material, square: number): Part[] {
+function lumps(material: Material, square: number): Part[] {
   const place = [
     [8, 9, 5, 6],
     [16, 8, 4.5, 5.5],
@@ -702,23 +797,31 @@ function plates(material: Material): Part[] {
   ];
 }
 
+/** Upright splinters, unlike the round and square lumps of ore. */
+function splinters(material: Material): Part[] {
+  const place = [
+    [12, 13, 5, 19],
+    [6, 11, 3.6, 12],
+    [18, 12, 3.8, 14],
+    [9, 18, 3.4, 9],
+    [16, 18.5, 3.2, 10],
+  ] as const;
+  return place.map(([x, y, radius, height]) =>
+    splinter([x, y, 0], radius * 1.25, height, material),
+  );
+}
+
 /** What comes out of the ground: the same on a conveyor as in its deposit. */
-export const ORES: Record<DepositResource, { material: Material; square: number }> = {
-  iron_ore: {
-    material: { color: [164, 169, 186], shine: 0.7, grime: 0.5, wear: 0.5 },
-    square: 0.8,
-  },
-  copper_ore: { material: { color: [82, 158, 128], shine: 0.3, grime: 0.7 }, square: 0.1 },
-  coal: { material: { color: [30, 29, 33], shine: 1.4, grime: 0.3, wear: 0.6 }, square: 0.95 },
-  stone: { material: { color: [186, 172, 144], shine: 0.05, grime: 0.6 }, square: 0.45 },
+export const ORES: Record<DepositResource, Part[]> = {
+  iron_ore: lumps({ color: [164, 169, 186], shine: 0.7, grime: 0.5, wear: 0.5 }, 0.8),
+  copper_ore: lumps({ color: [82, 158, 128], shine: 0.3, grime: 0.7 }, 0.1),
+  coal: lumps({ color: [30, 29, 33], shine: 1.4, grime: 0.3, wear: 0.6 }, 0.95),
+  stone: lumps({ color: [186, 172, 144], shine: 0.05, grime: 0.6 }, 0.45),
+  crystal: splinters(CRYSTAL),
 };
-const ore = (kind: DepositResource) => lumps(ORES[kind].material, ORES[kind].square);
 
 const ITEMS: Record<ItemId, Part[]> = {
-  iron_ore: ore('iron_ore'),
-  copper_ore: ore('copper_ore'),
-  coal: ore('coal'),
-  stone: ore('stone'),
+  ...ORES,
   iron_plate: plates({ color: [168, 170, 176], shine: 0.7, grime: 0.25, wear: 0.4 }),
   copper_plate: plates({ color: [198, 122, 78], shine: 0.8, grime: 0.25, wear: 0.4 }),
   cog: [
@@ -744,6 +847,15 @@ const ITEMS: Record<ItemId, Part[]> = {
       ),
     ),
     box([1, 6, 2], [23, 18, 6], { color: [112, 130, 152], shine: 0.8, grime: 0.2 }, 0.8),
+  ],
+  // A splinter held between two forks of steel.
+  resonator: [
+    column([12, 13, 0], 9, 4, DARK),
+    ring([12, 13, 4], 7.5, 1.6, BRASS),
+    splinter([12, 13, 3], 5.5, 20, { ...CRYSTAL, glow: 0.3 }),
+    ...[2.5, 18.5].map((x) =>
+      box([x, 11, 0], [x + 3, 15, 15], { color: [142, 162, 184], shine: 1, wear: 0.5 }, 0.8),
+    ),
   ],
 };
 
@@ -813,11 +925,12 @@ export function allSprites(): Sprite[] {
     ...moving('furnace', 2, 14, 6, furnace),
     ...moving('assembler', 3, 20, 16, assembler),
     ...moving('arc_furnace', 3, 28, 6, arcFurnace),
+    ...moving('deep_extractor', 3, 56, 12, deepExtractor),
     ...moving('generator', 2, 22, 6, generator),
     ...steps(5).map((level) => of(`storage-${level}`, 2 * T, 16, storage(level))),
     of('power_pole', T, 24, powerPole()),
     of('core', 4 * T, 32, core()),
-    ...steps(5).flatMap((stage) => [
+    ...steps(7).flatMap((stage) => [
       of(`engine-${stage}`, 8 * T, 64, engine(stage, false)),
       of(`engine-${stage}-awake`, 8 * T, 64, engine(stage, true)),
     ]),

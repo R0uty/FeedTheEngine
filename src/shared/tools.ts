@@ -9,6 +9,8 @@ export interface ToolModel {
   building: BuildableType | null;
   /** Why the current preview cannot be built, or the building under the pointer not demolished. */
   problem: PlacementProblem | 'crosses_conveyor' | 'not_removable' | null;
+  /** What the preview needs that is not open yet, if that is the problem. */
+  locked: BuildableType | null;
   selected: PlacedBuilding | null;
   /** What the current preview takes from the Core. */
   cost: ItemCount[];

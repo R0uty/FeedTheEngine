@@ -5,6 +5,7 @@ export const useToolStore = create<ToolModel>()(() => ({
   mode: 'select',
   building: null,
   problem: null,
+  locked: null,
   selected: null,
   cost: [],
   deposit: null,

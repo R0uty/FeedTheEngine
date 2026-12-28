@@ -21,7 +21,7 @@ Dark, monumental, industrial. Gothic structures, ancient foundries, volcanic gro
 | Furnace orange | Heat and active production |
 | Blood red | Corruption and infernal energy only |
 | Bone white | Highlights and text |
-| Cold blue | Advanced technology |
+| Cold blue | Advanced technology: Crystal, what is made from it, and the Engine from stage 5 |
 
 Keep saturation low. Red must mean something when it appears. Status must not rely on colour alone: add an icon or shape.
 

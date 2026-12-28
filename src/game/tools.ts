@@ -23,6 +23,7 @@ export type ToolWorld = Pick<
 export interface Preview {
   placements: readonly Placement[];
   problem: ToolModel['problem'];
+  locked: ToolModel['locked'];
   ok: boolean;
 }
 
@@ -47,6 +48,7 @@ export class Tools implements ToolControls {
     mode: 'select',
     building: null,
     problem: null,
+    locked: null,
     selected: null,
     cost: [],
     deposit: null,
@@ -76,7 +78,8 @@ export class Tools implements ToolControls {
       return existing.type !== 'conveyor' || existing.rotation !== rotation;
     });
     const problem = !check.ok ? check.reason : crosses ? 'crosses_conveyor' : null;
-    return { placements, problem, ok: problem === null };
+    const locked = check.ok || problem !== 'locked' ? null : placements[check.index]?.type;
+    return { placements, problem, locked: locked ?? null, ok: problem === null };
   }
 
   get mode(): ToolModel['mode'] {
@@ -187,6 +190,7 @@ export class Tools implements ToolControls {
       mode: this.#tool.mode,
       building: this.#tool.mode === 'build' ? this.#tool.building : null,
       problem: preview?.problem ?? (this.#blockedDemolish ? 'not_removable' : null),
+      locked: preview?.locked ?? null,
       selected: this.selected,
       cost: itemEntries(this.#world.placementCost(preview?.placements ?? []))
         .filter(([, count]) => count > 0)
@@ -198,6 +202,7 @@ export class Tools implements ToolControls {
       model.mode === last.mode &&
       model.building === last.building &&
       model.problem === last.problem &&
+      model.locked === last.locked &&
       model.selected?.id === last.selected?.id &&
       model.selected?.rotation === last.selected?.rotation &&
       model.deposit === last.deposit &&

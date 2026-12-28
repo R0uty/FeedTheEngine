@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current: Milestone 5 built and tested (2026-12-28). Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
+**Current: Milestone 6 built (2026-12-28). Its exit criterion is open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
 
 Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun. Meet each exit criterion in the running game before starting the next.
 
@@ -70,11 +70,20 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Exit:** no placeholder art remains, and the benchmark still meets its targets.
 
-## Milestone 6: The Feeding
+## Milestone 6: The Feeding (built, exit criterion open)
 
 - Insight, technology tree and building gates
 - Crystal, the Deep Extractor and further Engine stages
 - A short guided start and basic settings
+
+**Acceptance criteria**
+- Buildings and recipes open as in the tables of `GAME_DESIGN.md`. What is not open can neither be built nor chosen, and the interface says so.
+- A test proves that every stage can be reached without spending Insight, and that all Insight together buys everything.
+- Each technology changes production as stated, in a headless test.
+- Crystal can be reached on every tested map, and the ground of older saves is otherwise unchanged. Saves of version 1 open with the unlocks and the Insight of their stages.
+- Crystal, Resonator, Deep Extractor and both new Engine stages have art and sound.
+- The guide leads a player who only follows it, and disappears when switched off. Settings survive a reload.
+- A scripted game with the mouse reaches the end of stage 6.
 
 **Exit:** a new player gets from start to the last stage without help from the owner.
 

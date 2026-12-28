@@ -1,5 +1,10 @@
 import { firstOre } from '../data/engine';
-import { DEPOSIT_RESOURCES, type DepositResource } from '../data/resources';
+import {
+  BASIC_DEPOSITS,
+  DEPOSIT_RESOURCES,
+  type BasicDeposit,
+  type DepositResource,
+} from '../data/resources';
 import type { Tile } from '../shared/building';
 import { hash, hashUnit, valueNoise } from './noise';
 
@@ -13,7 +18,9 @@ export interface WorldMap {
   /** North-west tile of the Core, beside the Engine on the side of the first ore. */
   readonly coreSite: Tile;
   /** Middle of the deposit of each resource that lies near the Engine. */
-  readonly startDeposits: Readonly<Record<DepositResource, Tile>>;
+  readonly startDeposits: Readonly<Record<BasicDeposit, Tile>>;
+  /** Middle of the two deposits of Crystal, far from the Engine on opposite sides. */
+  readonly distantDeposits: readonly Tile[];
   /** `null` outside the map. */
   terrainAt(x: number, y: number): Terrain | null;
   depositAt(x: number, y: number): DepositResource | null;
@@ -45,8 +52,26 @@ const CORE_SIZE = 4;
 const CELL = 32;
 const DEPOSIT_CHANCE = 0.6;
 
+const CRYSTAL = DEPOSIT_RESOURCES.indexOf('crystal');
+/** Holds four Deep Extractors. */
+const CRYSTAL_RADIUS = 6;
+/** How far the middle of a Crystal deposit is from the centre. */
+const CRYSTAL_NEAR = 44;
+const CRYSTAL_FAR = 56;
+
 /** A different sub-seed for each use, so that the patterns are unrelated. */
-const Salt = { lava: 1, rock: 2, edge: 3, start: 4, chance: 5, kind: 6, x: 7, y: 8, radius: 9 };
+const Salt = {
+  lava: 1,
+  rock: 2,
+  edge: 3,
+  start: 4,
+  chance: 5,
+  kind: 6,
+  x: 7,
+  y: 8,
+  radius: 9,
+  crystal: 10,
+};
 
 export function generateWorld(seed: number): WorldMap {
   const salted = (salt: number) => hash(seed, salt, 0);
@@ -76,12 +101,12 @@ export function generateWorld(seed: number): WorldMap {
   };
 
   const firstSite = hash(seed, Salt.start, 0) % START_SITES.length;
-  const startDeposits = {} as Record<DepositResource, Tile>;
+  const startDeposits = {} as Record<BasicDeposit, Tile>;
   START_SITES.forEach(([dx, dy], i) => {
-    const resource = (firstSite + i) % DEPOSIT_RESOURCES.length;
+    const resource = (firstSite + i) % BASIC_DEPOSITS.length;
     const site = { x: CENTRE + dx, y: CENTRE + dy };
     addDeposit(site.x, site.y, START_DEPOSIT_RADIUS, resource);
-    const name = DEPOSIT_RESOURCES[resource];
+    const name = BASIC_DEPOSITS[resource];
     if (name) startDeposits[name] = site;
   });
 
@@ -104,9 +129,13 @@ export function generateWorld(seed: number): WorldMap {
       const x = cellX * CELL + 8 + roll(Salt.x, CELL - 16);
       const y = cellY * CELL + 8 + roll(Salt.y, CELL - 16);
       if ((x - CENTRE) ** 2 + (y - CENTRE) ** 2 <= START_RADIUS ** 2) continue;
-      addDeposit(x, y, 3 + roll(Salt.radius, 4), roll(Salt.kind, DEPOSIT_RESOURCES.length));
+      addDeposit(x, y, 3 + roll(Salt.radius, 4), roll(Salt.kind, BASIC_DEPOSITS.length));
     }
   }
+
+  // Last, and only where nothing lies: maps from before there was Crystal stay as they were.
+  const distantDeposits = crystalSites(terrain, deposits, salted(Salt.crystal));
+  for (const { x, y } of distantDeposits) addDeposit(x, y, CRYSTAL_RADIUS, CRYSTAL);
 
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < SIZE && y < SIZE;
   return {
@@ -114,8 +143,61 @@ export function generateWorld(seed: number): WorldMap {
     engineSite: { x: CENTRE - 4, y: CENTRE - 4 },
     coreSite: { x: CENTRE + core.x, y: CENTRE + core.y },
     startDeposits,
+    distantDeposits,
     terrainAt: (x, y) => (inside(x, y) ? (TERRAINS[terrain[y * SIZE + x] ?? 0] ?? null) : null),
     depositAt: (x, y) =>
       inside(x, y) ? (DEPOSIT_RESOURCES[(deposits[y * SIZE + x] ?? 0) - 1] ?? null) : null,
   };
+}
+
+/** Two places on opposite sides, on free ground that can be reached over land. */
+function crystalSites(terrain: Uint8Array, deposits: Uint8Array, seed: number): Tile[] {
+  const reachable = landFromCentre(terrain);
+  const isFree = (centreX: number, centreY: number) => {
+    // One tile more, so that it never touches another deposit.
+    const reach = CRYSTAL_RADIUS + 1;
+    for (let y = centreY - reach; y <= centreY + reach; y++)
+      for (let x = centreX - reach; x <= centreX + reach; x++)
+        if (!reachable[y * SIZE + x] || deposits[y * SIZE + x]) return false;
+    return true;
+  };
+  const places: Tile[] = [];
+  for (let y = CENTRE - CRYSTAL_FAR; y <= CENTRE + CRYSTAL_FAR; y++) {
+    for (let x = CENTRE - CRYSTAL_FAR; x <= CENTRE + CRYSTAL_FAR; x++) {
+      const distance2 = (x - CENTRE) ** 2 + (y - CENTRE) ** 2;
+      if (distance2 < CRYSTAL_NEAR ** 2 || distance2 > CRYSTAL_FAR ** 2) continue;
+      if (isFree(x, y)) places.push({ x, y });
+    }
+  }
+  for (let i = 0; i < places.length; i++) {
+    const first = places[(hash(seed, 0, 0) + i) % places.length];
+    if (!first) continue;
+    const opposite = places.filter((place) => isOpposite(first, place));
+    const second = opposite[hash(seed, 1, 0) % opposite.length];
+    if (second) return [first, second];
+  }
+  throw new Error('The map has no place for Crystal');
+}
+
+/** More than 120 degrees apart, seen from the centre. In integers, so equal in every browser. */
+function isOpposite(a: Tile, b: Tile): boolean {
+  const [ax, ay, bx, by] = [a.x - CENTRE, a.y - CENTRE, b.x - CENTRE, b.y - CENTRE];
+  const dot = ax * bx + ay * by;
+  return dot < 0 && 4 * dot ** 2 > (ax ** 2 + ay ** 2) * (bx ** 2 + by ** 2);
+}
+
+/** Marks every tile that can be reached from the centre without crossing lava. */
+function landFromCentre(terrain: Uint8Array): Uint8Array {
+  const reached = new Uint8Array(SIZE * SIZE);
+  const open = [CENTRE * SIZE + CENTRE];
+  for (let tile = open.pop(); tile !== undefined; tile = open.pop()) {
+    if (reached[tile] || terrain[tile] === LAVA) continue;
+    reached[tile] = 1;
+    const x = tile % SIZE;
+    if (x > 0) open.push(tile - 1);
+    if (x < SIZE - 1) open.push(tile + 1);
+    if (tile >= SIZE) open.push(tile - SIZE);
+    if (tile < SIZE * (SIZE - 1)) open.push(tile + SIZE);
+  }
+  return reached;
 }

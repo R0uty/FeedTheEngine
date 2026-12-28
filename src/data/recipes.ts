@@ -82,13 +82,38 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     inputs: { iron_plate: 3, coal: 1 },
     output: { item: 'steel', count: 1 },
   },
+  extract_crystal: {
+    name: 'Extract Crystal',
+    machine: 'deep_extractor',
+    ticks: 60,
+    inputs: {},
+    output: { item: 'crystal', count: 1 },
+  },
+  assemble_resonator: {
+    name: 'Assemble Resonator',
+    machine: 'assembler',
+    ticks: 80,
+    inputs: { crystal: 2, steel: 1 },
+    output: { item: 'resonator', count: 1 },
+  },
+  cast_cogs: {
+    name: 'Cast Cogs',
+    machine: 'assembler',
+    ticks: 80,
+    inputs: { steel: 1 },
+    output: { item: 'cog', count: 3 },
+  },
 });
 
 const entries = Object.entries(RECIPES);
 
-export function extractionRecipe(deposit: DepositResource): string | null {
+/** How a machine gets a resource out of the ground, or `null` if it cannot. */
+export function extractionRecipe(
+  machine: Recipe['machine'],
+  deposit: DepositResource,
+): string | null {
   const found = entries.find(
-    ([, recipe]) => recipe.machine === 'extractor' && recipe.output.item === deposit,
+    ([, recipe]) => recipe.machine === machine && recipe.output.item === deposit,
   );
   return found?.[0] ?? null;
 }

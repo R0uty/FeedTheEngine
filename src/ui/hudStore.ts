@@ -9,5 +9,8 @@ export const useHudStore = create<HudModel>()(() => ({
   stock: [],
   rates: [],
   power: null,
+  insight: 0,
+  technologies: [],
+  guide: null,
   inspection: null,
 }));

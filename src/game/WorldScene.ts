@@ -20,6 +20,7 @@ import type { LoopLevels, Sound } from './sound';
 import { distance, machineLevel, SOUND_OF } from './soundMix';
 import { startView } from './startView';
 import type { LoopName } from './synth';
+import type { Settings } from '../shared/settings';
 import type { Tools } from './tools';
 
 /** What the renderer may see of the simulation. */
@@ -43,6 +44,7 @@ export interface WorldSceneOptions {
   togglePause: () => void;
   /** How far time has come towards the next tick, from 0 to 1. */
   tickFraction: () => number;
+  settings: () => Pick<Settings, 'cameraSpeed' | 'calmEffects'>;
 }
 
 interface Drawn {
@@ -154,8 +156,13 @@ export class WorldScene extends Phaser.Scene {
     this.#markers = new ImagePool(this, DEPTH.markers, NORMAL);
     this.#wires = this.add.graphics().setDepth(DEPTH.wires);
     this.#overlay = this.add.graphics().setDepth(DEPTH.overlay);
-    this.#input = new WorldInput(element, this.#camera, tools, togglePause, () =>
-      this.#updateHover(),
+    this.#input = new WorldInput(
+      element,
+      this.#camera,
+      tools,
+      togglePause,
+      () => this.#updateHover(),
+      () => this.#options.settings().cameraSpeed / 100,
     );
   }
 
@@ -253,6 +260,7 @@ export class WorldScene extends Phaser.Scene {
   #drawBuildings(): void {
     const { source } = this.#options;
     const time = this.#time;
+    const { calmEffects: calm } = this.#options.settings();
     const passed = Math.max(time - (this.#lastTime ?? time), 0);
     this.#lastTime = time;
     const from = this.#camera.toWorld(0, 0);
@@ -291,24 +299,24 @@ export class WorldScene extends Phaser.Scene {
       }
       if (type === 'conveyor' || !inView(REACH)) continue;
 
-      const fire = awake ? this.#engineFire(awake, time) : drawn.heat;
+      const fire = awake ? this.#engineFire(awake, time, calm) : drawn.heat;
       if (fire <= 0) continue;
       const [left, top] = [x * TILE_SIZE, y * TILE_SIZE];
-      for (const glow of glowsOf(type, id, time, fire))
+      for (const glow of glowsOf(type, id, time, fire, calm))
         this.#glows
           .next('glow', left + glow.x, top + glow.y)
           .setTint(FURNACE)
           .setScale(glow.radius / 64)
           .setAlpha(Math.min(glow.strength, 1));
       if (smoking < MAX_SMOKE)
-        for (const puff of smokeOf(type, id, time, Math.min(fire, 1))) {
+        for (const puff of smokeOf(type, id, time, Math.min(fire, 1), calm)) {
           smoking += 1;
           this.#smoke
             .next(puff.frame, left + puff.x, top + puff.y)
             .setScale(puff.scale)
             .setAlpha(puff.alpha);
         }
-      for (const spark of sparksOf(type, id, time, Math.min(fire, 1)))
+      for (const spark of sparksOf(type, id, time, Math.min(fire, 1), calm))
         this.#sparks
           .next(spark.frame, left + spark.x, top + spark.y)
           .setScale(spark.scale)
@@ -329,24 +337,24 @@ export class WorldScene extends Phaser.Scene {
       // Felt everywhere, but strongest close by.
       const near = engineInView ? distance(zoom) : 0.2;
       const { stage } = source.engineProgress;
-      levels[`engine-${stage}` as LoopName] = near * (0.35 + 0.13 * stage);
+      levels[`engine-${stage}` as LoopName] = near * (0.35 + 0.1 * stage);
     }
     sound.setLoops(levels);
   }
 
   /** Brighter with every stage, a little with every delivery, and most of all after a stage. */
-  #engineFire(awake: Phaser.GameObjects.Image, time: number): number {
+  #engineFire(awake: Phaser.GameObjects.Image, time: number, calm: boolean): number {
     const { stage, demand } = this.#options.source.engineProgress;
     const frame = `engine-${stage}-awake`;
     if (awake.frame.name !== frame) awake.setFrame(frame);
     const fed =
       demand.reduce((sum, { delivered, needed }) => sum + delivered / needed, 0) /
       Math.max(1, demand.length);
-    const breath = stage === 0 ? 0 : 0.14 * Math.sin(time / 14);
+    const breath = stage === 0 || calm ? 0 : 0.14 * Math.sin(time / 14);
     awake.setAlpha(stage === 0 ? fed * 0.5 : 0.8 + breath);
     const flare = Math.max(1 - (time - this.#flaredAt) / FLARE, 0);
     const reached = Math.min((stage + fed * 0.8) / ENGINE_STAGES.length, 1);
-    return stage === 0 && fed === 0 ? 0 : reached * (0.9 + breath) + flare * 1.2;
+    return stage === 0 && fed === 0 ? 0 : reached * (0.9 + breath) + flare * (calm ? 0.3 : 1.2);
   }
 
   #drawWires(): void {

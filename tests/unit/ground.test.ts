@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
+import { ENGINE_STAGES } from '../../src/data/engine';
 import { BLOBS, groundLayers } from '../../src/game/ground';
 import { ITEM_IDS } from '../../src/shared/items';
 import { generateWorld, type Terrain, type WorldMap } from '../../src/world/generateWorld';
@@ -54,13 +55,15 @@ test('there is a picture for everything the game asks for', () => {
       furnace: 6,
       assembler: 16,
       arc_furnace: 6,
+      deep_extractor: 12,
       generator: 6,
     }).flatMap(([type, frames]) => [`${type}-still`, ...upTo(frames).map((i) => `${type}-${i}`)]),
     ...[1, 2, 3, 4, 5, 6, 7].flatMap((shape) =>
       upTo(4).flatMap((rotation) => upTo(16).map((i) => `belt-${shape}-${rotation}-${i}`)),
     ),
     ...upTo(4).flatMap((i) => [`splitter-${i}`, `port-in-${i}`, `port-out-${i}`]),
-    ...upTo(5).flatMap((i) => [`storage-${i}`, `engine-${i}`, `engine-${i}-awake`]),
+    ...upTo(5).map((i) => `storage-${i}`),
+    ...upTo(ENGINE_STAGES.length + 1).flatMap((i) => [`engine-${i}`, `engine-${i}-awake`]),
     ...upTo(3).map((i) => `smoke-${i}`),
     ...['junction', 'power_pole', 'core', 'glow', 'spark', 'no-power'],
   ];

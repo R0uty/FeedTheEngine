@@ -1,6 +1,7 @@
 import type { ClockControls, HudModel, Speed } from '../shared/hud';
 import type { Simulation } from '../simulation/simulation';
 import { Clock } from './clock';
+import { SteadyGuide } from './steadyGuide';
 
 const HUD_INTERVAL_MS = 200;
 
@@ -10,6 +11,7 @@ export class GameLoop implements ClockControls {
   readonly #selectedId: () => number | null;
   readonly #publish: (hud: HudModel) => void;
   readonly #clock = new Clock();
+  readonly #guide = new SteadyGuide();
   #hidden = false;
   #lastFrameMs: number | null = null;
   #lastPublishMs = -Infinity;
@@ -72,6 +74,10 @@ export class GameLoop implements ClockControls {
       stock: this.#simulation.stock,
       rates: this.#simulation.rates,
       power: this.#simulation.power,
+      insight: this.#simulation.insight,
+      // A copy, as the original changes in place and React would see no difference.
+      technologies: [...this.#simulation.state.technologies],
+      guide: this.#guide.show(this.#simulation.guide, this.#lastFrameMs ?? 0),
       inspection: selectedId === null ? null : this.#simulation.inspect(selectedId),
     });
   }

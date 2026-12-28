@@ -1,12 +1,16 @@
 import { BUILDINGS } from '../data/buildings';
 import { ITEMS } from '../data/resources';
-import { BUILDABLE_TYPES } from '../shared/building';
+import { buildingOpenedBy, isBuildingOpen } from '../data/progression';
+import { BUILD_KEYS, BUILDABLE_TYPES } from '../shared/building';
 import type { ToolControls, ToolModel } from '../shared/tools';
 import { Button } from './Button';
+import { GuideLine } from './GuideLine';
+import { opensWhen } from './guideText';
 import { describeItems } from './ItemList';
 import { useToolStore } from './toolStore';
+import { useProgress } from './useProgress';
 
-const PROBLEMS: Record<NonNullable<ToolModel['problem']>, string> = {
+const PROBLEMS: Record<Exclude<ToolModel['problem'], null | 'locked'>, string> = {
   out_of_bounds: 'Outside the map',
   lava: 'Cannot build on lava',
   occupied: 'Something is already here',
@@ -21,6 +25,17 @@ const CATEGORIES = ['logistics', 'production', 'power'] as const;
 const listed = (cost: ToolModel['cost']) =>
   describeItems(Object.fromEntries(cost.map(({ item, count }) => [item, count])));
 
+function problemText({ problem, locked, cost, building }: ToolModel): string {
+  if (problem === null) return '';
+  if (problem === 'locked') {
+    if (!locked) return 'Not open yet';
+    const when = opensWhen(buildingOpenedBy(locked));
+    // Conveyors cross over a junction that places itself.
+    return building === locked ? when : `${BUILDINGS[locked].name} needed here. ${when}`;
+  }
+  return `${PROBLEMS[problem]}${problem === 'cannot_afford' ? `: ${listed(cost)}` : ''}`;
+}
+
 function hint({ mode, building, cost, deposit }: ToolModel): string {
   if (mode === 'demolish') return 'Click or drag to demolish, for a full refund · Esc to stop';
   const price = cost.length > 0 ? `Costs ${listed(cost)} · ` : '';
@@ -33,14 +48,17 @@ function hint({ mode, building, cost, deposit }: ToolModel): string {
 
 export function BuildBar({ tools }: { tools: ToolControls }) {
   const model = useToolStore();
-  const { problem, cost } = model;
+  const progress = useProgress();
+  const { building } = model;
+  // Said at once, before the pointer is over the world.
+  const locked = building !== null && !isBuildingOpen(building, progress);
+  const problem = locked ? opensWhen(buildingOpenedBy(building)) : problemText(model);
 
   return (
     <footer className="pointer-events-auto mt-auto border-t border-bronze/50 bg-iron/95 px-3 py-1.5">
+      <GuideLine />
       <p role="status" className="mb-1.5 h-4">
-        {problem
-          ? `✕ ${PROBLEMS[problem]}${problem === 'cannot_afford' ? `: ${listed(cost)}` : ''}`
-          : hint(model)}
+        {problem ? `✕ ${problem}` : hint(model)}
       </p>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {CATEGORIES.map((category) => (
@@ -49,11 +67,14 @@ export function BuildBar({ tools }: { tools: ToolControls }) {
               BUILDINGS[type].category === category ? (
                 <Button
                   key={type}
-                  title={`${BUILDINGS[type].description} Costs ${describeItems(BUILDINGS[type].cost)}.`}
+                  title={`${BUILDINGS[type].description} Costs ${describeItems(BUILDINGS[type].cost)}.${
+                    isBuildingOpen(type, progress) ? '' : ` ${opensWhen(buildingOpenedBy(type))}.`
+                  }`}
+                  className={isBuildingOpen(type, progress) ? '' : 'border-dashed text-bone/50'}
                   aria-pressed={model.building === type}
                   onClick={() => tools.chooseBuilding(type)}
                 >
-                  <kbd className="mr-1 text-bone/70">{(i + 1) % 10}</kbd>
+                  <kbd className="mr-1 text-bone/70">{BUILD_KEYS[i]}</kbd>
                   {BUILDINGS[type].name}
                 </Button>
               ) : null,

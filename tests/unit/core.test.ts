@@ -100,7 +100,7 @@ describe('construction', () => {
   });
 
   test('replacing a conveyor by a junction pays the difference and returns its items', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox(1, STARTING_STOCK);
     const belt = line([100, 100], [102, 100]);
     build(simulation, ...belt);
     const loaded = editState(simulation, (state) => fill(state, belt, 'coal'));
@@ -121,12 +121,18 @@ describe('no dead end', () => {
   };
 
   test.each([1, 2, 3, 4])('stock plus standing buildings never falls (run %i)', (game) => {
-    const simulation = new Simulation(SEED);
+    // With everything open and enough for the dearest buildings, now and then on Crystal.
+    const stock = Object.fromEntries(ITEM_IDS.map((item) => [item, 150]));
+    const simulation = sandbox(undefined, stock);
+    const [site] = simulation.world.distantDeposits;
+    const [west, north] = game > 2 && site ? [site.x - 8, site.y - 8] : [112, 100];
+    const range = game > 2 ? 16 : 26;
+    const built = new Set<string>();
     let done = 0;
     let least = worth(simulation);
     for (let step = 0; step < 600; step++) {
       const pick = (salt: number, range: number) => roll(game, step, salt) % range;
-      const [x, y] = [112 + pick(1, 26), 100 + pick(2, 26)];
+      const [x, y] = [west + pick(1, range), north + pick(2, range)];
       const rotation = pick(3, 4) as Rotation;
       const type = BUILDABLE_TYPES[pick(4, BUILDABLE_TYPES.length)] ?? 'conveyor';
       const standing = simulation.buildingAt(x, y);
@@ -140,6 +146,7 @@ describe('no dead end', () => {
                 : [{ type, x, y, rotation }]),
             );
       if (result.ok) done++;
+      for (const { type: standingType } of simulation.state.buildings) built.add(standingType);
       ticks(simulation, pick(7, 20));
       const now = worth(simulation);
       for (const item of ITEM_IDS) {
@@ -147,9 +154,11 @@ describe('no dead end', () => {
         expect(coreOf(simulation).stock[item] ?? 0).toBeGreaterThanOrEqual(0);
       }
       least = now;
-      expectAccountsToBalance(simulation, STARTING_STOCK);
+      expectAccountsToBalance(simulation, stock);
     }
     expect(done).toBeGreaterThan(40);
+    expect(built.size).toBeGreaterThan(8);
+    if (game > 2) expect(built).toContain('deep_extractor');
   });
 
   test('the starting stock pays for a line that brings iron plates back', () => {

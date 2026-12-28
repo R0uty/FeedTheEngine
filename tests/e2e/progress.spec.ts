@@ -1,0 +1,106 @@
+import { expect, test } from '@playwright/test';
+import { changedBox, leaveWorld, nextFrames, openGame, photo, START, TILE } from './helpers';
+import { FINISHED, prepare, stage4 } from './savedGame';
+
+test('a new player sees what is locked, why, and what to do next', async ({ page }) => {
+  const problems = await openGame(page);
+  const next = page.getByRole('note', { name: 'Next step' });
+  const status = page.getByRole('status');
+  await expect(next).toContainText('Place an Extractor on Iron Ore, about 20 tiles north');
+
+  // By mouse and by key, before the pointer is even over the world.
+  await page.getByRole('button', { name: /Splitter/ }).click();
+  await expect(status).toHaveText('✕ Opens when the Engine completes stage 1, Ignition');
+  await page.keyboard.press('e');
+  await expect(status).toHaveText('✕ Opens when the Engine completes stage 4, Iron Will');
+  await page.keyboard.press('8');
+  await expect(status).toContainText('Opens with the technology Storage');
+
+  // A line across another needs a junction, which is not open either.
+  await page.keyboard.press('1');
+  const size = TILE * START.zoom;
+  const tile = (x: number, y: number) =>
+    [640 + (x - START.x + 0.5) * size, 360 + (y - START.y + 0.5) * size] as const;
+  await page.mouse.move(...tile(140, 116));
+  await page.mouse.down();
+  await page.mouse.move(...tile(140, 120));
+  await page.mouse.up();
+  await nextFrames(page);
+  await page.mouse.move(...tile(138, 118));
+  await page.mouse.down();
+  await page.mouse.move(...tile(142, 118));
+  await expect(status).toContainText('✕ Junction needed here. Opens when');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await page.keyboard.press('Escape');
+
+  // The guide follows what is built.
+  await page.keyboard.press('2');
+  await page.mouse.click(...tile(130, 109));
+  await expect(next).toContainText('Build a Furnace');
+  expect(problems).toEqual([]);
+});
+
+test('Insight buys a technology, also in a pause, and it stays bought', async ({ context }) => {
+  await prepare(context, [stage4(100, 'auto-1')]);
+  const page = await context.newPage();
+  const problems = await openGame(page);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Insight 6' }).click();
+  await page.getByRole('button', { name: 'Hotter Fires for 2 Insight' }).click();
+  await expect(page.getByRole('button', { name: 'Insight 4', exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Hotter Fires' })).toContainText(
+    'Known',
+  );
+  await page.getByRole('button', { name: 'Tighter Gears for 2 Insight' }).click();
+  await page.getByRole('button', { name: 'Slow Burning for 2 Insight' }).click();
+  await expect(page.getByRole('button', { name: 'Storage for 1 Insight' })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Insight 0', exact: true })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('settings work at once and survive a reload', async ({ page }) => {
+  const problems = await openGame(page);
+  const next = page.getByRole('note', { name: 'Next step' });
+  const settings = page.getByRole('button', { name: 'Settings' });
+  const heightOf = async () => (await page.locator('header').boundingBox())?.height ?? 0;
+  const normal = await heightOf();
+  await settings.click();
+  await page.getByRole('button', { name: 'Largest' }).click();
+  expect(await heightOf()).toBeCloseTo(normal * 1.3, 0);
+  await page.getByRole('checkbox', { name: /Name the next step/ }).uncheck();
+  await expect(next).toHaveCount(0);
+  await page.getByRole('checkbox', { name: /Calmer effects/ }).check();
+  await page.getByRole('slider', { name: 'Camera speed' }).fill('200');
+
+  await page.reload();
+  await expect(page.locator('#world canvas')).toBeVisible();
+  await expect.poll(heightOf).toBeCloseTo(normal * 1.3, 0);
+  await expect(next).toHaveCount(0);
+  await settings.click();
+  await expect(page.getByRole('checkbox', { name: /Calmer effects/ })).toBeChecked();
+  await expect(page.getByRole('slider', { name: 'Camera speed' })).toHaveValue('200');
+
+  // The keys still work after a click on a control.
+  await page.getByRole('checkbox', { name: /Calmer effects/ }).click();
+  await settings.click();
+  await leaveWorld(page);
+  const before = await photo(page);
+  await page.keyboard.down('d');
+  await nextFrames(page);
+  await page.keyboard.up('d');
+  expect(await changedBox(page, before, await photo(page))).not.toBeNull();
+  expect(problems).toEqual([]);
+});
+
+test('a finished game says so', async ({ context }) => {
+  await prepare(context, [stage4(100, 'auto-1', FINISHED)]);
+  const page = await context.newPage();
+  const problems = await openGame(page);
+  await expect(page.getByRole('button', { name: 'The Engine', exact: true })).toContainText(
+    'not satisfied',
+  );
+  await expect(page.getByRole('button', { name: /Deep Extractor/ })).toBeVisible();
+  expect(problems).toEqual([]);
+});

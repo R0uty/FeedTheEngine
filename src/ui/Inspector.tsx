@@ -1,13 +1,16 @@
 import type { ReactNode } from 'react';
 import { BUILDINGS } from '../data/buildings';
+import { isRecipeOpen, recipeOpenedBy } from '../data/progression';
 import { RECIPES, recipesOf } from '../data/recipes';
 import { isMachineType, type PlacedBuilding, type Rotation } from '../shared/building';
 import type { ConveyorStatus, Inspection, MachineStatus, PowerSummary } from '../shared/hud';
 import type { ToolControls } from '../shared/tools';
 import { Button } from './Button';
+import { opensWhen } from './guideText';
 import { useHudStore } from './hudStore';
 import { describeItems, ItemList } from './ItemList';
 import { useToolStore } from './toolStore';
+import { useProgress } from './useProgress';
 
 const FACING: Record<Rotation, string> = { 0: 'east', 1: 'south', 2: 'west', 3: 'north' };
 
@@ -161,6 +164,7 @@ function RecipeChoice({
   current: string | null;
   tools: ToolControls;
 }) {
+  const progress = useProgress();
   const { type } = selected;
   if (!isMachineType(type) || BUILDINGS[type].machine?.recipeFrom !== 'player') return null;
   return (
@@ -169,11 +173,15 @@ function RecipeChoice({
         <Button
           key={id}
           aria-pressed={current === id}
-          className="text-left"
+          className="text-left whitespace-normal"
+          disabled={!isRecipeOpen(id, progress)}
           onClick={() => tools.setSelectedRecipe(id)}
         >
           {name}
           <span className="block text-bone/70">{describeItems(inputs)}</span>
+          {!isRecipeOpen(id, progress) && (
+            <span className="block">{opensWhen(recipeOpenedBy(id))}</span>
+          )}
         </Button>
       ))}
     </div>

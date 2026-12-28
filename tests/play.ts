@@ -1,4 +1,5 @@
 import { BUILDINGS } from '../src/data/buildings';
+import { ENGINE_STAGES } from '../src/data/engine';
 import { Tools } from '../src/game/tools';
 import type { Rotation, Tile } from '../src/shared/building';
 import type { ToolModel } from '../src/shared/tools';
@@ -71,6 +72,12 @@ export function play(simulation: Simulation, report: (text: string) => void) {
       const offset = Math.floor((BUILDINGS[action.what].size - 1) / 2);
       const tile = { x: action.at[0] + offset, y: action.at[1] + offset };
       drag(tile, tile);
+    } else if (action.do === 'research') {
+      const { technology } = action;
+      simulation.enqueue({ type: 'research', technologyId: technology }, (result) => {
+        if (!result.ok) throw new Error(`Cannot buy ${technology}: ${result.reason}`);
+      });
+      simulation.applyCommands();
     } else {
       while (read().mode !== 'select') tools.cancel();
       tools.hover({ x: action.at[0], y: action.at[1] });
@@ -90,9 +97,12 @@ export function play(simulation: Simulation, report: (text: string) => void) {
     const minutes = (simulation.state.tick / TICKS_PER_MINUTE).toFixed(1);
     report(`${name}: built after ${minutes} minutes`);
   }
+  const last = ENGINE_STAGES.length;
   waitUntil(
-    () => simulation.engineProgress.stage === 4,
+    () => simulation.engineProgress.stage === last,
     () => `the last stage: ${JSON.stringify(simulation.engineProgress)}`,
   );
-  report(`Stage 4 complete after ${(simulation.state.tick / TICKS_PER_MINUTE).toFixed(1)} minutes`);
+  report(
+    `The last stage is complete after ${(simulation.state.tick / TICKS_PER_MINUTE).toFixed(1)} minutes`,
+  );
 }

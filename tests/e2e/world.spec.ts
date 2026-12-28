@@ -206,7 +206,7 @@ test('build, rotate, refuse, inspect and demolish, also while paused', async ({ 
   await page.mouse.click(700, 400);
   await expect(status).toContainText('Something is already here');
 
-  await page.getByRole('button', { name: 'Extractor' }).click();
+  await page.getByRole('button', { name: /^2 ?Extractor/ }).click();
   await page.mouse.move(400, 300);
   await expect(status).toContainText('such as iron ore, the light grey rocks');
 

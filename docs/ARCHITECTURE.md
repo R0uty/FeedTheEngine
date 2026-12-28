@@ -30,7 +30,8 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - **Render view** is a read-only view of the current state plus the previous belt positions, so Phaser can interpolate. The previous positions are how far each item moved in the last tick (`itemMovement`), which is derived and not saved.
 - **Links between belts and the power networks** are derived from the state and rebuilt when a building changes.
 - **Production rates** cover the last minute. They are sampled from the lifetime statistics and are neither state nor saved.
-- **HUD model** is a small summary (stock, rates, power, Engine progress, details of the selected building) copied into Zustand at most 5 times per second, and at once after an action of the player.
+- **HUD model** is a small summary (stock, rates, power, Engine progress, Insight, the next step of the guide, details of the selected building) copied into Zustand at most 5 times per second, and at once after an action of the player.
+- **The guide** (`src/simulation/guide.ts`) works out the next useful step from the state and the rates. It returns plain data; the words are in `src/ui/guideText.ts`. It keeps nothing and changes nothing. `src/app/steadyGuide.ts` holds back hints that waver, so that the line does not flicker.
 - **Tool model** says what the player is doing: the chosen tool, why the preview cannot be built, and the selected building. It comes from `src/game/tools.ts`, not from the simulation, and is published only when it changes, so it can follow a click at once.
 - **Saves model** lists the saves and any problem with them. It comes from `src/app/saveKeeper.ts` and is published after each change.
 - Commands, the HUD model, the tool model and the saves model are plain data, so the simulation can move to a Web Worker later. The render view would then need its own transfer format. Move only if profiling shows a need.
@@ -49,7 +50,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - Square integer grid. X grows east, Y grows south.
 - The view is top-down orthographic. Sprites are drawn at a slight angle, but logic and picking use the plain grid.
 - The first map is 256 x 256 tiles. The ground is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. Borders and deposits are mostly empty and use ordinary tile layers, which draw only what is in view. WebGL is required.
-- Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. A test pins the ground of seed 1, because changing the generator would move the ground under saved factories.
+- Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. Crystal is placed last and only on free ground, so it moved nothing. Tests pin the ground of several seeds, because changing the generator would move the ground under saved factories.
 - `WorldCamera` is the only place that converts between screen and world. Zoom levels are 0.25x, 0.5x, 1x and 2x.
 
 ## Pictures, effects and sound
@@ -58,12 +59,12 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - **Smoke, sparks and light keep no state.** `src/game/effects.ts` computes them for what is in view, and `ImagePool` reuses the images. Only the warmth of a fire, which rises and falls over 1.5 seconds, is remembered by the scene.
 - **The shape of a conveyor** follows from what feeds it and is worked out when a building changes.
 - **Sound** is played by `src/game/sound.ts` through one `AudioContext`, opened at the first click or key, as browsers demand. A worker computes the samples then, because the longest take over 30 ms. There is one loop per kind of machine, as loud as the number of them working in view, not one per machine. A pause and a hidden tab are silent.
-- **Volume** is a setting of the browser, kept in `localStorage` by `src/app/volumeStorage.ts` and not part of a save.
+- **Volume and the other settings** belong to the browser. `src/app/volumeStorage.ts` and `src/app/settingsStorage.ts` keep them in `localStorage`; they are not part of a save.
 
 ## Persistence
 
 - A save is `{ version, savedAt, state }`, as JSON text. `savedAt` is added outside the simulation. `src/saves/saveGame.ts` reads the version, runs the migrations and validates with Zod. `src/app/openSave.ts` then checks that the factory is possible and tries one tick on a copy.
-- **Changing the state** needs a higher `SAVE_VERSION` and a migration. So does changing the world generator for existing seeds. `tests/fixtures/save-v1.json` is never regenerated and must always open; add one such file for every version.
+- **Changing the state** needs a higher `SAVE_VERSION` and a migration. So does changing the world generator for existing seeds. The files `tests/fixtures/save-v*.json`, one for every version, are never regenerated and must always open.
 - Saves are records in IndexedDB (`src/saves/saveStore.ts`): three manual slots and three autosave slots. `src/app/saveKeeper.ts` decides what is opened and which slot is written.
 - **Autosave** runs every minute and when the tab is hidden, reloaded or closed, into the oldest autosave slot, and only if something changed. A browser that is closed altogether does not wait for IndexedDB, so a save made while the page is being hidden also goes to `localStorage`, and the next start moves it into its slot. If the browser crashes or is ended by force, up to a minute is lost.
 - **On start** the newest save is opened. One that cannot be opened is reported and moved out of its slot, so nothing overwrites it, and the next one is tried. Saves of a newer version are treated the same but not called damaged.
@@ -89,3 +90,4 @@ Profile before optimizing.
 | 2026-12-28 | The same factory with the art of Milestone 5, all rings in view at 0.25x, without the display limit. 1920 x 1080, Chromium, Radeon RX 9070 XT | Mean frame 3.9 ms, p95 4.5 ms, longest 5.8 ms. Before the art 2.5, 2.8 and 6.7 ms. 60 FPS allows 16.7 ms |
 | 2026-12-28 | Drawing a new game at 1280 x 720 without a graphics card (software rendering), Ryzen 7 9800X3D | 16 to 19 ms per frame. The three ground layers as GPU layers took 54 ms |
 | 2026-12-28 | Turning the state into text for a save, median of 50. Node 22, Ryzen 7 9800X3D | 0.08 ms for the stage 4 factory (51 KB), 1.7 ms for the benchmark factory (1 MB). The browser writes it in the background |
+| 2026-12-28 | The benchmark factory after Milestone 6, same computer. Tick in Node 22; frames as in the row for Milestone 5 | Tick mean 0.32 ms, p95 0.44 ms. Frame mean 4.0 ms, p95 4.5 ms, longest 6.9 ms |

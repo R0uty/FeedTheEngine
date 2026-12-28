@@ -27,6 +27,7 @@ interface State {
   nextId: number;
   buildings: BuildingState[]; // ascending ID; the Engine is ID 1, the Core ID 2
   statistics: Record<'extracted' | 'crafted' | 'consumed' | 'delivered', ItemCounts>;
+  technologies: TechnologyId[]; // bought with Insight, in that order
 }
 
 // Every building has these. x and y are the north-west tile of the footprint.
@@ -67,10 +68,17 @@ The code is in `src/simulation/state.ts`.
 
 Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_recipe`, `low_power`, `no_power` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
 
+## Progression
+
+- What is open follows from `engine.stage` and `technologies` (`src/data/progression.ts`) and is never stored. The same goes for Insight: what the completed stages gave, less what the technologies cost.
+- The command `research` buys a technology. It is refused if the technology is known or the Insight does not suffice.
+- Placing a building or choosing a recipe that is not open is refused with the reason `locked`. What already stands keeps working.
+- A technology that makes machines faster raises the work per tick to `floor(power * speedPercent / 100)`. One that makes coal last longer raises the energy of a piece at the moment it starts to burn.
+
 ## Machines
 
 - A craft starts when the machine is enabled, all inputs are present and the output buffer has room for the whole result. Inputs leave the buffer at the start but count as `consumed` in the statistics only when the craft completes.
-- Each tick adds 1000 to `progress`, or less under low power. The craft completes at `recipe.ticks * 1000`. The next craft may start in the same step; leftover progress is discarded.
+- Each tick adds 1000 to `progress`, less under low power and more with a technology. The craft completes at `recipe.ticks * 1000`. The next craft may start in the same step; leftover progress is discarded.
 - An input buffer accepts an item only if the recipe uses it, up to two crafts' worth. The output buffer holds up to two crafts' worth, and at least one craft.
 - Changing the recipe or demolishing returns all contents, including the inputs of an unfinished craft, to the Core. A furnace switches recipe by itself, but only when it is completely empty.
 - Extractors are machines with a recipe that has no inputs.

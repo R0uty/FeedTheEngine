@@ -20,9 +20,11 @@ interface Network {
 export const powerNeed = (machine: Pick<MachineState, 'type'>): number =>
   BUILDINGS[machine.type].machine?.powerKW ?? 0;
 
-const fuelEnergy = (item: ItemId): number => (ITEMS[item].fuelKJ ?? 0) * 1000;
+/** In joules. `percent` is what technologies make of it; 100 is normal. */
+const fuelEnergy = (item: ItemId, percent: number): number =>
+  (ITEMS[item].fuelKJ ?? 0) * 10 * percent;
 
-export const burns = (item: ItemId): boolean => fuelEnergy(item) > 0;
+export const burns = (item: ItemId): boolean => ITEMS[item].fuelKJ !== undefined;
 
 export function acceptFuel(generator: GeneratorState, item: ItemId): boolean {
   const held = itemEntries(generator.fuel).reduce((sum, [, count]) => sum + count, 0);
@@ -32,22 +34,27 @@ export function acceptFuel(generator: GeneratorState, item: ItemId): boolean {
 }
 
 /** What a generator could deliver in this tick, in joules. */
-function available({ energy, fuel }: GeneratorState): number {
+function available({ energy, fuel }: GeneratorState, percent: number): number {
   const stored = itemEntries(fuel).reduce(
-    (sum, [item, count]) => sum + count * fuelEnergy(item),
+    (sum, [item, count]) => sum + count * fuelEnergy(item, percent),
     energy,
   );
   return Math.min(GENERATOR_KW * JOULES_PER_KW, stored);
 }
 
-function burn(generator: GeneratorState, joules: number, statistics: Statistics): void {
+function burn(
+  generator: GeneratorState,
+  joules: number,
+  percent: number,
+  statistics: Statistics,
+): void {
   while (generator.energy < joules) {
     const [next] = itemEntries(generator.fuel);
     if (!next) throw new Error('A generator was asked for more energy than it has');
     const [item] = next;
     addItems(generator.fuel, item, -1);
     addItems(statistics.consumed, item, 1);
-    generator.energy += fuelEnergy(item);
+    generator.energy += fuelEnergy(item, percent);
   }
   generator.energy -= joules;
 }
@@ -60,11 +67,14 @@ export class PowerGrid {
   readonly #measured = new Map<Network, Measurement>();
   /** Pairs of connected poles, for drawing. */
   readonly lines: (readonly [PoleState, PoleState])[] = [];
+  readonly #fuelPercent: () => number;
 
   constructor(
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
+    fuelPercent: () => number,
   ) {
+    this.#fuelPercent = fuelPercent;
     const poles = buildings.filter((building) => building.type === 'power_pole');
     for (const [i, first] of poles.entries()) {
       for (const second of poles.slice(i + 1))
@@ -110,7 +120,7 @@ export class PowerGrid {
   #measure(network: Network): Measurement {
     const known = this.#measured.get(network);
     if (known) return known;
-    const measurement = measure(network);
+    const measurement = measure(network, this.#fuelPercent());
     this.#measured.set(network, measurement);
     return measurement;
   }
@@ -118,14 +128,15 @@ export class PowerGrid {
   /** Burns fuel for this tick and returns how well each machine is supplied, from 0 to 1000. */
   step(statistics: Statistics): (machine: MachineState) => number {
     const satisfaction = new Map<Network, number>();
+    const percent = this.#fuelPercent();
     for (const network of this.#networks) {
-      const { demand, supply, satisfied } = measure(network);
+      const { demand, supply, satisfied } = measure(network, percent);
       satisfaction.set(network, satisfied);
       let left = Math.min(demand, supply);
       for (const generator of network.generators) {
         if (left === 0) break;
-        const share = Math.min(left, available(generator));
-        burn(generator, share, statistics);
+        const share = Math.min(left, available(generator, percent));
+        burn(generator, share, percent, statistics);
         left -= share;
       }
     }
@@ -150,7 +161,7 @@ export class PowerGrid {
     let left = Math.min(demand, supply);
     for (const generator of network.generators) {
       if (left === 0) return false;
-      const share = Math.min(left, available(generator));
+      const share = Math.min(left, available(generator, this.#fuelPercent()));
       if (generator.id === id) return share > 0;
       left -= share;
     }
@@ -187,12 +198,12 @@ interface Measurement {
   satisfied: number;
 }
 
-function measure({ generators, machines }: Network): Measurement {
+function measure({ generators, machines }: Network, percent: number): Measurement {
   let demand = 0;
   for (const machine of machines)
     if (machine.enabled && machine.crafting) demand += powerNeed(machine) * JOULES_PER_KW;
   let supply = 0;
-  for (const generator of generators) supply += available(generator);
+  for (const generator of generators) supply += available(generator, percent);
   const satisfied =
     demand > 0
       ? Math.min(FULL, Math.floor((FULL * supply) / demand))

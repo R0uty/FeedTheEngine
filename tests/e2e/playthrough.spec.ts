@@ -1,12 +1,18 @@
 import { expect, test } from '@playwright/test';
 import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
-import { BUILDABLE_TYPES, type BuildableType, type Rotation } from '../../src/shared/building';
+import { TECHNOLOGIES } from '../../src/data/technologies';
+import {
+  BUILD_KEYS,
+  BUILDABLE_TYPES,
+  type BuildableType,
+  type Rotation,
+} from '../../src/shared/building';
 import { PLAYTHROUGH, type Action } from '../playthrough';
 import { dragWorld, openGame, START, TILE } from './helpers';
 
 // A whole game at 4x speed takes several minutes, so it only runs with `npm run test:playthrough`.
-test('a whole game with the mouse, to the end of stage 4 @slow', async ({ page }) => {
+test('a whole game with the mouse, to the end of the last stage @slow', async ({ page }) => {
   test.setTimeout(20 * 60_000);
   const problems = await openGame(page);
   const view = { width: 1600, height: 1000 };
@@ -30,7 +36,8 @@ test('a whole game with the mouse, to the end of stage 4 @slow', async ({ page }
   let tool: BuildableType | null = null;
   let rotation: Rotation = 0;
   const choose = async (what: BuildableType) => {
-    if (tool !== what) await page.keyboard.press(String((BUILDABLE_TYPES.indexOf(what) + 1) % 10));
+    if (tool !== what)
+      await page.keyboard.press(BUILD_KEYS[BUILDABLE_TYPES.indexOf(what)]?.toLowerCase() ?? '');
     tool = what;
   };
   /** Drags, or tries again a little later while the Core cannot pay. */
@@ -65,6 +72,12 @@ test('a whole game with the mouse, to the end of stage 4 @slow', async ({ page }
       const offset = Math.floor((BUILDINGS[action.what].size - 1) / 2);
       const tile = [action.at[0] + offset, action.at[1] + offset] as const;
       await drag(tile, tile);
+    } else if (action.do === 'research') {
+      const insight = page.getByRole('button', { name: /^Insight/ });
+      await insight.click();
+      const { name } = TECHNOLOGIES[action.technology];
+      await page.getByRole('button', { name: `${name} for` }).click();
+      await insight.click();
     } else {
       await page.keyboard.press('Escape');
       tool = null;
@@ -73,7 +86,7 @@ test('a whole game with the mouse, to the end of stage 4 @slow', async ({ page }
     }
   };
 
-  const engine = page.getByRole('button', { name: 'The Engine' });
+  const engine = page.getByRole('button', { name: 'The Engine', exact: true });
   const started = Date.now();
   const log = (text: string) => {
     console.log(`${((Date.now() - started) / 1000).toFixed(0)} s: ${text}`);
@@ -87,7 +100,7 @@ test('a whole game with the mouse, to the end of stage 4 @slow', async ({ page }
     await page.screenshot({ path: `test-results/playthrough-${name.replaceAll(' ', '-')}.png` });
   }
   await expect(engine).toContainText('The Engine is not satisfied', { timeout: 600_000 });
-  log('stage 4 complete');
+  log('the last stage is complete');
   await page.screenshot({ path: 'test-results/playthrough-end.png' });
   expect(problems).toEqual([]);
 });

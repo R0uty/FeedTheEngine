@@ -5,15 +5,19 @@ import { Sound } from '../game/sound';
 import { Tools } from '../game/tools';
 import { openSaveStore, type SaveStore } from '../saves/saveStore';
 import type { SaveNotice } from '../shared/savesModel';
+import type { Settings, SettingsControls } from '../shared/settings';
+import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { Simulation } from '../simulation/simulation';
 import { Hud } from '../ui/Hud';
 import { useHudStore } from '../ui/hudStore';
 import { useSavesStore } from '../ui/savesStore';
+import { useSettingsStore } from '../ui/settingsStore';
 import { useToolStore } from '../ui/toolStore';
 import { useVolumeStore } from '../ui/volumeStore';
 import { GameLoop } from './gameLoop';
 import { SaveKeeper } from './saveKeeper';
+import { loadSettings, storeSettings } from './settingsStorage';
 import { isOnlyTab } from './tabLock';
 import { loadVolume, storeVolume } from './volumeStorage';
 import './styles.css';
@@ -90,6 +94,26 @@ const volume: VolumeControls = {
     storeVolume(siteData, useVolumeStore.getState());
   },
 };
+const applySettings = (settings: Settings) => {
+  useSettingsStore.setState(settings);
+  // All sizes of the HUD are given in `rem`, so they follow this one.
+  document.documentElement.style.fontSize = `${settings.interfaceSize}%`;
+};
+applySettings(loadSettings(siteData));
+const settings: SettingsControls = {
+  change(change) {
+    applySettings({ ...useSettingsStore.getState(), ...change });
+    storeSettings(siteData, useSettingsStore.getState());
+  },
+};
+const research: ResearchControls = {
+  research(technologyId) {
+    simulation.enqueue({ type: 'research', technologyId }, ({ ok }) => {
+      sound.play(ok ? 'place' : 'refuse', 0.7);
+      loop.publishNow();
+    });
+  },
+};
 const tools: Tools = new Tools(
   simulation,
   (model) => {
@@ -106,10 +130,18 @@ const game = createWorldView({
   tools,
   togglePause: () => loop.togglePause(),
   tickFraction: () => loop.tickFraction,
+  settings: () => useSettingsStore.getState(),
 });
 createRoot(requireElement('hud')).render(
   <StrictMode>
-    <Hud clock={loop} tools={tools} saves={keeper} volume={volume} />
+    <Hud
+      clock={loop}
+      tools={tools}
+      saves={keeper}
+      volume={volume}
+      settings={settings}
+      research={research}
+    />
   </StrictMode>,
 );
 

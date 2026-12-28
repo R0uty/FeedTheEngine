@@ -18,7 +18,13 @@ const TICKS_PER_SECOND = 20;
 /** Work on a craft that one tick at full power does. */
 const FULL = 1000;
 /** Pictures for one round of each machine. */
-const FRAMES = { extractor: 12, furnace: 6, assembler: 16, arc_furnace: 6 } as const;
+const FRAMES = {
+  extractor: 12,
+  furnace: 6,
+  assembler: 16,
+  arc_furnace: 6,
+  deep_extractor: 12,
+} as const;
 const GENERATOR_FRAMES = 6;
 const BELT_FRAMES = 16;
 const STORAGE_LEVELS = 4;

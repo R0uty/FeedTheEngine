@@ -78,6 +78,21 @@ export function box([x0, y0, z0]: Vec, [x1, y1, z1]: Vec, material: Material, ro
   };
 }
 
+/** An upright splinter with four flat faces and a point. */
+export function splinter([cx, cy, z0]: Vec, radius: number, z1: number, material: Material): Part {
+  // Straight for a while, then to a point.
+  const shoulder = z0 + (z1 - z0) * 0.55;
+  return {
+    material,
+    bounds: [cx - radius, cy - radius, z0, cx + radius, cy + radius, z1],
+    distance: (x, y, z) => {
+      const reach = z < shoulder ? radius : (radius * (z1 - z)) / (z1 - shoulder);
+      const side = (Math.abs(x - cx) + Math.abs(y - cy) - reach) * 0.62;
+      return Math.max(side, z0 - z, z - z1);
+    },
+  };
+}
+
 /** An upright cylinder or, with a different radius at the top, a cone. */
 export function column(
   [cx, cy, z0]: Vec,

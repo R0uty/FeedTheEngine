@@ -17,11 +17,17 @@ type Point = readonly [number, number];
 
 export const PLENTY: ItemCounts = Object.fromEntries(ITEM_IDS.map((item) => [item, 1_000_000]));
 
-/** A new game whose Core can pay for anything, for tests that are not about costs. */
-export function sandbox(): Simulation {
+/**
+ * A game whose Core can pay for anything, for tests that are not about costs. All stages are complete
+ * unless said otherwise, so that every building is open.
+ */
+export function sandbox(stage = ENGINE_STAGES.length, stock = PLENTY): Simulation {
   return editState(new Simulation(SEED), (state) => {
-    for (const building of state.buildings)
-      if (building.type === 'core') building.stock = { ...PLENTY };
+    if (stage > 0) state.technologies = ['storage'];
+    for (const building of state.buildings) {
+      if (building.type === 'core') building.stock = { ...stock };
+      if (building.type === 'engine') building.stage = stage;
+    }
   });
 }
 

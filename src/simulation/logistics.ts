@@ -4,6 +4,7 @@ import { addItems, itemEntries, type ItemId } from '../shared/items';
 import { ahead, inputPorts, outputPort } from '../world/ports';
 import { engineRoomFor, feedEngine } from './engine';
 import { acceptItem, usesItem } from './machines';
+import { RECIPES } from '../data/recipes';
 import { acceptFuel, burns } from './power';
 import type {
   BuildingState,
@@ -59,6 +60,8 @@ interface Buffer extends Source {
 
 /** The output of a machine or storage. */
 interface Outlet extends Source {
+  /** What comes out of it, even if nothing is there now. */
+  gives(): ItemId | null;
   readonly into: Target;
   remove(): void;
 }
@@ -160,6 +163,21 @@ export class LogisticsNetwork {
   buffers(id: number): readonly Buffer[] {
     const buffer = this.#splitters.get(id);
     return buffer ? [buffer] : (this.#junctions.get(id) ?? []);
+  }
+
+  /** Whether conveyors carry an item to such a building now. */
+  isTravelling(item: ItemId, to: (receiver: BuildingState) => boolean): boolean {
+    const from: (Target | null)[] = [];
+    for (const { belt, out } of this.#belts.values())
+      if (belt.items.some((entry) => entry.item === item)) from.push(out);
+    for (const buffer of this.#bufferOrder) if (buffer.ready() === item) from.push(...buffer.outs);
+    return leadsTo(from, item, to);
+  }
+
+  /** Whether conveyors link something that gives an item to such a building. */
+  isLinked(item: ItemId, to: (receiver: BuildingState) => boolean): boolean {
+    const from = this.#outlets.filter((outlet) => outlet.gives() === item).map(({ into }) => into);
+    return leadsTo(from, item, to);
   }
 
   /**
@@ -306,13 +324,18 @@ function junctionLane(state: JunctionState, direction: Rotation): Buffer {
 
 function outletOf(building: BuildingState): Omit<Outlet, 'into'> | null {
   if (building.type === 'storage') {
-    return { ready: () => building.items[0] ?? null, remove: () => void building.items.shift() };
+    return {
+      ready: () => building.items[0] ?? null,
+      gives: () => building.items[0] ?? null,
+      remove: () => void building.items.shift(),
+    };
   }
   if (!isMachineType(building.type)) return null;
   const machine = building as MachineState;
   const ready = () => itemEntries(machine.output)[0]?.[0] ?? null;
   return {
     ready,
+    gives: () => RECIPES[machine.recipeId ?? '']?.output.item ?? null,
     remove() {
       const item = ready();
       if (item) addItems(machine.output, item, -1);
@@ -384,6 +407,30 @@ function receive(receiver: Receiver, item: ItemId, statistics: Statistics): bool
     default:
       return acceptItem(receiver, item);
   }
+}
+
+/** Follows the item downstream from some places, until it meets such a building. */
+function leadsTo(
+  from: readonly (Target | null)[],
+  item: ItemId,
+  to: (receiver: BuildingState) => boolean,
+): boolean {
+  const seen = new Set<BeltNode | Buffer>();
+  const stack = [...from];
+  while (stack.length > 0) {
+    const target = stack.pop();
+    if (!target) continue;
+    if (target.kind === 'receiver') {
+      if (to(target.receiver) && wants(target, item)) return true;
+      continue;
+    }
+    const place = target.kind === 'belt' ? target.node : target.buffer;
+    if (seen.has(place)) continue;
+    seen.add(place);
+    if (target.kind === 'belt') stack.push(target.node.out);
+    else stack.push(...target.buffer.outs);
+  }
+  return false;
 }
 
 /** Whether a target takes the item, now or later. */

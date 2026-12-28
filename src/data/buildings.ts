@@ -111,6 +111,16 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       cost: { stone: 20, cog: 10, relay: 10 },
       machine: { recipeFrom: 'first_item', powerKW: 300 },
     },
+    deep_extractor: {
+      name: 'Deep Extractor',
+      description: 'Drills for Crystal, far from the Engine. All nine tiles must cover it.',
+      category: 'production',
+      size: 3,
+      placement: 'deposit',
+      ports: { inputs: [], output: 1 },
+      cost: { steel: 20, cog: 20, relay: 10 },
+      machine: { recipeFrom: 'deposit', powerKW: 300 },
+    },
     generator: {
       name: 'Generator',
       description: 'Burns coal for up to 900 kW, only as much as is used.',

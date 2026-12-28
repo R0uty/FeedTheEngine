@@ -52,13 +52,13 @@ function hasRoomForOutput(machine: ReadonlyMachine, { output }: Recipe): boolean
   return (machine.output[output.item] ?? 0) + output.count <= output.count * BUFFERED_CRAFTS;
 }
 
-/** `power` is how well the machine is supplied, from 0 to 1000. */
-export function stepMachine(machine: MachineState, statistics: Statistics, power: number): void {
+/** `work` is what the machine gets done in this tick: 1000 at full power and normal speed. */
+export function stepMachine(machine: MachineState, statistics: Statistics, work: number): void {
   const recipe = recipeOf(machine);
   if (!machine.enabled || !recipe) return;
 
   if (machine.crafting) {
-    machine.progress += power;
+    machine.progress += work;
     if (machine.progress < recipe.ticks * FULL) return;
     machine.crafting = false;
     machine.progress = 0;

@@ -2,15 +2,22 @@ import { z } from 'zod';
 import { MACHINE_TYPES } from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
 import type { SaveProblem } from '../shared/savesModel';
+import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { SimulationState } from '../simulation/simulation';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
 /** Each turns a save of its version into one of the next version. */
-const MIGRATIONS: Migrations = {};
+const MIGRATIONS: Migrations = {
+  // Technologies came with Milestone 6. What the completed stages give follows from their number.
+  1: (save) => {
+    const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
+    return { ...save, state: { ...state, technologies: [] } };
+  },
+};
 
 const whole = z.number().int().nonnegative();
 const counts = z.partialRecord(z.enum(ITEM_IDS), whole);
@@ -68,6 +75,7 @@ const stateSchema: z.ZodType<SimulationState> = z
     seed: z.number().int(),
     nextId: whole,
     buildings: z.array(building),
+    technologies: z.array(z.enum(TECHNOLOGY_IDS)),
     statistics: z.strictObject({
       extracted: counts,
       crafted: counts,

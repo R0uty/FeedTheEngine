@@ -8,6 +8,7 @@ import { generateWorld } from '../../src/world/generateWorld';
 import { engineOf, SEED, ticks, type EditableState } from './factory';
 
 const V1 = readFileSync('tests/fixtures/save-v1.json', 'utf8');
+const V2 = readFileSync('tests/fixtures/save-v2.json', 'utf8');
 
 /** The stored factory with a change that JSON can still express. */
 function edited(edit: (state: EditableState) => void): string {
@@ -17,7 +18,7 @@ function edited(edit: (state: EditableState) => void): string {
 }
 
 describe('saves of earlier versions', () => {
-  // Never regenerate this file. If a change breaks the test, add a migration.
+  // Never regenerate these files. If a change breaks a test, add a migration.
   test('a stage 4 factory saved by version 1 still opens and runs', () => {
     const simulation = openSave(V1);
     expect(engineOf(simulation).stage).toBe(4);
@@ -26,14 +27,44 @@ describe('saves of earlier versions', () => {
     expect(engineOf(simulation).totals.steel).toBeGreaterThan(before);
   });
 
+  test('a finished game saved by version 2 still opens and runs', () => {
+    const simulation = openSave(V2);
+    expect(engineOf(simulation).stage).toBe(6);
+    expect(simulation.state.technologies).toHaveLength(4);
+    const before = engineOf(simulation).totals.resonator ?? 0;
+    ticks(simulation, 1200);
+    expect(engineOf(simulation).totals.resonator).toBeGreaterThan(before);
+  });
+
+  test('a save of version 1 has the unlocks and the Insight of its stages', () => {
+    const simulation = openSave(V1);
+    expect(simulation.state.technologies).toEqual([]);
+    expect(simulation.insight).toBe(6);
+    expect(simulation.engineProgress.stage).toBe(4);
+    expect(simulation.engineProgress.demand.map(({ item }) => item)).toEqual(['steel', 'crystal']);
+  });
+
   // Saves hold only the seed. If this changes, factories may stand on different ground.
-  test('the ground of a saved seed never changes', () => {
-    const world = generateWorld(SEED);
+  test.each([
+    [SEED, '21bfe48753711f8d'],
+    [2, '0b45654d81cac859'],
+    [7, 'cc2f7aa7c7355bdf'],
+    [42, '6f92527d7512dcfa'],
+    [7919, 'e5451a9edb744a06'],
+    [123456789, '7e209cfadcdd7985'],
+    [4294967295, '51c46ced55eda7eb'],
+  ])('the ground of seed %i never changes', (seed, ground) => {
+    const world = generateWorld(seed);
+    // Crystal came later and may only lie where there was nothing.
+    const depositAt = (x: number, y: number) => {
+      const deposit = world.depositAt(x, y);
+      return deposit === 'crystal' ? null : deposit;
+    };
     let text = '';
     for (let y = 0; y < world.size; y++)
       for (let x = 0; x < world.size; x++)
-        text += (world.terrainAt(x, y)?.[0] ?? '') + (world.depositAt(x, y) ?? '-');
-    expect(createHash('sha256').update(text).digest('hex').slice(0, 16)).toBe('21bfe48753711f8d');
+        text += (world.terrainAt(x, y)?.[0] ?? '') + (depositAt(x, y) ?? '-');
+    expect(createHash('sha256').update(text).digest('hex').slice(0, 16)).toBe(ground);
   });
 
   test('migrations run in order, from the version of the save', () => {
@@ -78,6 +109,10 @@ describe('saves that cannot be opened', () => {
     [
       "another machine's recipe",
       edited((state) => Object.assign(first(state, 'furnace'), { recipeId: 'assemble_cog' })),
+    ],
+    [
+      'a technology that costs more Insight than there was',
+      serializeSave({ ...new Simulation(SEED).state, technologies: ['storage'] }, 0),
     ],
     ['a building off the map', edited((state) => (first(state, 'splitter').x = 5000))],
     [

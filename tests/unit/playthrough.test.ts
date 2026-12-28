@@ -4,7 +4,7 @@ import { Simulation } from '../../src/simulation/simulation';
 import { play, TICKS_PER_MINUTE } from '../play';
 import { engineOf, expectAccountsToBalance, hash, SEED, ticks } from './factory';
 
-test('a player gets from the starting stock to the end of stage 4', () => {
+test('a player gets from the starting stock to the end of the last stage', () => {
   const simulation = new Simulation(SEED);
   const log: string[] = [];
   try {
@@ -41,8 +41,8 @@ test('a player gets from the starting stock to the end of stage 4', () => {
   }
 
   // The factory runs on: the Engine still eats after its last stage.
-  const before = engineOf(simulation).totals.steel ?? 0;
+  const before = engineOf(simulation).totals.resonator ?? 0;
   ticks(simulation, TICKS_PER_MINUTE);
-  expect(engineOf(simulation).totals.steel).toBeGreaterThan(before);
+  expect(engineOf(simulation).totals.resonator).toBeGreaterThan(before);
   console.info(log.join('\n'));
 });

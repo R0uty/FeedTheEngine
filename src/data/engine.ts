@@ -1,11 +1,15 @@
 import { z } from 'zod';
 import { ITEM_IDS } from '../shared/items';
+import { opensSchema } from './opens';
 import { RECIPES } from './recipes';
-import { DEPOSIT_RESOURCES, type DepositResource } from './resources';
+import { BASIC_DEPOSITS, type BasicDeposit } from './resources';
 
 const stageSchema = z.strictObject({
   name: z.string().min(1),
   demand: z.partialRecord(z.enum(ITEM_IDS), z.number().int().positive()),
+  /** Given when the stage is complete: whatever the next one needs. */
+  opens: opensSchema,
+  insight: z.number().int().positive(),
 });
 
 export type EngineStage = z.infer<typeof stageSchema>;
@@ -15,16 +19,38 @@ export const ENGINE_STAGES: readonly EngineStage[] = z
   .array(stageSchema)
   .min(1)
   .parse([
-    { name: 'Ignition', demand: { iron_plate: 100 } },
-    { name: 'First Hunger', demand: { iron_plate: 300, copper_plate: 200 } },
-    { name: 'The Mechanism', demand: { cog: 150, relay: 150 } },
-    { name: 'Iron Will', demand: { steel: 300 } },
+    {
+      name: 'Ignition',
+      demand: { iron_plate: 100 },
+      opens: { buildings: ['splitter', 'junction'] },
+      insight: 1,
+    },
+    {
+      name: 'First Hunger',
+      demand: { iron_plate: 300, copper_plate: 200 },
+      opens: { buildings: ['generator', 'power_pole', 'assembler'] },
+      insight: 1,
+    },
+    {
+      name: 'The Mechanism',
+      demand: { cog: 150, relay: 150 },
+      opens: { buildings: ['arc_furnace'] },
+      insight: 2,
+    },
+    {
+      name: 'Iron Will',
+      demand: { steel: 300 },
+      opens: { buildings: ['deep_extractor'], recipes: ['assemble_resonator'] },
+      insight: 2,
+    },
+    { name: 'The Deep', demand: { crystal: 200, steel: 100 }, opens: {}, insight: 2 },
+    { name: 'Resonance', demand: { resonator: 150, relay: 150 }, opens: {}, insight: 2 },
   ]);
 
 /** The ore that the first stage is made from. */
-export function firstOre(): DepositResource {
+export function firstOre(): BasicDeposit {
   const demand = ENGINE_STAGES[0]?.demand ?? {};
-  const ore = DEPOSIT_RESOURCES.find((resource) =>
+  const ore = BASIC_DEPOSITS.find((resource) =>
     Object.values(RECIPES).some(
       ({ inputs, output }) => inputs[resource] !== undefined && demand[output.item] !== undefined,
     ),

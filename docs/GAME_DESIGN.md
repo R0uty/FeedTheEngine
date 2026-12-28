@@ -10,7 +10,7 @@ All numbers are **starting values for playtesting**, chosen for simple ratios. C
 4. **Freedom.** Goals say what to deliver, never how to build it.
 5. **Oppressive atmosphere.** The world provides it; the interface stays clear.
 
-## Resources (Milestones 2 and 3)
+## Resources
 
 | ID | Name | Source |
 |---|---|---|
@@ -23,8 +23,10 @@ All numbers are **starting values for playtesting**, chosen for simple ratios. C
 | `cog` | Cog | Assembler |
 | `relay` | Relay | Assembler |
 | `steel` | Steel | Arc Furnace |
+| `crystal` | Crystal | Deep Extractor |
+| `resonator` | Resonator | Assembler |
 
-Crystal arrives in Milestone 6. Soul Essence, Refined Essence and Soulsteel arrive in Milestone 7. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by the power network.
+Soul Essence, Refined Essence and Soulsteel arrive in Milestone 7. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by the power network.
 
 Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava. Nothing can be built on lava; ash and rock differ only in looks. Deposits never run out, so a working factory is never stopped by the map.
 
@@ -40,6 +42,9 @@ Each definition has an ID, name, description, icon reference and category. The g
 | 1 cog | 2 iron plate | Assembler | 40 | 30 |
 | 1 relay | 1 iron plate, 2 copper plate | Assembler | 40 | 30 |
 | 1 steel | 3 iron plate, 1 coal | Arc Furnace | 80 | 15 |
+| 1 crystal | none | Deep Extractor | 60 | 20 |
+| 1 resonator | 2 crystal, 1 steel | Assembler | 80 | 15 |
+| 3 cog | 1 steel | Assembler | 80 | 45 |
 
 One extractor supplies one furnace. One belt carries the output of ten.
 
@@ -47,7 +52,7 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 
 ## Buildings
 
-| Building | Size | Power | Cost | From |
+| Building | Size | Power | Cost | Milestone |
 |---|---|---|---|---|
 | Conveyor | 1 x 1 | none | 1 iron plate | M2 |
 | Extractor | 2 x 2 | none | 10 iron plate, 5 stone | M2 |
@@ -59,10 +64,12 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 | Power Pole | 1 x 1 | none | 1 iron plate, 1 copper plate | M3 |
 | Assembler | 3 x 3 | 150 kW | 20 iron plate, 10 copper plate | M3 |
 | Arc Furnace | 3 x 3 | 300 kW | 20 stone, 10 cog, 10 relay | M3 |
+| Deep Extractor | 3 x 3 | 300 kW | 20 steel, 20 cog, 10 relay | M6 |
 | The Core | 4 x 4 | none | pre-placed | M3 |
 | The Engine | 8 x 8 | none | pre-placed | M2 |
 
 - **Extractor:** one building for all basic deposits. All four tiles must cover the same resource, which decides what it extracts.
+- **Deep Extractor:** the same for Crystal, which the Extractor cannot reach. All nine tiles must cover it.
 - **Storage:** holds 200 items of any type, first in, first out. It is a buffer and does not supply construction.
 - **Generator:** one coal holds 3,600 kJ, so full load burns 15 coal per minute. One coal extractor supports two generators.
 - **Power Pole:** connects to poles up to 7 tiles away along each axis and serves buildings touching the 5 x 5 area around it. All poles that could serve the same building are therefore connected, so a building never belongs to two networks.
@@ -83,22 +90,43 @@ Everything is built from **the Core**, the manufactorum's surviving heart. It st
 
 The Engine stands in the centre of the map and is fed by belts from any side. It cannot be demolished. The game opens on a view of the Engine, the Core and the ore the first stage needs. It accepts items the current stage still needs and refuses others, which creates backpressure. After the last available stage it accepts any item from earlier stages and keeps a lifetime total, so the factory never stalls.
 
-| Stage | Demand | From |
-|---|---|---|
-| 1. Ignition | 100 iron plate | M2 |
-| 2. First Hunger | 300 iron plate, 200 copper plate | M3 |
-| 3. The Mechanism | 150 cog, 150 relay | M3 |
-| 4. Iron Will | 300 steel | M3 |
+| Stage | Demand | Opens when complete | Insight |
+|---|---|---|---|
+| (start) | | Conveyor, Extractor, Furnace | |
+| 1. Ignition | 100 iron plate | Splitter, Junction | 1 |
+| 2. First Hunger | 300 iron plate, 200 copper plate | Generator, Power Pole, Assembler | 1 |
+| 3. The Mechanism | 150 cog, 150 relay | Arc Furnace | 2 |
+| 4. Iron Will | 300 steel | Deep Extractor, the resonator recipe | 2 |
+| 5. The Deep | 200 crystal, 100 steel | | 2 |
+| 6. Resonance | 150 resonator, 150 relay | | 2 |
 
-Each stage must visibly and audibly change the Engine. Stages 1 to 4 have no unlocks until Milestone 6; before that, all buildings are available.
+Each stage must visibly and audibly change the Engine.
 
 There is no penalty for feeding slowly.
 
-## Progression and research (Milestone 6)
+## Progression and research
 
-Feeding **is** the research system. Each completed stage grants Insight, spent in a small technology tree on buildings, recipes and upgrades. There is no separate science item or lab.
+Feeding **is** the research system. There is no separate science item or lab.
 
-Milestone 6 adds the tree, building gates, Crystal (from a powered Deep Extractor), and more stages. Write their numbers here before implementing them.
+- **A completed stage opens what the next one needs,** free of charge. If that cost Insight, a player could spend it on something else and be stuck. A test proves that every stage can be reached without any technology.
+- **Insight buys extras.** The stages give 10 in total, exactly what all technologies cost, so in the end nothing is missed. Until then the order is the player's choice.
+
+| Technology | Insight | Effect |
+|---|---|---|
+| Storage | 1 | Opens the Storage |
+| Cast Cogs | 1 | Opens the recipe 1 steel to 3 cogs |
+| Sharper Drills | 2 | Extractors and Deep Extractors work 50% faster |
+| Hotter Fires | 2 | Furnaces work 50% faster |
+| Tighter Gears | 2 | Assemblers and Arc Furnaces work 50% faster, for the same power |
+| Slow Burning | 2 | Coal gives 50% more energy |
+
+A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instead of 60 and 54 instead of 80.
+
+**Crystal** lies in two deposits, 40 to 60 tiles from the centre, on opposite sides of the map. Both can always be reached over land. The distance is the challenge: a long conveyor and a long power line.
+
+**Guided start.** One line above the build bar names the next useful step. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. It can be switched off, and nothing else waits for it.
+
+**Settings:** volume, interface size, camera speed, calmer effects and the guide. They belong to the browser, not to a save.
 
 ## Later systems
 
@@ -126,7 +154,7 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 |---|---|
 | WASD / arrows, middle-drag | Move the camera |
 | Wheel | Zoom towards the pointer |
-| 1 to 9, 0 | Choose a building |
+| 1 to 9, 0, E | Choose a building |
 | R / Shift+R | Rotate, or flip the bend while drawing |
 | Left click / drag | Place or select / draw a belt line |
 | Right click, Esc | Step back: stop the drag, put the tool away, clear the selection |

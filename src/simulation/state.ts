@@ -1,8 +1,9 @@
 import type { BuildingType, MachineType, Rotation } from '../shared/building';
 import type { ItemCounts, ItemId } from '../shared/items';
+import type { TechnologyId } from '../shared/technology';
 
 // The state is plain JSON-serializable data. Its shape is documented in docs/SIMULATION.md.
-// Changing it requires a new save version once saves are stored (Milestone 4).
+// Changing it requires a new save version in src/saves.
 
 interface Base<T extends BuildingType> {
   id: number;
@@ -108,5 +109,7 @@ export interface State {
   nextId: number;
   /** In ascending ID order. */
   buildings: BuildingState[];
+  /** Bought with Insight, oldest first. What the stages give is not stored, as it follows from them. */
+  technologies: TechnologyId[];
   statistics: Statistics;
 }

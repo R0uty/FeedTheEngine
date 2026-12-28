@@ -1,12 +1,24 @@
 import { BUILDINGS, STARTING_STOCK } from '../data/buildings';
+import {
+  fuelPercent,
+  insightLeft,
+  isBuildingOpen,
+  isRecipeOpen,
+  speedPercent,
+  type Progress,
+} from '../data/progression';
 import { extractionRecipe, RECIPES } from '../data/recipes';
-import { isMachineType, type Placement, type Tile } from '../shared/building';
+import { TECHNOLOGIES } from '../data/technologies';
+import { isMachineType, MACHINE_TYPES, type Placement, type Tile } from '../shared/building';
 import type { EngineProgress, Inspection, ItemCount, ItemRate, PowerSummary } from '../shared/hud';
+import type { GuideStep } from '../shared/guide';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
+import { isTechnologyId } from '../shared/technology';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
 import { checkPlacements, footprint, placementCost, type PlacementCheck } from '../world/placement';
 import { contentsOf } from './contents';
 import { advanceEngine, engineProgress } from './engine';
+import { nextStep } from './guide';
 import { inspectBuilding, toList } from './inspect';
 import { LogisticsNetwork } from './logistics';
 import { stepMachine } from './machines';
@@ -20,11 +32,23 @@ export type Command =
   | { type: 'remove_building'; id: number }
   | { type: 'set_enabled'; id: number; enabled: boolean }
   /** Only for machines whose recipe the player chooses. */
-  | { type: 'set_recipe'; id: number; recipeId: string };
+  | { type: 'set_recipe'; id: number; recipeId: string }
+  /** Buys a technology with Insight. */
+  | { type: 'research'; technologyId: string };
 
 export type CommandResult =
   | PlacementCheck
-  | { ok: false; reason: 'not_found' | 'not_removable' | 'not_a_machine' | 'wrong_recipe' };
+  | {
+      ok: false;
+      reason:
+        | 'not_found'
+        | 'not_removable'
+        | 'not_a_machine'
+        | 'wrong_recipe'
+        | 'locked'
+        | 'already_known'
+        | 'not_enough_insight';
+    };
 
 type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 
@@ -65,7 +89,7 @@ export class Simulation {
     if (!engine || !core) throw new Error('The state has no Engine or no Core');
     this.#engine = engine;
     this.#core = core;
-    this.#meter.watch(this.#state);
+    this.#meter.watch(this.#state, this.#core.stock);
   }
 
   get state(): SimulationState {
@@ -79,6 +103,34 @@ export class Simulation {
 
   get engineProgress(): EngineProgress {
     return engineProgress(this.#engine);
+  }
+
+  /** Completed stages and bought technologies. They decide what the player may use. */
+  get progress(): Progress {
+    return { stage: this.#engine.stage, technologies: this.#state.technologies };
+  }
+
+  /** What is left to spend on technologies. */
+  get insight(): number {
+    return insightLeft(this.progress);
+  }
+
+  /** What a player who wants advice should do next. */
+  get guide(): GuideStep {
+    return nextStep({
+      state: this.#state,
+      world: this.world,
+      engine: this.#engine,
+      core: this.#core,
+      progress: this.progress,
+      insight: this.insight,
+      shortage: this.power?.shortage ?? false,
+      lastMinute: (item) => this.#meter.lastMinute(item),
+      powerOf: (id) => this.powerOf(id),
+      buildingAt: (x, y) => this.#at(x, y),
+      isTravelling: (item, to) => this.#links.isTravelling(item, to),
+      isLinked: (item, to) => this.#links.isLinked(item, to),
+    });
   }
 
   /** What the Core holds. */
@@ -128,7 +180,14 @@ export class Simulation {
 
   /** What `place_buildings` would answer now, for previews. */
   checkPlacements(placements: readonly Placement[]): PlacementCheck {
-    return checkPlacements(this.world, this.buildingAt, this.#core.stock, placements);
+    const { progress } = this;
+    return checkPlacements(
+      this.world,
+      this.buildingAt,
+      this.#core.stock,
+      (type) => isBuildingOpen(type, progress),
+      placements,
+    );
   }
 
   /** What `place_buildings` would take from the Core. Negative where a refund is higher. */
@@ -156,14 +215,18 @@ export class Simulation {
     this.applyCommands();
     const { buildings, statistics } = this.#state;
     const powerOf = this.#grid.step(statistics);
+    const { progress } = this;
+    const speed = new Map(MACHINE_TYPES.map((type) => [type, speedPercent(type, progress)]));
     for (const building of buildings) {
-      if (isMachine(building)) stepMachine(building, statistics, powerOf(building));
+      if (!isMachine(building)) continue;
+      const work = Math.floor((powerOf(building) * (speed.get(building.type) ?? 100)) / 100);
+      stepMachine(building, statistics, work);
     }
     this.#links.step(statistics);
     advanceEngine(this.#engine);
     this.#state.tick += 1;
     this.#grid.forget();
-    this.#meter.watch(this.#state);
+    this.#meter.watch(this.#state, this.#core.stock);
   }
 
   get #links(): LogisticsNetwork {
@@ -172,7 +235,11 @@ export class Simulation {
   }
 
   get #grid(): PowerGrid {
-    this.#power ??= new PowerGrid(this.#state.buildings, (x, y) => this.#at(x, y));
+    this.#power ??= new PowerGrid(
+      this.#state.buildings,
+      (x, y) => this.#at(x, y),
+      () => fuelPercent(this.progress),
+    );
     return this.#power;
   }
 
@@ -211,6 +278,7 @@ export class Simulation {
         const chosenByPlayer = BUILDINGS[building.type].machine?.recipeFrom === 'player';
         if (!chosenByPlayer || RECIPES[recipeId]?.machine !== building.type)
           return { ok: false, reason: 'wrong_recipe' };
+        if (!isRecipeOpen(recipeId, this.progress)) return { ok: false, reason: 'locked' };
         if (building.recipeId === recipeId) return { ok: true };
         this.#returnContents(building);
         Object.assign(building, {
@@ -220,6 +288,16 @@ export class Simulation {
           input: {},
           output: {},
         } satisfies Partial<MachineState>);
+        return { ok: true };
+      }
+      case 'research': {
+        const { technologyId } = command;
+        const { technologies } = this.#state;
+        if (!isTechnologyId(technologyId)) return { ok: false, reason: 'not_found' };
+        if (technologies.includes(technologyId)) return { ok: false, reason: 'already_known' };
+        if (TECHNOLOGIES[technologyId].insight > this.insight)
+          return { ok: false, reason: 'not_enough_insight' };
+        technologies.push(technologyId);
         return { ok: true };
       }
     }
@@ -261,7 +339,7 @@ export class Simulation {
           ...base,
           type,
           enabled: true,
-          recipeId: deposit && extractionRecipe(deposit),
+          recipeId: deposit && extractionRecipe(type, deposit),
           crafting: false,
           progress: 0,
           input: {},
@@ -331,6 +409,7 @@ function newState(seed: number, world: WorldMap): State {
     seed,
     nextId: 3,
     buildings: [engine, core],
+    technologies: [],
     statistics: { extracted: {}, crafted: {}, consumed: {}, delivered: {} },
   };
 }

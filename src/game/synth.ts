@@ -10,11 +10,14 @@ export const LOOPS = [
   'gears',
   'arc',
   'turbine',
+  'bore',
   'engine-0',
   'engine-1',
   'engine-2',
   'engine-3',
   'engine-4',
+  'engine-5',
+  'engine-6',
 ] as const;
 export type LoopName = (typeof LOOPS)[number];
 
@@ -106,7 +109,7 @@ function strike(
 /** A heartbeat of iron: slow and faint when cold, faster and with more voices at each stage. */
 function engine(stage: number): Float32Array {
   const seconds = 6;
-  const beats = [2, 3, 4, 5, 6][stage] ?? 2;
+  const beats = [2, 3, 4, 5, 6, 7, 8][stage] ?? 2;
   const pulse = silence(seconds);
   for (let i = 0; i < beats; i++) {
     const at = (i * seconds) / beats;
@@ -123,6 +126,8 @@ function engine(stage: number): Float32Array {
       [0.05 + stage * 0.035, drone],
       [stage >= 3 ? 0.07 * (stage - 2) : 0, fifth],
       [stage * 0.32, furnace],
+      // The Crystal sings.
+      [stage >= 5 ? 0.02 * (stage - 4) : 0, tone(seconds, 660, [1, 0, 0.35])],
     ),
   );
 }
@@ -182,6 +187,17 @@ function loop(name: LoopName): Float32Array {
       const air = band(hiss(3, 51), 200, 800);
       const spin = each(silence(3), (t, i) => (air[i] ?? 0) * (0.7 + 0.3 * Math.sin(TAU * 8 * t)));
       return scaled(together([1, spin], [0.12, tone(3, 74, [1, 0.5, 0.35, 0.1, 0.12])]));
+    }
+    case 'bore': {
+      const stone = band(hiss(4, 71), 70, 420);
+      const grind = each(silence(4), (t, i) => {
+        // Four teeth, one slow round per second.
+        const bite = Math.abs(Math.sin(Math.PI * 4 * t)) ** 2;
+        return (stone[i] ?? 0) * (0.35 + bite);
+      });
+      const ringing = silence(4);
+      for (let i = 0; i < 4; i++) strike(ringing, i, 1240, 0.12, 0.12, [1, 1.51, 2.3]);
+      return scaled(together([1, grind], [0.14, tone(4, 34, [1, 0.7, 0.5, 0.2])], [0.5, ringing]));
     }
     default:
       return engine(Number(name.slice(-1)));

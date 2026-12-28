@@ -1,12 +1,18 @@
 /** Buildings that craft by a recipe. */
-export const MACHINE_TYPES = ['extractor', 'furnace', 'assembler', 'arc_furnace'] as const;
+export const MACHINE_TYPES = [
+  'extractor',
+  'furnace',
+  'assembler',
+  'arc_furnace',
+  'deep_extractor',
+] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
 
 /** Buildings of one tile that carry items. They can replace each other. */
 export const TRANSPORT_TYPES = ['conveyor', 'splitter', 'junction'] as const;
 export type TransportType = (typeof TRANSPORT_TYPES)[number];
 
-/** What the player can build, in the order of the keys 1 to 9 and 0. */
+/** What the player can build, in the order of `BUILD_KEYS`. */
 export const BUILDABLE_TYPES = [
   'conveyor',
   'extractor',
@@ -18,8 +24,12 @@ export const BUILDABLE_TYPES = [
   'storage',
   'generator',
   'power_pole',
+  'deep_extractor',
 ] as const;
 export type BuildableType = (typeof BUILDABLE_TYPES)[number];
+
+/** The key that chooses each of the buildable types. */
+export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E'] as const;
 
 export const BUILDING_TYPES = [...BUILDABLE_TYPES, 'engine', 'core'] as const;
 export type BuildingType = (typeof BUILDING_TYPES)[number];
@@ -58,4 +68,4 @@ export interface PlacedBuilding extends Located {
 }
 
 export type PlacementProblem =
-  'out_of_bounds' | 'lava' | 'occupied' | 'needs_deposit' | 'cannot_afford';
+  'locked' | 'out_of_bounds' | 'lava' | 'occupied' | 'needs_deposit' | 'cannot_afford';

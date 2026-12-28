@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { Tools } from '../../src/game/tools';
 import type { ToolModel } from '../../src/shared/tools';
-import { Simulation } from '../../src/simulation/simulation';
-import { placed } from './factory';
+import { STARTING_STOCK } from '../../src/data/buildings';
+import { placed, sandbox } from './factory';
 
 const arrows = ['>', 'v', '<', '^'];
 
-function setup() {
-  const simulation = new Simulation(1);
+function setup(stage = 1) {
+  const simulation = sandbox(stage, STARTING_STOCK);
   const published: ToolModel[] = [];
   const tools = new Tools(simulation, (model) => published.push(structuredClone(model)));
   const settle = () => {
@@ -168,6 +168,22 @@ describe('drawing conveyors', () => {
     }
   });
 
+  test('says what is missing when a crossing needs a junction that is not open yet', () => {
+    const { tools, model, drag, simulation } = setup(0);
+    tools.chooseBuilding('conveyor');
+    drag([101, 98], [101, 102]);
+    tools.hover({ x: 99, y: 100 });
+    tools.press();
+    tools.hover({ x: 103, y: 100 });
+    expect(model()).toMatchObject({ problem: 'locked', locked: 'junction' });
+    tools.release();
+    simulation.applyCommands();
+    expect(simulation.buildingAt(99, 100)).toBeUndefined();
+    tools.chooseBuilding('furnace');
+    tools.hover({ x: 110, y: 110 });
+    expect(model()).toMatchObject({ problem: null, locked: null });
+  });
+
   test('a line starts behind a splitter and ends before one', () => {
     const { tools, simulation, drag } = setup();
     tools.chooseBuilding('splitter');
@@ -181,7 +197,7 @@ describe('drawing conveyors', () => {
   });
 
   test('shows the cost, and says when the Core cannot pay', () => {
-    const { tools, model } = setup();
+    const { tools, model } = setup(2);
     tools.chooseBuilding('extractor');
     tools.hover({ x: 130, y: 108 });
     expect(model()).toMatchObject({

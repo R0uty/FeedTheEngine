@@ -68,8 +68,17 @@ const SPARKS: Partial<
 
 const fraction = (value: number) => value - Math.floor(value);
 
-/** `heat`, from 0 to 1, says how well the building has been burning lately. */
-export function smokeOf(type: BuildingType, id: number, time: number, heat: number): Puff[] {
+/**
+ * `heat`, from 0 to 1, says how well the building has been burning lately. `calm` leaves enough to
+ * see that something burns.
+ */
+export function smokeOf(
+  type: BuildingType,
+  id: number,
+  time: number,
+  heat: number,
+  calm: boolean,
+): Puff[] {
   const smoke = SMOKE[type];
   if (!smoke || heat <= 0) return [];
   const { from, size, life, puffs } = smoke;
@@ -84,15 +93,21 @@ export function smokeOf(type: BuildingType, id: number, time: number, heat: numb
         x: x + age * age * 46 * size + (roll - 0.5) * 14 * age,
         y: y - age * 74 * size,
         scale: size * (0.28 + age * 0.95),
-        alpha: heat * 0.85 * Math.min(age * 7, 1) * (1 - age) ** 1.3,
+        alpha: heat * (calm ? 0.35 : 0.85) * Math.min(age * 7, 1) * (1 - age) ** 1.3,
       };
     }),
   );
 }
 
-export function sparksOf(type: BuildingType, id: number, time: number, heat: number): Puff[] {
+export function sparksOf(
+  type: BuildingType,
+  id: number,
+  time: number,
+  heat: number,
+  calm: boolean,
+): Puff[] {
   const sparks = SPARKS[type];
-  if (!sparks || heat <= 0) return [];
+  if (!sparks || calm || heat <= 0) return [];
   const { x, y, reach, count } = sparks;
   return Array.from({ length: Math.ceil(count * heat) }, (_, i) => {
     const life = 16 + hashUnit(id, i, 1) * 40;
@@ -112,10 +127,17 @@ export function sparksOf(type: BuildingType, id: number, time: number, heat: num
   });
 }
 
-export function glowsOf(type: BuildingType, id: number, time: number, heat: number): Glow[] {
+export function glowsOf(
+  type: BuildingType,
+  id: number,
+  time: number,
+  heat: number,
+  calm: boolean,
+): Glow[] {
   if (heat <= 0) return [];
-  const flicker =
-    0.86 + 0.09 * Math.sin(time / 2.3 + id * 2.1) + 0.05 * Math.sin(time / 0.9 + id * 5.3);
+  const flicker = calm
+    ? 0.86
+    : 0.86 + 0.09 * Math.sin(time / 2.3 + id * 2.1) + 0.05 * Math.sin(time / 0.9 + id * 5.3);
   return (GLOWS[type] ?? []).map((glow) => ({ ...glow, strength: glow.strength * heat * flicker }));
 }
 

@@ -1,9 +1,15 @@
 import { describe, expect, test } from 'vitest';
+import { ENGINE_STAGES } from '../../src/data/engine';
 import { machineLevel } from '../../src/game/soundMix';
 import { LOOPS, SHOTS, SAMPLE_RATE, synthesize } from '../../src/game/synth';
 
 const loudness = (samples: Float32Array) =>
   Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+
+test('the Engine has a voice for every stage', () => {
+  for (let stage = 0; stage <= ENGINE_STAGES.length; stage++)
+    expect(LOOPS).toContain(`engine-${stage}`);
+});
 
 describe.each([...LOOPS, ...SHOTS])('the sound %s', (name) => {
   const samples = synthesize(name);

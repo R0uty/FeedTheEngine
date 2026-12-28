@@ -52,7 +52,7 @@ test('the factory can be heard, a pause and the volume silence it', async ({ con
   const problems = await openGame(page);
   expect(await loudness(page)).toBe(0);
 
-  await page.getByRole('button', { name: 'Sound' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
   await expect.poll(() => loudness(page)).toBeGreaterThan(0.01);
 
   await page.getByRole('button', { name: 'Pause' }).click();
@@ -67,11 +67,11 @@ test('the factory can be heard, a pause and the volume silence it', async ({ con
 
 test('the volume survives a reload', async ({ page }) => {
   await openGame(page);
-  await page.getByRole('button', { name: 'Sound' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('slider', { name: 'Everything' }).fill('35');
   await page.getByRole('slider', { name: 'Wind' }).fill('0');
   await page.reload();
-  await page.getByRole('button', { name: 'Sound' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('slider', { name: 'Everything' })).toHaveValue('35');
   await expect(page.getByRole('slider', { name: 'Wind' })).toHaveValue('0');
   await expect(page.getByRole('slider', { name: 'Machines and building' })).toHaveValue('80');

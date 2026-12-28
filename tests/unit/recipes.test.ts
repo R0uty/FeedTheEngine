@@ -34,7 +34,9 @@ function workshop(type: MachineType, recipeId: string, input: ItemCounts) {
 }
 
 describe('recipes', () => {
-  const made = Object.entries(RECIPES).filter(([, recipe]) => recipe.machine !== 'extractor');
+  const made = Object.entries(RECIPES).filter(
+    ([, recipe]) => !recipe.machine.endsWith('extractor'),
+  );
   test.each(made)(
     '%s takes its inputs and its time',
     (id, { machine: type, inputs, output, ticks: time }) => {
@@ -66,7 +68,7 @@ describe('recipes', () => {
 
   test('everything the Engine asks for can be made', () => {
     const outputs = new Set<ItemId>(Object.values(RECIPES).map(({ output }) => output.item));
-    expect(ENGINE_STAGES).toHaveLength(4);
+    expect(ENGINE_STAGES).toHaveLength(6);
     for (const { demand } of ENGINE_STAGES)
       for (const item of Object.keys(demand)) expect(outputs).toContain(item);
   });
@@ -135,8 +137,8 @@ describe('choosing recipes', () => {
   });
 });
 
-test('the Engine goes through its four stages', () => {
-  const simulation = sandbox();
+test('the Engine goes through all its stages', () => {
+  const simulation = sandbox(0);
   const north = [126, 127, 128, 129].map((x) => line([x, 108], [x, 123]));
   for (const belt of north) build(simulation, ...belt);
   let fed = simulation;
@@ -151,10 +153,10 @@ test('the Engine goes through its four stages', () => {
     }
   });
   const { stage, totals } = engineOf(fed);
-  expect(stage).toBe(4);
-  expect(totals).toMatchObject({ iron_plate: 400, copper_plate: 200, cog: 150, relay: 150 });
+  expect(stage).toBe(6);
+  expect(totals).toMatchObject({ iron_plate: 400, copper_plate: 200, cog: 150, steel: 400 });
   // It keeps eating after the last stage.
-  expect(totals.steel).toBeGreaterThan(300);
+  expect(totals.resonator).toBeGreaterThan(150);
 });
 
 test('production rates cover the last minute', () => {

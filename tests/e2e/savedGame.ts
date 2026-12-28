@@ -5,6 +5,8 @@ import type { SaveRecord } from '../../src/saves/saveStore';
 import { openGame } from './helpers';
 
 export const STAGE_4 = readFileSync('tests/fixtures/save-v1.json', 'utf8');
+/** Every stage is complete. */
+export const FINISHED = readFileSync('tests/fixtures/save-v2.json', 'utf8');
 export const URL = 'http://localhost:4173/';
 
 /** A page of the same site without the game, which would autosave while the test changes things. */

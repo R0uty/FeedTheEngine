@@ -1,0 +1,26 @@
+/** Text and controls compared with the normal size. */
+export const INTERFACE_SIZES = [100, 115, 130] as const;
+export const CAMERA_SPEED = { least: 50, most: 200 } as const;
+
+/** Choices of this browser and not of a game, so they are not part of a save. */
+export interface Settings {
+  /** In percent. */
+  readonly interfaceSize: (typeof INTERFACE_SIZES)[number];
+  /** In percent. */
+  readonly cameraSpeed: number;
+  /** Less smoke, no sparks and no flicker. */
+  readonly calmEffects: boolean;
+  /** Names the next step above the build bar. */
+  readonly guide: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  interfaceSize: 100,
+  cameraSpeed: 100,
+  calmEffects: false,
+  guide: true,
+};
+
+export interface SettingsControls {
+  change(settings: Partial<Settings>): void;
+}

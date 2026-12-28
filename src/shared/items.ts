@@ -8,6 +8,8 @@ export const ITEM_IDS = [
   'cog',
   'relay',
   'steel',
+  'crystal',
+  'resonator',
 ] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
 

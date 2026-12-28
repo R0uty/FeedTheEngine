@@ -106,10 +106,22 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 62 | No blood red yet | It is kept for corruption, which comes with later milestones |
 | 63 | The sheet of the base ground has no smaller copies (mipmaps) | A browser test found thin red lines between tiles: at tile edges the renderer picked a tiny copy, in the average colour of ash, rock and lava |
 
+## 2026-12-28: Milestone 6
+
+| # | Choice | Reason |
+|---|---|---|
+| 64 | Stages open what is needed, Insight buys only extras (owner) | No order of buying can leave a player stuck |
+| 65 | Only the bought technologies are stored; unlocks and Insight are derived | They cannot disagree with the stage, and older saves get theirs without special treatment |
+| 66 | Save version 2 adds an empty list of technologies | Buildings of older saves stay, even if they would be locked now |
+| 67 | Crystal is generated last, only on free ground that can be reached | The ground under older factories stays as it was |
+| 68 | The guide is derived from the factory, not a script | It fits any order of building, also a loaded game, and cannot get out of step |
+| 69 | A test player who does only what the guide says must finish the game | It found advice that led nowhere, changed with every craft, or claimed that all was well. It delivers items without conveyors, so the scripted game with real ones was also read hint by hint. Neither shows that people understand the guide |
+| 70 | The guide names what is too slow when a stage would take over five minutes | Without it, someone who only follows the guide waits for hours beside one furnace |
+| 71 | Settings belong to the browser, like the volume | Loading a game should not change the size of the text |
+| 72 | The test of closing a page accepts the copy in `localStorage` | In 1 of 24 closings the browser dropped the write to IndexedDB. The copy was there, and the next start stores it, so nothing was lost |
+
 ## Open questions for the owner
 
-None blocks Milestone 6.
-
-1. **Price and platform** of the paid version. Decide by the end of Milestone 6.
+1. **What comes after Milestone 6:** a free web demo, more milestones, or stop. With it, the **price and platform** of a paid version.
 2. **Where souls come from.** This sets the game's tone and probably its age rating. Decide before Milestone 7.
 3. **Licence.** The GitHub repository is public. Without a licence file, others may read the code but have no permission to reuse it. Decide whether that is intended, and whether it should be public if the game will be sold.

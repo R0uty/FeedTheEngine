@@ -8,7 +8,7 @@ import {
   GROUND_PATTERN,
 } from '../../src/game/ground.ts';
 import { noise, render, type Part, type Picture, type Vec } from './solid.ts';
-import { lumps, ORES } from './sprites.ts';
+import { ORES } from './sprites.ts';
 
 // The ground: large patterns that repeat every four tiles, the borders between kinds of ground, and
 // the deposits. src/game/ground.ts decides which tile goes where.
@@ -175,24 +175,23 @@ export function bordersSheet(): Picture {
   return sheet;
 }
 
-/** Chunks of ore half sunk into dark ground, four pictures for each kind. */
+/** Chunks of ore half sunk into dark ground, four pictures for each kind and four kinds in a row. */
 export function depositsSheet(): Picture {
-  const sheet = picture(GROUND_COLUMNS, 1);
+  const sheet = picture(GROUND_COLUMNS, 2);
   DEPOSIT_RESOURCES.forEach((resource, kind) => {
     for (let variant = 0; variant < DEPOSIT_VARIANTS; variant++) {
       const seed = kind * 10 + variant;
       const roll = (i: number, salt: number) => (hash(seed, i, salt) % 1000) / 1000;
-      const { material, square } = ORES[resource];
       const parts: Part[] = [];
       for (let i = 0; i < 5; i++) {
         // One in each corner and one in the middle.
         const [column, row] = i === 4 ? [0.5, 0.5] : [i % 2, Math.floor(i / 2)];
         const [x, y] = [16 + column * 32 + roll(i, 1) * 8 - 4, 17 + row * 32 + roll(i, 2) * 8 - 4];
         const size = 0.85 + roll(i, 3) * 0.5;
-        for (const lump of lumps(material, square)) {
+        for (const lump of ORES[resource]) {
           const [x0, y0, z0, x1, y1, z1] = lump.bounds;
           parts.push({
-            material,
+            material: lump.material,
             bounds: [
               x + (x0 - 12) * size,
               y + (y0 - 12) * size,
@@ -207,7 +206,8 @@ export function depositsSheet(): Picture {
         }
       }
       const chunks = render({ parts }, T, T, 0);
-      paint(sheet, kind * DEPOSIT_VARIANTS + variant, 0, (x, y) => {
+      const tile = kind * DEPOSIT_VARIANTS + variant;
+      paint(sheet, tile % GROUND_COLUMNS, Math.floor(tile / GROUND_COLUMNS), (x, y) => {
         const at = (y * T + x) * 4;
         const cover = (chunks.pixels[at + 3] ?? 0) / 255;
         // Darker soil, up to the exact border of the deposit.

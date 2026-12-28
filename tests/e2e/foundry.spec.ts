@@ -21,7 +21,7 @@ test('from an empty map to a completed first stage', async ({ page }) => {
     await nextFrames(page);
   };
   const status = page.getByTestId('building-status');
-  const engine = page.getByRole('button', { name: 'The Engine' });
+  const engine = page.getByRole('button', { name: 'The Engine', exact: true });
   await expect(engine).toHaveText('IgnitionIron Plate 0 / 100');
 
   const core = page.getByRole('region', { name: "The Core's stock" });

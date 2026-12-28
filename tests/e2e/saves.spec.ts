@@ -26,16 +26,23 @@ test('a stage 4 factory survives a restart of the browser and continues identica
   const lastSeen = await tickOf(page);
   const watcher = await openQuietPage(context);
   await page.close({ runBeforeUnload: true });
-  await expect
-    .poll(async () => (await database(watcher))[0]?.tick, { timeout: 3000 })
-    .toBeGreaterThanOrEqual(lastSeen);
+  // Now and then the browser drops the write of a closing page. Then the copy put aside has to be
+  // there, which the next start stores.
+  const saved = async () => {
+    const aside = await watcher.evaluate(() => localStorage.getItem('leaving-save'));
+    const { tick } = JSON.parse(aside ?? '{"tick":0}') as { tick: number };
+    return Math.max((await database(watcher))[0]?.tick ?? 0, tick);
+  };
+  await expect.poll(saved, { timeout: 3000 }).toBeGreaterThanOrEqual(lastSeen);
   await context.close();
 
   context = await launch();
   page = await context.newPage();
   const problems = await openGame(page);
   expect(await tickOf(page)).toBeGreaterThanOrEqual(lastSeen);
-  await expect(page.getByRole('button', { name: 'The Engine' })).toContainText('not satisfied');
+  await expect(page.getByRole('button', { name: 'The Engine', exact: true })).toContainText(
+    'The Deep',
+  );
   await page.waitForTimeout(2000);
   await page.getByRole('button', { name: 'Saves' }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).first().click();
@@ -43,9 +50,9 @@ test('a stage 4 factory survives a restart of the browser and continues identica
   expect(problems).toEqual([]);
 
   const quiet = await openQuietPage(context);
-  const saved = (await database(quiet)).find(({ key }) => key === 'slot-1');
+  const slot = (await database(quiet)).find(({ key }) => key === 'slot-1');
   await context.close();
-  const continued = parseSave(saved?.text ?? '').state;
+  const continued = parseSave(slot?.text ?? '').state;
   expect(continued.tick).toBeGreaterThan(state.tick + 90);
   const uninterrupted = new Simulation(state);
   while (uninterrupted.state.tick < continued.tick) uninterrupted.tick();
@@ -62,7 +69,9 @@ for (const [name, damage] of [
     const page = await context.newPage();
     await openGame(page);
     await expect(page.getByRole('alert')).toContainText('The last save is damaged');
-    await expect(page.getByRole('button', { name: 'The Engine' })).toContainText('not satisfied');
+    await expect(page.getByRole('button', { name: 'The Engine', exact: true })).toContainText(
+      'The Deep',
+    );
     await page.getByRole('button', { name: 'Close' }).click();
     await expect(page.getByRole('alert')).toBeHidden();
     await page.getByRole('button', { name: 'Saves' }).click();
@@ -76,15 +85,15 @@ test('save, start a new game, and load again', async ({ context }) => {
   await prepare(context, [stage4(100, 'auto-1')]);
   const page = await context.newPage();
   const problems = await openGame(page);
-  const engine = page.getByRole('button', { name: 'The Engine' });
+  const engine = page.getByRole('button', { name: 'The Engine', exact: true });
   const saves = page.getByRole('button', { name: 'Saves' });
   await saves.click();
   await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   const slot = page.getByRole('listitem').filter({ hasText: 'Slot 1' });
-  await expect(slot).toContainText('All stages complete');
+  await expect(slot).toContainText('The Deep');
 
   await page.getByRole('button', { name: 'New game' }).click();
-  await expect(engine).toContainText('not satisfied');
+  await expect(engine).toContainText('The Deep');
   await page.getByRole('button', { name: 'Leave this game?' }).click();
   await expect(engine).toContainText('Ignition');
 
@@ -97,7 +106,7 @@ test('save, start a new game, and load again', async ({ context }) => {
   await saves.click();
   await slot.getByRole('button', { name: 'Load' }).click();
   await slot.getByRole('button', { name: 'Leave this game?' }).click();
-  await expect(engine).toContainText('not satisfied');
+  await expect(engine).toContainText('The Deep');
   expect(problems).toEqual([]);
 });
 

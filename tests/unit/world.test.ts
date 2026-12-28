@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DEPOSIT_RESOURCES } from '../../src/data/resources';
+import { BASIC_DEPOSITS } from '../../src/data/resources';
 import { generateWorld, type WorldMap } from '../../src/world/generateWorld';
 
 const CENTRE = 128;
@@ -50,7 +50,7 @@ describe('generateWorld', () => {
         world.depositAt(x + 1, y + 1) === deposit;
       if (roomForExtractor) found.add(deposit);
     }
-    expect([...found].sort()).toEqual([...DEPOSIT_RESOURCES].sort());
+    expect([...found].sort()).toEqual([...BASIC_DEPOSITS].sort());
     // Room for the Core and the Engine.
     for (const { deposit } of tilesNearCentre(world, 12)) expect(deposit).toBeNull();
   });
@@ -65,5 +65,31 @@ describe('generateWorld', () => {
           expect(world.depositAt(x, y)).toBeNull();
         }
     expect(lava).toBeGreaterThan(500);
+  });
+
+  test.each(seeds)('seed %i has Crystal on two sides, reachable over land', (seed) => {
+    const world = generateWorld(seed);
+    const reached = new Set<number>();
+    const open = [[CENTRE, CENTRE - 10]];
+    for (let tile = open.pop(); tile; tile = open.pop()) {
+      const [x = 0, y = 0] = tile;
+      const key = y * world.size + x;
+      const terrain = world.terrainAt(x, y);
+      if (terrain === null || terrain === 'lava' || reached.has(key)) continue;
+      reached.add(key);
+      open.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    expect(world.distantDeposits).toHaveLength(2);
+    const [a, b] = world.distantDeposits;
+    for (const { x, y } of world.distantDeposits) {
+      expect(reached).toContain(y * world.size + x);
+      const distance = Math.hypot(x - CENTRE, y - CENTRE);
+      expect(distance).toBeGreaterThanOrEqual(40);
+      expect(distance).toBeLessThanOrEqual(60);
+      // Room for a Deep Extractor.
+      for (let i = 0; i < 9; i++)
+        expect(world.depositAt(x - 1 + (i % 3), y - 1 + Math.floor(i / 3))).toBe('crystal');
+    }
+    expect(Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0))).toBeGreaterThan(60);
   });
 });

@@ -1,4 +1,4 @@
-import { BUILDABLE_TYPES } from '../shared/building';
+import { BUILD_KEYS, BUILDABLE_TYPES } from '../shared/building';
 import type { WorldCamera } from './camera';
 import type { Tools } from './tools';
 
@@ -27,6 +27,7 @@ export class WorldInput {
   readonly #camera: WorldCamera;
   readonly #tools: Tools;
   readonly #togglePause: () => void;
+  readonly #speed: () => number;
   readonly #held = new Set<string>();
   #panning = false;
   #wheel = 0;
@@ -39,7 +40,10 @@ export class WorldInput {
     tools: Tools,
     togglePause: () => void,
     onPointer: () => void,
+    /** How fast keys move the camera. 1 is normal. */
+    speed: () => number,
   ) {
+    this.#speed = speed;
     this.#element = element;
     this.#camera = camera;
     this.#tools = tools;
@@ -113,7 +117,7 @@ export class WorldInput {
       dy += PAN_KEYS[code]?.[1] ?? 0;
     }
     if (dx === 0 && dy === 0) return;
-    const distance = (PAN_PIXELS_PER_SECOND * Math.min(elapsedMs, 100)) / 1000;
+    const distance = (PAN_PIXELS_PER_SECOND * this.#speed() * Math.min(elapsedMs, 100)) / 1000;
     this.#camera.pan(Math.sign(dx) * distance, Math.sign(dy) * distance);
   }
 
@@ -145,9 +149,9 @@ export class WorldInput {
     }
     if (event.repeat) return;
 
-    const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
-    // 0 comes after 9, as on the keyboard.
-    const building = digit && BUILDABLE_TYPES[(Number(digit) + 9) % 10];
+    // The place on the keyboard counts, not what the key types: `Digit1` or `KeyE`.
+    const key = event.code.replace(/^(Digit|Key)/, '');
+    const building = BUILDABLE_TYPES[(BUILD_KEYS as readonly string[]).indexOf(key)];
     if (building) this.#tools.chooseBuilding(building);
     else if (event.code === 'KeyR') this.#tools.rotate(event.shiftKey ? -1 : 1);
     else if (event.code === 'KeyX') this.#tools.toggleDemolish();

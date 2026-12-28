@@ -1,6 +1,9 @@
 import { BUILDINGS } from '../data/buildings';
+import { extractionRecipe } from '../data/recipes';
 import {
+  isMachineType,
   isTransportType,
+  type BuildableType,
   type Located,
   type PlacedBuilding,
   type Placement,
@@ -48,26 +51,30 @@ export function checkPlacements(
   world: WorldMap,
   buildingAt: BuildingAt,
   stock: Readonly<ItemCounts>,
+  isOpen: (type: BuildableType) => boolean,
   placements: readonly Placement[],
 ): PlacementCheck {
   const claimed = new Set<number>();
   const problemWith = (placement: Placement): PlacementProblem | null => {
+    const { type } = placement;
+    // What already stands may still be turned, whatever is open.
+    if (!isOpen(type) && buildingAt(placement.x, placement.y)?.type !== type) return 'locked';
     const tiles = footprint(placement);
     if (!Number.isInteger(placement.x) || !Number.isInteger(placement.y)) return 'out_of_bounds';
     if (tiles.some(({ x, y }) => world.terrainAt(x, y) === null)) return 'out_of_bounds';
     if (tiles.some(({ x, y }) => world.terrainAt(x, y) === 'lava')) return 'lava';
     for (const { x, y } of tiles) {
       const existing = buildingAt(x, y);
-      const replaces =
-        existing && isTransportType(existing.type) && isTransportType(placement.type);
+      const replaces = existing && isTransportType(existing.type) && isTransportType(type);
       if (existing && !replaces) return 'occupied';
       const key = y * world.size + x;
       if (claimed.has(key)) return 'occupied';
       claimed.add(key);
     }
-    if (BUILDINGS[placement.type].placement === 'deposit') {
+    if (BUILDINGS[type].placement === 'deposit') {
       const [first, ...rest] = tiles.map(({ x, y }) => world.depositAt(x, y));
       if (!first || rest.some((deposit) => deposit !== first)) return 'needs_deposit';
+      if (isMachineType(type) && extractionRecipe(type, first) === null) return 'needs_deposit';
     }
     return null;
   };

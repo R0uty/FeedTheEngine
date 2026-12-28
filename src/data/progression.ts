@@ -1,0 +1,71 @@
+import type { BuildableType, MachineType } from '../shared/building';
+import { TECHNOLOGY_IDS, type TechnologyId } from '../shared/technology';
+import { ENGINE_STAGES } from './engine';
+import type { Opens } from './opens';
+import { TECHNOLOGIES } from './technologies';
+
+/** All that decides what the player may use. Everything else here follows from it. */
+export interface Progress {
+  /** How many Engine stages are complete. */
+  readonly stage: number;
+  readonly technologies: readonly TechnologyId[];
+}
+
+/** What a new game begins with. */
+const START: Opens = { buildings: ['conveyor', 'extractor', 'furnace'], recipes: [] };
+
+export type OpenedBy =
+  | { by: 'start' }
+  /** `stage` is the index of the stage to complete. */
+  | { by: 'stage'; stage: number }
+  | { by: 'technology'; technology: TechnologyId };
+
+function find(opens: (what: Opens) => boolean): OpenedBy | null {
+  if (opens(START)) return { by: 'start' };
+  const stage = ENGINE_STAGES.findIndex((entry) => opens(entry.opens));
+  if (stage >= 0) return { by: 'stage', stage };
+  const technology = TECHNOLOGY_IDS.find((id) => {
+    const what = TECHNOLOGIES[id].opens;
+    return what !== undefined && opens(what);
+  });
+  return technology ? { by: 'technology', technology } : null;
+}
+
+export function buildingOpenedBy(type: BuildableType): OpenedBy {
+  const found = find(({ buildings }) => buildings.includes(type));
+  if (!found) throw new Error(`Nothing opens the building ${type}`);
+  return found;
+}
+
+export const recipeOpenedBy = (recipeId: string): OpenedBy =>
+  find(({ recipes }) => recipes.includes(recipeId)) ?? { by: 'start' };
+
+function isOpen(opened: OpenedBy, { stage, technologies }: Progress): boolean {
+  if (opened.by === 'stage') return stage > opened.stage;
+  return opened.by === 'start' || technologies.includes(opened.technology);
+}
+
+export const isBuildingOpen = (type: BuildableType, progress: Progress): boolean =>
+  isOpen(buildingOpenedBy(type), progress);
+
+export const isRecipeOpen = (recipeId: string, progress: Progress): boolean =>
+  isOpen(recipeOpenedBy(recipeId), progress);
+
+/** What the stages gave, less what the technologies cost. */
+export function insightLeft({ stage, technologies }: Progress): number {
+  const earned = ENGINE_STAGES.slice(0, stage).reduce((sum, { insight }) => sum + insight, 0);
+  return technologies.reduce((left, id) => left - TECHNOLOGIES[id].insight, earned);
+}
+
+/** 100 is the normal speed. */
+export function speedPercent(type: MachineType, { technologies }: Progress): number {
+  return technologies.reduce((sum, id) => {
+    const { faster } = TECHNOLOGIES[id];
+    return faster?.machines.includes(type) ? sum + faster.percent : sum;
+  }, 100);
+}
+
+/** 100 is the normal energy of a fuel. */
+export function fuelPercent({ technologies }: Progress): number {
+  return technologies.reduce((sum, id) => sum + (TECHNOLOGIES[id].moreFuelEnergy ?? 0), 100);
+}

@@ -1,4 +1,6 @@
+import type { GuideStep } from './guide';
 import type { ItemId } from './items';
+import type { TechnologyId } from './technology';
 
 export const SPEEDS = [1, 2, 4] as const;
 export type Speed = (typeof SPEEDS)[number];
@@ -90,6 +92,11 @@ export interface HudModel {
   rates: ItemRate[];
   /** All networks together, or `null` while there is none. */
   power: PowerSummary | null;
+  /** What is left to spend on technologies. */
+  insight: number;
+  technologies: readonly TechnologyId[];
+  /** The next useful step. */
+  guide: GuideStep | null;
   /** Details of the selected building. */
   inspection: Inspection | null;
 }
