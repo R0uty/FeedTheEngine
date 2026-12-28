@@ -1,0 +1,98 @@
+import { BUILDINGS } from '../src/data/buildings';
+import { Tools } from '../src/game/tools';
+import type { Rotation, Tile } from '../src/shared/building';
+import type { ToolModel } from '../src/shared/tools';
+import type { Simulation } from '../src/simulation/simulation';
+import { PLAYTHROUGH, type Action } from './playthrough';
+
+export const TICKS_PER_MINUTE = 1200;
+
+/** Uses the same tools as the mouse, and waits like a player until the Core can pay. */
+export function play(simulation: Simulation, report: (text: string) => void) {
+  let model: Pick<ToolModel, 'mode' | 'building' | 'problem' | 'cost'> = {
+    mode: 'select',
+    building: null,
+    problem: null,
+    cost: [],
+  };
+  const tools = new Tools(simulation, (next) => (model = next));
+  const read = () => {
+    tools.refresh();
+    return model;
+  };
+  let rotation: Rotation = 0;
+  const turnTo = (wanted: Rotation) => {
+    while (rotation !== wanted) {
+      tools.rotate(1);
+      rotation = ((rotation + 1) % 4) as Rotation;
+    }
+  };
+  const waitUntil = (done: () => boolean, what: () => string, limit = 20 * TICKS_PER_MINUTE) => {
+    for (let i = 0; !done(); i++) {
+      if (i === limit) throw new Error(`Waited in vain for ${what()}`);
+      simulation.tick();
+    }
+  };
+  const drag = (from: Tile, to: Tile) => {
+    const aim = () => {
+      tools.hover(from);
+      tools.press();
+      tools.hover(to);
+      return read().problem;
+    };
+    waitUntil(
+      () => {
+        const problem = aim();
+        if (problem !== 'cannot_afford') return true;
+        tools.abortDrag();
+        return false;
+      },
+      () => `the means for ${JSON.stringify([read().building, from, to, read().cost])}`,
+    );
+    const { problem } = read();
+    if (problem) throw new Error(`${problem}: ${JSON.stringify([read().building, from, to])}`);
+    tools.release();
+    simulation.applyCommands();
+  };
+  const choose = (what: Parameters<Tools['chooseBuilding']>[0]) => {
+    if (read().building !== what) tools.chooseBuilding(what);
+  };
+
+  const act = (action: Action) => {
+    if (action.do === 'draw') {
+      choose('conveyor');
+      for (let i = 0; i + 1 < action.points.length; i++) {
+        const [[x1, y1] = [0, 0], [x2, y2] = [0, 0]] = [action.points[i], action.points[i + 1]];
+        drag({ x: x1, y: y1 }, { x: x2, y: y2 });
+      }
+    } else if (action.do === 'place') {
+      choose(action.what);
+      turnTo(action.rotation);
+      const offset = Math.floor((BUILDINGS[action.what].size - 1) / 2);
+      const tile = { x: action.at[0] + offset, y: action.at[1] + offset };
+      drag(tile, tile);
+    } else {
+      while (read().mode !== 'select') tools.cancel();
+      tools.hover({ x: action.at[0], y: action.at[1] });
+      tools.press();
+      tools.release();
+      tools.setSelectedRecipe(action.recipeId);
+      simulation.applyCommands();
+    }
+  };
+
+  for (const { name, stage, actions } of PLAYTHROUGH) {
+    waitUntil(
+      () => simulation.engineProgress.stage >= stage,
+      () => `stage ${stage}: ${JSON.stringify(simulation.engineProgress)}`,
+    );
+    actions.forEach(act);
+    const minutes = (simulation.state.tick / TICKS_PER_MINUTE).toFixed(1);
+    report(`${name}: built after ${minutes} minutes`);
+  }
+  waitUntil(
+    () => simulation.engineProgress.stage === 4,
+    () => `the last stage: ${JSON.stringify(simulation.engineProgress)}`,
+  );
+  report(`Stage 4 complete after ${(simulation.state.tick / TICKS_PER_MINUTE).toFixed(1)} minutes`);
+}

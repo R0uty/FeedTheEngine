@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current: Milestone 3 built and tested (2026-12-28). The fun gate of Milestone 2 is still open; the owner started Milestone 3 regardless.**
+**Current: Milestone 4 built and tested (2026-12-28). Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
 
 Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun. Meet each exit criterion in the running game before starting the next.
 
@@ -56,7 +56,7 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Exit:** stage 4 is completed from a normal start without developer tools. The no-dead-end invariant is tested. The benchmark in `ARCHITECTURE.md` is run and recorded.
 
-## Milestone 4: Persistence
+## Milestone 4: Persistence (built)
 
 - IndexedDB, manual save, load, rotating autosave
 - Save versions, migrations, recovery from a corrupt save

@@ -1,24 +1,35 @@
 import { SPEEDS, type ClockControls } from '../shared/hud';
+import type { SaveControls } from '../shared/savesModel';
 import type { ToolControls } from '../shared/tools';
 import { BuildBar } from './BuildBar';
 import { Button } from './Button';
 import { EngineStatus } from './EngineStatus';
 import { useHudStore } from './hudStore';
+import { SaveNoticeBar, Saves } from './Saves';
 import { StockBar } from './StockBar';
 import { Inspector } from './Inspector';
 
-export function Hud({ clock, tools }: { clock: ClockControls; tools: ToolControls }) {
+export function Hud({
+  clock,
+  tools,
+  saves,
+}: {
+  clock: ClockControls;
+  tools: ToolControls;
+  saves: SaveControls;
+}) {
   return (
     <div className="flex h-full flex-col text-xs text-bone select-none">
-      <TopBar clock={clock} />
+      <TopBar clock={clock} saves={saves} />
       <StockBar />
+      <SaveNoticeBar saves={saves} />
       <Inspector tools={tools} />
       <BuildBar tools={tools} />
     </div>
   );
 }
 
-function TopBar({ clock }: { clock: ClockControls }) {
+function TopBar({ clock, saves }: { clock: ClockControls; saves: SaveControls }) {
   const tick = useHudStore((hud) => hud.tick);
   const paused = useHudStore((hud) => hud.paused);
   const speed = useHudStore((hud) => hud.speed);
@@ -31,6 +42,7 @@ function TopBar({ clock }: { clock: ClockControls }) {
       <span className="ml-auto tabular-nums">
         Tick <span data-testid="tick">{tick}</span>
       </span>
+      <Saves saves={saves} />
       <Button className="w-16" title="Space" onClick={() => clock.togglePause()}>
         {paused ? 'Resume' : 'Pause'}
       </Button>

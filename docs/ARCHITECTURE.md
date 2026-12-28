@@ -31,7 +31,8 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - **Production rates** cover the last minute. They are sampled from the lifetime statistics and are neither state nor saved.
 - **HUD model** is a small summary (stock, rates, power, Engine progress, details of the selected building) copied into Zustand at most 5 times per second, and at once after an action of the player.
 - **Tool model** says what the player is doing: the chosen tool, why the preview cannot be built, and the selected building. It comes from `src/game/tools.ts`, not from the simulation, and is published only when it changes, so it can follow a click at once.
-- Commands, the HUD model and the tool model are plain data, so the simulation can move to a Web Worker later. The render view would then need its own transfer format. Move only if profiling shows a need.
+- **Saves model** lists the saves and any problem with them. It comes from `src/app/saveKeeper.ts` and is published after each change.
+- Commands, the HUD model, the tool model and the saves model are plain data, so the simulation can move to a Web Worker later. The render view would then need its own transfer format. Move only if profiling shows a need.
 
 ## Clock
 
@@ -40,21 +41,26 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - Fixed 20 ticks per second at 1x. Speeds: paused, 1x, 2x, 4x.
 - Pause and speed are controls of this clock, not simulation commands or state. A pause command could never be undone, because no tick would run to apply it.
 - An accumulator converts elapsed time into ticks, at most 10 per frame. Extra time is dropped, so a slow computer slows the game down instead of freezing it.
-- **The factory pauses while the tab is hidden** and does not catch up afterwards. Browsers throttle hidden tabs, so anything else would be unreliable. From Milestone 4, hiding the tab also triggers an autosave.
+- **The factory pauses while the tab is hidden** and does not catch up afterwards. Browsers throttle hidden tabs, so anything else would be unreliable. Hiding the tab also triggers an autosave.
 
 ## World and view
 
 - Square integer grid. X grows east, Y grows south.
 - The view is top-down orthographic. Sprites are drawn at a slight angle, but logic and picking use the plain grid.
 - The first map is 256 x 256 tiles. Terrain is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. WebGL is required.
-- Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. Once saves exist (Milestone 4), changing the generator needs a save-version decision.
+- Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. A test pins the ground of seed 1, because changing the generator would move the ground under saved factories.
 - `WorldCamera` is the only place that converts between screen and world. Zoom levels are 0.25x, 0.5x, 1x and 2x.
 
 ## Persistence
 
-- A save is `{ version, savedAt, state }`, validated by Zod on load. `savedAt` is added outside the simulation.
-- Milestone 2 has serialization and a round-trip test (`src/saves/saveGame.ts`), but nothing is stored yet. Milestone 4 adds IndexedDB, autosave, migrations and recovery.
-- Autosave rotates three slots, so a corrupt save falls back to the previous one. A save that fails validation is reported and kept, never deleted.
+- A save is `{ version, savedAt, state }`, as JSON text. `savedAt` is added outside the simulation. `src/saves/saveGame.ts` reads the version, runs the migrations and validates with Zod. `src/app/openSave.ts` then checks that the factory is possible and tries one tick on a copy.
+- **Changing the state** needs a higher `SAVE_VERSION` and a migration. So does changing the world generator for existing seeds. `tests/fixtures/save-v1.json` is never regenerated and must always open; add one such file for every version.
+- Saves are records in IndexedDB (`src/saves/saveStore.ts`): three manual slots and three autosave slots. `src/app/saveKeeper.ts` decides what is opened and which slot is written.
+- **Autosave** runs every minute and when the tab is hidden, reloaded or closed, into the oldest autosave slot, and only if something changed. A browser that is closed altogether does not wait for IndexedDB, so a save made while the page is being hidden also goes to `localStorage`, and the next start moves it into its slot. If the browser crashes or is ended by force, up to a minute is lost.
+- **On start** the newest save is opened. One that cannot be opened is reported and moved out of its slot, so nothing overwrites it, and the next one is tried. Saves of a newer version are treated the same but not called damaged.
+- **Load and New game** autosave the current game and then reload the page. If that autosave fails, the game is not left.
+- Only one tab may save, guarded by a Web Lock. A second tab, or a browser without storage, plays without saving and says so.
+- The benchmarks neither load nor save.
 
 ## Performance targets
 
@@ -71,3 +77,4 @@ Profile before optimizing.
 | 2026-12-28 | 10,000 moving sprites, all in view, over the map. 1920 x 1080, Chromium, Radeon RX 9070 XT | 60 FPS, the display limit; p95 frame 16.7 ms. A fast GPU: weaker ones are not measured |
 | 2026-12-28 | Tick of the benchmark factory: 1,000 machines, all working, and 10,384 belt items, all moving. 4,000 ticks timed one by one after 600 to warm up. Node 22, Ryzen 7 9800X3D | Mean 0.36 ms, p95 0.48 ms |
 | 2026-12-28 | The same factory with all belt rings (about 10,000 items) and part of the machines in view, 1920 x 1080, Chromium, Radeon RX 9070 XT | 60 FPS, the display limit, at 1x and 4x; p95 frame 16.8 ms. Fast hardware: slower computers are not measured |
+| 2026-12-28 | Turning the state into text for a save, median of 50. Node 22, Ryzen 7 9800X3D | 0.08 ms for the stage 4 factory (51 KB), 1.7 ms for the benchmark factory (1 MB). The browser writes it in the background |

@@ -2,11 +2,16 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
 import { Tools } from '../game/tools';
+import { openSaveStore, type SaveStore } from '../saves/saveStore';
+import type { SaveNotice } from '../shared/savesModel';
 import { Simulation } from '../simulation/simulation';
 import { Hud } from '../ui/Hud';
 import { useHudStore } from '../ui/hudStore';
+import { useSavesStore } from '../ui/savesStore';
 import { useToolStore } from '../ui/toolStore';
 import { GameLoop } from './gameLoop';
+import { SaveKeeper } from './saveKeeper';
+import { isOnlyTab } from './tabLock';
 import './styles.css';
 
 function requireElement(id: string): HTMLElement {
@@ -28,12 +33,44 @@ if (!document.createElement('canvas').getContext('webgl')) {
 /** One fixed map until there is a menu for starting a new game. */
 const SEED = 1;
 
-/** `?benchmark=factory` opens the large factory of the benchmark, during development only. */
-const simulation = new Simulation(
-  import.meta.env.DEV && location.search === '?benchmark=factory'
-    ? (await import('./benchmarkFactory')).benchmarkFactory()
-    : SEED,
-);
+const AUTOSAVE_MS = 60_000;
+/** Which save to open after the page starts again. */
+const OPEN_KEY = 'open-save';
+
+/** During development only. Benchmarks neither load nor save, or they would replace a real game. */
+const benchmark = import.meta.env.DEV && location.search.startsWith('?benchmark');
+
+let store: SaveStore | null = null;
+let reason: SaveNotice = { kind: 'unavailable' };
+if (!benchmark) {
+  if (await isOnlyTab()) store = await openSaveStore().catch(() => null);
+  else reason = { kind: 'open_elsewhere' };
+}
+const keeper = new SaveKeeper({
+  store,
+  reason,
+  seed: SEED,
+  now: Date.now,
+  publish: (model) => useSavesStore.setState(model),
+  leave: (target) => {
+    sessionStorage.setItem(OPEN_KEY, target);
+    location.reload();
+  },
+});
+let requested: string | null = null;
+if (store) {
+  requested = sessionStorage.getItem(OPEN_KEY);
+  sessionStorage.removeItem(OPEN_KEY);
+}
+
+/** `?benchmark=factory` opens the large factory of the benchmark. */
+const simulation = !benchmark
+  ? await keeper.start(requested)
+  : new Simulation(
+      location.search === '?benchmark=factory'
+        ? (await import('./benchmarkFactory')).benchmarkFactory()
+        : SEED,
+    );
 const loop = new GameLoop(
   simulation,
   () => tools.selected?.id ?? null,
@@ -53,7 +90,7 @@ const game = createWorldView({
 });
 createRoot(requireElement('hud')).render(
   <StrictMode>
-    <Hud clock={loop} tools={tools} />
+    <Hud clock={loop} tools={tools} saves={keeper} />
   </StrictMode>,
 );
 
@@ -63,7 +100,12 @@ if (import.meta.env.DEV && location.search === '?benchmark') {
   );
 }
 
-document.addEventListener('visibilitychange', () => loop.setHidden(document.hidden));
+setInterval(() => void keeper.autosave(), AUTOSAVE_MS);
+document.addEventListener('visibilitychange', () => {
+  loop.setHidden(document.hidden);
+  // Also happens when the tab or the browser is closed.
+  if (document.hidden) void keeper.autosave();
+});
 loop.setHidden(document.hidden);
 
 function onFrame(nowMs: number): void {

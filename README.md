@@ -8,7 +8,7 @@ A desktop-first browser factory game in an original grimdark science-fiction set
 extract -> transport -> process -> feed the Engine -> unlock -> expand
 ```
 
-**Status:** Milestone 3, industrialisation. Mine iron, copper, coal and stone, build cogs, relays and steel with power, and take the Engine through four stages. Everything you build is paid from the Core, so lead a conveyor with iron plates and one with stone there first. Reloading the page starts again. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Milestone 4, persistence. Mine iron, copper, coal and stone, build cogs, relays and steel with power, and take the Engine through four stages. Everything you build is paid from the Core, so lead a conveyor with iron plates and one with stone there first. The game saves itself every minute and when you leave, in this browser only. **Saves** at the top has three slots of your own and a new game. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Getting started
 

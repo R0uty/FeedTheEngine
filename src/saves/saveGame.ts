@@ -1,9 +1,16 @@
 import { z } from 'zod';
 import { MACHINE_TYPES } from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
+import type { SaveProblem } from '../shared/savesModel';
 import type { SimulationState } from '../simulation/simulation';
 
+/** Raise it when the shape of the state changes, and add a migration below. */
 const SAVE_VERSION = 1;
+
+type Migrations = Readonly<Record<number, (save: object) => object>>;
+
+/** Each turns a save of its version into one of the next version. */
+const MIGRATIONS: Migrations = {};
 
 const whole = z.number().int().nonnegative();
 const counts = z.partialRecord(z.enum(ITEM_IDS), whole);
@@ -55,18 +62,24 @@ const building = z.discriminatedUnion('type', [
   }),
 ]);
 
-const stateSchema: z.ZodType<SimulationState> = z.strictObject({
-  tick: whole,
-  seed: z.number().int(),
-  nextId: whole,
-  buildings: z.array(building),
-  statistics: z.strictObject({
-    extracted: counts,
-    crafted: counts,
-    consumed: counts,
-    delivered: counts,
-  }),
-});
+const stateSchema: z.ZodType<SimulationState> = z
+  .strictObject({
+    tick: whole,
+    seed: z.number().int(),
+    nextId: whole,
+    buildings: z.array(building),
+    statistics: z.strictObject({
+      extracted: counts,
+      crafted: counts,
+      consumed: counts,
+      delivered: counts,
+    }),
+  })
+  .refine(
+    ({ nextId, buildings }) =>
+      buildings.every(({ id }, i) => id < nextId && id > (buildings[i - 1]?.id ?? 0)),
+    'Building IDs must rise and stay below nextId',
+  );
 
 const saveSchema = z.strictObject({
   version: z.literal(SAVE_VERSION),
@@ -81,7 +94,38 @@ export function serializeSave(state: SimulationState, savedAt: number): string {
   return JSON.stringify({ version: SAVE_VERSION, savedAt, state });
 }
 
-/** Throws if the text is not a valid save. */
+export class SaveError extends Error {
+  readonly problem: SaveProblem;
+
+  constructor(problem: SaveProblem, cause?: unknown) {
+    super(`The save cannot be opened: ${problem}`, { cause });
+    this.problem = problem;
+  }
+}
+
+export function migrate(
+  save: { version: number },
+  target = SAVE_VERSION,
+  migrations = MIGRATIONS,
+): { version: number } {
+  let current = save;
+  while (current.version < target) {
+    const step = migrations[current.version];
+    if (!step) throw new Error(`No migration from version ${current.version}`);
+    current = { ...step(current), version: current.version + 1 };
+  }
+  return current;
+}
+
+const versionSchema = z.looseObject({ version: z.number().int().positive() });
+
+/** Reads a save of this or an earlier version. Throws a `SaveError` if that is not possible. */
 export function parseSave(text: string): SaveGame {
-  return saveSchema.parse(JSON.parse(text));
+  try {
+    const save = versionSchema.parse(JSON.parse(text));
+    if (save.version > SAVE_VERSION) throw new SaveError('newer_version');
+    return saveSchema.parse(migrate(save));
+  } catch (error) {
+    throw error instanceof SaveError ? error : new SaveError('damaged', error);
+  }
 }

@@ -64,7 +64,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 37 | Stage sound is synthesised in code | A placeholder without asset files until Milestone 5 |
 | 38 | The game opens at 0.5x, halfway between the Engine and the first ore, and a refused extractor names the ore | In the first playtest the owner could not place an extractor: the iron was off-screen |
 
-**Fun gate for Milestone 2:** open. Record here who played and whether they wanted to keep building. The owner started Milestone 3 on 2026-12-28 without a recorded result.
+**Fun gate for Milestone 2:** one of three players. The owner played on 2026-12-28 and reported that it works and is fun. Record the other two here, and whether they wanted to keep building.
 
 ## 2026-12-28: Milestone 3
 
@@ -79,9 +79,23 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 45 | A scripted game to stage 4 is a test, with and without a browser | It proves the exit criterion, and shows at once if a change of costs or rates breaks the game |
 | 46 | The recipe of a furnace may change by itself, that of an assembler may not | The ore already says what a furnace should do; iron plates do not say cog or relay |
 
+## 2026-12-28: Milestone 4
+
+| # | Choice | Reason |
+|---|---|---|
+| 47 | The shape of Milestone 3 is save version 1 | Nothing was stored before, so there is nothing to migrate yet. The mechanism is tested with invented versions |
+| 48 | Three manual slots and three autosaves, one every minute | A minute is little to lose. Three saves are enough to get behind a damaged one, even though switching tabs often can bring them close together |
+| 49 | Loading and new games restart the page | Nothing of the old game can linger, and starting and loading are the same path |
+| 50 | The current game is autosaved before it is left, and overwriting a slot asks first | No click should cost a factory |
+| 51 | The newest save is decided by a counter, not by the clock | The clock of a computer can jump backwards |
+| 52 | Unreadable saves leave the rotation and stay in the list | They may be readable again after an update, and nothing is deleted unasked |
+| 53 | Saves are committed explicitly | A browser test showed that a save on reload was otherwise aborted with the page |
+| 54 | A save on leaving is also written to `localStorage` | Closing the last window of a real browser lost everything since the last autosave; with this copy, three tries out of three kept it |
+| 55 | A new game always uses the same map | Choosing a map is not part of Milestone 4 |
+
 ## Open questions for the owner
 
-None blocks Milestone 4.
+None blocks Milestone 5.
 
 1. **Price and platform** of the paid version. Decide by the end of Milestone 6.
 2. **Where souls come from.** This sets the game's tone and probably its age rating. Decide before Milestone 7.
