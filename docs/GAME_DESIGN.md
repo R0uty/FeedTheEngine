@@ -206,7 +206,7 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 **Infernal power** is the challenge of these stages: a second network, beside the first, fed by the product of the first.
 
-**Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. It can be switched off, and nothing else waits for it.
+**Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. When an item waits before a building that never takes it, and what that building needs waits behind it, the line names the item and the place. It can be switched off, and nothing else waits for it.
 
 **Settings:** volume, interface size, camera speed, calmer effects and the guide. They belong to the browser, not to a save.
 

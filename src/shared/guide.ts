@@ -68,6 +68,16 @@ type Step =
   | { kind: 'divert'; item: ItemId; to: BuildingType }
   /** This item holds up others that the Engine wants, on a conveyor into it. */
   | { kind: 'blocked'; item: ItemId }
+  /** The item waits in `holder` before a building that never takes it, and holds up what it needs. */
+  | {
+      kind: 'jammed';
+      item: ItemId;
+      holder: BuildingType;
+      to: BuildingType;
+      at: Tile;
+      distance: number;
+      direction: Direction;
+    }
   | { kind: 'wait'; item: ItemId }
   /** The conveyor stands, but the item has not arrived. */
   | { kind: 'on_the_way'; item: ItemId; to: BuildingType }

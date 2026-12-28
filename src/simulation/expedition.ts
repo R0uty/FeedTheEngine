@@ -12,7 +12,7 @@ import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/i
 import type { WorldMap } from '../world/generateWorld';
 import { isFuelled, isFuelPort, isPad } from './barges';
 import { isLit } from './cold';
-import type { Destination } from './logistics';
+import type { Destination, Jam } from './logistics';
 import type { LastMinute } from './rates';
 import type { BuildingState, CoreState, GeneratorState, MachineState, PlanetState } from './state';
 
@@ -30,6 +30,7 @@ export interface Abroad {
   isWarm(building: Readonly<BuildingState>): boolean;
   isTravelling(item: ItemId, to: Where): boolean;
   isLinked(item: ItemId, to: Where): boolean;
+  jam: Jam | null;
 }
 
 /** What it asks of the guide's knowledge about home. */

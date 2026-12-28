@@ -29,7 +29,7 @@ import { stepHeater, Warmth } from './cold';
 import { contentsOf } from './contents';
 import { Ground, stepCorruption, type Doing } from './corruption';
 import { inspectBuilding, toList } from './inspect';
-import { LogisticsNetwork, type Destination } from './logistics';
+import { LogisticsNetwork, type Destination, type Jam } from './logistics';
 import { stepDemon, stepMachine } from './machines';
 import { PowerGrid, type PowerLine } from './power';
 import type {
@@ -161,6 +161,11 @@ export class Planet {
 
   isLinked(item: ItemId, to: Destination): boolean {
     return this.#links.isLinked(item, to);
+  }
+
+  /** An item that is stuck for good and holds up others. */
+  get jam(): Jam | null {
+    return this.#links.jam();
   }
 
   /** What `place_buildings` would answer now, for previews. */

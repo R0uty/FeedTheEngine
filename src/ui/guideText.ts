@@ -91,6 +91,11 @@ function textOf(step: GuideStep, progress: Progress): string {
       return `The cold stops ${named(step.building)}. A Heater that burns coal warms the ground, 7 tiles to every side.`;
     case 'blocked':
       return `${ITEMS[step.item].name} blocks a conveyor into the Engine, which wants no more of it now. Give each item its own conveyor.`;
+    case 'jammed': {
+      const holder = BUILDINGS[step.holder].name;
+      const { x, y } = step.at;
+      return `${ITEMS[step.item].name} is stuck ${step.holder === 'conveyor' ? 'on' : 'in'} a ${holder} into ${named(step.to)}, which cannot use it: ${step.distance} tiles ${step.direction} of ${step.on ? 'the Core' : 'the Engine'}, at ${x}, ${y}. Demolish that ${holder} and place it again.`;
+    }
     case 'wait':
       return `${ITEMS[step.item].name} is being made for the first time.`;
     case 'on_the_way':

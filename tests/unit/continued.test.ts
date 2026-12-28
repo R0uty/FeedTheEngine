@@ -19,3 +19,10 @@ test('a game that was finished before there was a second planet can be played to
   play(simulation, () => undefined, TO_THE_SECOND_MOUTH);
   expect(engineOf(simulation).stage).toBe(ENGINE_STAGES.length);
 }, 120_000);
+
+// Whatever runs into a line while it is half drawn stays there, and one wrong item can block it.
+test('a slow hand reaches the new end as well', () => {
+  const simulation = openSave(readFileSync('tests/fixtures/save-v4.json', 'utf8'));
+  play(simulation, () => undefined, TO_THE_SECOND_MOUTH, 100);
+  expect(engineOf(simulation).stage).toBe(ENGINE_STAGES.length);
+}, 120_000);

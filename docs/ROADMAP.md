@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current: Milestone 9 built (2026-12-28). The exit criteria of Milestones 7 and 8 are met by scripted games with the mouse. That of Milestone 9 is met by the same script without a browser; the run with the mouse is not finished yet. Nobody has played any of the three by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
+**Current: Milestone 9 built (2026-12-28). The exit criteria of Milestones 7 to 9 are met by scripted games with the mouse. Nobody has played any of the three by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
 
 Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun, as for Milestones 7 to 9. Meet each exit criterion in the running game before starting the next.
 

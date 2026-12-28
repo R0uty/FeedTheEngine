@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
+import { openSave } from '../../src/app/openSave';
 import { BARGE } from '../../src/data/barges';
 import { acceptBargeFuel, acceptCargo } from '../../src/simulation/barges';
 import { acceptHeat } from '../../src/simulation/cold';
@@ -33,6 +35,7 @@ import {
   fill,
   line,
   machine,
+  machineAt,
   run,
   sandbox,
   SEED,
@@ -228,6 +231,101 @@ test('names the item that blocks a mixed conveyor into the Engine', () => {
   expect(mixed.guide).toEqual({ kind: 'blocked', item: 'iron_plate' });
 });
 
+describe('a jam', () => {
+  /** A furnace whose line holds iron ore behind some other item. */
+  const jam = (front: ItemId, last: 'conveyor' | 'splitter' = 'conveyor') => {
+    const start = sandbox(1);
+    const belt = line([129, 109], [129, 112]);
+    build(start, ...belt, machine('furnace', 128, 113));
+    if (last === 'splitter') build(start, { type: 'splitter', x: 129, y: 112, rotation: 1 });
+    const simulation = editState(start, (state) => {
+      fill(state, belt, 'iron_ore');
+      for (const b of state.planets.home.buildings) {
+        if (b.type === 'splitter') b.item = front;
+        else if (b.type === 'conveyor' && b.y === 112 && b.items[0]) b.items[0].item = front;
+      }
+    });
+    ticks(simulation, 100);
+    return simulation;
+  };
+  const where = { at: { x: 129, y: 112 }, distance: 16, direction: 'north' };
+
+  test('is named with its place, on a conveyor and in a splitter', () => {
+    for (const holder of ['conveyor', 'splitter'] as const)
+      expect(jam('cog', holder).guide).toEqual({
+        kind: 'jammed',
+        item: 'cog',
+        holder,
+        to: 'furnace',
+        ...where,
+      });
+  });
+
+  test('is over once the conveyor is drawn anew', () => {
+    const simulation = jam('cog');
+    run(simulation, { type: 'remove_building', id: at(simulation, 129, 112).id });
+    build(simulation, { type: 'conveyor', x: 129, y: 112, rotation: 1 });
+    ticks(simulation, 100);
+    expect(simulation.guide.kind).not.toBe('jammed');
+    expect(machineAt(simulation, 128, 113).crafting).toBe(true);
+  });
+
+  test('is not an item that only waits for its turn, or one with nothing useful behind it', () => {
+    expect(jam('copper_ore').guide.kind).not.toBe('jammed');
+    const simulation = editState(jam('cog'), (state) => {
+      fill(state, line([129, 109], [129, 112]), 'cog');
+    });
+    ticks(simulation, 100);
+    expect(simulation.guide.kind).not.toBe('jammed');
+  });
+
+  /** The last save, with an item of a line exchanged and more to do for the Engine. */
+  const spoiled = (planet: PlanetId, tile: Tile, item: ItemId) => {
+    const saved = openSave(readFileSync('tests/fixtures/save-v5.json', 'utf8'));
+    const simulation = editState(saved, (state) => {
+      for (const b of state.planets.home.buildings)
+        if (b.type === 'engine') Object.assign(b, { stage: 13, delivered: {} });
+      for (const b of state.planets[planet]?.buildings ?? [])
+        if (b.type === 'conveyor' && b.x === tile.x && b.y === tile.y && b.items[0])
+          b.items[0].item = item;
+    });
+    expect(saved.guide.kind).not.toBe('jammed');
+    ticks(simulation, 1200);
+    return simulation;
+  };
+
+  test('is found in a large factory, where it once stopped a whole game', () => {
+    const at = { x: 121, y: 156 };
+    expect(spoiled('home', at, 'coal').guide).toMatchObject({
+      kind: 'jammed',
+      item: 'coal',
+      to: 'soul_forge',
+      at,
+    });
+  });
+
+  test('is found on the other planet as well', () => {
+    const at = { x: 110, y: 157 };
+    expect(spoiled('frozen', at, 'still_iron').guide).toMatchObject({
+      kind: 'jammed',
+      item: 'still_iron',
+      to: 'heater',
+      at,
+      on: 'frozen',
+    });
+  });
+
+  test('is put into words that say where to look and what to do', () => {
+    const { guide, progress } = jam('cog');
+    const text =
+      'Cog is stuck on a Conveyor into a Furnace, which cannot use it: 16 tiles north of the Engine, at 129, 112. Demolish that Conveyor and place it again.';
+    expect(guideText(guide, progress)).toBe(text);
+    expect(guideText({ ...guide, on: 'frozen' }, progress, 'frozen')).toBe(
+      text.replace('the Engine', 'the Core'),
+    );
+  });
+});
+
 describe('Demon Engines', () => {
   /** Steel is all that is missing, and one busy Arc Furnace makes it. */
   const short = (stage: number) => {
@@ -416,6 +514,7 @@ class ObedientPlayer {
         break;
       case 'recycle':
       case 'blocked':
+      case 'jammed':
         throw new Error(`Not expected: ${JSON.stringify(step)}`);
       case 'collect':
       case 'on_the_way':

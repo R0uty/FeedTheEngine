@@ -9,11 +9,15 @@ import { PLAYTHROUGH, type Action, type Chapter } from './playthrough';
 
 export const TICKS_PER_MINUTE = 1200;
 
-/** Uses the same tools as the mouse, and waits like a player until the Core can pay. */
+/**
+ * Uses the same tools as the mouse, and waits like a player until the Core can pay. `pause` is how
+ * many ticks each press of the mouse takes: a slow hand leaves half-built lines running.
+ */
 export function play(
   simulation: Simulation,
   report: (text: string) => void,
   chapters: readonly Chapter[] = PLAYTHROUGH,
+  pause = 0,
 ) {
   let model: Pick<ToolModel, 'mode' | 'building' | 'problem' | 'cost'> = {
     mode: 'select',
@@ -62,6 +66,7 @@ export function play(
     if (problem) throw new Error(`${problem}: ${JSON.stringify([read().building, from, to])}`);
     tools.release();
     simulation.applyCommands();
+    for (let i = 0; i < pause; i++) simulation.tick();
   };
   const choose = (what: Parameters<Tools['chooseBuilding']>[0]) => {
     if (read().building !== what) tools.chooseBuilding(what);

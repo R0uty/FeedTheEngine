@@ -1,7 +1,7 @@
 import { BARGE } from '../data/barges';
 import { HEATER, STORAGE_CAPACITY } from '../data/buildings';
 import { isMachineType, type Rotation, type Tile } from '../shared/building';
-import { addItems, itemEntries, type ItemId } from '../shared/items';
+import { addItems, ITEM_IDS, itemEntries, type ItemId } from '../shared/items';
 import { ahead, inputPorts, outputPort } from '../world/ports';
 import { engineRoomFor, feedEngine } from './engine';
 import { isImported } from './expedition';
@@ -80,6 +80,14 @@ interface Outlet extends Source {
 
 /** Whether an item is meant for a building, by one of its ports. */
 export type Destination = (receiver: Readonly<BuildingState>, port: number) => boolean;
+
+/** An item that waits before a building that never takes it, while what it needs waits behind. */
+export interface Jam {
+  readonly item: ItemId;
+  /** The conveyor, splitter or junction that holds it. */
+  readonly holder: number;
+  readonly to: BuildingState['type'];
+}
 
 /** How everything that moves items connects. Derived from the state whenever a building changes. */
 export class LogisticsNetwork {
@@ -200,6 +208,35 @@ export class LogisticsNetwork {
   isLinked(item: ItemId, to: Destination): boolean {
     const from = this.#outlets.filter((outlet) => outlet.gives(item)).map(({ into }) => into);
     return leadsTo(from, item, to);
+  }
+
+  /** The first jam there is. The Engine takes other items at each stage, so it is not looked at. */
+  jam(): Jam | null {
+    for (const [id, node] of this.#belts) {
+      const to = this.#jamAt(node.ready(), [node.out]);
+      if (to) return { ...to, holder: id };
+    }
+    for (const [id, buffers] of [
+      ...[...this.#splitters].map(([id, buffer]) => [id, [buffer]] as const),
+      ...this.#junctions,
+    ])
+      for (const buffer of buffers) {
+        const to = this.#jamAt(buffer.ready(), buffer.outs);
+        if (to) return { ...to, holder: id };
+      }
+    return null;
+  }
+
+  #jamAt(item: ItemId | null, outs: readonly (Target | null)[]): Omit<Jam, 'holder'> | null {
+    if (item === null || outs.some((out) => out && wants(out, item))) return null;
+    for (const out of outs) {
+      if (out?.kind !== 'receiver' || out.receiver.type === 'engine') continue;
+      const { receiver, port } = out;
+      const isHere: Destination = (other, at) => other.id === receiver.id && at === port;
+      if (ITEM_IDS.some((other) => wants(out, other) && this.isTravelling(other, isHere)))
+        return { item, to: receiver.type };
+    }
+    return null;
   }
 
   /**

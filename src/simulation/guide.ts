@@ -24,7 +24,7 @@ import type { WorldMap } from '../world/generateWorld';
 import { ahead } from '../world/ports';
 import { engineRoomFor } from './engine';
 import { Expedition, isImported, type Abroad, type AtHome } from './expedition';
-import type { Destination } from './logistics';
+import type { Destination, Jam } from './logistics';
 import type { LastMinute } from './rates';
 import type {
   BuildingState,
@@ -66,6 +66,8 @@ export interface GuideView {
   isTravelling(item: ItemId, to: Where): boolean;
   /** Whether conveyors link something that gives the item to such a building. */
   isLinked(item: ItemId, to: Where): boolean;
+  /** An item that is stuck for good and holds up others. */
+  jam: Jam | null;
   /** The frozen planet, once the player has landed there. */
   abroad: Abroad | null;
 }
@@ -94,6 +96,8 @@ export function nextStep(view: GuideView): GuideStep {
 
   const blocker = blockedBy(view);
   if (blocker) return { kind: 'blocked', item: blocker };
+  const jammed = jammedBy(view);
+  if (jammed) return jammed;
 
   const chain = new Chain(view);
   const wanted = itemEntries(stage.demand).filter(([item]) => engineRoomFor(engine, item) > 0);
@@ -163,6 +167,26 @@ function blockedBy({ state, engine, buildingAt, lastMinute }: GuideView): ItemId
       return front.item;
   }
   return null;
+}
+
+/** Where an item is stuck for good, counted from the Engine at home and from the Core elsewhere. */
+function jammedBy({ state, engine, jam, abroad }: GuideView): GuideStep | null {
+  const step = (
+    found: Jam | null,
+    buildings: readonly Readonly<BuildingState>[],
+    from: Readonly<EngineState> | Readonly<CoreState>,
+  ): GuideStep | null => {
+    const holder = buildings.find(({ id }) => id === found?.holder);
+    if (!found || !holder) return null;
+    const at = { x: holder.x, y: holder.y };
+    const half = BUILDINGS[from.type].size / 2;
+    const way = directionTo({ x: from.x + half, y: from.y + half }, at);
+    return { kind: 'jammed', item: found.item, holder: holder.type, to: found.to, at, ...way };
+  };
+  const here = step(jam, state.planets.home.buildings, engine);
+  if (here || !abroad) return here;
+  const there = step(abroad.jam, abroad.state.buildings, abroad.core);
+  return there && { ...there, on: 'frozen' };
 }
 
 /** Follows the recipes back from an item to the ground, and finds the first missing link. */

@@ -221,6 +221,7 @@ export class Simulation {
       buildingAt: home.buildingAt,
       isTravelling: (item, to) => home.isTravelling(item, to),
       isLinked: (item, to) => home.isLinked(item, to),
+      jam: home.jam,
       abroad: this.#abroad,
     });
   }
@@ -238,6 +239,7 @@ export class Simulation {
       isWarm: (building) => warmth?.covers(building) ?? true,
       isTravelling: (item, to) => planet.isTravelling(item, to),
       isLinked: (item, to) => planet.isLinked(item, to),
+      jam: planet.jam,
     };
   }
 

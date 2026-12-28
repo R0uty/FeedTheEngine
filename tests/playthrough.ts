@@ -435,11 +435,11 @@ export const PLAYTHROUGH: Chapter[] = [
     name: 'The barge',
     stage: 12,
     actions: [
-      // Coal to send.
+      // Coal to send. The line comes first: while it is half drawn, it leads into the Refined
+      // Essence. Not below the first extractor: a splitter there would mix essence into the coal.
+      draw([125, 151], [127, 151], [127, 152], [141, 152], [141, 153], [142, 153]),
       place('extractor', 124, 149, SOUTH),
       place('extractor', 126, 149, SOUTH),
-      // Not below the first one: a splitter there would mix Refined Essence into the coal.
-      draw([125, 151], [127, 151], [127, 152], [141, 152], [141, 153], [142, 153]),
       place('barge_pad', 143, 153, EAST),
       // Refined Essence as fuel, to the port with the flame.
       place('splitter', 134, 156, NORTH),

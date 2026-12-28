@@ -177,6 +177,8 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 113 | The guide names the planet of a hint if the other one is in view | A hint about home, read on Rime, sent the player looking in the wrong place |
 | 114 | The browser test of a whole game has a fourth part, from `save-v4.json` | As in #82: it is the exit criterion itself |
 | 115 | The stage demands are those of the approved design | The scripted player needs about 60 minutes for the three new stages, most of it waiting for Fettered Cores, of which it makes 11 a minute. The test player that only follows the guide takes 28, 11 and 44 |
+| 116 | The guide names an item that is stuck for good, and where. Only if the building never takes it and something it needs waits behind | The owner chose this (2026-12-29). One piece of coal on an essence line stopped a whole test game, and the guide spoke of steel. An item that only waits for room is not a jam |
+| 117 | One headless test plays the last chapters with a slow hand | With the mouse, coal ran into a line that was only half drawn. The fast script never saw it |
 
 ## Open questions for the owner
 
