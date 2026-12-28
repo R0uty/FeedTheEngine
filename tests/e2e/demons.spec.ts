@@ -57,3 +57,27 @@ test('every technology can be reached on a small screen with large text', async 
   const [bottom, bar] = [await panel.boundingBox(), await page.locator('footer').boundingBox()];
   expect((bottom?.y ?? 0) + (bottom?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
 });
+
+test('the recipes of a Soul Forge fit into its panel, at every size of text', async ({
+  context,
+}) => {
+  await prepare(context, [stage4(100, 'auto-1', FINISHED)]);
+  const page = await context.newPage();
+  await openGame(page);
+  const size = TILE * START.zoom;
+  // The Soul Forge at 144, 146.
+  await dragWorld(page, (START.x - 145) * size, (START.y - 147) * size);
+  await page.mouse.click(VIEW.width / 2 + size / 2, VIEW.height / 2 + size / 2);
+  const recipes = page.getByRole('group', { name: 'Recipe' }).getByRole('button');
+  await expect(recipes).toHaveCount(4);
+  for (const text of ['Normal', 'Largest']) {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: text, exact: true }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    for (const recipe of await recipes.all())
+      expect(
+        await recipe.evaluate((button) => button.scrollWidth - button.clientWidth),
+        `${await recipe.textContent()} at ${text}`,
+      ).toBeLessThanOrEqual(0);
+  }
+});

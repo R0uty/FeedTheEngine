@@ -326,7 +326,7 @@ function RecipeChoice({
         <Button
           key={id}
           aria-pressed={current === id}
-          className="text-left whitespace-normal"
+          className="text-left whitespace-normal!"
           disabled={!isRecipeOpen(id, progress)}
           onClick={() => tools.setSelectedRecipe(id)}
         >
