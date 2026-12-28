@@ -20,6 +20,7 @@ Phaser   <---render view-- +------------+ <---> src/saves (serialized state)
 | `src/game` | Phaser scenes, camera, input, tools, sprites, effects | read models, commands, `world`, `data`, `shared` |
 | `src/ui` | React HUD, build bar, inspector, menus | read models, commands, `data`, `shared` |
 | `src/app` | Start-up, the clock driver, wiring | everything |
+| `tools/art` | Draws `public/assets`. Not part of the game | `src/game/ground`, `data`, `world`, `shared` |
 
 Create folders when a milestone needs them. Do not scaffold empty ones.
 
@@ -47,9 +48,17 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 - Square integer grid. X grows east, Y grows south.
 - The view is top-down orthographic. Sprites are drawn at a slight angle, but logic and picking use the plain grid.
-- The first map is 256 x 256 tiles. Terrain is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. WebGL is required.
+- The first map is 256 x 256 tiles. The ground is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. Borders and deposits are mostly empty and use ordinary tile layers, which draw only what is in view. WebGL is required.
 - Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. A test pins the ground of seed 1, because changing the generator would move the ground under saved factories.
 - `WorldCamera` is the only place that converts between screen and world. Zoom levels are 0.25x, 0.5x, 1x and 2x.
+
+## Pictures, effects and sound
+
+- **What moves follows the simulation.** Every picture, puff of smoke, spark and flicker is computed from the tick and the fraction towards the next one, never from Phaser's clock. A pause therefore freezes everything, which a browser test checks. Extractors and assemblers turn with the progress of their craft.
+- **Smoke, sparks and light keep no state.** `src/game/effects.ts` computes them for what is in view, and `ImagePool` reuses the images. Only the warmth of a fire, which rises and falls over 1.5 seconds, is remembered by the scene.
+- **The shape of a conveyor** follows from what feeds it and is worked out when a building changes.
+- **Sound** is played by `src/game/sound.ts` through one `AudioContext`, opened at the first click or key, as browsers demand. A worker computes the samples then, because the longest take over 30 ms. There is one loop per kind of machine, as loud as the number of them working in view, not one per machine. A pause and a hidden tab are silent.
+- **Volume** is a setting of the browser, kept in `localStorage` by `src/app/volumeStorage.ts` and not part of a save.
 
 ## Persistence
 
@@ -77,4 +86,6 @@ Profile before optimizing.
 | 2026-12-28 | 10,000 moving sprites, all in view, over the map. 1920 x 1080, Chromium, Radeon RX 9070 XT | 60 FPS, the display limit; p95 frame 16.7 ms. A fast GPU: weaker ones are not measured |
 | 2026-12-28 | Tick of the benchmark factory: 1,000 machines, all working, and 10,384 belt items, all moving. 4,000 ticks timed one by one after 600 to warm up. Node 22, Ryzen 7 9800X3D | Mean 0.36 ms, p95 0.48 ms |
 | 2026-12-28 | The same factory with all belt rings (about 10,000 items) and part of the machines in view, 1920 x 1080, Chromium, Radeon RX 9070 XT | 60 FPS, the display limit, at 1x and 4x; p95 frame 16.8 ms. Fast hardware: slower computers are not measured |
+| 2026-12-28 | The same factory with the art of Milestone 5, all rings in view at 0.25x, without the display limit. 1920 x 1080, Chromium, Radeon RX 9070 XT | Mean frame 3.9 ms, p95 4.5 ms, longest 5.8 ms. Before the art 2.5, 2.8 and 6.7 ms. 60 FPS allows 16.7 ms |
+| 2026-12-28 | Drawing a new game at 1280 x 720 without a graphics card (software rendering), Ryzen 7 9800X3D | 16 to 19 ms per frame. The three ground layers as GPU layers took 54 ms |
 | 2026-12-28 | Turning the state into text for a save, median of 50. Node 22, Ryzen 7 9800X3D | 0.08 ms for the stage 4 factory (51 KB), 1.7 ms for the benchmark factory (1 MB). The browser writes it in the background |

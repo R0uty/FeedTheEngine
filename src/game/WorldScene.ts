@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { BUILDINGS } from '../data/buildings';
 import { ENGINE_STAGES } from '../data/engine';
-import { isMachineType, type Located, type Tile } from '../shared/building';
+import { isMachineType, isTransportType, type Located, type Tile } from '../shared/building';
+import { ahead, inputPorts, outputPort } from '../world/ports';
 import type { EngineProgress } from '../shared/hud';
 import { TILE_SIZE } from '../shared/grid';
 import type { Building, Conveyor, SimulationState } from '../simulation/simulation';
@@ -9,20 +10,16 @@ import type { WorldMap } from '../world/generateWorld';
 import { WorldCamera } from './camera';
 import { WorldInput } from './input';
 import { poleArea, polesConnect } from '../world/power';
+import { COLORS } from './colors';
+import { glowsOf, poleTop, smokeOf, sparksOf } from './effects';
+import { GROUND_GAP, groundLayers } from './ground';
+import { ImagePool, SPRITES } from './imagePool';
 import { itemPoint } from './itemPath';
-import { playStageComplete } from './sound';
+import { beltShape, frameOf, isWorking, stillFrame } from './look';
+import type { LoopLevels, Sound } from './sound';
+import { distance, machineLevel, SOUND_OF } from './soundMix';
 import { startView } from './startView';
-import {
-  activeTexture,
-  buildingTexture,
-  COLORS,
-  createTextures,
-  itemTexture,
-  marksTexture,
-  portsTexture,
-  TERRAIN_TEXTURE,
-  terrainTileRows,
-} from './textures';
+import type { LoopName } from './synth';
 import type { Tools } from './tools';
 
 /** What the renderer may see of the simulation. */
@@ -31,44 +28,82 @@ export interface WorldSource {
   readonly state: SimulationState;
   readonly revision: number;
   readonly engineProgress: EngineProgress;
+  buildingAt(x: number, y: number): Building | undefined;
   itemMovement(conveyorId: number): readonly number[];
   powerOf(id: number): number;
+  isDelivering(generatorId: number): boolean;
   readonly powerLines: readonly (readonly [Tile, Tile])[];
 }
 
 export interface WorldSceneOptions {
   element: HTMLElement;
   source: WorldSource;
+  sound: Pick<Sound, 'play' | 'setLoops'>;
   tools: Tools;
   togglePause: () => void;
   /** How far time has come towards the next tick, from 0 to 1. */
   tickFraction: () => number;
 }
 
-interface BuildingSprites {
+interface Drawn {
   building: Building;
   rotation: number;
+  body: Phaser.GameObjects.Image;
   images: Phaser.GameObjects.Image[];
-  /** Shown while the building works. */
-  active: Phaser.GameObjects.Image | null;
+  /** The Engine with its fire at full height, drawn over the dark one. */
+  awake: Phaser.GameObjects.Image | null;
+  /** Which sides feed a conveyor. */
+  shape: number;
+  /** How well it has been burning lately, from 0 to 1. Fire and smoke come and go slowly. */
+  heat: number;
 }
 
-const DEPTH = { conveyors: 1, items: 2, machines: 3, preview: 4, overlay: 5 };
+// Machines lie between `machines` and `ports`, southern ones in front of northern ones.
+const DEPTH = {
+  ground: 0,
+  conveyors: 1,
+  items: 2,
+  machines: 3,
+  ports: 4,
+  glow: 4.1,
+  wires: 4.2,
+  sparks: 4.3,
+  smoke: 4.4,
+  preview: 5,
+  overlay: 6,
+  markers: 7,
+};
 const hex = (color: string) => Phaser.Display.Color.HexStringToColor(color).color;
 const BONE = hex(COLORS.bone);
 const COPPER = hex(COLORS.copper);
 const IRON = hex(COLORS.iron);
+const FURNACE = hex(COLORS.furnace);
+
+/** Ticks until a fire burns or is out. */
+const WARM_UP = 30;
+/** Ticks that the Engine flares up after a completed stage. */
+const FLARE = 80;
+/** How far smoke and light reach beyond a building, in tiles. */
+const REACH = 5;
+/** Half the picture of a port, and half a tile. */
+const PORT_OFFSET = 12 / 64 + 0.5;
+const MAX_SMOKE = 1500;
 
 export class WorldScene extends Phaser.Scene {
   readonly #options: WorldSceneOptions;
   readonly #camera: WorldCamera;
-  readonly #sprites = new Map<number, BuildingSprites>();
+  readonly #sprites = new Map<number, Drawn>();
   #conveyors: Conveyor[] = [];
-  /** Reused from frame to frame; those not needed are hidden. */
-  readonly #itemImages: Phaser.GameObjects.Image[] = [];
-  #engineStage: number | null = null;
-  #marks: Phaser.GameObjects.Image | null = null;
+  #items!: ImagePool;
+  #smoke!: ImagePool;
+  #sparks!: ImagePool;
+  #glows!: ImagePool;
+  #markers!: ImagePool;
   #wires!: Phaser.GameObjects.Graphics;
+  #engineStage: number | null = null;
+  /** When the Engine last completed a stage. */
+  #flaredAt = -FLARE;
+  #lastTime: number | null = null;
   #ghosts: Phaser.GameObjects.Image[] = [];
   #ghostKey = '';
   #drawnRevision = -1;
@@ -84,21 +119,40 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  preload(): void {
+    this.load.setPath(`${import.meta.env.BASE_URL}assets`);
+    this.load.multiatlas(SPRITES, 'sprites.json');
+    for (const layer of ['ground', 'borders', 'deposits']) this.load.image(layer, `${layer}.png`);
+  }
+
   create(): void {
     const { element, source, tools, togglePause } = this.#options;
-    createTextures(this.textures);
+    // The GPU layer jumps across its sheet at the edges of tiles. With smaller copies of the sheet,
+    // some renderers pick a tiny one there and draw thin lines between the tiles.
+    this.textures.get('ground').setFilter(Phaser.Textures.FilterMode.LINEAR);
+    for (const [texture, data] of Object.entries(groundLayers(source.world))) {
+      const map = this.make.tilemap({ data, tileWidth: TILE_SIZE, tileHeight: TILE_SIZE });
+      const tileset = map.addTilesetImage(
+        texture,
+        undefined,
+        TILE_SIZE,
+        TILE_SIZE,
+        GROUND_GAP,
+        GROUND_GAP * 2,
+      );
+      if (!tileset) throw new Error(`Missing picture of the ${texture}`);
+      // The ground covers everything and is drawn on the GPU as a single quad. That costs the same
+      // for empty tiles, so the other two, which are mostly empty, draw only what is in view.
+      map.createLayer(0, tileset, 0, 0, texture === 'ground');
+    }
 
-    const map = this.make.tilemap({
-      data: terrainTileRows(source.world),
-      tileWidth: TILE_SIZE,
-      tileHeight: TILE_SIZE,
-    });
-    const tileset = map.addTilesetImage(TERRAIN_TEXTURE);
-    if (!tileset) throw new Error('Missing terrain tileset');
-    // Drawn on the GPU as a single quad, so it needs no chunks or culling.
-    map.createLayer(0, tileset, 0, 0, true);
-
-    this.#wires = this.add.graphics().setDepth(DEPTH.machines);
+    const { NORMAL, ADD } = Phaser.BlendModes;
+    this.#items = new ImagePool(this, DEPTH.items, NORMAL);
+    this.#smoke = new ImagePool(this, DEPTH.smoke, NORMAL);
+    this.#sparks = new ImagePool(this, DEPTH.sparks, ADD);
+    this.#glows = new ImagePool(this, DEPTH.glow, ADD);
+    this.#markers = new ImagePool(this, DEPTH.markers, NORMAL);
+    this.#wires = this.add.graphics().setDepth(DEPTH.wires);
     this.#overlay = this.add.graphics().setDepth(DEPTH.overlay);
     this.#input = new WorldInput(element, this.#camera, tools, togglePause, () =>
       this.#updateHover(),
@@ -118,7 +172,8 @@ export class WorldScene extends Phaser.Scene {
       .setScroll(this.#camera.x - this.scale.width / 2, this.#camera.y - this.scale.height / 2);
 
     this.#syncBuildings();
-    this.#showActivity();
+    this.#noticeStage();
+    this.#drawBuildings();
     this.#drawItems();
     this.#syncGhosts();
     this.#drawOverlay();
@@ -140,59 +195,158 @@ export class WorldScene extends Phaser.Scene {
   #syncBuildings(): void {
     const { source } = this.#options;
     if (source.revision === this.#drawnRevision) return;
+    const opened = this.#drawnRevision === -1;
     this.#drawnRevision = source.revision;
 
     const gone = new Set(this.#sprites.keys());
+    let built = false;
     for (const building of source.state.buildings) {
       gone.delete(building.id);
-      const drawn = this.#sprites.get(building.id);
-      if (drawn?.rotation === building.rotation) continue;
-      drawn?.images.forEach((image) => image.destroy());
-      const depth = building.type === 'conveyor' ? DEPTH.conveyors : DEPTH.machines;
-      const images = this.#createImages(building, depth);
-      const active = this.textures.exists(activeTexture(building.type))
-        ? this.#imageFor(building, activeTexture(building.type)).setDepth(depth)
-        : null;
-      if (active) images.push(active);
-      this.#sprites.set(building.id, { building, rotation: building.rotation, images, active });
+      let drawn = this.#sprites.get(building.id);
+      if (drawn?.rotation !== building.rotation) {
+        drawn?.images.forEach((image) => image.destroy());
+        const depth = building.type === 'conveyor' ? DEPTH.conveyors : DEPTH.machines;
+        const images = this.#createImages(building, depth, source.buildingAt);
+        const body = images[0];
+        if (!body) continue;
+        const awake =
+          building.type === 'engine' ? this.#imageFor(building, 'engine-0-awake', depth) : null;
+        if (awake) images.push(awake.setDepth(body.depth));
+        const { rotation } = building;
+        const heat = isWorking(building, source) ? 1 : 0;
+        drawn = { building, rotation, images, body, awake, shape: 1, heat };
+        this.#sprites.set(building.id, drawn);
+        built = true;
+      }
+      // Changes with the neighbours.
+      if (building.type === 'conveyor') drawn.shape = beltShape(building, source.buildingAt);
     }
-    this.#drawWires();
-    this.#conveyors = source.state.buildings.filter((building) => building.type === 'conveyor');
     for (const id of gone) {
       this.#sprites.get(id)?.images.forEach((image) => image.destroy());
       this.#sprites.delete(id);
     }
+    // One sound for a whole line, and none for what a loaded game starts with.
+    if (!opened && built) this.#options.sound.play('place', 0.7, 0.94 + Math.random() * 0.12);
+    else if (!opened && gone.size > 0) this.#options.sound.play('demolish', 0.7);
+    this.#drawWires();
+    this.#conveyors = source.state.buildings.filter((building) => building.type === 'conveyor');
   }
 
-  /** Lights working machines, and the Engine according to how well it is fed. */
-  #showActivity(): void {
-    const { stage, demand } = this.#options.source.engineProgress;
-    for (const { building, active } of this.#sprites.values()) {
-      if (!active) continue;
-      if (building.type === 'engine') {
-        const fed = demand.reduce((sum, { delivered, needed }) => sum + delivered / needed, 0);
-        // Brighter with every stage, and a little with every delivery.
-        const reached = (stage + fed / Math.max(1, demand.length)) / ENGINE_STAGES.length;
-        const breath = stage === 0 ? 0 : 0.1 * Math.sin(this.#options.source.state.tick / 12);
-        active.setAlpha(Math.min(1, 0.9 * Math.sqrt(reached) + breath));
-      } else if (building.type === 'generator') {
-        active.setVisible(building.energy > 0);
-      } else if ('crafting' in building) {
-        const powered =
-          BUILDINGS[building.type].machine?.powerKW === 0 ||
-          this.#options.source.powerOf(building.id) > 0;
-        active.setVisible(building.enabled && building.crafting && powered);
-      }
-    }
+  #noticeStage(): void {
+    const { stage } = this.#options.source.engineProgress;
     if (stage === this.#engineStage) return;
-    if (this.#engineStage !== null) playStageComplete(stage);
+    // Not for the stage that a loaded game starts with.
+    if (this.#engineStage !== null) {
+      // Higher with every stage.
+      this.#options.sound.play('stage', 1, 0.8 + stage * 0.1);
+      this.#flaredAt = this.#time;
+    }
     this.#engineStage = stage;
-    const { x, y } = this.#options.source.world.engineSite;
-    this.#marks?.destroy();
-    this.#marks = this.#imageFor(
-      { type: 'engine', x, y, rotation: 0 },
-      marksTexture(stage),
-    ).setDepth(DEPTH.machines);
+  }
+
+  /** In ticks, with fractions. Stands still in a pause. */
+  get #time(): number {
+    return this.#options.source.state.tick + this.#options.tickFraction();
+  }
+
+  /** Shows what every building in view does, with its smoke, sparks and light. */
+  #drawBuildings(): void {
+    const { source } = this.#options;
+    const time = this.#time;
+    const passed = Math.max(time - (this.#lastTime ?? time), 0);
+    this.#lastTime = time;
+    const from = this.#camera.toWorld(0, 0);
+    const to = this.#camera.toWorld(this.scale.width, this.scale.height);
+    const pools = [this.#glows, this.#smoke, this.#sparks, this.#markers];
+    for (const pool of pools) pool.begin();
+    let smoking = 0;
+    let engineInView = false;
+    const heard = new Map<LoopName, number>();
+
+    for (const drawn of this.#sprites.values()) {
+      const { building, body, images, awake } = drawn;
+      const { id, type, x, y } = building;
+      const { size } = BUILDINGS[type];
+      const working = isWorking(building, source);
+      drawn.heat = Math.min(Math.max(drawn.heat + (working ? passed : -passed) / WARM_UP, 0), 1);
+
+      const inView = (margin: number) =>
+        (x + size + margin) * TILE_SIZE > from.x &&
+        (y + size + margin) * TILE_SIZE > from.y &&
+        (x - margin) * TILE_SIZE < to.x &&
+        (y - margin) * TILE_SIZE < to.y;
+      const visible = inView(1);
+      if (body.visible !== visible) for (const image of images) image.setVisible(visible);
+      if (visible) {
+        const loop = working ? SOUND_OF[type] : undefined;
+        if (loop) heard.set(loop, (heard.get(loop) ?? 0) + 1);
+        if (type === 'engine') engineInView = true;
+        const frame = frameOf(building, source, time, drawn.shape);
+        if (body.frame.name !== frame) body.setFrame(frame);
+        if (isMachineType(type) && BUILDINGS[type].machine?.powerKW && !source.powerOf(id))
+          this.#markers
+            .next('no-power', (x + size / 2) * TILE_SIZE, (y + size / 2) * TILE_SIZE)
+            // Also to be seen from far away.
+            .setScale(Math.max(1.2, 0.55 / this.#camera.zoom));
+      }
+      if (type === 'conveyor' || !inView(REACH)) continue;
+
+      const fire = awake ? this.#engineFire(awake, time) : drawn.heat;
+      if (fire <= 0) continue;
+      const [left, top] = [x * TILE_SIZE, y * TILE_SIZE];
+      for (const glow of glowsOf(type, id, time, fire))
+        this.#glows
+          .next('glow', left + glow.x, top + glow.y)
+          .setTint(FURNACE)
+          .setScale(glow.radius / 64)
+          .setAlpha(Math.min(glow.strength, 1));
+      if (smoking < MAX_SMOKE)
+        for (const puff of smokeOf(type, id, time, Math.min(fire, 1))) {
+          smoking += 1;
+          this.#smoke
+            .next(puff.frame, left + puff.x, top + puff.y)
+            .setScale(puff.scale)
+            .setAlpha(puff.alpha);
+        }
+      for (const spark of sparksOf(type, id, time, Math.min(fire, 1)))
+        this.#sparks
+          .next(spark.frame, left + spark.x, top + spark.y)
+          .setScale(spark.scale)
+          .setAlpha(spark.alpha);
+    }
+    for (const pool of pools) pool.end();
+    this.#hum(passed > 0, heard, engineInView);
+  }
+
+  /** The sound of everything that works in view. A pause silences it. */
+  #hum(running: boolean, heard: ReadonlyMap<LoopName, number>, engineInView: boolean): void {
+    const { sound, source } = this.#options;
+    const levels: LoopLevels = {};
+    if (running) {
+      const { zoom } = this.#camera;
+      levels.wind = 0.35;
+      for (const [loop, count] of heard) levels[loop] = 0.55 * machineLevel(count, zoom);
+      // Felt everywhere, but strongest close by.
+      const near = engineInView ? distance(zoom) : 0.2;
+      const { stage } = source.engineProgress;
+      levels[`engine-${stage}` as LoopName] = near * (0.35 + 0.13 * stage);
+    }
+    sound.setLoops(levels);
+  }
+
+  /** Brighter with every stage, a little with every delivery, and most of all after a stage. */
+  #engineFire(awake: Phaser.GameObjects.Image, time: number): number {
+    const { stage, demand } = this.#options.source.engineProgress;
+    const frame = `engine-${stage}-awake`;
+    if (awake.frame.name !== frame) awake.setFrame(frame);
+    const fed =
+      demand.reduce((sum, { delivered, needed }) => sum + delivered / needed, 0) /
+      Math.max(1, demand.length);
+    const breath = stage === 0 ? 0 : 0.14 * Math.sin(time / 14);
+    awake.setAlpha(stage === 0 ? fed * 0.5 : 0.8 + breath);
+    const flare = Math.max(1 - (time - this.#flaredAt) / FLARE, 0);
+    const reached = Math.min((stage + fed * 0.8) / ENGINE_STAGES.length, 1);
+    return stage === 0 && fed === 0 ? 0 : reached * (0.9 + breath) + flare * 1.2;
   }
 
   #drawWires(): void {
@@ -200,9 +354,19 @@ export class WorldScene extends Phaser.Scene {
     for (const [a, b] of this.#options.source.powerLines) this.#wire(this.#wires, a, b);
   }
 
+  /** From mast to mast, hanging down a little. */
   #wire(graphics: Phaser.GameObjects.Graphics, a: Tile, b: Tile): void {
-    const middle = (at: number) => (at + 0.5) * TILE_SIZE;
-    graphics.lineBetween(middle(a.x), middle(a.y), middle(b.x), middle(b.y));
+    const [from, to] = [poleTop(a), poleTop(b)];
+    const sag = Math.hypot(to.x - from.x, to.y - from.y) * 0.045;
+    let last = from;
+    for (const t of [0.25, 0.5, 0.75, 1]) {
+      const next = {
+        x: from.x + (to.x - from.x) * t,
+        y: from.y + (to.y - from.y) * t + sag * 4 * t * (1 - t),
+      };
+      graphics.lineBetween(last.x, last.y, next.x, next.y);
+      last = next;
+    }
   }
 
   /** What a pole serves, and which poles it would connect to. */
@@ -219,30 +383,12 @@ export class WorldScene extends Phaser.Scene {
         this.#wire(this.#overlay, pole, other);
   }
 
-  /** A crossed-out bolt on machines that need power and get none. */
-  #drawUnpowered(): void {
-    const { source } = this.#options;
-    for (const { building } of this.#sprites.values()) {
-      if (!isMachineType(building.type) || !BUILDINGS[building.type].machine?.powerKW) continue;
-      if (source.powerOf(building.id) > 0) continue;
-      const [x, y] = [(building.x + 0.55) * TILE_SIZE, (building.y + 0.6) * TILE_SIZE];
-      this.#overlay
-        .fillStyle(IRON, 1)
-        .fillCircle(x, y, 24)
-        .fillStyle(BONE, 1)
-        .fillTriangle(x + 4, y - 17, x - 11, y + 3, x + 3, y + 3)
-        .fillTriangle(x - 4, y + 17, x + 11, y - 3, x - 3, y - 3)
-        .lineStyle(5, BONE)
-        .lineBetween(x - 16, y - 16, x + 16, y + 16);
-    }
-  }
-
   #drawItems(): void {
     const { source, tickFraction } = this.#options;
     const behind = 1 - tickFraction();
     const topLeft = this.#camera.toWorld(0, 0);
     const bottomRight = this.#camera.toWorld(this.scale.width, this.scale.height);
-    let used = 0;
+    this.#items.begin();
     for (const belt of this.#conveyors) {
       const visible =
         (belt.x + 2) * TILE_SIZE > topLeft.x &&
@@ -253,21 +399,11 @@ export class WorldScene extends Phaser.Scene {
       const moved = source.itemMovement(belt.id);
       belt.items.forEach(({ item, pos, from }, i) => {
         const at = itemPoint(belt, pos - (moved[i] ?? 0) * behind, from);
-        const image = (this.#itemImages[used] ??= this.add
-          .image(0, 0, itemTexture(item))
-          .setDepth(DEPTH.items));
-        used += 1;
-        image
-          .setTexture(itemTexture(item))
-          .setPosition(at.x * TILE_SIZE, at.y * TILE_SIZE)
-          .setVisible(true);
+        // They lie on the conveyor, a little above the ground.
+        this.#items.next(`item-${item}`, at.x * TILE_SIZE, at.y * TILE_SIZE - 3);
       });
     }
-    for (let i = used; i < this.#itemImages.length; i++) {
-      const image = this.#itemImages[i];
-      if (!image?.visible) break;
-      image.setVisible(false);
-    }
+    this.#items.end();
   }
 
   #syncGhosts(): void {
@@ -276,30 +412,56 @@ export class WorldScene extends Phaser.Scene {
     if (key === this.#ghostKey) return;
     this.#ghostKey = key;
     this.#ghosts.forEach((image) => image.destroy());
-    this.#ghosts = (preview?.placements ?? []).flatMap((placement) =>
-      this.#createImages(placement, DEPTH.preview).map((image) => image.setAlpha(0.6)),
+    const placements = preview?.placements ?? [];
+    const planned = new Map(placements.map((entry) => [`${entry.x},${entry.y}`, entry]));
+    const at = (x: number, y: number) =>
+      planned.get(`${x},${y}`) ?? this.#options.source.buildingAt(x, y);
+    this.#ghosts = placements.flatMap((placement) =>
+      this.#createImages(placement, DEPTH.preview, at).map((image) => image.setAlpha(0.65)),
     );
   }
 
-  #imageFor({ type, x, y }: Located, texture: string): Phaser.GameObjects.Image {
-    const half = BUILDINGS[type].size / 2;
-    return this.add.image((x + half) * TILE_SIZE, (y + half) * TILE_SIZE, texture);
+  /** Stands on its tiles and reaches above them. */
+  #imageFor({ type, x, y }: Located, frame: string, depth: number): Phaser.GameObjects.Image {
+    const bottom = y + BUILDINGS[type].size;
+    return this.add
+      .image(x * TILE_SIZE, bottom * TILE_SIZE, SPRITES, frame)
+      .setOrigin(0, 1)
+      .setDepth(type === 'conveyor' ? depth : depth + bottom / 1000);
   }
 
-  #createImages(building: Located, depth: number): Phaser.GameObjects.Image[] {
-    const { type, rotation } = building;
-    const image = (texture: string) => this.#imageFor(building, texture).setDepth(depth);
-    // Conveyors turn as a whole. Machines keep one sprite and only their ports turn.
-    if (type === 'conveyor' || type === 'splitter')
-      return [image(buildingTexture(type)).setAngle(rotation * 90)];
-    return [image(buildingTexture(type)), image(portsTexture(type)).setAngle(rotation * 90)];
+  /** The building itself first, then the marks where items go in and out. */
+  #createImages(
+    building: Located,
+    depth: number,
+    at: (x: number, y: number) => Located | undefined,
+  ): Phaser.GameObjects.Image[] {
+    const images = [this.#imageFor(building, stillFrame(building, at), depth)];
+    const mark = (kind: string, { x, y }: Tile, forward: number) => {
+      const step = ahead({ x: 0, y: 0 }, building.rotation);
+      images.push(
+        this.add
+          .image(
+            (x + 0.5 + step.x * PORT_OFFSET * forward) * TILE_SIZE,
+            (y + 0.5 + step.y * PORT_OFFSET * forward) * TILE_SIZE,
+            SPRITES,
+            `port-${kind}-${building.rotation}`,
+          )
+          .setDepth(depth === DEPTH.machines ? DEPTH.ports : depth + 0.5),
+      );
+    };
+    if (!isTransportType(building.type)) {
+      for (const port of inputPorts(building)) mark('in', port, 1);
+      const out = outputPort(building);
+      if (out) mark('out', out, -1);
+    }
+    return images;
   }
 
   #drawOverlay(): void {
     const { tools } = this.#options;
     this.#overlay.clear();
 
-    this.#drawUnpowered();
     const { preview, target, hovered, mode, selected } = tools;
     if (selected?.type === 'power_pole') this.#drawReach(selected);
     if (selected) this.#outline(selected, 3);

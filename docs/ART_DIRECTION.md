@@ -31,7 +31,10 @@ Each has a purpose you can recognise from its silhouette at minimum zoom: extrac
 
 ## Production
 
-- Until Milestone 5, use simple flat shapes in palette colours at the correct size, clearly placeholders.
-- Tools: Aseprite, Krita and Blender.
+- **Sprites are described as solid shapes in code** and drawn by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes the sheets to `public/assets`; never edit those by hand. There is no step yet that adds pictures painted by hand.
+- `tools/art/sprites.ts` holds buildings, items and effects, `tools/art/ground.ts` the ground. `src/game/look.ts` and `src/game/ground.ts` choose which picture is shown.
+- The brightest thing on screen is the Engine. Lava, ore and items stay below it.
+- Ground repeats every four tiles, so nothing in ash or rock may catch the eye.
+- **Sounds are computed in code** by `src/game/synth.ts`: low, heavy and metallic, with a heartbeat for the Engine that is faster and fuller at every stage.
 - AI-generated concept images are reference, not finished sprites.
 - Record the source and licence of every asset in `public/assets/CREDITS.md`.

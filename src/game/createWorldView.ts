@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { COLORS } from './textures';
+import { COLORS } from './colors';
 import { WorldScene, type WorldSceneOptions } from './WorldScene';
 
 export function createWorldView(options: WorldSceneOptions): Phaser.Game {
@@ -8,6 +8,8 @@ export function createWorldView(options: WorldSceneOptions): Phaser.Game {
     type: Phaser.WEBGL,
     parent: options.element,
     backgroundColor: COLORS.iron,
+    // The sprites are drawn for a zoom of 1x. Smaller sizes prevent flicker when zoomed out.
+    render: { mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
     scale: { mode: Phaser.Scale.RESIZE },
     audio: { noAudio: true },
     // WorldInput handles these.

@@ -15,6 +15,7 @@
     "test:e2e": "playwright test",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "art": "node --import ./tools/art/imports.mjs --disable-warning=ExperimentalWarning tools/art/render.ts",
     "test:playthrough": "SLOW=1 playwright test playthrough"
   },
   "dependencies": {

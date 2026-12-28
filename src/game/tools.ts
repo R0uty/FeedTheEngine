@@ -35,6 +35,7 @@ type Tool = { mode: 'select' } | { mode: 'demolish' } | { mode: 'build'; buildin
 export class Tools implements ToolControls {
   readonly #world: ToolWorld;
   readonly #publish: (model: ToolModel) => void;
+  readonly #refused: () => void;
   #tool: Tool = { mode: 'select' };
   #rotation: Rotation = 0;
   #hover: Tile | null = null;
@@ -51,9 +52,15 @@ export class Tools implements ToolControls {
     deposit: null,
   };
 
-  constructor(world: ToolWorld, publish: (model: ToolModel) => void) {
+  /** `refused` is called when a click can neither build nor demolish what it should. */
+  constructor(
+    world: ToolWorld,
+    publish: (model: ToolModel) => void,
+    refused: () => void = () => undefined,
+  ) {
     this.#world = world;
     this.#publish = publish;
+    this.#refused = refused;
   }
 
   /** What a click or release would build now. */
@@ -152,6 +159,7 @@ export class Tools implements ToolControls {
     this.#dragStart = this.#hover;
     this.#flipBend = false;
     if (this.#tool.mode === 'select') this.#selectedId = this.#buildingUnderPointer()?.id ?? null;
+    if (this.#blockedDemolish) this.#refused();
     if (this.#tool.mode === 'demolish') this.#demolishBetween(this.#hover, this.#hover);
     this.refresh();
   }
@@ -162,7 +170,7 @@ export class Tools implements ToolControls {
     this.#dragStart = null;
     if (preview?.ok) {
       this.#world.enqueue({ type: 'place_buildings', placements: preview.placements });
-    }
+    } else if (preview) this.#refused();
     this.refresh();
   }
 

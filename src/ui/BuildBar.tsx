@@ -10,7 +10,7 @@ const PROBLEMS: Record<NonNullable<ToolModel['problem']>, string> = {
   out_of_bounds: 'Outside the map',
   lava: 'Cannot build on lava',
   occupied: 'Something is already here',
-  needs_deposit: 'Place it fully on one deposit, such as iron ore, the light grey squares',
+  needs_deposit: 'Place it fully on one deposit, such as iron ore, the light grey rocks',
   cannot_afford: 'The Core does not hold enough',
   crosses_conveyor: 'Conveyors can only cross straight, over a junction',
   not_removable: 'This cannot be demolished',

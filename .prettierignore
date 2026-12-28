@@ -6,3 +6,4 @@ test-results
 playwright-report
 *.md
 tests/fixtures
+public/assets/*.json

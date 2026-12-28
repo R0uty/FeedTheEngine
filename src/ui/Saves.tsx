@@ -56,19 +56,7 @@ export function SaveNoticeBar({ saves }: { saves: SaveControls }) {
   );
 }
 
-export function Saves({ saves }: { saves: SaveControls }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="relative">
-      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
-        Saves
-      </Button>
-      {open && <SavesPanel controls={saves} />}
-    </div>
-  );
-}
-
-function SavesPanel({ controls }: { controls: SaveControls }) {
+export function SavesPanel({ controls }: { controls: SaveControls }) {
   const { saves, enabled } = useSavesStore();
   const load = (save: SaveInfo) => (
     <Confirm

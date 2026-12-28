@@ -1,0 +1,86 @@
+import { DEPOSIT_RESOURCES } from '../data/resources';
+import type { WorldMap } from '../world/generateWorld';
+import { hash } from '../world/noise';
+
+// Which picture of the ground goes where. tools/art/ground.ts draws the pictures in this order.
+
+export const GROUND_COLUMNS = 16;
+/**
+ * Pixels around every picture on a sheet that repeat its edge. Without them, colours of the next
+ * picture would show as thin lines between tiles.
+ */
+export const GROUND_GAP = 32;
+/** The ground repeats after this many tiles in each direction. */
+export const GROUND_PATTERN = 4;
+export const DEPOSIT_VARIANTS = 4;
+
+const NEIGHBOURS = [
+  // Sides: north, east, south, west.
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  // Corners: north-east, south-east, south-west, north-west.
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+  [-1, -1],
+] as const;
+
+/** Leaves out corners next to a side that is set, since the side already covers them. */
+function simplified(mask: number): number {
+  let result = mask;
+  for (let i = 0; i < 4; i++) {
+    const sides = (1 << i) | (1 << ((i + 1) % 4));
+    if (mask & sides) result &= ~(16 << i);
+  }
+  return result;
+}
+
+/** All ways in which a tile can border on something else: 46 of them. */
+export const BLOBS: readonly number[] = [
+  ...new Set(Array.from({ length: 256 }, (_, mask) => simplified(mask))),
+]
+  .filter((mask) => mask !== 0)
+  .sort((a, b) => a - b);
+
+const RANK = { ash: 0, rock: 1, lava: 2 } as const;
+
+/** Tile numbers as rows, for the ground, its borders and its deposits. -1 is nothing. */
+export function groundLayers(world: WorldMap) {
+  const rows = (tile: (x: number, y: number) => number) =>
+    Array.from({ length: world.size }, (_, y) =>
+      Array.from({ length: world.size }, (_, x) => tile(x, y)),
+    );
+  const around = (x: number, y: number, matches: (rank: number) => boolean) => {
+    const mask = NEIGHBOURS.reduce((sum, [dx, dy], i) => {
+      const terrain = world.terrainAt(x + dx, y + dy);
+      return terrain && matches(RANK[terrain]) ? sum | (1 << i) : sum;
+    }, 0);
+    return BLOBS.indexOf(simplified(mask));
+  };
+
+  return {
+    ground: rows((x, y) => {
+      const kind = RANK[world.terrainAt(x, y) ?? 'ash'];
+      return kind * GROUND_COLUMNS + (y % GROUND_PATTERN) * GROUND_PATTERN + (x % GROUND_PATTERN);
+    }),
+    borders: rows((x, y) => {
+      const rank = RANK[world.terrainAt(x, y) ?? 'ash'];
+      // The bank of the lava lies on the lava. Its light and the rubble of rock lie on lower ground.
+      const [set, border] =
+        rank === RANK.lava
+          ? [1, around(x, y, (other) => other < rank)]
+          : [2, around(x, y, (other) => other === RANK.lava)];
+      if (border >= 0) return 1 + set * BLOBS.length + border;
+      const rubble = rank === RANK.ash ? around(x, y, (other) => other === RANK.rock) : -1;
+      return rubble < 0 ? -1 : 1 + rubble;
+    }),
+    deposits: rows((x, y) => {
+      const resource = world.depositAt(x, y);
+      if (!resource) return -1;
+      const kind = DEPOSIT_RESOURCES.indexOf(resource);
+      return kind * DEPOSIT_VARIANTS + (hash(1, x, y) % DEPOSIT_VARIANTS);
+    }),
+  };
+}

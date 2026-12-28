@@ -1,0 +1,123 @@
+import type { BuildingType, Tile } from '../shared/building';
+import { TILE_SIZE } from '../shared/grid';
+import { hashUnit } from '../world/noise';
+
+// Smoke, sparks and light. Everything follows from the time in ticks, so a pause freezes it and
+// nothing has to be remembered. Places are in pixels from the north-west corner of the building.
+
+export interface Puff {
+  frame: string;
+  x: number;
+  y: number;
+  /** Compared with the size of the picture. */
+  scale: number;
+  alpha: number;
+}
+
+interface Smoke {
+  from: readonly (readonly [x: number, y: number])[];
+  size: number;
+  /** How long a puff lasts, in ticks. */
+  life: number;
+  puffs: number;
+}
+
+export interface Glow {
+  x: number;
+  y: number;
+  radius: number;
+  strength: number;
+}
+
+const T = TILE_SIZE;
+const STACKS = [
+  [43, -21],
+  [T * 8 - 43, -21],
+  [43, T * 8 - 107],
+  [T * 8 - 43, T * 8 - 107],
+] as const;
+
+const SMOKE: Partial<Record<BuildingType, Smoke>> = {
+  furnace: { from: [[95, 10]], size: 0.7, life: 70, puffs: 4 },
+  arc_furnace: {
+    from: [
+      [20, -10],
+      [172, -10],
+    ],
+    size: 0.6,
+    life: 60,
+    puffs: 3,
+  },
+  generator: { from: [[108, -3]], size: 0.6, life: 60, puffs: 4 },
+  engine: { from: STACKS, size: 1.9, life: 150, puffs: 6 },
+};
+
+const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
+  furnace: [{ x: 58, y: 108, radius: 95, strength: 0.42 }],
+  arc_furnace: [{ x: 96, y: 92, radius: 190, strength: 0.42 }],
+  generator: [{ x: 102, y: 110, radius: 60, strength: 0.3 }],
+  engine: [{ x: T * 4, y: T * 4 - 12, radius: 620, strength: 0.5 }],
+};
+
+const SPARKS: Partial<
+  Record<BuildingType, { x: number; y: number; reach: number; count: number }>
+> = {
+  arc_furnace: { x: 96, y: 88, reach: 60, count: 7 },
+  engine: { x: T * 4, y: T * 4 - 10, reach: 190, count: 22 },
+};
+
+const fraction = (value: number) => value - Math.floor(value);
+
+/** `heat`, from 0 to 1, says how well the building has been burning lately. */
+export function smokeOf(type: BuildingType, id: number, time: number, heat: number): Puff[] {
+  const smoke = SMOKE[type];
+  if (!smoke || heat <= 0) return [];
+  const { from, size, life, puffs } = smoke;
+  return from.flatMap(([x, y], source) =>
+    Array.from({ length: puffs }, (_, i) => {
+      const clock = time / life + i / puffs + hashUnit(id, source, 3);
+      const age = fraction(clock);
+      const roll = hashUnit(id * 31 + source, i, Math.floor(clock));
+      return {
+        frame: `smoke-${Math.floor(roll * 3)}`,
+        // The wind blows from the west.
+        x: x + age * age * 46 * size + (roll - 0.5) * 14 * age,
+        y: y - age * 74 * size,
+        scale: size * (0.28 + age * 0.95),
+        alpha: heat * 0.85 * Math.min(age * 7, 1) * (1 - age) ** 1.3,
+      };
+    }),
+  );
+}
+
+export function sparksOf(type: BuildingType, id: number, time: number, heat: number): Puff[] {
+  const sparks = SPARKS[type];
+  if (!sparks || heat <= 0) return [];
+  const { x, y, reach, count } = sparks;
+  return Array.from({ length: Math.ceil(count * heat) }, (_, i) => {
+    const life = 16 + hashUnit(id, i, 1) * 40;
+    const clock = time / life + hashUnit(id, i, 2);
+    const age = fraction(clock);
+    const roll = (salt: number) => hashUnit(id * 7 + i, Math.floor(clock), salt);
+    const angle = roll(4) * 2 * Math.PI;
+    const distance = reach * (0.25 + roll(5) * 0.75) * age;
+    return {
+      frame: 'spark',
+      x: x + Math.cos(angle) * distance,
+      // They rise, and fall back.
+      y: y + Math.sin(angle) * distance * 0.7 - reach * (age - age * age) * 1.6,
+      scale: 0.5 + roll(6) * 0.6,
+      alpha: 1 - age,
+    };
+  });
+}
+
+export function glowsOf(type: BuildingType, id: number, time: number, heat: number): Glow[] {
+  if (heat <= 0) return [];
+  const flicker =
+    0.86 + 0.09 * Math.sin(time / 2.3 + id * 2.1) + 0.05 * Math.sin(time / 0.9 + id * 5.3);
+  return (GLOWS[type] ?? []).map((glow) => ({ ...glow, strength: glow.strength * heat * flicker }));
+}
+
+/** Where wires meet a pole: at the top of its mast. */
+export const poleTop = ({ x, y }: Tile) => ({ x: (x + 0.5) * T, y: (y + 0.5) * T - 39 });

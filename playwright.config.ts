@@ -6,6 +6,8 @@ export default defineConfig({
   testDir: 'tests/e2e',
   forbidOnly: true,
   fullyParallel: true,
+  // These browsers draw without a graphics card, which takes most of the time.
+  timeout: 60_000,
   workers: 4,
   use: { baseURL: 'http://localhost:4173' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

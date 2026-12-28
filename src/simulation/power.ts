@@ -142,6 +142,21 @@ export class PowerGrid {
     return network ? this.#measure(network).satisfied : 0;
   }
 
+  /** Whether a generator delivers now. `step` takes the power from the first ones that have it. */
+  isDelivering(id: number): boolean {
+    const network = this.#networkOf.get(id);
+    if (!network) return false;
+    const { demand, supply } = this.#measure(network);
+    let left = Math.min(demand, supply);
+    for (const generator of network.generators) {
+      if (left === 0) return false;
+      const share = Math.min(left, available(generator));
+      if (generator.id === id) return share > 0;
+      left -= share;
+    }
+    return false;
+  }
+
   /** Of the network a building belongs to. */
   summaryOf(id: number): PowerSummary | null {
     const network = this.#networkOf.get(id);

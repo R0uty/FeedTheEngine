@@ -1,0 +1,224 @@
+import { hash } from '../../src/world/noise.ts';
+import { DEPOSIT_RESOURCES } from '../../src/data/resources.ts';
+import {
+  BLOBS,
+  DEPOSIT_VARIANTS,
+  GROUND_COLUMNS,
+  GROUND_GAP,
+  GROUND_PATTERN,
+} from '../../src/game/ground.ts';
+import { noise, render, type Part, type Picture, type Vec } from './solid.ts';
+import { lumps, ORES } from './sprites.ts';
+
+// The ground: large patterns that repeat every four tiles, the borders between kinds of ground, and
+// the deposits. src/game/ground.ts decides which tile goes where.
+
+const T = 64;
+const CELL = T + 2 * GROUND_GAP;
+const PERIOD = T * GROUND_PATTERN;
+
+type Surface = (x: number, y: number) => { color: Vec; height: number; glow?: number };
+
+/** Noise that repeats after four tiles. `scale` has to divide them evenly. */
+const soft = (x: number, y: number, scale: number, seed: number) =>
+  noise(x / scale, y / scale, seed, PERIOD / scale);
+const layered = (x: number, y: number, scale: number, seed: number) =>
+  soft(x, y, scale, seed) * 0.5 +
+  soft(x, y, scale / 2, seed + 7) * 0.3 +
+  soft(x, y, scale / 4, seed + 13) * 0.2;
+const mix = (a: Vec, b: Vec, t: number): Vec => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
+
+/** Broken plates: how far a place is from the nearest crack, and a number for its plate. */
+function plates(x: number, y: number, size: number, seed: number): [number, number] {
+  const count = PERIOD / size;
+  // Ragged rather than straight cracks.
+  const px = (x + (soft(x, y, 8, seed + 50) - 0.5) * 9) / size;
+  const py = (y + (soft(x, y, 8, seed + 60) - 0.5) * 9) / size;
+  let [first, second, plate] = [9, 9, 0];
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      const [cx, cy] = [Math.floor(px) + i, Math.floor(py) + j];
+      const [wx, wy] = [((cx % count) + count) % count, ((cy % count) + count) % count];
+      const at = (salt: number) => (hash(seed, wx * 64 + wy, salt) % 1000) / 1000;
+      const distance = Math.hypot(cx + at(1) - px, cy + at(2) - py);
+      if (distance < first) [first, second, plate] = [distance, first, at(3)];
+      else if (distance < second) second = distance;
+    }
+  }
+  return [(second - first) * size, plate];
+}
+
+const ash: Surface = (x, y) => {
+  // Nothing here may catch the eye, or it would show that the pattern repeats.
+  const dune = layered(x, y, 64, 1);
+  const grain = soft(x, y, 2, 3);
+  const [edge, pebble] = plates(x, y, 16, 21);
+  const stone = pebble > 0.86 ? Math.min(Math.max(edge - 7, 0) / 3, 1) : 0;
+  const color = mix([37, 35, 37], [50, 47, 48], dune * 0.7 + grain * 0.3);
+  return { color: mix(color, [60, 56, 57], stone), height: dune * 9 + grain * 0.8 + stone * 3 };
+};
+
+const rock: Surface = (x, y) => {
+  const [crack, plate] = plates(x, y, 32, 11);
+  const grain = layered(x, y, 16, 12);
+  const edge = Math.min(crack / 5, 1);
+  const shade = 0.72 + plate * 0.3 + grain * 0.35;
+  return {
+    color: mix([24, 22, 23], [70, 65, 66], edge * shade * 0.85),
+    height: edge * 5 + plate * 4 + grain * 4,
+  };
+};
+
+const lava: Surface = (x, y) => {
+  const [crack, plate] = plates(x, y, 32, 31);
+  const flow = layered(x, y, 32, 33);
+  const width = 2.5 + flow * 8;
+  const heat = Math.max(1 - crack / width, 0);
+  const crust = mix([25, 19, 19], [47, 34, 31], flow * 0.6 + plate * 0.4);
+  const hot = mix([112, 34, 10], [226, 122, 42], Math.min(heat * 1.25, 1));
+  const t = Math.min(heat * 3, 1);
+  return { color: mix(crust, hot, t), height: 7 * (1 - t) + flow * 3, glow: t };
+};
+
+/** Colour of a surface with light from the north-west. */
+function lit(surface: Surface, x: number, y: number): Vec {
+  const { color, height, glow = 0 } = surface(x, y);
+  const slope = height * 2 - surface(x + 1, y).height - surface(x, y + 1).height;
+  const light = Math.min(Math.max(1 - slope * 0.13, 0.55), 1.5);
+  return color.map((c) => c * (light * (1 - glow) + glow)) as unknown as Vec;
+}
+
+function picture(columns: number, rows: number): Picture {
+  const [width, height] = [columns * CELL, rows * CELL];
+  return { width, height, pixels: new Uint8ClampedArray(width * height * 4) };
+}
+
+function paint(
+  into: Picture,
+  column: number,
+  row: number,
+  color: (x: number, y: number) => readonly number[],
+): void {
+  const inside = (value: number) => Math.min(Math.max(value - GROUND_GAP, 0), T - 1);
+  for (let y = 0; y < CELL; y++)
+    for (let x = 0; x < CELL; x++) {
+      const at = (row * CELL + y) * into.width + column * CELL + x;
+      into.pixels.set(color(inside(x), inside(y)), at * 4);
+    }
+}
+
+/** Ash, rock and lava, sixteen tiles each. */
+export function groundSheet(): Picture {
+  const sheet = picture(GROUND_COLUMNS, 4);
+  [ash, rock, lava].forEach((surface, kind) => {
+    for (let i = 0; i < GROUND_PATTERN ** 2; i++) {
+      const [px, py] = [(i % GROUND_PATTERN) * T, Math.floor(i / GROUND_PATTERN) * T];
+      paint(sheet, i, kind, (x, y) => [...lit(surface, px + x, py + y), 255]);
+    }
+  });
+  return sheet;
+}
+
+/** How far a place in a tile is from the nearest neighbour in the mask. */
+function inward(mask: number, x: number, y: number): number {
+  const [px, py] = [x + 0.5, y + 0.5];
+  const sides = [py, T - px, T - py, px];
+  const corners = [
+    Math.hypot(T - px, py),
+    Math.hypot(T - px, T - py),
+    Math.hypot(px, T - py),
+    Math.hypot(px, py),
+  ];
+  let nearest = 99;
+  sides.forEach((distance, i) => {
+    if (mask & (1 << i)) nearest = Math.min(nearest, distance);
+  });
+  corners.forEach((distance, i) => {
+    if (mask & (16 << i)) nearest = Math.min(nearest, distance);
+  });
+  return nearest;
+}
+
+/** Borders within rock, within lava, and the light of lava on what lies beside it. */
+export function bordersSheet(): Picture {
+  const sheet = picture(GROUND_COLUMNS, 16);
+  // Repeats every tile, so that neighbouring borders meet.
+  const ragged = (x: number, y: number, seed: number) =>
+    noise(x / 8, y / 8, seed, 8) * 0.65 + noise(x / 4, y / 4, seed + 3, 16) * 0.35;
+  const spot = (index: number) =>
+    [index % GROUND_COLUMNS, Math.floor(index / GROUND_COLUMNS)] as const;
+  BLOBS.forEach((mask, i) => {
+    // Rubble at the foot of the rock, on the lower ground.
+    paint(sheet, ...spot(1 + i), (x, y) => {
+      const d = inward(mask, x, y) - ragged(x, y, 70) * 17;
+      if (d >= 0) return [0, 0, 0, Math.max(110 - d * 12, 0)];
+      const stone = 0.5 + noise(x / 4, y / 4, 75, 16) * 0.75;
+      return [44 * stone, 41 * stone, 42 * stone, Math.min(150 - d * 14, 255)];
+    });
+    paint(sheet, ...spot(1 + BLOBS.length + i), (x, y) => {
+      const d = inward(mask, x, y) - ragged(x, y, 80) * 13;
+      if (d < 0) {
+        const bank = 0.5 + ragged(x, y, 90) * 0.7;
+        return [40 * bank, 32 * bank, 31 * bank, 255];
+      }
+      return d < 7 ? [255, 176 - d * 9, 84 - d * 8, 215 - d * 30] : [0, 0, 0, 0];
+    });
+    paint(sheet, ...spot(1 + BLOBS.length * 2 + i), (x, y) => {
+      const near = Math.max(1 - inward(mask, x, y) / 56, 0);
+      return [230, 92, 28, near * near * 105];
+    });
+  });
+  return sheet;
+}
+
+/** Chunks of ore half sunk into dark ground, four pictures for each kind. */
+export function depositsSheet(): Picture {
+  const sheet = picture(GROUND_COLUMNS, 1);
+  DEPOSIT_RESOURCES.forEach((resource, kind) => {
+    for (let variant = 0; variant < DEPOSIT_VARIANTS; variant++) {
+      const seed = kind * 10 + variant;
+      const roll = (i: number, salt: number) => (hash(seed, i, salt) % 1000) / 1000;
+      const { material, square } = ORES[resource];
+      const parts: Part[] = [];
+      for (let i = 0; i < 5; i++) {
+        // One in each corner and one in the middle.
+        const [column, row] = i === 4 ? [0.5, 0.5] : [i % 2, Math.floor(i / 2)];
+        const [x, y] = [16 + column * 32 + roll(i, 1) * 8 - 4, 17 + row * 32 + roll(i, 2) * 8 - 4];
+        const size = 0.85 + roll(i, 3) * 0.5;
+        for (const lump of lumps(material, square)) {
+          const [x0, y0, z0, x1, y1, z1] = lump.bounds;
+          parts.push({
+            material,
+            bounds: [
+              x + (x0 - 12) * size,
+              y + (y0 - 12) * size,
+              z0 * size - 2,
+              x + (x1 - 12) * size,
+              y + (y1 - 12) * size,
+              z1 * size - 2,
+            ],
+            distance: (px, py, pz) =>
+              lump.distance((px - x) / size + 12, (py - y) / size + 12, (pz + 2) / size) * size,
+          });
+        }
+      }
+      const chunks = render({ parts }, T, T, 0);
+      paint(sheet, kind * DEPOSIT_VARIANTS + variant, 0, (x, y) => {
+        const at = (y * T + x) * 4;
+        const cover = (chunks.pixels[at + 3] ?? 0) / 255;
+        // Darker soil, up to the exact border of the deposit.
+        const soil = 0.42 + noise(x / 8, y / 8, seed, 8) * 0.3;
+        const alpha = cover + soil * (1 - cover);
+        const own = [0, 1, 2].map(
+          (c) => ((chunks.pixels[at + c] ?? 0) * cover + 15 * soil * (1 - cover)) / alpha,
+        );
+        return [...own, alpha * 255];
+      });
+    }
+  });
+  return sheet;
+}

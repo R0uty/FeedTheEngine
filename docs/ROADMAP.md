@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current: Milestone 4 built and tested (2026-12-28). Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
+**Current: Milestone 5 built and tested (2026-12-28). Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
 
 Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun. Meet each exit criterion in the running game before starting the next.
 
@@ -63,7 +63,7 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Exit:** a stage 4 factory survives a browser restart and continues identically. A deliberately damaged save falls back to the previous one.
 
-## Milestone 5: Grimdark World
+## Milestone 5: Grimdark World (built)
 
 - Original sprites for everything in Milestones 2 and 3
 - Animation, smoke, sparks, lighting, sound, volume settings

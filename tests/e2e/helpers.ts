@@ -7,7 +7,9 @@ export const TILE = 64;
 export async function openGame(page: Page): Promise<string[]> {
   const problems: string[] = [];
   page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(message.text());
+    // Phaser only warns about a missing picture.
+    if (message.type() === 'error' || message.text().includes('has no frame'))
+      problems.push(message.text());
   });
   page.on('pageerror', (error) => problems.push(error.message));
   await page.setViewportSize(VIEW);

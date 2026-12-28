@@ -1,0 +1,843 @@
+import type { DepositResource } from '../../src/data/resources.ts';
+import type { ItemId } from '../../src/shared/items.ts';
+import {
+  ball,
+  bar,
+  box,
+  column,
+  gear,
+  noise,
+  plank,
+  ring,
+  turned,
+  without,
+  type Material,
+  type Part,
+  type Picture,
+  type Scene,
+  type Vec,
+} from './solid.ts';
+
+// Every building and item, built from solid shapes. Colours: docs/ART_DIRECTION.md.
+
+export interface Sprite {
+  name: string;
+  scene: Scene;
+  /** Drawn like this instead of from the scene. */
+  draw?: () => Picture;
+  /** Ground it takes, in pixels. */
+  size: number;
+  /** Room above the ground for what stands up. */
+  above: number;
+}
+
+const T = 64;
+
+// Materials
+
+const seams =
+  (step: number, dark = 0.6) =>
+  (x: number, y: number, z: number) => {
+    const near = (v: number) => Math.abs((((v % step) + step) % step) - step / 2);
+    return Math.min(near(x), near(y), near(z + step / 2)) < 0.8 ? dark : 1;
+  };
+const IRON: Material = { color: [62, 62, 68], shine: 0.5, grime: 0.5, wear: 0.6 };
+const DARK: Material = { color: [30, 30, 34], shine: 0.4, grime: 0.4, wear: 0.4 };
+const SLAB: Material = { color: [52, 49, 48], grime: 0.7, wear: 0.3, pattern: seams(32, 0.7) };
+const PIT: Material = { color: [10, 9, 10], shine: 0, grime: 0.2 };
+const BRONZE: Material = { color: [128, 92, 54], shine: 0.6, grime: 0.55, wear: 0.7 };
+const BRASS: Material = { color: [176, 132, 74], shine: 0.9, grime: 0.4, wear: 0.8 };
+const COPPER: Material = { color: [79, 125, 109], shine: 0.5, grime: 0.6, wear: 0.3 };
+const BONE: Material = { color: [222, 212, 190], shine: 0.3, grime: 0.3 };
+const BRICK: Material = {
+  color: [84, 72, 68],
+  shine: 0.05,
+  grime: 0.8,
+  pattern: (x, y, z) => {
+    const row = Math.floor(z / 6);
+    const along = (x + y + (row % 2) * 7) % 14;
+    return z % 6 < 1 || (along + 14) % 14 < 1 ? 0.5 : 1;
+  },
+};
+const fire = (glow = 1): Material => ({
+  color: [255, 150, 56],
+  grime: 0.9,
+  glow: glow * 1.5,
+});
+const WHITE_HOT: Material = { color: [255, 226, 180], grime: 0.1, glow: 1.6 };
+const ORANGE: Vec = [255, 132, 48];
+
+const rivets = (points: readonly (readonly [number, number])[], z: number, radius = 2): Part[] =>
+  points.map(([x, y]) => ball([x, y, z], radius, BRASS));
+
+/** The slab under a machine of so many tiles. It fills its ground, so shadows fall on it. */
+function slab(tiles: number): Part[] {
+  const s = tiles * T;
+  const near = 7;
+  return [
+    box([1, 1, 0], [s - 1, s - 1, 5], SLAB),
+    ...rivets(
+      [
+        [near, near],
+        [s - near, near],
+        [near, s - near],
+        [s - near, s - near],
+      ],
+      5,
+      2.4,
+    ),
+  ];
+}
+
+const steps = (count: number) => Array.from({ length: count }, (_, i) => i);
+
+// Buildings
+
+/** Three arms with teeth turn in a pit. A third of a turn looks like the start again. */
+function extractor(phase: number, working: boolean): Scene {
+  const c = T;
+  const turn = (phase * 2 * Math.PI) / 3 + 0.3;
+  const arms = steps(3).flatMap((i): Part[] => {
+    const a = turn + (i * 2 * Math.PI) / 3;
+    const at = (r: number, z: number, d = 0): Vec => [
+      c + Math.cos(a + d) * r,
+      c + Math.sin(a + d) * r,
+      z,
+    ];
+    return [
+      bar(at(6, 22), at(33, 15), 5, BRONZE),
+      ball(at(33, 14), 7, IRON),
+      ...[-0.17, 0, 0.17].map((d) => bar(at(38, 13, d), at(42, 9, d), 2, BONE)),
+    ];
+  });
+  return {
+    parts: [
+      ...slab(2).map((part) => without(part, column([c, c, 2], 46, 40, PIT))),
+      column([c, c, 0], 46, 3, PIT),
+      column([c, c, 4], 53, 15, IRON, { hole: 45 }),
+      ring([c, c, 15], 49, 2.5, BRONZE),
+      ...arms,
+      column([c, c, 4], 12, 28, DARK),
+      column([c, c, 26], 9, 33, BRASS, { top: 6 }),
+      // The motor and its pipe.
+      box([6, 92, 4], [40, 122, 26], IRON),
+      box([10, 96, 25], [36, 118, 29], BRONZE),
+      bar([38, 112, 12], [92, 116, 12], 4, COPPER),
+      bar([92, 116, 12], [110, 98, 14], 4, COPPER),
+      // Posts in the other corners.
+      ...(
+        [
+          [15, 15],
+          [113, 15],
+          [113, 113],
+        ] as const
+      ).flatMap(([x, y]) => [
+        column([x, y, 4], 8, 30, IRON, { top: 6 }),
+        column([x, y, 29], 7, 33, BRONZE),
+      ]),
+      box([18, 104, 28], [28, 111, 31], working ? fire(0.9) : PIT, 1),
+    ],
+  };
+}
+
+function furnace(phase: number, working: boolean): Scene {
+  const heat = working ? 0.85 + 0.15 * Math.sin(phase * 2 * Math.PI) : 0;
+  const flicker = (x: number, y: number, z: number) =>
+    0.55 + 0.9 * noise(x / 6, y / 6 + phase * 4, z / 6 - phase * 4);
+  const flame: Material = working ? { ...fire(heat), grime: 0, pattern: flicker } : PIT;
+  return {
+    parts: [
+      ...slab(2),
+      without(box([12, 26, 4], [104, 110, 42], BRICK, 3), box([38, 84, 4], [78, 130, 27], PIT, 8)),
+      box([40, 82, 4], [76, 90, 26], flame, 6),
+      box(
+        [42, 90, 4],
+        [74, 112, 6],
+        working ? { ...fire(heat * 0.55), pattern: flicker } : DARK,
+        1,
+      ),
+      // The stone arch around the mouth.
+      without(box([31, 104, 4], [85, 115, 37], IRON, 4), box([39, 90, 0], [77, 130, 27], PIT, 8)),
+      // Iron bands and the roof.
+      box([9, 34, 30], [107, 40, 45], BRONZE),
+      box([9, 70, 30], [107, 76, 45], BRONZE),
+      box([28, 42, 40], [70, 68, 46], IRON),
+      ...steps(4).map((i) =>
+        box([34 + i * 9, 45, 44], [39 + i * 9, 65, 47], working ? fire(heat * 0.8) : PIT, 0.5),
+      ),
+      // The chimney.
+      column([95, 45, 4], 19, 58, BRICK, { top: 15, hole: 9 }),
+      column([95, 45, 55], 18, 62, IRON, { hole: 10 }),
+      column([95, 45, 30], 10, 52, working ? fire(heat * 0.7) : PIT),
+      ...rivets(
+        [
+          [16, 37],
+          [16, 73],
+          [100, 73],
+        ],
+        45,
+      ),
+      bar([18, 112, 8], [18, 96, 30], 4, COPPER),
+    ],
+    lamps: working ? [{ at: [58, 116, 14], color: ORANGE, reach: 60 * (0.8 + heat * 0.3) }] : [],
+  };
+}
+
+/** Teeth of the wheels mesh, and a quarter turn of the big one ends where it began. */
+function assembler(phase: number, working: boolean): Scene {
+  const s = 3 * T;
+  const big = (phase * Math.PI) / 2;
+  const wall = (from: Vec, to: Vec) => box(from, to, IRON, 3);
+  const press = 26 + 10 * Math.abs(Math.cos(phase * Math.PI));
+  return {
+    parts: [
+      ...slab(3),
+      box([14, 14, 4], [s - 14, s - 14, 8], PIT),
+      wall([8, 8, 4], [s - 8, 20, 30]),
+      wall([8, s - 20, 4], [s - 8, s - 8, 26]),
+      wall([8, 8, 4], [20, s - 8, 28]),
+      wall([s - 20, 8, 4], [s - 8, s - 8, 28]),
+      box([10, 11, 28], [s - 10, 17, 33], BRONZE),
+      box([10, s - 17, 24], [s - 10, s - 11, 29], BRONZE),
+      gear([78, 84, 10], 44, 24, { teeth: 16, spokes: 4, turn: big, tooth: 8 }, BRONZE),
+      column([78, 84, 8], 11, 32, DARK),
+      column([78, 84, 30], 7, 36, BRASS),
+      gear(
+        [142, 108, 12],
+        20,
+        27,
+        { teeth: 8, spokes: 0, turn: -2 * big + Math.PI / 8 + 0.36, tooth: 8 },
+        IRON,
+      ),
+      column([142, 108, 8], 7, 32, BRASS),
+      gear([106, 148, 10], 18, 22, { teeth: 8, spokes: 0, turn: -2 * big + 0.55, tooth: 8 }, BRASS),
+      column([106, 148, 8], 6, 28, DARK),
+      // The press.
+      box([126, 24, 4], [170, 66, 16], IRON),
+      column([148, 45, 14], 15, press, BRONZE),
+      column([148, 45, 14], 8, press + 6, BRASS),
+      box([124, 40, 4], [130, 50, 46], IRON),
+      box([166, 40, 4], [172, 50, 46], IRON),
+      box([122, 38, 43], [174, 52, 50], IRON),
+      // Corner towers.
+      ...(
+        [
+          [16, 16],
+          [s - 16, 16],
+          [16, s - 16],
+          [s - 16, s - 16],
+        ] as const
+      ).flatMap(([x, y]) => [
+        column([x, y, 4], 12, 36, IRON, { top: 10 }),
+        column([x, y, 35], 11, 40, BRONZE),
+        column([x, y, 39], 5, 43, working ? fire(0.8) : PIT),
+      ]),
+      bar([30, 168, 14], [82, 168, 14], 5, COPPER),
+      bar([30, 168, 14], [30, 130, 14], 5, COPPER),
+    ],
+  };
+}
+
+function arcFurnace(phase: number, working: boolean): Scene {
+  const s = 3 * T;
+  const [cx, cy] = [96, 104];
+  const rods = [
+    [cx, cy - 26],
+    [cx - 24, cy + 14],
+    [cx + 24, cy + 14],
+  ] as const;
+  const melt: Material = working
+    ? {
+        ...fire(0.95),
+        grime: 0,
+        pattern: (x, y) => 0.45 + 1.1 * noise(x / 8 + phase * 3, y / 8, phase * 2),
+      }
+    : { ...PIT, color: [38, 34, 33], grime: 0.8 };
+  const bolts = !working
+    ? []
+    : rods.flatMap(([x, y], i): Part[] => {
+        const frame = Math.round(phase * 6);
+        const jump = (k: number) => (noise(frame * 7.3 + i * 3.1, k * 5.7) - 0.5) * 22;
+        const target: Vec = [cx + jump(1), cy + jump(2), 24];
+        const middle: Vec = [(x + target[0]) / 2 + jump(3), (y + target[1]) / 2 + jump(4), 30];
+        return [bar([x, y, 32], middle, 1.6, WHITE_HOT), bar(middle, target, 1.3, WHITE_HOT)];
+      });
+  return {
+    parts: [
+      ...slab(3),
+      // The crucible.
+      column([cx, cy, 4], 72, 34, IRON, { top: 66, hole: 52, round: 3 }),
+      ring([cx, cy, 34], 60, 5, BRONZE),
+      column([cx, cy, 4], 53, 22, melt),
+      ...steps(12).map((i) => {
+        const a = (i * Math.PI) / 6;
+        return box(
+          [cx + Math.cos(a) * 70 - 5, cy + Math.sin(a) * 70 - 5, 4],
+          [cx + Math.cos(a) * 70 + 5, cy + Math.sin(a) * 70 + 5, 30],
+          DARK,
+        );
+      }),
+      // The electrodes hang from arms at the back.
+      ...rods.flatMap(([x, y]) => [
+        column([x, y, 28], 7, 62, DARK, { round: 2 }),
+        column([x, y, 50], 10, 57, COPPER),
+        column([x, y, 26], 6, 31, working ? WHITE_HOT : DARK),
+      ]),
+      box([26, 10, 4], [s - 26, 30, 50], IRON, 3),
+      box([22, 8, 48], [s - 22, 32, 56], BRONZE),
+      ...rods.map(([x, y]) => bar([x, 24, 54], [x, y, 54], 4, COPPER)),
+      ...steps(5).map((i) => box([46 + i * 21, 28, 14], [58 + i * 21, 33, 40], DARK, 1)),
+      ...bolts,
+      // Gas pipes.
+      column([20, 26, 4], 13, 66, IRON, { top: 11, hole: 6 }),
+      column([s - 20, 26, 4], 13, 66, IRON, { top: 11, hole: 6 }),
+      bar([20, 40, 12], [20, 160, 12], 5, COPPER),
+      bar([s - 20, 40, 12], [s - 20, 160, 12], 5, COPPER),
+      box([84, 170, 4], [108, 186, 18], working ? fire(0.7) : DARK, 3),
+      without(
+        box([76, 172, 4], [116, 184, 25], IRON, 3),
+        box([84, 150, 0], [108, 200, 18], PIT, 3),
+      ),
+    ],
+    lamps: working ? [{ at: [cx, cy, 40], color: ORANGE, reach: 85 }] : [],
+  };
+}
+
+/** A wheel with blades under an open cage. An eighth of a turn looks like the start again. */
+function generator(phase: number, working: boolean): Scene {
+  const [cx, cy] = [58, 62];
+  const turn = (phase * Math.PI) / 4;
+  return {
+    parts: [
+      ...slab(2),
+      column([cx, cy, 4], 50, 26, IRON, { hole: 41, round: 3 }),
+      ring([cx, cy, 27], 46, 4, COPPER),
+      column([cx, cy, 4], 42, 8, PIT),
+      ...steps(8).map((i): Part => {
+        const a = turn + (i * Math.PI) / 4;
+        const at = (r: number, d: number, z: number): Vec => [
+          cx + Math.cos(a + d) * r,
+          cy + Math.sin(a + d) * r,
+          z,
+        ];
+        return bar(at(12, 0, 17), at(36, 0.35, 15), 4.5, i % 2 ? BRONZE : BRASS);
+      }),
+      column([cx, cy, 6], 14, 27, DARK),
+      column([cx, cy, 26], 9, 32, BRASS, { top: 6 }),
+      // The firebox and its chimney.
+      without(
+        box([82, 88, 4], [122, 122, 30], BRICK, 3),
+        box([90, 110, 4], [114, 130, 20], PIT, 5),
+      ),
+      box([91, 108, 4], [113, 114, 19], working ? fire(1) : PIT, 4),
+      column([108, 30, 4], 15, 56, IRON, { top: 11, hole: 7 }),
+      column([108, 30, 52], 14, 60, BRONZE, { hole: 8 }),
+      bar([108, 46, 14], [108, 92, 14], 6, COPPER),
+      bar([20, 112, 10], [80, 112, 10], 5, COPPER),
+      ...steps(3).map((i) => column([24 + i * 17, 112, 4], 7, 22, i % 2 ? BONE : COPPER)),
+    ],
+    lamps: working ? [{ at: [102, 122, 12], color: ORANGE, reach: 40 }] : [],
+  };
+}
+
+/** `level` from 0, empty, to 4, full. */
+function storage(level: number): Scene {
+  const s = 2 * T;
+  const crate = (x: number, y: number, z: number): Part[] => [
+    box([x, y, z], [x + 26, y + 26, z + 13], { ...BRONZE, color: [104, 78, 50], shine: 0.1 }, 2),
+    box([x + 10, y - 0.5, z], [x + 16, y + 26.5, z + 14], IRON, 1),
+  ];
+  const places = [
+    [24, 24, 6],
+    [78, 78, 6],
+    [78, 24, 6],
+    [24, 78, 6],
+    [51, 51, 6],
+    [51, 24, 6],
+    [24, 51, 6],
+    [78, 51, 6],
+    [51, 78, 6],
+    [36, 38, 19],
+    [66, 66, 19],
+    [64, 36, 19],
+    [36, 66, 19],
+  ] as const;
+  return {
+    parts: [
+      ...slab(2),
+      without(
+        box([7, 7, 4], [s - 7, s - 7, 30], IRON, 3),
+        box([19, 19, 7], [s - 19, s - 19, 60], PIT),
+      ),
+      ...[
+        [6, 6],
+        [s - 26, 6],
+        [6, s - 26],
+        [s - 26, s - 26],
+      ].map(([x = 0, y = 0]) => box([x, y, 4], [x + 20, y + 20, 36], BRONZE, 3)),
+      ...places.slice(0, [0, 3, 6, 9, 13][level]).flatMap(([x, y, z]) => crate(x, y, z)),
+      // A gauge at the front, so that the level also shows from afar.
+      ...steps(4).map((i) =>
+        box([38 + i * 14, s - 9, 12], [48 + i * 14, s - 5, 24], i < level ? BONE : PIT, 1),
+      ),
+    ],
+  };
+}
+
+function powerPole(): Scene {
+  const c = T / 2;
+  return {
+    parts: [
+      box([12, 12, 0], [52, 52, 6], SLAB, 2),
+      box([19, 19, 5], [45, 45, 13], IRON, 2),
+      column([c, c, 10], 7, 74, BRONZE, { top: 4 }),
+      box([8, 29, 62], [56, 35, 67], BRONZE),
+      box([15, 29.5, 50], [49, 34.5, 54], BRONZE),
+      ...[10, 54].map((x) => column([x, c, 66], 4, 75, COPPER)),
+      ball([c, c, 77], 5, BONE),
+      bar([20, 20, 10], [c, c, 40], 2, IRON),
+      bar([44, 44, 10], [c, c, 40], 2, IRON),
+      bar([44, 20, 10], [c, c, 40], 2, IRON),
+      bar([20, 44, 10], [c, c, 40], 2, IRON),
+    ],
+  };
+}
+
+function core(): Scene {
+  const s = 4 * T;
+  const c = s / 2;
+  const light: Material = { color: [226, 226, 214], grime: 0.2, glow: 1.1 };
+  return {
+    parts: [
+      ...slab(4),
+      box([14, 14, 4], [s - 14, s - 14, 24], IRON, 4),
+      box([20, 20, 22], [s - 20, s - 20, 28], BRONZE, 2),
+      box([34, 34, 24], [s - 34, s - 34, 46], { ...IRON, pattern: seams(26) }, 4),
+      box([38, 38, 44], [s - 38, s - 38, 49], BRONZE, 2),
+      box([46, 46, 46], [s - 46, s - 46, 52], { ...DARK, pattern: seams(23, 0.5) }, 2),
+      column([c, c, 46], 66, 70, IRON, { top: 58, round: 3 }),
+      ring([c, c, 70], 56, 4, BRONZE),
+      column([c, c, 60], 40, 74, PIT),
+      column([c, c, 68], 26, 88, IRON, { top: 20 }),
+      column([c, c, 86], 14, 96, light, { top: 8 }),
+      ...steps(8).map((i) => {
+        const a = (i * Math.PI) / 4 + Math.PI / 8;
+        const at = (r: number, z: number): Vec => [c + Math.cos(a) * r, c + Math.sin(a) * r, z];
+        return bar(at(52, 72), at(20, 84), 4, BRONZE);
+      }),
+      // Lit slots on every side and corner towers.
+      ...steps(4).flatMap((q) =>
+        steps(5).map((i) =>
+          turned(box([72 + i * 24, s - 36, 28], [80 + i * 24, s - 32, 42], light, 1), q, c, c),
+        ),
+      ),
+      ...steps(4).flatMap((q) =>
+        [
+          box([10, 10, 4], [46, 46, 54], IRON, 4),
+          box([8, 8, 52], [48, 48, 58], BRONZE, 2),
+          column([28, 28, 56], 12, 72, DARK, { top: 3 }),
+        ].map((part) => turned(part, q, c, c)),
+      ),
+    ],
+    lamps: [{ at: [c, c, 110], color: [210, 214, 220], reach: 70 }],
+  };
+}
+
+/**
+ * Every completed stage opens the maw wider and lights three more of the twelve channels.
+ * `awake` is how it looks at the height of its breath.
+ */
+function engine(stage: number, awake: boolean): Scene {
+  const s = 8 * T;
+  const c = s / 2;
+  const maw = 34 + stage * 15;
+  const heat = awake ? 1 : 0;
+  const around = (r: number, a: number, z: number): Vec => [
+    c + Math.cos(a) * r,
+    c + Math.sin(a) * r,
+    z,
+  ];
+  // White-hot in the middle, with a dark crust that cracks towards the edge.
+  const ember: Material = awake
+    ? {
+        color: [255, 138, 46],
+        grime: 0,
+        glow: 1.5,
+        pattern: (x, y) => {
+          const r = Math.hypot(x - c, y - c) / maw;
+          const crack = Math.abs(noise(x / 11, y / 11, 3) - 0.5) * 2;
+          const crust = Math.min(crack * 3.2, 1);
+          return Math.max(1.75 - r * 1.1, 0.25) * (1.15 - crust * Math.min(r * 0.95, 0.9));
+        },
+      }
+    : { ...PIT, color: [30, 22, 19], grime: 0.9 };
+  return {
+    parts: [
+      box([1, 1, 0], [s - 1, s - 1, 8], SLAB, 2),
+      // The outer wall, with gates in the middle of each tile.
+      without(
+        box([10, 10, 4], [s - 10, s - 10, 44], { ...IRON, color: [48, 48, 53] }, 4),
+        box([44, 44, 10], [s - 44, s - 44, 80], PIT, 4),
+      ),
+      box([44, 44, 4], [s - 44, s - 44, 12], {
+        ...DARK,
+        color: [24, 23, 25],
+        pattern: seams(32, 0.4),
+      }),
+      // Pipes around the heart, under the ribs, with valves between them.
+      ring([c, c, 16], 176, 6, COPPER),
+      ring([c, c, 15], 194, 4, { ...IRON, color: [50, 50, 55] }),
+      ...steps(12).flatMap((i): Part[] => {
+        const a = (i * Math.PI) / 6 - Math.PI / 2;
+        return [
+          column(around(176, a, 8), 13, 28, IRON, { top: 11 }),
+          column(around(176, a, 26), 8, 33, BRASS, { top: 5 }),
+          bar(around(176, a, 16), around(150, a, 16), 6, COPPER),
+        ];
+      }),
+      ...steps(4).flatMap((q) =>
+        [
+          box([12, 14, 42], [s - 12, 22, 48], BRONZE, 2),
+          ...steps(7).map((i) => box([T * i + 54, 6, 4], [T * i + 74, 38, 56], IRON, 3)),
+          ...steps(7).map((i) => box([T * i + 52, 4, 54], [T * i + 76, 40, 60], BRONZE, 2)),
+          ...steps(6).map((i) => box([T * i + 84, 5, 10], [T * i + 108, 12, 34], PIT, 5)),
+        ].map((part) => turned(part, q, c, c)),
+      ),
+      // Corner towers with stacks.
+      ...steps(4).flatMap((q) =>
+        [
+          box([6, 6, 4], [80, 80, 72], { ...IRON, pattern: seams(37) }, 5),
+          box([4, 4, 70], [82, 82, 78], BRONZE, 3),
+          column([43, 43, 74], 30, 112, IRON, { top: 24, hole: 15, round: 3 }),
+          column([43, 43, 108], 28, 116, BRONZE, { hole: 16 }),
+          column([43, 43, 60], 16, 98, stage > 0 && awake ? fire(0.5) : PIT),
+        ].map((part) => turned(part, q, c, c)),
+      ),
+      // Ribs from the wall to the heart, with a channel on each.
+      ...steps(12).flatMap((i): Part[] => {
+        const a = (i * Math.PI) / 6 - Math.PI / 2 + Math.PI / 12;
+        const lit = i < stage * 3;
+        return [
+          plank(around(218, a, 22), around(138, a, 54), 15, 9, { ...IRON, color: [46, 46, 51] }),
+          plank(around(212, a, 33), around(140, a, 64), 9, 3, BRONZE),
+          plank(
+            around(206, a, 36),
+            around(143, a, 66),
+            5,
+            2.5,
+            lit ? fire(0.4 + heat * 0.55) : PIT,
+          ),
+        ];
+      }),
+      // The heart: rings, blades that close over the maw, and what is below.
+      column([c, c, 4], 150, 62, IRON, { top: 138, hole: 104, round: 5 }),
+      ring([c, c, 64], 130, 8, BRONZE),
+      ring([c, c, 58], 108, 7, DARK),
+      column([c, c, 4], 106, 14, ember),
+      ...steps(12).map((i): Part => {
+        const a = (i * Math.PI) / 6;
+        const tip = around(maw + 4, a + 0.5, 34);
+        return plank(around(112, a, 52), tip, 21, 3, {
+          ...IRON,
+          color: [54, 52, 56],
+          shine: 0.25,
+          wear: 0.3,
+        });
+      }),
+      ...steps(24).map((i) => {
+        const a = (i * Math.PI) / 12;
+        return ball(around(130, a, 72), 4, BRASS);
+      }),
+    ],
+    lamps: awake ? [{ at: [c, c, 40], color: ORANGE, reach: 60 + maw * 1.5 }] : [],
+  };
+}
+
+// Conveyors
+
+export const BELT_FRAMES = 16;
+const BELT_PERIOD = 32;
+
+/** Which sides feed a belt, as bits: 1 from the rear, 2 from the left, 4 from the right. */
+export const BELT_SHAPES = [1, 2, 3, 4, 5, 6, 7];
+
+function belt(shape: number, rotation: number, frame: number): Scene {
+  const [rear, left, right] = [shape & 1, shape & 2, shape & 4].map(Boolean);
+  const shift = (frame * BELT_PERIOD) / BELT_FRAMES;
+  /** How far along the way of the items a place is, and how far off its middle. */
+  const path = (x: number, y: number): [number, number] => {
+    const [px, py] = [x - 32, y - 32];
+    const outside = rear ? Math.abs(py) > 21 : px < Math.abs(py);
+    if (outside && left && py < 0) return [py, px];
+    if (outside && right && py > 0) return [-py, -px];
+    return [px, py];
+  };
+  const chevrons: Material = {
+    color: [38, 36, 38],
+    shine: 0.15,
+    grime: 0.35,
+    pattern: (x, y) => {
+      const [along, off] = path(x, y);
+      const at = along + Math.abs(off) * 0.6 - shift;
+      const inside = ((at % BELT_PERIOD) + BELT_PERIOD) % BELT_PERIOD;
+      if (Math.abs(off) < 15 && inside < 5) return 3.4;
+      return inside % 8 < 1.2 ? 0.55 : 1;
+    },
+  };
+  const rail = (from: number, to: number, y: number): Part[] =>
+    to <= from
+      ? []
+      : [
+          box([from, y - 3, 0], [to, y + 3, 9], IRON, 1),
+          box([from, y - 1.5, 8], [to, y + 1.5, 10.5], BRONZE, 0.8),
+        ];
+  const side = (y: number, open: boolean): Part[] =>
+    open ? [...rail(0, 9, y), ...rail(55, 64, y)] : rail(0, 64, y);
+  const parts = [
+    box([-4, 5, -4], [68, 59, 3], chevrons, 0.1),
+    ...side(6, !!left),
+    ...side(58, !!right),
+    // Mouths of the side feeders.
+    ...(left ? [box([9, -4, -4], [55, 8, 3], chevrons, 0.1)] : []),
+    ...(right ? [box([9, 56, -4], [55, 68, 3], chevrons, 0.1)] : []),
+    // The closed end of a bend.
+    ...(rear
+      ? []
+      : [
+          turned(box([3, 3, 0], [61, 9, 9], IRON, 1), 3, 32, 32),
+          turned(box([4, 4.5, 8], [60, 7.5, 10.5], BRONZE, 0.8), 3, 32, 32),
+        ]),
+  ];
+  return { parts: parts.map((part) => turned(part, rotation, 32, 32)) };
+}
+
+function arrow(tip: readonly [number, number], quarter: number, z: number): Part[] {
+  const [x, y] = tip;
+  return [
+    bar([x - 7, y - 6, z], [x, y, z], 2.4, BONE),
+    bar([x - 7, y + 6, z], [x, y, z], 2.4, BONE),
+  ].map((part) => turned(part, quarter, 32, 32));
+}
+
+const openings = (sides: readonly number[]): Part[] =>
+  sides.map((q) => turned(box([40, 15, -2], [70, 49, 17], PIT, 4), q, 32, 32));
+
+/** A closed box, so that items may cross it unseen. One way in, three ways out. */
+function splitter(rotation: number): Scene {
+  const parts = [
+    box([0, 6, -2], [64, 58, 3], { ...DARK, color: [44, 42, 43] }, 0.1),
+    box([6, 0, -2], [58, 64, 3], { ...DARK, color: [44, 42, 43] }, 0.1),
+    without(box([3, 3, 0], [61, 61, 25], BRONZE, 4), ...openings([0, 1, 2, 3])),
+    box([9, 9, 23], [55, 55, 28], IRON, 3),
+    box([10, 29.5, 27], [48, 34.5, 30], BONE, 1),
+    box([29.5, 16, 27], [34.5, 48, 30], BONE, 1),
+    ...arrow([53, 32], 0, 29),
+    ...arrow([53, 32], 1, 29),
+    ...arrow([53, 32], 3, 29),
+  ];
+  return { parts: parts.map((part) => turned(part, rotation, 32, 32)) };
+}
+
+/** One way runs over the other. */
+function junction(): Scene {
+  return {
+    parts: [
+      box([0, 6, -2], [64, 58, 3], { ...DARK, color: [44, 42, 43] }, 0.1),
+      box([6, 0, -2], [58, 64, 3], { ...DARK, color: [44, 42, 43] }, 0.1),
+      without(box([3, 3, 0], [61, 61, 21], IRON, 4), ...openings([0, 1, 2, 3])),
+      box([2, 17, 19], [62, 47, 27], BRONZE, 3),
+      box([4, 23, 26], [60, 41, 29], DARK, 2),
+      box([12, 30, 28], [52, 34, 31], BONE, 1),
+      box([30, 6, 20], [34, 15, 23], BONE, 1),
+      box([30, 49, 20], [34, 58, 23], BONE, 1),
+    ],
+  };
+}
+
+/** Marks where items go in, notched, and come out, pointed. Drawn over the machine. */
+const port = (kind: 'in' | 'out', rotation: number): Scene => {
+  const material = kind === 'in' ? { ...COPPER, color: [104, 168, 146] as Vec } : BONE;
+  const parts = [
+    box([3, 3, 0], [21, 21, 2], DARK, 2),
+    bar([8, 7, 4], [16, 12, 4], 2.2, material),
+    bar([8, 17, 4], [16, 12, 4], 2.2, material),
+    ...(kind === 'out' ? [bar([8, 7, 4], [8, 17, 4], 2.2, material)] : []),
+  ];
+  return { parts: parts.map((part) => turned(part, rotation, 12, 12)) };
+};
+
+// Items. Each kind has its own shape, not only its own colour.
+
+export const ITEM_SIZE = 24;
+
+export function lumps(material: Material, square: number): Part[] {
+  const place = [
+    [8, 9, 5, 6],
+    [16, 8, 4.5, 5.5],
+    [12, 16, 5, 6.5],
+    [18, 16, 3.5, 4.5],
+    [12, 11, 10, 5],
+  ] as const;
+  return place.map(([x, y, z, r], i): Part => {
+    const lump = ball([x, y, z], r, material);
+    return {
+      ...lump,
+      distance: (px, py, pz) => {
+        const [dx, dy, dz] = [px - x, py - y, pz - z];
+        const turnedX = dx * Math.cos(i) + dy * Math.sin(i);
+        const turnedY = dy * Math.cos(i) - dx * Math.sin(i);
+        const cube = Math.max(Math.abs(turnedX), Math.abs(turnedY), Math.abs(dz)) - r * 0.78;
+        const sphere = Math.hypot(dx, dy, dz) - r;
+        return (sphere * (1 - square) + cube * square) * 0.8;
+      },
+    };
+  });
+}
+
+function plates(material: Material): Part[] {
+  return [
+    box([2, 7, 0], [20, 19, 4], material, 1.2),
+    box([4, 5, 4.5], [22, 17, 8.5], material, 1.2),
+    box([8, 8, 8], [18, 14, 9.5], { ...material, wear: 0, grime: 0.1 }, 0.6),
+  ];
+}
+
+/** What comes out of the ground: the same on a conveyor as in its deposit. */
+export const ORES: Record<DepositResource, { material: Material; square: number }> = {
+  iron_ore: {
+    material: { color: [164, 169, 186], shine: 0.7, grime: 0.5, wear: 0.5 },
+    square: 0.8,
+  },
+  copper_ore: { material: { color: [82, 158, 128], shine: 0.3, grime: 0.7 }, square: 0.1 },
+  coal: { material: { color: [30, 29, 33], shine: 1.4, grime: 0.3, wear: 0.6 }, square: 0.95 },
+  stone: { material: { color: [186, 172, 144], shine: 0.05, grime: 0.6 }, square: 0.45 },
+};
+const ore = (kind: DepositResource) => lumps(ORES[kind].material, ORES[kind].square);
+
+const ITEMS: Record<ItemId, Part[]> = {
+  iron_ore: ore('iron_ore'),
+  copper_ore: ore('copper_ore'),
+  coal: ore('coal'),
+  stone: ore('stone'),
+  iron_plate: plates({ color: [168, 170, 176], shine: 0.7, grime: 0.25, wear: 0.4 }),
+  copper_plate: plates({ color: [198, 122, 78], shine: 0.8, grime: 0.25, wear: 0.4 }),
+  cog: [
+    gear([12, 12, 0], 8, 6, { teeth: 8, spokes: 0, turn: 0.2, tooth: 3.4 }, BRASS),
+    column([12, 12, 3], 3, 7.5, PIT),
+  ],
+  relay: [
+    box([4, 5, 2], [20, 19, 6], { ...COPPER, color: [74, 142, 122] }, 1),
+    box([6, 7, 5], [13, 17, 11], DARK, 1),
+    column([16.5, 12, 5], 2.6, 12, BRASS),
+    ...[6, 11, 16].flatMap((x) => [
+      box([x, 1, 0], [x + 2.4, 5, 3], BONE, 0.4),
+      box([x, 19, 0], [x + 2.4, 23, 3], BONE, 0.4),
+    ]),
+  ],
+  steel: [
+    ...[3, 17].map((y) =>
+      box(
+        [1, y, 0],
+        [23, y + 4, 10],
+        { color: [142, 162, 184], shine: 1, grime: 0.2, wear: 0.5 },
+        1,
+      ),
+    ),
+    box([1, 6, 2], [23, 18, 6], { color: [112, 130, 152], shine: 0.8, grime: 0.2 }, 0.8),
+  ],
+};
+
+// Effects
+
+/** A picture from a formula for the colour and alpha at each place, from -1 to 1. */
+function effect(name: string, size: number, at: (x: number, y: number) => number[]): Sprite {
+  const draw = () => {
+    const pixels = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++)
+        pixels.set(at(((x + 0.5) / size) * 2 - 1, ((y + 0.5) / size) * 2 - 1), (y * size + x) * 4);
+    return { width: size, height: size, pixels };
+  };
+  return { name, scene: { parts: [] }, size, above: 0, draw };
+}
+
+const EFFECTS: Sprite[] = [
+  ...steps(3).map((i) =>
+    effect(`smoke-${i}`, 64, (x, y) => {
+      const r = Math.hypot(x, y);
+      const cloud = noise(x * 3 + 9, y * 3 + 9, i * 5) * 0.7 + noise(x * 7 + 9, y * 7 + 9, i) * 0.3;
+      const shade = 98 + (cloud - (x + y) * 0.35) * 60;
+      return [
+        shade,
+        shade * 0.97,
+        shade * 0.95,
+        255 * Math.max(1 - r * (0.75 + cloud * 0.7), 0) ** 0.8,
+      ];
+    }),
+  ),
+  // White, so that the game can give it any colour.
+  effect('glow', 128, (x, y) => [255, 255, 255, 255 * Math.max(1 - Math.hypot(x, y), 0) ** 2]),
+  effect('spark', 8, (x, y) => [255, 235, 200, 400 * Math.max(1 - Math.hypot(x, y), 0)]),
+];
+
+/** A bolt, crossed out: a machine that needs power and gets none. */
+const NO_POWER: Part[] = [
+  column([24, 24, 0], 21, 6, DARK),
+  ring([24, 24, 6], 20, 2, BONE),
+  plank([28, 9, 8], [18, 26, 8], 2.6, 1.5, BRASS),
+  plank([18, 24, 8], [30, 24, 8], 2.6, 1.5, BRASS),
+  plank([30, 22, 8], [20, 39, 8], 2.6, 1.5, BRASS),
+  plank([10, 10, 12], [38, 38, 12], 2.6, 1.5, BONE),
+];
+
+/** Everything there is to draw, except the ground. */
+export function allSprites(): Sprite[] {
+  const of = (name: string, size: number, above: number, scene: Scene): Sprite => ({
+    name,
+    scene,
+    size,
+    above,
+  });
+  const moving = (
+    name: string,
+    tiles: number,
+    above: number,
+    frames: number,
+    build: (phase: number, working: boolean) => Scene,
+  ) => [
+    of(`${name}-still`, tiles * T, above, build(0, false)),
+    ...steps(frames).map((i) => of(`${name}-${i}`, tiles * T, above, build(i / frames, true))),
+  ];
+  return [
+    ...moving('extractor', 2, 12, 12, extractor),
+    ...moving('furnace', 2, 14, 6, furnace),
+    ...moving('assembler', 3, 20, 16, assembler),
+    ...moving('arc_furnace', 3, 28, 6, arcFurnace),
+    ...moving('generator', 2, 22, 6, generator),
+    ...steps(5).map((level) => of(`storage-${level}`, 2 * T, 16, storage(level))),
+    of('power_pole', T, 24, powerPole()),
+    of('core', 4 * T, 32, core()),
+    ...steps(5).flatMap((stage) => [
+      of(`engine-${stage}`, 8 * T, 64, engine(stage, false)),
+      of(`engine-${stage}-awake`, 8 * T, 64, engine(stage, true)),
+    ]),
+    ...BELT_SHAPES.flatMap((shape) =>
+      steps(4).flatMap((rotation) =>
+        steps(BELT_FRAMES).map((frame) =>
+          of(`belt-${shape}-${rotation}-${frame}`, T, 0, belt(shape, rotation, frame)),
+        ),
+      ),
+    ),
+    ...steps(4).map((rotation) => of(`splitter-${rotation}`, T, 14, splitter(rotation))),
+    of('junction', T, 14, junction()),
+    of('no-power', 48, 4, { parts: NO_POWER }),
+    ...EFFECTS,
+    ...steps(4).flatMap((rotation) => [
+      of(`port-in-${rotation}`, 24, 0, port('in', rotation)),
+      of(`port-out-${rotation}`, 24, 0, port('out', rotation)),
+    ]),
+    ...(Object.keys(ITEMS) as ItemId[]).map((item) =>
+      of(`item-${item}`, ITEM_SIZE, 4, { parts: ITEMS[item] }),
+    ),
+  ];
+}

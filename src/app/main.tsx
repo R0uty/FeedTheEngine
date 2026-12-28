@@ -1,17 +1,21 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
+import { Sound } from '../game/sound';
 import { Tools } from '../game/tools';
 import { openSaveStore, type SaveStore } from '../saves/saveStore';
 import type { SaveNotice } from '../shared/savesModel';
+import type { VolumeControls } from '../shared/volume';
 import { Simulation } from '../simulation/simulation';
 import { Hud } from '../ui/Hud';
 import { useHudStore } from '../ui/hudStore';
 import { useSavesStore } from '../ui/savesStore';
 import { useToolStore } from '../ui/toolStore';
+import { useVolumeStore } from '../ui/volumeStore';
 import { GameLoop } from './gameLoop';
 import { SaveKeeper } from './saveKeeper';
 import { isOnlyTab } from './tabLock';
+import { loadVolume, storeVolume } from './volumeStorage';
 import './styles.css';
 
 function requireElement(id: string): HTMLElement {
@@ -76,21 +80,36 @@ const loop = new GameLoop(
   () => tools.selected?.id ?? null,
   (hud) => useHudStore.setState(hud),
 );
-const tools: Tools = new Tools(simulation, (model) => {
-  useToolStore.setState(model);
-  loop.publishNow();
-});
+const siteData = () => localStorage;
+useVolumeStore.setState(loadVolume(siteData));
+const sound = new Sound(useVolumeStore.getState());
+const volume: VolumeControls = {
+  set(kind, value) {
+    useVolumeStore.setState({ [kind]: value });
+    sound.setVolume(useVolumeStore.getState());
+    storeVolume(siteData, useVolumeStore.getState());
+  },
+};
+const tools: Tools = new Tools(
+  simulation,
+  (model) => {
+    useToolStore.setState(model);
+    loop.publishNow();
+  },
+  () => sound.play('refuse', 0.6),
+);
 
 const game = createWorldView({
   element: requireElement('world'),
   source: simulation,
+  sound,
   tools,
   togglePause: () => loop.togglePause(),
   tickFraction: () => loop.tickFraction,
 });
 createRoot(requireElement('hud')).render(
   <StrictMode>
-    <Hud clock={loop} tools={tools} saves={keeper} />
+    <Hud clock={loop} tools={tools} saves={keeper} volume={volume} />
   </StrictMode>,
 );
 
@@ -103,10 +122,12 @@ if (import.meta.env.DEV && location.search === '?benchmark') {
 setInterval(() => void keeper.autosave(), AUTOSAVE_MS);
 document.addEventListener('visibilitychange', () => {
   loop.setHidden(document.hidden);
+  sound.setHidden(document.hidden);
   // Also happens when the tab or the browser is closed.
   if (document.hidden) void keeper.autosave();
 });
 loop.setHidden(document.hidden);
+sound.setHidden(document.hidden);
 
 function onFrame(nowMs: number): void {
   loop.frame(nowMs);

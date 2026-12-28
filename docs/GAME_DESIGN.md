@@ -90,7 +90,7 @@ The Engine stands in the centre of the map and is fed by belts from any side. It
 | 3. The Mechanism | 150 cog, 150 relay | M3 |
 | 4. Iron Will | 300 steel | M3 |
 
-Each stage must visibly and audibly change the Engine: placeholder effects first, final ones in Milestone 5. Stages 1 to 4 have no unlocks until Milestone 6; before that, all buildings are available.
+Each stage must visibly and audibly change the Engine. Stages 1 to 4 have no unlocks until Milestone 6; before that, all buildings are available.
 
 There is no penalty for feeding slowly.
 

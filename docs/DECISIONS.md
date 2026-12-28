@@ -61,7 +61,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 34 | Belt items remember the side they entered by | They can then be drawn round corners and into merges without jumping |
 | 35 | Links between buildings are derived, and rebuilt when a building changes | They cannot disagree with the state, and saves stay small |
 | 36 | Item counts are always read in a fixed order | A test showed that key order changes when a save is loaded, which could have changed the outcome |
-| 37 | Stage sound is synthesised in code | A placeholder without asset files until Milestone 5 |
+| 37 | Stage sound is synthesised in code | A placeholder without asset files until Milestone 5. Replaced by 60 |
 | 38 | The game opens at 0.5x, halfway between the Engine and the first ore, and a refused extractor names the ore | In the first playtest the owner could not place an extractor: the iron was off-screen |
 
 **Fun gate for Milestone 2:** one of three players. The owner played on 2026-12-28 and reported that it works and is fun. Record the other two here, and whether they wanted to keep building.
@@ -93,9 +93,22 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 54 | A save on leaving is also written to `localStorage` | Closing the last window of a real browser lost everything since the last autosave; with this copy, three tries out of three kept it |
 | 55 | A new game always uses the same map | Choosing a map is not part of Milestone 4 |
 
+## 2026-12-28: Milestone 5
+
+| # | Choice | Reason |
+|---|---|---|
+| 56 | Sprites are solid shapes in code, drawn by a small renderer of our own | All pictures share one light, angle and palette, each can be changed and drawn again in seconds, and it needs neither a new dependency nor artwork of others |
+| 57 | The finished sheets are committed | The game can be built without drawing them, and changes to the art are seen in review |
+| 58 | Movement and effects are computed from the tick | A pause freezes them, and a stopped machine looks stopped, without extra code |
+| 59 | Only the base ground is a GPU layer | Without a graphics card, three such layers took 54 ms per frame instead of 16 to 19 |
+| 60 | Sounds are computed in code, one loop per kind of machine | No recordings to license. Tests can check for silence, clipping and clicks. A hundred furnaces are one roar, not a hundred |
+| 61 | Volume belongs to the browser, not to a save | Loading a game should not change how loud it is |
+| 62 | No blood red yet | It is kept for corruption, which comes with later milestones |
+| 63 | The sheet of the base ground has no smaller copies (mipmaps) | A browser test found thin red lines between tiles: at tile edges the renderer picked a tiny copy, in the average colour of ash, rock and lava |
+
 ## Open questions for the owner
 
-None blocks Milestone 5.
+None blocks Milestone 6.
 
 1. **Price and platform** of the paid version. Decide by the end of Milestone 6.
 2. **Where souls come from.** This sets the game's tone and probably its age rating. Decide before Milestone 7.

@@ -95,6 +95,11 @@ export class Simulation {
     return this.#grid.summary;
   }
 
+  /** Whether a generator burns fuel now. It rests while nobody needs its power. */
+  isDelivering(id: number): boolean {
+    return this.#grid.isDelivering(id);
+  }
+
   /** How well a building is supplied with power, from 0 to 1000. 0 without a network. */
   powerOf(id: number): number {
     return this.#grid.satisfaction(id);
