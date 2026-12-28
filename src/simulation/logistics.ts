@@ -1,10 +1,14 @@
-import { STORAGE_CAPACITY } from '../data/buildings';
+import { BARGE } from '../data/barges';
+import { HEATER, STORAGE_CAPACITY } from '../data/buildings';
 import { isMachineType, type Rotation, type Tile } from '../shared/building';
 import { addItems, itemEntries, type ItemId } from '../shared/items';
 import { ahead, inputPorts, outputPort } from '../world/ports';
 import { engineRoomFor, feedEngine } from './engine';
+import { isImported } from './expedition';
 import { acceptItem, usesItem } from './machines';
 import { RECIPES } from '../data/recipes';
+import { acceptBargeFuel, acceptCargo, isFuelPort } from './barges';
+import { acceptHeat } from './cold';
 import { acceptFuel, burns } from './power';
 import type {
   BuildingState,
@@ -12,8 +16,10 @@ import type {
   CoreState,
   EngineState,
   GeneratorState,
+  HeaterState,
   JunctionState,
   MachineState,
+  PadState,
   Side,
   SplitterState,
   Statistics,
@@ -25,13 +31,19 @@ export const TILE_LENGTH = 256;
 const SPACING = 64;
 const SPEED = 16;
 
-type Receiver = MachineState | StorageState | GeneratorState | EngineState | CoreState;
+type Receiver =
+  MachineState | StorageState | GeneratorState | HeaterState | PadState | EngineState | CoreState;
 
 /** Where an item can go next. */
 type Target =
   | { readonly kind: 'belt'; readonly node: BeltNode; readonly side: Side }
   | { readonly kind: 'buffer'; readonly buffer: Buffer }
-  | { readonly kind: 'receiver'; readonly receiver: Receiver };
+  | {
+      readonly kind: 'receiver';
+      readonly receiver: Receiver;
+      /** Which of its inputs, for buildings with ports. */
+      readonly port: number;
+    };
 
 /** Something that can hand over an item. */
 interface Source {
@@ -60,11 +72,14 @@ interface Buffer extends Source {
 
 /** The output of a machine or storage. */
 interface Outlet extends Source {
-  /** What comes out of it, even if nothing is there now. */
-  gives(): ItemId | null;
+  /** Whether an item comes out of it, even if none is there now. */
+  gives(item: ItemId): boolean;
   readonly into: Target;
   remove(): void;
 }
+
+/** Whether an item is meant for a building, by one of its ports. */
+export type Destination = (receiver: Readonly<BuildingState>, port: number) => boolean;
 
 /** How everything that moves items connects. Derived from the state whenever a building changes. */
 export class LogisticsNetwork {
@@ -77,11 +92,15 @@ export class LogisticsNetwork {
   /** Each buffer after those it feeds. */
   readonly #bufferOrder: Buffer[] = [];
   readonly #outlets: Outlet[] = [];
+  /** How many items a barge carries now. */
+  readonly #load: () => number;
 
   constructor(
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
+    load: () => number,
   ) {
+    this.#load = load;
     for (const building of buildings) {
       if (building.type === 'conveyor') this.#belts.set(building.id, beltNode(building));
       else if (building.type === 'splitter') this.#splitters.set(building.id, splitter(building));
@@ -100,6 +119,7 @@ export class LogisticsNetwork {
         case 'power_pole':
         case 'infernal_pole':
         case 'ward':
+        case 'dead_engine':
           return null;
         case 'conveyor': {
           const node = this.#belts.get(building.id);
@@ -118,12 +138,12 @@ export class LogisticsNetwork {
         }
         case 'engine':
         case 'core':
-          return { kind: 'receiver', receiver: building };
+          return { kind: 'receiver', receiver: building, port: 0 };
         default: {
-          const meetsPort = inputPorts(building).some(
-            (port) => port.x === tile.x && port.y === tile.y && port.direction === direction,
+          const port = inputPorts(building).findIndex(
+            (input) => input.x === tile.x && input.y === tile.y && input.direction === direction,
           );
-          return meetsPort ? { kind: 'receiver', receiver: building } : null;
+          return port < 0 ? null : { kind: 'receiver', receiver: building, port };
         }
       }
     };
@@ -168,7 +188,7 @@ export class LogisticsNetwork {
   }
 
   /** Whether conveyors carry an item to such a building now. */
-  isTravelling(item: ItemId, to: (receiver: BuildingState) => boolean): boolean {
+  isTravelling(item: ItemId, to: Destination): boolean {
     const from: (Target | null)[] = [];
     for (const { belt, out } of this.#belts.values())
       if (belt.items.some((entry) => entry.item === item)) from.push(out);
@@ -177,8 +197,8 @@ export class LogisticsNetwork {
   }
 
   /** Whether conveyors link something that gives an item to such a building. */
-  isLinked(item: ItemId, to: (receiver: BuildingState) => boolean): boolean {
-    const from = this.#outlets.filter((outlet) => outlet.gives() === item).map(({ into }) => into);
+  isLinked(item: ItemId, to: Destination): boolean {
+    const from = this.#outlets.filter((outlet) => outlet.gives(item)).map(({ into }) => into);
     return leadsTo(from, item, to);
   }
 
@@ -187,6 +207,7 @@ export class LogisticsNetwork {
    * are handed over. As nothing moves any more, it is certain who is ready, and merges are fair.
    */
   step(statistics: Statistics): void {
+    const load = this.#load();
     for (const node of this.#beltOrder) moveBelt(node);
 
     // Buffers first: they make room for the conveyors behind them.
@@ -196,7 +217,7 @@ export class LogisticsNetwork {
       for (let i = 0; i < buffer.outs.length; i++) {
         const turn = (buffer.turn + i) % buffer.outs.length;
         const out = buffer.outs[turn];
-        if (!out || !handOver(out, item, 0, statistics)) continue;
+        if (!out || !handOver(out, item, 0, statistics, load)) continue;
         buffer.clear();
         buffer.turn = (turn + 1) % buffer.outs.length;
         break;
@@ -205,13 +226,13 @@ export class LogisticsNetwork {
     for (const node of this.#beltOrder) {
       const item = node.ready();
       if (item === null || !node.out) continue;
-      if (!handOver(node.out, item, node.moved[0] ?? 0, statistics)) continue;
+      if (!handOver(node.out, item, node.moved[0] ?? 0, statistics, load)) continue;
       node.belt.items.shift();
       node.moved.shift();
     }
     for (const outlet of this.#outlets) {
       const item = outlet.ready();
-      if (item !== null && handOver(outlet.into, item, 0, statistics)) outlet.remove();
+      if (item !== null && handOver(outlet.into, item, 0, statistics, load)) outlet.remove();
     }
   }
 
@@ -328,8 +349,19 @@ function outletOf(building: BuildingState): Omit<Outlet, 'into'> | null {
   if (building.type === 'storage') {
     return {
       ready: () => building.items[0] ?? null,
-      gives: () => building.items[0] ?? null,
+      gives: (item) => building.items[0] === item,
       remove: () => void building.items.shift(),
+    };
+  }
+  if (building.type === 'barge_pad') {
+    const { incoming } = building;
+    return {
+      ready: () => incoming[0] ?? null,
+      gives: (item) =>
+        (building.barge !== null && isImported(item)) ||
+        incoming.includes(item) ||
+        !!building.barge?.cargo.includes(item),
+      remove: () => void incoming.shift(),
     };
   }
   if (!isMachineType(building.type)) return null;
@@ -337,7 +369,7 @@ function outletOf(building: BuildingState): Omit<Outlet, 'into'> | null {
   const ready = () => itemEntries(machine.output)[0]?.[0] ?? null;
   return {
     ready,
-    gives: () => RECIPES[machine.recipeId ?? '']?.output.item ?? null,
+    gives: (item) => RECIPES[machine.recipeId ?? '']?.output.item === item,
     remove() {
       const item = ready();
       if (item) addItems(machine.output, item, -1);
@@ -374,8 +406,14 @@ function moveBelt(node: BeltNode): void {
 }
 
 /** Tries to hand an item to a target. `moved` is how far it moved in this tick. */
-function handOver(target: Target, item: ItemId, moved: number, statistics: Statistics): boolean {
-  if (target.kind === 'receiver') return receive(target.receiver, item, statistics);
+function handOver(
+  target: Target,
+  item: ItemId,
+  moved: number,
+  statistics: Statistics,
+  load: number,
+): boolean {
+  if (target.kind === 'receiver') return receive(target, item, statistics, load);
   if (target.kind === 'buffer') {
     if (!target.buffer.isFree()) return false;
     target.buffer.put(item);
@@ -393,7 +431,12 @@ function handOver(target: Target, item: ItemId, moved: number, statistics: Stati
   return true;
 }
 
-function receive(receiver: Receiver, item: ItemId, statistics: Statistics): boolean {
+function receive(
+  { receiver, port }: Extract<Target, { kind: 'receiver' }>,
+  item: ItemId,
+  statistics: Statistics,
+  load: number,
+): boolean {
   switch (receiver.type) {
     case 'engine':
       return feedEngine(receiver, item, statistics);
@@ -407,24 +450,26 @@ function receive(receiver: Receiver, item: ItemId, statistics: Statistics): bool
     case 'generator':
     case 'infernal_generator':
       return acceptFuel(receiver, item);
+    case 'heater':
+      return acceptHeat(receiver, item);
+    case 'barge_pad':
+      return isFuelPort(receiver, port)
+        ? acceptBargeFuel(receiver, item)
+        : acceptCargo(receiver, item, load);
     default:
       return acceptItem(receiver, item);
   }
 }
 
 /** Follows the item downstream from some places, until it meets such a building. */
-function leadsTo(
-  from: readonly (Target | null)[],
-  item: ItemId,
-  to: (receiver: BuildingState) => boolean,
-): boolean {
+function leadsTo(from: readonly (Target | null)[], item: ItemId, to: Destination): boolean {
   const seen = new Set<BeltNode | Buffer>();
   const stack = [...from];
   while (stack.length > 0) {
     const target = stack.pop();
     if (!target) continue;
     if (target.kind === 'receiver') {
-      if (to(target.receiver) && wants(target, item)) return true;
+      if (to(target.receiver, target.port) && wants(target, item)) return true;
       continue;
     }
     const place = target.kind === 'belt' ? target.node : target.buffer;
@@ -439,13 +484,17 @@ function leadsTo(
 /** Whether a target takes the item, now or later. */
 export function wants(target: Target, item: ItemId): boolean {
   if (target.kind !== 'receiver') return true;
-  const { receiver } = target;
+  const { receiver, port } = target;
   switch (receiver.type) {
     case 'engine':
       return engineRoomFor(receiver, item) > 0;
     case 'core':
     case 'storage':
       return true;
+    case 'barge_pad':
+      return !isFuelPort(receiver, port) || item === BARGE.fuel;
+    case 'heater':
+      return item === HEATER.fuel;
     case 'generator':
     case 'infernal_generator':
       return burns(receiver, item);

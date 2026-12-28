@@ -873,6 +873,175 @@ function infernalPole(): Scene {
   };
 }
 
+/** What the dead Engine is made of. */
+const STILL_IRON: Material = { color: [58, 68, 82], shine: 0.8, grime: 0.45, wear: 0.8 };
+const SNOW: Material = { color: [150, 158, 168], shine: 0.1, grime: 0.15 };
+const ICE: Material = { color: [120, 146, 164], shine: 1, grime: 0.3, wear: 0.4 };
+
+/** A flat field with a cross to land on, a gallery around it and a beacon in each corner. */
+function bargePad(): Scene {
+  const s = 4 * T;
+  const c = s / 2;
+  const mark: Material = { color: [170, 160, 138], shine: 0.1, grime: 0.7 };
+  return {
+    parts: [
+      ...slab(4),
+      box([12, 12, 4], [s - 12, s - 12, 12], IRON, 4),
+      box([26, 26, 8], [s - 26, s - 26, 14], { ...DARK, pattern: seams(34, 0.55) }, 2),
+      ring([c, c, 13], 72, 2.6, mark),
+      box([c - 44, c - 4, 12], [c + 44, c + 4, 15], mark, 0.8),
+      box([c - 4, c - 44, 12], [c + 4, c + 44, 15], mark, 0.8),
+      ...steps(4).flatMap((q) =>
+        [
+          // A crane arm lies along every side.
+          bar([60, 19, 18], [s - 60, 19, 18], 4.5, COPPER),
+          ...steps(4).map((i) => box([66 + i * 36, 12, 10], [80 + i * 36, 26, 22], BRONZE, 2)),
+          box([10, 10, 4], [44, 44, 26], IRON, 4),
+          box([14, 14, 25], [40, 40, 31], BRONZE, 2),
+          column([27, 27, 30], 9, 46, DARK, { top: 7 }),
+          ball([27, 27, 48], 6, fire(0.55)),
+        ].map((part) => turned(part, q, c, c)),
+      ),
+    ],
+  };
+}
+
+/** A hull of black iron between four furnaces that hold it up. */
+function barge(): Scene {
+  const s = 4 * T;
+  const c = s / 2;
+  const hull: Material = { color: [50, 49, 54], shine: 0.6, grime: 0.5, wear: 0.7 };
+  return {
+    parts: [
+      box([54, 76, 10], [s - 54, s - 76, 40], hull, 10),
+      box([66, 86, 36], [s - 66, s - 86, 50], { ...IRON, pattern: seams(22) }, 4),
+      // The prow, and the bridge at the other end.
+      ...[-1, 1].map((side) =>
+        plank([s - 66, c + side * 34, 24], [s - 24, c + side * 5, 30], 22, 22, hull),
+      ),
+      plank([s - 74, c, 36], [s - 24, c, 38], 14, 10, BRONZE),
+      bar([s - 26, c, 34], [s - 10, c, 44], 4, BONE),
+      box([62, c - 30, 40], [92, c + 30, 72], IRON, 4),
+      box([60, c - 32, 70], [94, c + 32, 76], BRONZE, 2),
+      box([90, c - 22, 54], [95, c + 22, 64], fire(0.7), 1),
+      // What it carries, under a net of chains.
+      ...steps(3).flatMap((i) => [
+        box([104 + i * 27, 94, 48], [126 + i * 27, 124, 66], i % 2 ? BRONZE : BRICK, 2),
+        box([104 + i * 27, 132, 48], [126 + i * 27, 162, 62], i % 2 ? DARK : COPPER, 2),
+      ]),
+      ...[0, 1].flatMap((side) =>
+        [66, s - 74].flatMap((x): Part[] => {
+          const y = side ? s - 62 : 62;
+          return [
+            column([x, y, 4], 21, 40, IRON, { top: 17, round: 3 }),
+            ring([x, y, 38], 17, 4, BRONZE),
+            column([x, y, 30], 13, 42, fire(1)),
+            bar([x, y, 26], [x, c, 34], 8, DARK),
+          ];
+        }),
+      ),
+    ],
+  };
+}
+
+/** A basket of coals in a cage, with a hood that throws the heat down and out. */
+function heater(phase: number, working: boolean): Scene {
+  const c = T;
+  const heat = working ? 0.85 + 0.15 * Math.sin(phase * 2 * Math.PI) : 0;
+  const coals: Material = working
+    ? {
+        ...fire(heat),
+        grime: 0,
+        pattern: (x, y, z) => 0.4 + 1.1 * noise(x / 6, y / 6 + phase * 3, z / 6 - phase * 4),
+      }
+    : { ...PIT, color: [32, 30, 32], grime: 0.8 };
+  return {
+    parts: [
+      ...slab(2),
+      column([c, c, 4], 50, 13, IRON, { top: 46, round: 3 }),
+      ring([c, c, 14], 44, 3, BRONZE),
+      column([c, c, 10], 36, 28, coals, { top: 28 }),
+      ...steps(9).map((i) => {
+        const a = (i * 2 * Math.PI) / 9;
+        const at = (r: number, z: number): Vec => [c + Math.cos(a) * r, c + Math.sin(a) * r, z];
+        return bar(at(43, 12), at(33, 40), 3, DARK);
+      }),
+      ring([c, c, 40], 33, 4, BRASS),
+      // The hood stands on three legs at the back.
+      ...[-0.9, 0, 0.9].map((d) => {
+        const a = d - Math.PI / 2;
+        return bar(
+          [c + Math.cos(a) * 46, c + Math.sin(a) * 46, 8],
+          [c + Math.cos(a) * 17, c + Math.sin(a) * 17 - 6, 66],
+          4,
+          IRON,
+        );
+      }),
+      column([c, 48, 58], 22, 68, COPPER, { top: 12 }),
+      column([c, 48, 66], 11, 84, IRON, { hole: 7 }),
+      ring([c, 48, 84], 10, 2.4, BRONZE),
+    ],
+    lamps: working ? [{ at: [c, c + 6, 34], color: ORANGE, reach: 72 * heat }] : [],
+  };
+}
+
+/** The same kind of Engine as at home, long cold. One corner has fallen, and the ice has it. */
+function deadEngine(): Scene {
+  const s = 8 * T;
+  const c = s / 2;
+  const fallen = [
+    box([s - 150, -40, 26], [s + 40, 150, 400], PIT, 26),
+    ball([c + 120, c + 128, 96], 66, PIT),
+    ball([96, s - 70, 128], 62, PIT),
+  ];
+  const chill = (color: Vec): Vec =>
+    [0, 1, 2].map(
+      (i) => (color[i] ?? 0) * 0.62 + ([104, 122, 140][i] ?? 0) * 0.3,
+    ) as unknown as Vec;
+  const roll = (i: number, salt: number) => noise(i * 7.31 + 3, salt * 5.17 + 1);
+  return {
+    parts: [
+      ...engine(9, false).parts.map((part) => {
+        const { color, ...rest } = part.material;
+        // Whatever shone is dark.
+        const cooled = {
+          ...part,
+          material: rest.glow ? PIT : { ...rest, color: chill(color) },
+        };
+        return without(cooled, ...fallen);
+      }),
+      // Snow in the maw, in the yard and against the walls.
+      column([c, c, 4], 105, 26, {
+        ...SNOW,
+        pattern: (x, y) => 0.55 + 0.6 * noise(x / 34, y / 34, 4) + 0.12 * noise(x / 5, y / 5, 9),
+      }),
+      ball([c - 34, c - 40, -8], 48, SNOW),
+      ball([c + 46, c + 34, -12], 54, SNOW),
+      ...steps(22).map((i) => {
+        const a = (i * 2 * Math.PI) / 22 + roll(i, 1);
+        const r = 176 + roll(i, 2) * 74;
+        const size = 34 + roll(i, 3) * 46;
+        const x = Math.min(Math.max(c + Math.cos(a) * r, size * 0.8), s - size * 0.8);
+        const y = Math.min(Math.max(c + Math.sin(a) * r, size * 0.8), s - size * 0.8);
+        return ball([x, y, -size * 0.55], size, SNOW);
+      }),
+      // Rubble where the tower stood.
+      ...steps(9).map((i) => {
+        const [x, y] = [s - 126 + roll(i, 5) * 100, 24 + roll(i, 6) * 96];
+        const d = 9 + roll(i, 7) * 15;
+        return box([x - d, y - d, 4], [x + d, y + d, 16 + d], i % 3 ? IRON : BRONZE, 3);
+      }),
+      // Ice has grown through it.
+      ...steps(14).map((i) => {
+        const a = roll(i, 8) * 9;
+        const r = 90 + roll(i, 9) * 120;
+        const at: Vec = [c + Math.cos(a) * r, c + Math.sin(a) * r, 4];
+        return splinter(at, 9 + roll(i, 10) * 12, 40 + roll(i, 11) * 74, ICE);
+      }),
+    ],
+  };
+}
+
 function core(): Scene {
   const s = 4 * T;
   const c = s / 2;
@@ -917,7 +1086,9 @@ function core(): Scene {
  * Every completed stage opens the maw wider. The first four light three of the twelve channels each,
  * two more raise a crown of Crystal around the heart: first half of it, then all. The next three light
  * its valves pale, then the outer ring, then blades of Soulsteel stand between the ribs. After that
- * chains from the towers bind the heart, teeth close around it, and at the end four horns rise.
+ * chains from the towers bind the heart, teeth close around it, and four horns rise. The last three
+ * use what came from the other Engine: plates of its iron on the wall, fire in their seams, and a
+ * second row of teeth inside the first.
  * `awake` is how it looks at the height of its breath.
  */
 function engine(stage: number, awake: boolean): Scene {
@@ -1074,6 +1245,32 @@ function engine(stage: number, awake: boolean): Scene {
             ].map((part) => turned(part, q, c, c)),
           )
         : []),
+      ...(stage >= 13
+        ? steps(4).flatMap((q) =>
+            steps(3).flatMap((i) => {
+              const x = c - 96 + i * 96;
+              const seam = stage >= 14 ? fire(awake ? 1 : 0.35) : DARK;
+              return [
+                box([x - 38, 8, 40], [x + 38, 50, 74], STILL_IRON, 5),
+                box([x - 34, 18, 72], [x + 34, 40, 86], STILL_IRON, 4),
+                box([x - 26, 26, 84], [x + 26, 32, 89], seam, 1),
+                box([x - 30, 48, 50], [x + 30, 53, 58], seam, 1),
+              ].map((part) => turned(part, q, c, c));
+            }),
+          )
+        : []),
+      ...(stage >= 15
+        ? [
+            ring([c, c, 44], 88, 6, STILL_IRON),
+            ...steps(16).flatMap((i) => {
+              const a = (i * Math.PI) / 8;
+              return [
+                ...fang(around(90, a, 46), around(i % 2 ? 44 : 56, a + 0.12, 40), 7),
+                ball(around(90, a, 51), 5, awake ? WHITE_HOT : DARK),
+              ];
+            }),
+          ]
+        : []),
     ],
     lamps: awake
       ? [
@@ -1190,7 +1387,17 @@ function junction(): Scene {
 }
 
 /** Marks where items go in, notched, and come out, pointed. Drawn over the machine. */
-const port = (kind: 'in' | 'out', rotation: number): Scene => {
+const port = (kind: 'in' | 'out' | 'fuel', rotation: number): Scene => {
+  // A flame, always upright.
+  if (kind === 'fuel')
+    return {
+      parts: [
+        box([3, 3, 0], [21, 21, 2], DARK, 2),
+        ball([12, 15, 4], 4.6, fire(0.9)),
+        bar([12, 13, 5], [12.6, 6, 5], 2.4, fire(0.9)),
+        ball([12, 16, 7], 2, WHITE_HOT),
+      ],
+    };
   const material = kind === 'in' ? { ...COPPER, color: [104, 168, 146] as Vec } : BONE;
   const parts = [
     box([3, 3, 0], [21, 21, 2], DARK, 2),
@@ -1258,6 +1465,13 @@ const ORES = {
   coal: lumps({ color: [30, 29, 33], shine: 1.4, grime: 0.3, wear: 0.6 }, 0.95),
   stone: lumps({ color: [186, 172, 144], shine: 0.05, grime: 0.6 }, 0.45),
   crystal: splinters(CRYSTAL),
+  // Broken off in slabs, with frost on top.
+  still_iron: [
+    plank([3, 15, 4], [15, 6, 5], 9, 7, STILL_IRON),
+    plank([9, 21, 3], [21, 13, 4], 8, 6, STILL_IRON),
+    plank([6, 12, 9], [13, 7, 9.5], 5, 1.4, { ...SNOW, color: [176, 190, 204] }),
+    ball([17, 17, 6], 2.4, SNOW),
+  ],
 };
 
 /** What lies in the ground. The dead lie under numbered markers. */
@@ -1326,6 +1540,15 @@ const ITEMS: Record<ItemId, Part[]> = {
     plank([7, 21, 3], [22, 11, 3], 7, 6, BLACK_STEEL),
     bar([4, 18, 10], [20, 7, 10], 1.6, pale(1)),
   ],
+  // The same iron, no longer still: it burns from inside, and its edges curl.
+  awakened_iron: [
+    plank([4, 17, 4], [18, 5, 5], 10, 8, { ...STILL_IRON, color: [66, 62, 66] }),
+    bar([5, 16, 11], [12, 12, 12], 2, fire(1.2)),
+    bar([12, 12, 12], [18, 6, 12], 2, fire(1.2)),
+    ball([12, 12, 12], 3.2, WHITE_HOT),
+    bar([4, 18, 5], [2.5, 21, 9], 2, STILL_IRON),
+    bar([18, 5, 6], [21, 3, 11], 2, STILL_IRON),
+  ],
   // Something round and red in a cage.
   fettered_core: [
     ball([12, 13, 7], 7.4, blood(1.1)),
@@ -1369,6 +1592,12 @@ const EFFECTS: Sprite[] = [
   ),
   // White, so that the game can give it any colour.
   effect('glow', 128, (x, y) => [255, 255, 255, 255 * Math.max(1 - Math.hypot(x, y), 0) ** 2]),
+  effect('barge-shadow', 192, (x, y) => [
+    8,
+    8,
+    12,
+    190 * Math.min(Math.max(1.5 - Math.hypot(x * 1.15, y * 1.7) * 1.5, 0), 1),
+  ]),
   effect('spark', 8, (x, y) => [255, 235, 200, 400 * Math.max(1 - Math.hypot(x, y), 0)]),
 ];
 
@@ -1389,6 +1618,22 @@ const STARVING: Part[] = [
   box([9, 17, 6], [39, 31, 10], BRASS, 3),
   box([14, 20, 9], [34, 28, 12], PIT, 1),
   plank([10, 38, 14], [38, 10, 14], 2.6, 1.5, BONE),
+];
+
+/** A star of ice, crossed out like the others: a machine that the cold has stopped. */
+const FROZEN: Part[] = [
+  column([24, 24, 0], 21, 6, DARK),
+  ring([24, 24, 6], 20, 2, BONE),
+  ...steps(3).flatMap((i): Part[] => {
+    const a = (i * Math.PI) / 3 + Math.PI / 2;
+    const at = (r: number, d = 0): Vec => [24 + Math.cos(a + d) * r, 24 + Math.sin(a + d) * r, 8];
+    return [
+      bar(at(14), at(-14), 1.7, cold(1)),
+      ...[1, -1].flatMap((end) =>
+        [0.45, -0.45].map((d) => bar(at(8 * end), at(13 * end, d), 1.3, cold(1))),
+      ),
+    ];
+  }),
 ];
 
 /** Everything there is to draw, except the ground. */
@@ -1428,6 +1673,10 @@ export function allSprites(): Sprite[] {
     of('power_pole', T, 24, powerPole()),
     of('infernal_pole', T, 28, infernalPole()),
     of('core', 4 * T, 32, core()),
+    of('barge_pad', 4 * T, 8, bargePad()),
+    of('barge', 4 * T, 16, barge()),
+    ...moving('heater', 2, 32, 6, heater),
+    of('dead_engine', 8 * T, 64, deadEngine()),
     ...steps(ENGINE_STAGES.length + 1).flatMap((stage) => [
       of(`engine-${stage}`, 8 * T, 64, engine(stage, false)),
       of(`engine-${stage}-awake`, 8 * T, 64, engine(stage, true)),
@@ -1443,10 +1692,12 @@ export function allSprites(): Sprite[] {
     of('junction', T, 14, junction()),
     of('no-power', 48, 4, { parts: NO_POWER }),
     of('starving', 48, 4, { parts: STARVING }),
+    of('cold', 48, 4, { parts: FROZEN }),
     ...EFFECTS,
     ...steps(4).flatMap((rotation) => [
       of(`port-in-${rotation}`, 24, 0, port('in', rotation)),
       of(`port-out-${rotation}`, 24, 0, port('out', rotation)),
+      of(`port-fuel-${rotation}`, 24, 0, port('fuel', rotation)),
     ]),
     ...(Object.keys(ITEMS) as ItemId[]).map((item) =>
       of(`item-${item}`, ITEM_SIZE, 4, { parts: ITEMS[item] }),

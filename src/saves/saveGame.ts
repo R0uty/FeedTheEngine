@@ -6,7 +6,7 @@ import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { SimulationState } from '../simulation/simulation';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
@@ -23,6 +23,15 @@ const MIGRATIONS: Migrations = {
   3: (save) => {
     const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
     return { ...save, state: { ...state, corruption: [] } };
+  },
+  // The second planet came with Milestone 9.
+  4: (save) => {
+    const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
+    const { buildings, corruption, ...rest } = state;
+    return {
+      ...save,
+      state: { ...rest, planets: { home: { buildings, corruption }, frozen: null } },
+    };
   },
 };
 
@@ -73,6 +82,23 @@ const building = z.discriminatedUnion('type', [
   z.strictObject({ ...located, type: z.enum(GENERATOR_TYPES), fuel: counts, energy: whole }),
   z.strictObject({ ...located, type: z.enum([...POLE_TYPES, 'ward']) }),
   z.strictObject({ ...located, type: z.literal('core'), stock: counts }),
+  z.strictObject({ ...located, type: z.literal('dead_engine') }),
+  z.strictObject({ ...located, type: z.literal('heater'), fuel: counts, left: whole }),
+  z.strictObject({
+    ...located,
+    type: z.literal('barge_pad'),
+    partner: whole.nullable(),
+    fuel: counts,
+    outgoing: z.array(item),
+    incoming: z.array(item),
+    barge: z
+      .strictObject({
+        at: z.enum(['home', 'going', 'there', 'returning']),
+        left: whole,
+        cargo: z.array(item),
+      })
+      .nullable(),
+  }),
   z.strictObject({
     ...located,
     type: z.literal('engine'),
@@ -82,12 +108,22 @@ const building = z.discriminatedUnion('type', [
   }),
 ]);
 
+const planet = z.strictObject({
+  buildings: z
+    .array(building)
+    .refine(
+      (buildings) => buildings.every(({ id }, i) => id > (buildings[i - 1]?.id ?? 0)),
+      'Building IDs must rise',
+    ),
+  corruption: z.array(z.strictObject({ x: whole, y: whole, reach: whole })),
+});
+
 const stateSchema: z.ZodType<SimulationState> = z
   .strictObject({
     tick: whole,
     seed: z.number().int(),
     nextId: whole,
-    buildings: z.array(building),
+    planets: z.strictObject({ home: planet, frozen: planet.nullable() }),
     technologies: z.array(z.enum(TECHNOLOGY_IDS)),
     statistics: z.strictObject({
       extracted: counts,
@@ -95,13 +131,13 @@ const stateSchema: z.ZodType<SimulationState> = z
       consumed: counts,
       delivered: counts,
     }),
-    corruption: z.array(z.strictObject({ x: whole, y: whole, reach: whole })),
   })
-  .refine(
-    ({ nextId, buildings }) =>
-      buildings.every(({ id }, i) => id < nextId && id > (buildings[i - 1]?.id ?? 0)),
-    'Building IDs must rise and stay below nextId',
-  );
+  .refine(({ nextId, planets }) => {
+    const ids = [planets.home, planets.frozen].flatMap(
+      (entry) => entry?.buildings.map(({ id }) => id) ?? [],
+    );
+    return new Set(ids).size === ids.length && ids.every((id) => id < nextId);
+  }, 'Building IDs must differ and stay below nextId');
 
 const saveSchema = z.strictObject({
   version: z.literal(SAVE_VERSION),

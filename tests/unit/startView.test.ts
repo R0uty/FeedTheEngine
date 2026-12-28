@@ -42,4 +42,19 @@ describe('startView', () => {
       expect(extractorSites).toBeGreaterThanOrEqual(4);
     },
   );
+
+  test.each([1, 2, 3, 4, 5, 6, 7, 8])('shows the pad and the Core on Rime for seed %i', (seed) => {
+    const world = generateWorld(seed, 'frozen');
+    const camera = new WorldCamera(world.size * TILE_SIZE, startView(world));
+    camera.resize(WINDOW.width, WINDOW.height);
+    const from = camera.toWorld(0, HEADER);
+    const to = camera.toWorld(WINDOW.width, WINDOW.height - FOOTER);
+    for (const site of [world.padSite, world.coreSite]) {
+      if (!site) throw new Error('No site');
+      expect(site.x * TILE_SIZE).toBeGreaterThan(from.x);
+      expect(site.y * TILE_SIZE).toBeGreaterThan(from.y);
+      expect((site.x + 4) * TILE_SIZE).toBeLessThan(to.x);
+      expect((site.y + 4) * TILE_SIZE).toBeLessThan(to.y);
+    }
+  });
 });

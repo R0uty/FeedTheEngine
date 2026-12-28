@@ -1,4 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { BARGE } from '../../src/data/barges';
+import { acceptBargeFuel, acceptCargo } from '../../src/simulation/barges';
+import { acceptHeat } from '../../src/simulation/cold';
+import { PLANET_IDS, type PlanetId } from '../../src/shared/planet';
+import type { PlanetView } from '../../src/simulation/simulation';
 import { BUILDINGS, POLE_RANGE } from '../../src/data/buildings';
 import { powerNeed } from '../../src/data/power';
 import { ENGINE_STAGES } from '../../src/data/engine';
@@ -83,6 +88,25 @@ describe('the first steps', () => {
     expect(simulation.guide).toEqual({ kind: 'lead', item: 'iron_plate', to: 'engine' });
   });
 
+  test('name what blocks the Engine, but not a dead end while the same comes another way', () => {
+    const blocked = (foundry: boolean) => {
+      const start = sandbox(0);
+      if (foundry) buildFoundry(start);
+      build(start, { type: 'conveyor', x: 123, y: 128, rotation: 0 });
+      // Cogs, which the Engine does not want yet, and an iron plate behind them.
+      const simulation = editState(start, (state) => {
+        fill(state, line([123, 128], [123, 128]), 'cog');
+        for (const b of state.planets.home.buildings)
+          if (b.type === 'conveyor' && b.x === 123)
+            (b.items.at(-1) ?? { item: '' }).item = 'iron_plate';
+      });
+      ticks(simulation, 1500);
+      return simulation.guide;
+    };
+    expect(blocked(false)).toEqual({ kind: 'blocked', item: 'cog' });
+    expect(blocked(true)).toEqual({ kind: 'feeding' });
+  });
+
   test('name what is too slow, and not what waits for it', () => {
     const simulation = sandbox(1);
     // Two furnaces share the ore of one extractor.
@@ -95,7 +119,7 @@ describe('the first steps', () => {
     build(simulation, ...line([135, 114], [135, 118]), ...line([134, 118], [132, 118]));
     // Copper is done, so that only iron is left.
     const state = simulation.state as EditableState;
-    for (const b of state.buildings)
+    for (const b of state.planets.home.buildings)
       if (b.type === 'engine') b.delivered = { copper_plate: 200, iron_plate: 1 };
     ticks(simulation, 2500);
     expect(simulation.guide).toEqual({ kind: 'more', building: 'extractor', item: 'iron_ore' });
@@ -125,7 +149,7 @@ describe('the first steps', () => {
       build(simulation, ...line([126, 116], [126, 123]));
     }
     const state = simulation.state as EditableState;
-    for (const b of state.buildings)
+    for (const b of state.planets.home.buildings)
       if (b.type === 'engine') b.delivered = { iron_plate: 1, copper_plate: stage ? 200 : 0 };
     ticks(simulation, 2500);
     return simulation;
@@ -138,7 +162,7 @@ describe('the first steps', () => {
     build(simulation, ...line([133, 111], [132, 111]), ...line([131, 111], [131, 112]));
     build(simulation, machine('furnace', 130, 113), ...line([131, 115], [131, 123]));
     const state = simulation.state as EditableState;
-    for (const b of state.buildings)
+    for (const b of state.planets.home.buildings)
       if (b.type === 'engine') b.delivered = { iron_plate: 1, copper_plate: 200 };
     ticks(simulation, 2500);
     expect(simulation.guide).toEqual({ kind: 'more', building: 'furnace', item: 'iron_plate' });
@@ -149,7 +173,7 @@ describe('the first steps', () => {
   test('do not ask for a line to the Core that stands', () => {
     const simulation = foundryToTheCore(1, true);
     const state = simulation.state as EditableState;
-    for (const b of state.buildings) {
+    for (const b of state.planets.home.buildings) {
       if (b.type === 'core') b.stock = { iron_plate: 5, stone: 40 };
       if (b.type === 'engine') b.delivered = { iron_plate: 1 };
     }
@@ -161,7 +185,7 @@ describe('the first steps', () => {
       building: 'extractor',
     });
     // Low on what conveyors are made of, but more is coming.
-    for (const b of state.buildings)
+    for (const b of state.planets.home.buildings)
       if (b.type === 'engine') b.delivered = { iron_plate: 1, copper_plate: 200 };
     expect(new Simulation(simulation.state).guide).toEqual({ kind: 'feeding' });
   });
@@ -183,7 +207,7 @@ describe('the first steps', () => {
 
   test('say how to get out of an empty Core', () => {
     const simulation = editState(new Simulation(SEED), (state) => {
-      for (const b of state.buildings) if (b.type === 'core') b.stock = { stone: 50 };
+      for (const b of state.planets.home.buildings) if (b.type === 'core') b.stock = { stone: 50 };
     });
     expect(simulation.guide).toEqual({ kind: 'recycle', building: 'extractor' });
   });
@@ -195,7 +219,7 @@ test('names the item that blocks a mixed conveyor into the Engine', () => {
   build(simulation, ...belt);
   const mixed = editState(simulation, (state) => {
     fill(state, belt, 'copper_plate');
-    for (const b of state.buildings) {
+    for (const b of state.planets.home.buildings) {
       if (b.type === 'engine') b.delivered = { iron_plate: 300, copper_plate: 1 };
       if (b.type === 'conveyor' && b.y === 123 && b.items[0]) b.items[0].item = 'iron_plate';
     }
@@ -215,7 +239,7 @@ describe('Demon Engines', () => {
     build(simulation, { type: 'power_pole', x: 99, y: 99, rotation: 0 });
     build(simulation, ...line([103, 101], [123, 128]));
     return editState(simulation, (state) => {
-      for (const b of state.buildings) {
+      for (const b of state.planets.home.buildings) {
         if (b.type === 'engine') b.delivered = { steel: 1, fettered_core: 150 };
         if (b.type === 'generator') Object.assign(b, { energy: 1e9 });
         if (b.type === 'furnace') Object.assign(b, { recipeId: 'smelt_iron_plate' });
@@ -238,7 +262,7 @@ describe('Demon Engines', () => {
 
   test('that corrupt machines lead to a Ward, and it to infernal power', () => {
     const simulation = editState(short(11), (state) => {
-      state.corruption = [{ x: 203, y: 203, reach: 9600 }];
+      state.planets.home.corruption = [{ x: 203, y: 203, reach: 9600 }];
       state.technologies = [...TECHNOLOGY_IDS];
     });
     ticks(simulation, 1);
@@ -247,7 +271,8 @@ describe('Demon Engines', () => {
     expect(simulation.guide).toMatchObject({ kind: 'build', building: 'infernal_generator' });
     build(simulation, { type: 'infernal_generator', x: 100, y: 108, rotation: 0 });
     const state = simulation.state as EditableState;
-    for (const b of state.buildings) if (b.type === 'infernal_generator') b.energy = 1e9;
+    for (const b of state.planets.home.buildings)
+      if (b.type === 'infernal_generator') b.energy = 1e9;
     expect(new Simulation(simulation.state).guide).toEqual({
       kind: 'connect',
       building: 'ward',
@@ -259,8 +284,8 @@ describe('Demon Engines', () => {
 
   test('a machine that corruption slows down still counts as busy', () => {
     const simulation = editState(short(10), (state) => {
-      state.corruption = [{ x: 203, y: 203, reach: 9600 }];
-      for (const b of state.buildings)
+      state.planets.home.corruption = [{ x: 203, y: 203, reach: 9600 }];
+      for (const b of state.planets.home.buildings)
         if (b.type === 'engine')
           Object.assign(b, { stage: 9, delivered: { fettered_core: 100, steel: 1 } });
     });
@@ -276,17 +301,35 @@ describe('Demon Engines', () => {
 class ObedientPlayer {
   readonly simulation = new Simulation(SEED);
   readonly steps: GuideStep[] = [];
-  readonly #lines = new Map<ItemId, Set<string>>();
+  readonly #lines = {
+    home: new Map<ItemId, Set<string>>(),
+    frozen: new Map<ItemId, Set<string>>(),
+  };
+  /** Where the step that is obeyed takes place. */
+  #on: PlanetId = 'home';
   #column = 0;
   #patience = 0;
   /** Poles that the Core could not pay yet. */
-  readonly #planned: Placement[] = [];
+  readonly #planned: { on: PlanetId; placement: Placement }[] = [];
   readonly #turns = new Map<ItemId, number>();
+
+  get #planet(): PlanetView {
+    const planet = this.simulation.planet(this.#on);
+    if (!planet) throw new Error('Nobody has landed');
+    return planet;
+  }
+
+  #build(placement: Placement): void {
+    const command = { type: 'place_buildings', planet: this.#on, placements: [placement] } as const;
+    const result = run(this.simulation, command);
+    if (!result.ok) throw new Error(`Cannot place: ${JSON.stringify([result, placement])}`);
+  }
 
   obey(step: GuideStep): void {
     const last = this.steps.at(-1);
     if (JSON.stringify(last) !== JSON.stringify(step)) this.steps.push(step);
     this.#finishWiring();
+    this.#on = step.on ?? 'home';
     if (this.#planned.length > 0 && !['lead', 'supply', 'divert'].includes(step.kind)) return;
     switch (step.kind) {
       case 'extract':
@@ -299,7 +342,7 @@ class ObedientPlayer {
         this.#ward();
         break;
       case 'choose_recipe': {
-        const waiting = this.simulation.state.buildings.find(
+        const waiting = this.simulation.state.planets.home.buildings.find(
           (b) => b.type === step.building && 'recipeId' in b && b.recipeId === null,
         );
         const { recipeId } = step;
@@ -313,9 +356,23 @@ class ObedientPlayer {
         break;
       case 'supply':
         this.#connect(step.item, 'core');
+        if (this.#on === 'frozen') this.#connect(step.item, 'barge_pad', 'home');
+        break;
+      case 'unload':
+        this.#connect(step.item, 'core');
+        break;
+      case 'land': {
+        const pad = this.simulation.state.planets.home.buildings.find(
+          (b) => b.type === 'barge_pad',
+        );
+        expect(run(this.simulation, { type: 'land', id: pad?.id ?? 0 })).toEqual({ ok: true });
+        break;
+      }
+      case 'warm':
+        this.#warm();
         break;
       case 'divert':
-        this.#lines.get(step.item)?.delete('core');
+        this.#lines.home.get(step.item)?.delete('core');
         break;
       case 'connect':
         this.#wire(step.building, step.power);
@@ -339,7 +396,7 @@ class ObedientPlayer {
         const { building, item } = step;
         if (BUILDINGS[building].placement === 'deposit') this.#extract(building, item);
         else this.#place(building, this.#freeGround(building));
-        const added = this.simulation.state.buildings.at(-1);
+        const added = this.#planet.state.buildings.at(-1);
         const { machine: needs } = BUILDINGS[building];
         if (needs?.recipeFrom === 'player') {
           const recipeId = Object.keys(RECIPES).find((id) => RECIPES[id]?.output.item === item);
@@ -370,11 +427,13 @@ class ObedientPlayer {
 
   #finishWiring(): void {
     for (let next = this.#planned[0]; next; next = this.#planned[0]) {
-      const check = this.simulation.checkPlacements([next]);
+      const { placement } = next;
+      this.#on = next.on;
+      const check = this.#planet.checkPlacements([placement]);
       if (!check.ok && check.reason === 'cannot_afford') return;
       this.#planned.shift();
-      if (this.simulation.buildingAt(next.x, next.y)?.type !== next.type)
-        build(this.simulation, next);
+      if (this.#planet.buildingAt(placement.x, placement.y)?.type !== placement.type)
+        this.#build(placement);
     }
   }
 
@@ -384,8 +443,9 @@ class ObedientPlayer {
     return turn;
   }
 
-  #connect(item: ItemId, to: string): void {
-    this.#lines.set(item, (this.#lines.get(item) ?? new Set()).add(to));
+  #connect(item: ItemId, to: string, on = this.#on): void {
+    const lines = this.#lines[on];
+    lines.set(item, (lines.get(item) ?? new Set()).add(to));
   }
 
   /** Rows of open ground west of the Core, with room for poles between them. */
@@ -398,7 +458,7 @@ class ObedientPlayer {
       const tile = large
         ? { x: 60 + i * 8, y: 60 }
         : { x: 62 + (i % 8) * 5, y: 110 + Math.floor(i / 8) * 5 };
-      const free = this.simulation.checkPlacements([{ type, ...tile, rotation: 0 }]);
+      const free = this.#planet.checkPlacements([{ type, ...tile, rotation: 0 }]);
       if (free.ok || free.reason === 'cannot_afford') return tile;
     }
   }
@@ -406,18 +466,18 @@ class ObedientPlayer {
   #place(building: string, tile: Tile): void {
     const type = building as BuildableType;
     expect(isBuildableType(type)).toBe(true);
-    build(this.simulation, { type, ...tile, rotation: 0 });
+    this.#build({ type, ...tile, rotation: 0 });
   }
 
   #extract(building: string, item: ItemId): void {
     const type = building as BuildableType;
-    const { world } = this.simulation;
+    const { world } = this.#planet;
     for (let y = 30; y < 226; y++)
       for (let x = 30; x < 226; x++) {
         const placement = { type, x, y, rotation: 0 } as const;
         if (world.depositAt(x, y) !== item) continue;
-        if (!this.simulation.checkPlacements([placement]).ok) continue;
-        build(this.simulation, placement);
+        if (!this.#planet.checkPlacements([placement]).ok) continue;
+        this.#build(placement);
         return;
       }
     throw new Error(`No room for ${building} on ${item}`);
@@ -426,7 +486,7 @@ class ObedientPlayer {
   /** Beside the first machine that suffers. */
   #ward(): void {
     const { simulation } = this;
-    const victim = simulation.state.buildings.find((b) => {
+    const victim = simulation.state.planets.home.buildings.find((b) => {
       const seen = simulation.inspect(b.id);
       return seen?.kind === 'machine' && seen.corrupted && seen.feed === null;
     });
@@ -446,18 +506,33 @@ class ObedientPlayer {
     throw new Error('No room for a Ward');
   }
 
+  /** A Heater beside the first machine that stands in the cold. */
+  #warm(): void {
+    const planet = this.#planet;
+    const victim = planet.state.buildings.find(
+      (b) => 'recipeId' in b && !('feed' in b) && !planet.isWarm(b),
+    );
+    if (!victim) throw new Error('No machine is cold');
+    for (let i = 0; i < 49; i++) {
+      const [x, y] = [victim.x - 3 + (i % 7), victim.y - 3 + Math.floor(i / 7)];
+      const heater = { type: 'heater', x, y, rotation: 0 } as const;
+      if (planet.checkPlacements([heater]).ok) return this.#build(heater);
+    }
+    throw new Error('No room for a Heater');
+  }
+
   /** Poles from a generator to every building of the type. The Core pays, as for anyone. */
   #wire(type: string, power: PowerKind): void {
-    const { buildings } = this.simulation.state;
+    const { buildings } = this.#planet.state;
     const generator = buildings.find((b) => BUILDINGS[b.type].generator?.kind === power);
     const pole = power === 'infernal' ? 'infernal_pole' : 'power_pole';
     const target = buildings.findLast((b) => b.type === type);
     if (!generator || !target) throw new Error('Nothing to connect');
     const free = (x: number, y: number) =>
-      this.simulation.buildingAt(x, y)?.type === pole ||
+      this.#planet.buildingAt(x, y)?.type === pole ||
       ['cannot_afford', undefined].includes(
         ((check) => (check.ok ? undefined : check.reason))(
-          this.simulation.checkPlacements([{ type: pole, x, y, rotation: 0 }]),
+          this.#planet.checkPlacements([{ type: pole, x, y, rotation: 0 }]),
         ),
       );
     // As far as a pole reaches, around lava and whatever stands in the way.
@@ -484,8 +559,11 @@ class ObedientPlayer {
     const goal = beside(target);
     let here = beside(generator);
     for (let i = 0; i < 60; i++) {
-      if (this.simulation.buildingAt(here.x, here.y)?.type !== pole)
-        this.#planned.push({ type: pole, ...here, rotation: 0 });
+      if (this.#planet.buildingAt(here.x, here.y)?.type !== pole)
+        this.#planned.push({
+          on: this.#on,
+          placement: { type: pole, ...here, rotation: 0 },
+        });
       if (here.x === goal.x && here.y === goal.y) return this.#finishWiring();
       here = nearest(here, POLE_RANGE, goal);
     }
@@ -496,23 +574,41 @@ class ObedientPlayer {
   carry(): void {
     // Straight into the state, which only a test may do.
     const state = this.simulation.state as EditableState;
-    for (const source of state.buildings) {
-      if (!('output' in source)) continue;
-      for (const [item, count] of itemEntries(source.output))
-        for (let i = 0; i < count; i++)
-          if (this.#deliver(state, item, this.#nextTurn(item))) addItems(source.output, item, -1);
-    }
+    for (const on of PLANET_IDS)
+      for (const source of state.planets[on]?.buildings ?? []) {
+        if (source.type === 'barge_pad')
+          source.incoming = source.incoming.filter(
+            (item) => !this.#deliver(state, on, item, this.#nextTurn(item)),
+          );
+        if (!('output' in source)) continue;
+        for (const [item, count] of itemEntries(source.output))
+          for (let i = 0; i < count; i++)
+            if (this.#deliver(state, on, item, this.#nextTurn(item)))
+              addItems(source.output, item, -1);
+      }
   }
 
-  #deliver(state: EditableState, item: ItemId, turn: number): boolean {
-    const places = [...(this.#lines.get(item) ?? [])];
-    const targets = state.buildings.filter((b) => places.includes(b.type));
+  #deliver(state: EditableState, on: PlanetId, item: ItemId, turn: number): boolean {
+    const places = [...(this.#lines[on].get(item) ?? [])];
+    const targets = (state.planets[on]?.buildings ?? []).filter((b) => places.includes(b.type));
     for (let i = 0; i < targets.length; i++) {
       const target = targets[(turn + i) % targets.length];
       if (!target) continue;
       if (target.type === 'core') {
         addItems(target.stock, item, 1);
         return true;
+      }
+      if (target.type === 'barge_pad') {
+        const accepted =
+          on === 'home' && item === BARGE.fuel
+            ? acceptBargeFuel(target, item)
+            : acceptCargo(target, item, 200);
+        if (accepted) return true;
+        continue;
+      }
+      if (target.type === 'heater') {
+        if (acceptHeat(target, item)) return true;
+        continue;
       }
       if (target.type === 'engine') {
         const wanted = ENGINE_STAGES[target.stage]?.demand[item] ?? 0;
@@ -573,8 +669,12 @@ test('someone who does only what the guide says completes every stage', () => {
         String(error),
         ...steps.map((step) => guideText(step, simulation.progress)),
         JSON.stringify([engineOf(simulation), coreOf(simulation).stock, simulation.power]),
-        ...simulation.state.buildings
-          .filter((b) => 'recipeId' in b)
+        JSON.stringify(simulation.planet('frozen')?.stock),
+        ...[
+          ...simulation.state.planets.home.buildings,
+          ...(simulation.state.planets.frozen?.buildings ?? []),
+        ]
+          .filter((b) => 'recipeId' in b || b.type === 'barge_pad')
           .map(({ id }) => JSON.stringify(simulation.inspect(id))),
       ].join('\n'),
       { cause: error },
@@ -583,8 +683,8 @@ test('someone who does only what the guide says completes every stage', () => {
   expect(engineOf(player.simulation).stage).toBe(ENGINE_STAGES.length);
   expect(player.simulation.insight).toBe(0);
   // Slower than someone who plans ahead, but within an evening.
-  expect(player.simulation.state.tick / 1200).toBeLessThan(170);
-  const built = new Set(player.simulation.state.buildings.map(({ type }) => type));
+  expect(player.simulation.state.tick / 1200).toBeLessThan(240);
+  const built = new Set(player.simulation.state.planets.home.buildings.map(({ type }) => type));
   for (const type of ['soul_forge', 'infernal_pole', 'maw', 'demon_forge', 'ward'] as const)
     expect(built).toContain(type);
   // Every step can be put into words.
@@ -592,6 +692,23 @@ test('someone who does only what the guide says completes every stage', () => {
   for (const text of texts) expect(text).toMatch(/^[A-Z][^_]*[.]$/);
   console.info([...new Set(texts), `The stages end after ${ends.join(', ')} minutes`].join('\n'));
 }, 60_000);
+
+test('the text says which planet it means, unless that is in view', () => {
+  const { progress } = sandbox();
+  const lead: GuideStep = { kind: 'lead', item: 'coal', to: 'core' };
+  const text = 'Draw a conveyor that brings Coal to the Core.';
+  expect(guideText(lead, progress, 'home')).toBe(text);
+  expect(guideText(lead, progress, 'frozen')).toBe(`On Cinder: ${text}`);
+  expect(guideText({ ...lead, on: 'frozen' }, progress, 'home')).toBe(`On Rime: ${text}`);
+  expect(guideText({ ...lead, on: 'frozen' }, progress, 'frozen')).toBe(text);
+  // These are true everywhere.
+  for (const step of [
+    { kind: 'done' },
+    { kind: 'feeding' },
+    { kind: 'research', insight: 2 },
+  ] as const)
+    expect(guideText(step, progress, 'frozen')).not.toContain('Cinder');
+});
 
 test('the text names buildings and items as the player knows them', () => {
   const simulation = new Simulation(SEED);

@@ -27,4 +27,6 @@ export interface ToolControls {
   toggleSelectedMachine(): void;
   /** Chooses what the selected machine makes. */
   setSelectedRecipe(recipeId: string): void;
+  /** Starts the second planet from the selected Barge Pad. */
+  land(): void;
 }

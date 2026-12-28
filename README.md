@@ -8,7 +8,7 @@ A desktop-first browser factory game in an original grimdark science-fiction set
 extract -> transport -> process -> feed the Engine -> unlock -> expand
 ```
 
-**Status:** Milestone 8, Demon Engines. Mine iron, copper, coal, stone and crystal, build cogs, relays, steel and resonators with power, then open the mass graves, forge soulsteel with infernal power and bind Demon Engines that must be fed and corrupt the ground around them, and take the Engine through twelve stages. Each stage opens new buildings and gives Insight, which buys technologies. The line above the build bar names the next useful step. Everything you build is paid from the Core, so lead a conveyor with iron plates and one with stone there first. The game saves itself every minute and when you leave, in this browser only. **Saves** at the top has three slots of your own and a new game, and **Settings** has the volume, the size of the interface and more. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Milestone 9, Rime. Mine iron, copper, coal, stone and crystal, build cogs, relays, steel and resonators with power, then open the mass graves, forge soulsteel with infernal power and bind Demon Engines that must be fed and corrupt the ground around them. Then land on a frozen planet, where a second Engine lies dead, keep the cold away from your machines, and bring its iron home by barge. The Engine has fifteen stages. Each stage opens new buildings and gives Insight, which buys technologies. The line above the build bar names the next useful step. Everything you build is paid from the Core, so lead a conveyor with iron plates and one with stone there first. The game saves itself every minute and when you leave, in this browser only. **Saves** at the top has three slots of your own and a new game, and **Settings** has the volume, the size of the interface and more. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Getting started
 
@@ -28,10 +28,10 @@ npm run dev
 | `npm run format` | Format the code |
 | `npm test` | Unit tests |
 | `npm run test:e2e` | Browser test against a production build |
-| `npm run test:playthrough` | Plays a whole game with the mouse, to the end of stage 12, in three parts at the same time. Takes about 15 minutes |
+| `npm run test:playthrough` | Plays a whole game with the mouse, to the end of stage 15, in four parts at the same time. Takes about 15 minutes |
 | `npm run dev`, then open `/?benchmark=factory` | 1,000 machines and 10,000 moving items, to measure performance |
 | `npm run dev`, then open `/?benchmark` | 10,000 moving sprites, to measure frame rate |
-| `npm run art` | Draws all pictures of the game again, in about 65 seconds. `npm run art furnace core` draws only those |
+| `npm run art` | Draws all pictures of the game again, in about 90 seconds. `npm run art furnace core` draws only those |
 | `npm run build` | Production build in `dist/` |
 
 ## Reading order

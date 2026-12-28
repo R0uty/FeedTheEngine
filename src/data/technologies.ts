@@ -20,6 +20,10 @@ const technologySchema = z.strictObject({
   longerFed: percent.optional(),
   /** How much less far corruption reaches. */
   lessCorruption: percent.max(99).optional(),
+  /** How much more a barge carries. */
+  largerLoad: percent.optional(),
+  /** How much longer a Heater burns for each coal. */
+  longerHeat: percent.optional(),
 });
 
 export type Technology = z.infer<typeof technologySchema>;
@@ -87,5 +91,17 @@ export const TECHNOLOGIES: Readonly<Record<TechnologyId, Technology>> = z
       description: 'Demon Engines work 50% longer for each Refined Essence.',
       insight: 2,
       longerFed: 50,
+    },
+    deeper_holds: {
+      name: 'Deeper Holds',
+      description: 'Barges carry 300 items each way instead of 200.',
+      insight: 2,
+      largerLoad: 50,
+    },
+    banked_embers: {
+      name: 'Banked Embers',
+      description: 'Heaters burn 50% longer for each coal.',
+      insight: 2,
+      longerHeat: 50,
     },
   });

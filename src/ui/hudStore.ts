@@ -6,6 +6,8 @@ export const useHudStore = create<HudModel>()(() => ({
   paused: false,
   speed: 1,
   engine: { stage: 0, demand: [], totals: [] },
+  planet: 'home',
+  landed: false,
   stock: [],
   rates: [],
   power: { normal: null, infernal: null },

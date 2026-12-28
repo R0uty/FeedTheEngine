@@ -86,6 +86,35 @@ export type WardState = Base<'ward'>;
 
 export type PoleState = Base<PoleType>;
 
+export interface HeaterState extends Base<'heater'> {
+  fuel: ItemCounts;
+  /** Ticks that the piece it burns will last. */
+  left: number;
+}
+
+export interface PadState extends Base<'barge_pad'> {
+  /** ID of the pad on the other planet that its barge flies to. */
+  partner: number | null;
+  /** Only pads at home hold fuel. */
+  fuel: ItemCounts;
+  /** Waiting to leave, oldest first. */
+  outgoing: ItemId[];
+  /** Arrived, oldest first. */
+  incoming: ItemId[];
+  /** Belongs to the pad at home. `null` for pads elsewhere. */
+  barge: Barge | null;
+}
+
+export interface Barge {
+  at: 'home' | 'going' | 'there' | 'returning';
+  /** Ticks until it arrives. 0 while it stands on a pad. */
+  left: number;
+  cargo: ItemId[];
+}
+
+/** What lies on the second planet. Nothing can be done with it but to break pieces off around it. */
+export type DeadEngineState = Base<'dead_engine'>;
+
 export interface EngineState extends Base<'engine'> {
   /** Index into the stages; equal to their number once all are complete. */
   stage: number;
@@ -108,6 +137,9 @@ export type BuildingState =
   | GeneratorState
   | PoleState
   | WardState
+  | HeaterState
+  | PadState
+  | DeadEngineState
   | EngineState
   | CoreState;
 
@@ -130,16 +162,23 @@ export interface Corruption {
   reach: number;
 }
 
-export interface State {
-  tick: number;
-  /** The map is generated from this and is not part of the state. */
-  seed: number;
-  nextId: number;
+/** One map and what is on it. */
+export interface PlanetState {
   /** In ascending ID order. */
   buildings: BuildingState[];
+  /** Oldest first. */
+  corruption: Corruption[];
+}
+
+export interface State {
+  tick: number;
+  /** The maps are generated from this and are not part of the state. */
+  seed: number;
+  /** No two buildings share an ID, not even on different planets. */
+  nextId: number;
+  /** `null` until the player has landed there. */
+  planets: { home: PlanetState; frozen: PlanetState | null };
   /** Bought with Insight, oldest first. What the stages give is not stored, as it follows from them. */
   technologies: TechnologyId[];
   statistics: Statistics;
-  /** Oldest first. */
-  corruption: Corruption[];
 }

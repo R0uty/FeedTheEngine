@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
-import { BUILDINGS } from '../data/buildings';
+import { BARGE } from '../data/barges';
+import { BUILDINGS, HEATER } from '../data/buildings';
 import { CORRUPTION } from '../data/corruption';
+import { LANDING_STOCK, PLANETS } from '../data/planets';
 import { isRecipeOpen, recipeOpenedBy } from '../data/progression';
 import { RECIPES, recipesOf } from '../data/recipes';
 import { ITEMS } from '../data/resources';
@@ -26,6 +28,7 @@ const MACHINE_STATUS: Record<MachineStatus, string> = {
   working: 'Working',
   low_power: 'Slow: not enough power',
   no_power: 'Stopped: no power. It needs a pole nearby and a fuelled generator.',
+  frozen: 'Stopped by the cold. It needs a lit Heater nearby, and has to lie in its warmth whole.',
   starving: 'Starving: lead Refined Essence to one of its inputs',
   no_recipe: 'Stopped: choose what it should make',
   no_input: 'Stopped: waiting for items',
@@ -74,6 +77,9 @@ export function Inspector({ tools }: { tools: ToolControls }) {
         {inspection?.id === selected.id && inspection.kind === 'machine' && (
           <RecipeChoice selected={selected} current={inspection.recipeId} tools={tools} />
         )}
+        {inspection?.kind === 'pad' && inspection.landing && (
+          <Landing problem={inspection.landing} tools={tools} />
+        )}
         {inspection?.kind === 'machine' && !isDemonType(selected.type) && (
           <Button className="mt-2" onClick={() => tools.toggleSelectedMachine()}>
             {inspection.status === 'disabled' ? 'Switch on' : 'Switch off'}
@@ -90,7 +96,25 @@ const fuelNames = (type: BuildingType) =>
 function Details({ type, inspection }: { type: BuildingType; inspection: Inspection }) {
   switch (inspection.kind) {
     case 'engine':
+    case 'dead_engine':
       return null;
+    case 'heater':
+      return (
+        <>
+          <Row label="Status">
+            <span data-testid="building-status">
+              {inspection.lit
+                ? 'Warms the ground around it'
+                : `Cold: waiting for ${ITEMS[HEATER.fuel].name}`}
+            </span>
+          </Row>
+          <Row label="Fuel">
+            <ItemList items={inspection.fuel} />
+          </Row>
+        </>
+      );
+    case 'pad':
+      return <Pad pad={inspection} />;
     case 'core':
       return (
         <Row label="Stock">
@@ -196,6 +220,84 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
         </>
       );
   }
+}
+
+type PadInspection = Extract<Inspection, { kind: 'pad' }>;
+
+const total = (items: readonly { count: number }[]) =>
+  items.reduce((sum, { count }) => sum + count, 0);
+
+function bargeText({ barge, seconds, waitsFor, linked }: PadInspection): string {
+  if (barge === null) return linked ? 'Served by a barge from home' : 'No pad at home is free';
+  if (barge === 'going') return `On its way out, ${seconds} s left`;
+  if (barge === 'returning') return `On its way back, ${seconds} s left`;
+  switch (waitsFor) {
+    case 'partner':
+      return 'Waiting: there is no free pad to fly to';
+    case 'fuel':
+      return `Waiting for ${BARGE.fuelPerTrip} ${ITEMS[BARGE.fuel].name}, by the port with the flame`;
+    case 'unloading':
+      return `Waiting ${barge === 'home' ? 'here' : 'there'} to unload: lead away what arrived`;
+    default:
+      return 'Waiting for something to carry';
+  }
+}
+
+function Pad({ pad }: { pad: PadInspection }) {
+  const { barge, fuel, load, outgoing, incoming, cargo } = pad;
+  return (
+    <>
+      <Row label="Barge">
+        <span data-testid="building-status">{bargeText(pad)}</span>
+      </Row>
+      {barge && (
+        <>
+          <Row label="Fuel">
+            {fuel} / {BARGE.fuelStore}
+          </Row>
+          <Row label="Carries">
+            <ItemList items={cargo} />
+          </Row>
+        </>
+      )}
+      <Row label="To go">
+        {total(outgoing)} / {load}
+        <ItemList items={outgoing} />
+      </Row>
+      <Row label="Arrived">
+        {total(incoming)} / {load}
+        <ItemList items={incoming} />
+      </Row>
+    </>
+  );
+}
+
+const LANDING_PROBLEMS: Record<Exclude<NonNullable<PadInspection['landing']>, 'ready'>, string> = {
+  no_fuel: `The barge needs ${BARGE.fuelPerTrip} ${ITEMS[BARGE.fuel].name}, by the port with the flame.`,
+  cannot_afford:
+    'The Core does not hold enough. What a new factory starts with has to stay here as well.',
+};
+
+/** The first flight takes what a second base starts with. */
+function Landing({
+  problem,
+  tools,
+}: {
+  problem: NonNullable<PadInspection['landing']>;
+  tools: ToolControls;
+}) {
+  return (
+    <div className="mt-2 border-t border-bronze/50 pt-2">
+      <p>
+        The first flight takes {describeItems(LANDING_STOCK)} from the Core, for a second base on{' '}
+        {PLANETS.frozen.name}.
+      </p>
+      {problem !== 'ready' && <p className="mt-1 text-bone/70">{LANDING_PROBLEMS[problem]}</p>}
+      <Button className="mt-2" disabled={problem !== 'ready'} onClick={() => tools.land()}>
+        Land on {PLANETS.frozen.name}
+      </Button>
+    </div>
+  );
 }
 
 function Network({ network }: { network: PowerSummary | null }) {

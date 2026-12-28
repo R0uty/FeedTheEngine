@@ -11,6 +11,8 @@ Values for content (recipes, costs, sizes) are in `GAME_DESIGN.md`. This file de
 5. Engine: check the stage. Update statistics.
 6. Increase the tick counter.
 
+Steps 2 to 4 run for one planet after the other, home first. Heaters burn in step 3, before the machines. Barges move after both planets, before step 5.
+
 Within a step, process entities by ascending numeric ID unless stated otherwise. IDs come from a counter in the state and are never reused. Never depend on render order or on object key order, which changes when a save is loaded: read item counts with `itemEntries`.
 
 All quantities are integers. This avoids rounding drift and keeps hashes comparable.
@@ -24,11 +26,15 @@ type ItemCounts = Partial<Record<ItemId, number>>;
 interface State {
   tick: number;
   seed: number;              // the map is generated from this, see ARCHITECTURE.md
-  nextId: number;
-  buildings: BuildingState[]; // ascending ID; the Engine is ID 1, the Core ID 2
+  nextId: number;            // shared, so no two buildings have the same ID on any planet
+  planets: { home: PlanetState; frozen: PlanetState | null }; // null until the landing
   statistics: Record<'extracted' | 'crafted' | 'consumed' | 'delivered', ItemCounts>;
   technologies: TechnologyId[]; // bought with Insight, in that order
-  corruption: Corruption[];     // oldest first
+}
+
+interface PlanetState {
+  buildings: BuildingState[]; // ascending ID; at home, the Engine is ID 1 and the Core ID 2
+  corruption: Corruption[];   // oldest first
 }
 
 // x and y are the middle in half tiles, reach is in 1/600 of a tile.
@@ -64,14 +70,22 @@ interface JunctionState extends Base { lanes: [Lane, Lane] } // east-west, north
 type Lane = { item: ItemId; direction: Rotation } | null;
 interface StorageState extends Base { items: ItemId[] }      // oldest first
 interface GeneratorState extends Base { fuel: ItemCounts; energy: number } // joules left of burning fuel
-// Poles and Wards have only the base fields.
+interface HeaterState extends Base { fuel: ItemCounts; left: number } // ticks left of the piece it burns
+interface PadState extends Base {
+  partner: number | null;    // the pad on the other planet
+  fuel: ItemCounts;          // at home only
+  outgoing: ItemId[];        // waiting to leave, oldest first
+  incoming: ItemId[];        // arrived, oldest first
+  barge: { at: 'home' | 'going' | 'there' | 'returning'; left: number; cargo: ItemId[] } | null; // at home only
+}
+// Poles, Wards and the dead Engine have only the base fields.
 ```
 
 `from` is the side an item entered by. Only drawing uses it. A conveyor that is turned keeps its ID and items.
 
 The code is in `src/simulation/state.ts`.
 
-Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_recipe`, `low_power`, `no_power`, `starving` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
+Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_recipe`, `low_power`, `no_power`, `starving`, `frozen` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
 
 ## Progression
 
@@ -103,6 +117,20 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - A Ward holds as long as its network has any power, so a small shortage does not make the ground flicker. It always draws its power, also without corruption near.
 - Everything is counted in integers, so it is the same in every browser. The values are in `src/data/corruption.ts`.
 
+## The cold
+
+- On a frozen planet, an ordinary machine works only if its whole footprint lies in the square of one Heater that burns: its own 2 x 2 tiles and 7 more to every side. Two squares that each cover a part do not add up. Otherwise its status is `frozen`: it makes no progress, draws no power and keeps what it holds.
+- A Heater burns one coal in 240 ticks, always, and holds two pieces besides. The coal counts as `consumed` when it starts to burn.
+- What is warm is derived (`Warmth` in `src/simulation/cold.ts`) and never stored.
+
+## Two planets
+
+- `place_buildings` names the planet, home if it names none. All other commands find it by the ID of the building.
+- The command `land` names a pad at home. It is refused with `no_fuel`, `cannot_afford`, `already_landed` or `locked`. It takes the means from the Core at home and creates the second planet in the same tick.
+- Pads without a partner are linked after every change, the oldest on each planet first. The barge belongs to the pad at home. A pad that loses its partner is free again.
+- The barge burns its fuel when it leaves home. It unloads into `incoming`, up to one load, and loads from `outgoing` in the tick in which it is empty. If its partner is gone when it arrives, it returns with its cargo.
+- Its cargo counts as `present`. Demolishing the pad at home returns the cargo there as well, also from a barge in flight.
+
 ## Ports
 
 Machines exchange items only through ports, which rotate with the building. At rotation 0, inputs are on the west side and the output is on the east side. Rows count from the north, starting at 0.
@@ -114,6 +142,7 @@ Machines exchange items only through ports, which rotate with the building. At r
 | Soul Forge, 3 x 3 | 0, 1 and 2 | 1 |
 | Maw, 5 x 5 | 2 | 2 |
 | Demon Forge, 6 x 6 | 0, 3 and 5 | 2 |
+| Barge Pad, 4 x 4 | 0 and 3; at home, 3 takes only fuel | 1 |
 
 A building without inputs or outputs omits those ports. The Core and the Engine accept items on every edge tile. An item enters a machine when a belt, splitter or junction points into an input port. Two machines placed side by side do not exchange items directly. Machine outputs do feed a splitter or junction beside them.
 
@@ -173,6 +202,7 @@ A splitter or junction releases its item before the belt feeding it is processed
 - Belt throughput of 300 per minute over a long line, backpressure and release, even merging and splitting
 - Item accounting: `extracted + crafted + starting stock = consumed + delivered + spent on standing buildings + present`, where `present` includes the Core's stock and the inputs of unfinished crafts. Fuel counts as `consumed` when a generator converts it to stored energy
 - Demon Engines: eating, starving, and that nothing is lost. Corruption: spreading, staying, receding, Wards with and without power, and saving in between
+- The landing and its refusals; barges with and without fuel, room, cargo and partner; the cold with and without Heaters; and that two planets lose nothing and save in between
 - Power shortage slows machines in proportion; separate networks stay separate
 - Determinism: two runs of 10,000 ticks with the same commands have equal hashes, whether ticks are run one at a time or in batches
 - Save at tick N, load, continue to tick M: equal to a run that never stopped

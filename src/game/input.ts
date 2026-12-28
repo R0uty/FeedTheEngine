@@ -28,6 +28,7 @@ export class WorldInput {
   readonly #tools: Tools;
   readonly #togglePause: () => void;
   readonly #speed: () => number;
+  readonly #switchPlanet: () => void;
   readonly #held = new Set<string>();
   #panning = false;
   #wheel = 0;
@@ -42,7 +43,9 @@ export class WorldInput {
     onPointer: () => void,
     /** How fast keys move the camera. 1 is normal. */
     speed: () => number,
+    switchPlanet: () => void,
   ) {
+    this.#switchPlanet = switchPlanet;
     this.#speed = speed;
     this.#element = element;
     this.#camera = camera;
@@ -155,6 +158,7 @@ export class WorldInput {
     if (building) this.#tools.chooseBuilding(building);
     else if (event.code === 'KeyR') this.#tools.rotate(event.shiftKey ? -1 : 1);
     else if (event.code === 'KeyX') this.#tools.toggleDemolish();
+    else if (event.code === 'KeyM') this.#switchPlanet();
     else if (event.code === 'KeyQ') this.#tools.pick();
     else if (event.code === 'Escape') this.#tools.cancel();
     // On a focused button, Space presses that button instead.

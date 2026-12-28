@@ -29,7 +29,7 @@ function workshop(type: MachineType, recipeId: string, input: ItemCounts) {
   build(simulation, { type: 'infernal_generator', x: 100, y: 104, rotation: 0 });
   build(simulation, { type: 'infernal_pole', x: 103, y: 103, rotation: 0 });
   return editState(simulation, (state) => {
-    for (const b of state.buildings) {
+    for (const b of state.planets.home.buildings) {
       if (b.type === type) Object.assign(b, { recipeId, input: { ...input } });
       if (b.type === 'generator') b.fuel = { coal: 2 };
       if (b.type === 'infernal_generator') b.fuel = { refined_essence: 2 };
@@ -73,7 +73,7 @@ describe('recipes', () => {
 
   test('everything the Engine asks for can be made', () => {
     const outputs = new Set<ItemId>(Object.values(RECIPES).map(({ output }) => output.item));
-    expect(ENGINE_STAGES).toHaveLength(12);
+    expect(ENGINE_STAGES).toHaveLength(15);
     for (const { demand } of ENGINE_STAGES)
       for (const item of Object.keys(demand)) expect(outputs).toContain(item);
   });
@@ -158,9 +158,9 @@ test('the Engine goes through all its stages', () => {
     }
   });
   const { stage, totals } = engineOf(fed);
-  expect(stage).toBe(12);
+  expect(stage).toBe(15);
   expect(totals).toMatchObject({ iron_plate: 1900, cog: 150 });
-  expect(totals.steel).toBeGreaterThanOrEqual(1850);
+  expect(totals.steel).toBeGreaterThanOrEqual(2350);
   // It keeps eating after the last stage.
   expect(totals.fettered_core).toBeGreaterThan(350);
 });

@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import { beltShape, frameOf, isWorking, lightOf, markerOf } from '../../src/game/look';
-import type { BuildingType, Rotation } from '../../src/shared/building';
+import type { BuildableType, Rotation } from '../../src/shared/building';
 import type { Building, Simulation } from '../../src/simulation/simulation';
 import { build, editState, line, run, sandbox, ticks } from './factory';
 
-const machine = (
-  type: Exclude<BuildingType, 'engine' | 'core'>,
-  x: number,
-  y: number,
-  rotation: Rotation = 0,
-) => ({ type, x, y, rotation });
+const machine = (type: BuildableType, x: number, y: number, rotation: Rotation = 0) => ({
+  type,
+  x,
+  y,
+  rotation,
+});
 
 const at = (simulation: Simulation, x: number, y: number): Building => {
   const building = simulation.buildingAt(x, y);
@@ -139,7 +139,7 @@ describe('what a building shows', () => {
       machine('assembler', 104, 102),
     );
     simulation = editState(simulation, (state) => {
-      for (const building of state.buildings) {
+      for (const building of state.planets.home.buildings) {
         if (building.type === 'generator') building.fuel = { coal: 2 };
         if (building.type !== 'assembler') continue;
         building.recipeId = 'assemble_cog';
@@ -167,7 +167,7 @@ describe('what a building shows', () => {
     const frames = (count: number) =>
       Array.from({ length: count }, () => {
         simulation = editState(simulation, (state) => {
-          for (const building of state.buildings)
+          for (const building of state.planets.home.buildings)
             if (building.type === 'furnace')
               Object.assign(building, { recipeId: 'smelt_iron_plate', input: { iron_ore: 2 } });
         });
@@ -195,7 +195,7 @@ describe('what a building shows', () => {
     expect(frameOf(forge(), simulation, 0)).toBe('soul_forge-still');
     const workOn = (recipeId: string) => {
       simulation = editState(simulation, (state) => {
-        for (const b of state.buildings) {
+        for (const b of state.planets.home.buildings) {
           if (b.type === 'soul_forge')
             Object.assign(b, {
               recipeId,
@@ -224,7 +224,7 @@ describe('what a building shows', () => {
     const forge = () => at(simulation, 100, 100);
     const fill = (essence: number, ore: number) => {
       simulation = editState(simulation, (state) => {
-        for (const b of state.buildings)
+        for (const b of state.planets.home.buildings)
           if (b.type === 'demon_forge') {
             b.recipeId = 'smelt_steel_from_ore';
             b.input = { iron_ore: ore, coal: ore };
@@ -253,7 +253,7 @@ describe('what a building shows', () => {
     expect(frameOf(ward(), simulation, 3)).toBe('ward-still');
     build(simulation, machine('infernal_generator', 104, 100), machine('infernal_pole', 102, 102));
     simulation = editState(simulation, (state) => {
-      for (const b of state.buildings)
+      for (const b of state.planets.home.buildings)
         if (b.type === 'infernal_generator') b.fuel = { refined_essence: 2 };
     });
     ticks(simulation, 2);

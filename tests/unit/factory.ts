@@ -24,7 +24,7 @@ export const PLENTY: ItemCounts = Object.fromEntries(ITEM_IDS.map((item) => [ite
 export function sandbox(stage = ENGINE_STAGES.length, stock = PLENTY): Simulation {
   return editState(new Simulation(SEED), (state) => {
     if (stage > 0) state.technologies = ['storage'];
-    for (const building of state.buildings) {
+    for (const building of state.planets.home.buildings) {
       if (building.type === 'core') building.stock = { ...stock };
       if (building.type === 'engine') building.stage = stage;
     }
@@ -109,21 +109,23 @@ export function hash(simulation: Simulation): string {
 /** Fills conveyors with tightly packed items. */
 export function fill(state: EditableState, tiles: Placement[], item: ItemId) {
   const wanted = new Set(tiles.map(({ x, y }) => `${x},${y}`));
-  for (const building of state.buildings) {
+  for (const building of state.planets.home.buildings) {
     if (building.type !== 'conveyor' || !wanted.has(`${building.x},${building.y}`)) continue;
     building.items = [192, 128, 64, 0].map((pos) => ({ item, pos, from: 0 }));
   }
 }
 
 export function engineOf(simulation: Simulation) {
-  const engine = simulation.state.buildings.find((building) => building.type === 'engine');
+  const engine = simulation.state.planets.home.buildings.find(
+    (building) => building.type === 'engine',
+  );
   if (engine?.type !== 'engine') throw new Error('No Engine');
   return engine;
 }
 
 /** What the player placed: everything but the Engine and the Core, without its contents. */
 export const placed = (simulation: Simulation) =>
-  simulation.state.buildings
+  simulation.state.planets.home.buildings
     .filter(({ type }) => type !== 'engine' && type !== 'core')
     .map(({ id, type, x, y, rotation }) => ({ id, type, x, y, rotation }));
 
@@ -135,7 +137,7 @@ export function tickUntil(simulation: Simulation, done: () => boolean, limit = 1
 }
 
 export function coreOf(simulation: Simulation) {
-  const core = simulation.state.buildings.find((building) => building.type === 'core');
+  const core = simulation.state.planets.home.buildings.find((building) => building.type === 'core');
   if (!core) throw new Error('No Core');
   return core;
 }
@@ -148,19 +150,32 @@ export function expectAccountsToBalance(
   simulation: Simulation,
   start: ItemCounts = STARTING_STOCK,
 ): void {
-  const { statistics, buildings } = simulation.state;
+  const { statistics } = simulation.state;
+  const { home, frozen } = simulation.state.planets;
+  const padSite = simulation.planet('frozen')?.world.padSite;
   const present: ItemCounts = {};
   const add = (item: ItemId, n = 1) => (present[item] = (present[item] ?? 0) + n);
   const addAll = (counts: ItemCounts) => {
     for (const item of ITEM_IDS) add(item, counts[item] ?? 0);
   };
-  for (const building of buildings) {
-    addAll(BUILDINGS[building.type].cost);
+  for (const building of [...home.buildings, ...(frozen?.buildings ?? [])]) {
+    // The pad of the landing was free.
+    const free =
+      frozen?.buildings.includes(building) && building.x === padSite?.x && building.y === padSite.y;
+    if (!free) addAll(BUILDINGS[building.type].cost);
     if (building.type === 'conveyor') building.items.forEach(({ item }) => add(item));
     else if (building.type === 'storage') building.items.forEach((item) => add(item));
     else if (building.type === 'splitter' && building.item) add(building.item);
     else if (building.type === 'junction') building.lanes.forEach((lane) => lane && add(lane.item));
-    else if ('fuel' in building) addAll(building.fuel);
+    else if (building.type === 'barge_pad') {
+      addAll(building.fuel);
+      for (const item of [
+        ...building.outgoing,
+        ...building.incoming,
+        ...(building.barge?.cargo ?? []),
+      ])
+        add(item);
+    } else if ('fuel' in building) addAll(building.fuel);
     else if (building.type === 'core') addAll(building.stock);
     else if ('recipeId' in building) {
       addAll(building.input);

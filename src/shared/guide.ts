@@ -1,5 +1,6 @@
-import type { BuildingType, GeneratorType, PowerKind } from './building';
+import type { BuildingType, GeneratorType, PowerKind, Tile } from './building';
 import type { ItemId } from './items';
+import type { PlanetId } from './planet';
 
 export const DIRECTIONS = [
   'east',
@@ -13,8 +14,24 @@ export const DIRECTIONS = [
 ] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
-/** The next useful thing to do. The words for it are up to the UI. */
-export type GuideStep =
+/** What the Core has to pay for. */
+export type Purpose = BuildingType | 'landing';
+
+/** How to get from one tile to another. */
+export function directionTo(from: Tile, to: Tile): { distance: number; direction: Direction } {
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const eighth = Math.round((Math.atan2(dy, dx) * 4) / Math.PI);
+  return {
+    distance: Math.round(Math.hypot(dx, dy)),
+    direction: DIRECTIONS[(eighth + 8) % 8] ?? DIRECTIONS[0],
+  };
+}
+
+/** The next useful thing to do, on the home planet unless said otherwise. */
+export type GuideStep = Step & { on?: Exclude<PlanetId, 'home'> };
+
+/** The words for it are up to the UI. */
+type Step =
   /** Place the building on a deposit. The way there is counted from the Engine. */
   | {
       kind: 'extract';
@@ -29,11 +46,17 @@ export type GuideStep =
   /** Bring the item to a building by conveyor. */
   | { kind: 'lead'; item: ItemId; to: BuildingType }
   /** The Core lacks some of the item to pay for a building. */
-  | { kind: 'supply'; item: ItemId; have: number; needed: number; building: BuildingType }
+  | { kind: 'supply'; item: ItemId; have: number; needed: number; building: Purpose }
   /** The same, but a conveyor already brings it. */
-  | { kind: 'collect'; item: ItemId; have: number; needed: number; building: BuildingType }
+  | { kind: 'collect'; item: ItemId; have: number; needed: number; building: Purpose }
   /** The Core cannot pay, and nothing makes what it lacks. */
-  | { kind: 'recycle'; building: BuildingType }
+  | { kind: 'recycle'; building: Purpose }
+  /** Nothing takes this item from a Barge Pad that is full. */
+  | { kind: 'unload'; item: ItemId }
+  /** Start the second planet from a Barge Pad. */
+  | { kind: 'land' }
+  /** The cold stops such a building. */
+  | { kind: 'warm'; building: BuildingType }
   /** Link a building to the generators of that kind of power with poles. */
   | { kind: 'connect'; building: BuildingType; power: PowerKind }
   | { kind: 'more_power'; building: GeneratorType }

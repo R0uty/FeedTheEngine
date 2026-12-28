@@ -1,8 +1,8 @@
 # Roadmap
 
-**Current: Milestone 8 built (2026-12-28). The exit criteria of Milestones 7 and 8 are met by scripted games with the mouse, but nobody has played either by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
+**Current: Milestone 9 built (2026-12-28). The exit criteria of Milestones 7 and 8 are met by scripted games with the mouse. That of Milestone 9 is met by the same script without a browser; the run with the mouse is not finished yet. Nobody has played any of the three by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
 
-Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun, as for Milestones 7 and 8. Meet each exit criterion in the running game before starting the next.
+Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun, as for Milestones 7 to 9. Meet each exit criterion in the running game before starting the next.
 
 ## Milestone 0: Foundation (done)
 
@@ -121,9 +121,31 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Exit:** a finished game of Milestone 7 is played to the end of stage 12 without developer tools.
 
+## Milestone 9: Rime (built)
+
+One new planet with a complete loop, instead of several with less.
+
+- A frozen planet with a dead Engine, Still Iron and Awakened Iron
+- The landing, Barge Pads and barges between the planets
+- The cold and the Heater
+- Engine stages 13 to 15 and two technologies
+
+**Acceptance criteria**
+- The numbers are those of `GAME_DESIGN.md`. Every stage can be reached without Insight, and all Insight buys everything.
+- Both planets work at the same time, whichever is in view. Items, power, corruption and the Core of one never appear on the other, except by barge, and everything is accounted for.
+- The landing leaves enough at home to go on, and the way to Rime can never be lost.
+- The cold stops ordinary machines and nothing else, unless one burning Heater covers them.
+- Still Iron can be reached on every tested map, and the ground of older saves is unchanged. Saves of versions 1 to 4 open, and a finished one continues at stage 13.
+- The guide leads through the new stages. A test player who only follows it finishes them.
+- Rime, its buildings, items and stages have art and sound. Each planet keeps its own view.
+- The benchmark still meets its targets.
+
+**Left out:** further planets, combat, random disasters, passengers.
+
+**Exit:** a finished game of Milestone 8 is played to the end of stage 15 without developer tools.
+
 ## Expansions
 
 | Milestone | Contents |
 |---|---|
-| 9: Planetary Expansion | Multiple planets, hazards, interplanetary logistics |
 | 10: Commercial Release | Balancing, full tutorial, store or web release, privacy requirements |

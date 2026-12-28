@@ -15,6 +15,7 @@ export const LOOPS = [
   'rotor',
   'maw',
   'maul',
+  'heater',
   'engine-0',
   'engine-1',
   'engine-2',
@@ -28,6 +29,9 @@ export const LOOPS = [
   'engine-10',
   'engine-11',
   'engine-12',
+  'engine-13',
+  'engine-14',
+  'engine-15',
 ] as const;
 export type LoopName = (typeof LOOPS)[number];
 
@@ -179,6 +183,15 @@ function loop(name: LoopName): Float32Array {
           0.006,
         );
       return scaled(together([1, roar], [1, crackle]));
+    }
+    case 'heater': {
+      // A deep draught through a grate, and iron that ticks as it gets warm.
+      const draught = band(hiss(4, 121), 40, 300);
+      const ticking = silence(4);
+      [0.3, 1.1, 1.35, 2.6, 3.4].forEach((at, i) =>
+        strike(ticking, at, 1900 + i * 170, 0.14, 0.018, [1, 1.7]),
+      );
+      return scaled(together([1, draught], [1, ticking], [0.05, tone(4, 62, [1, 0.5])]));
     }
     case 'gears': {
       const clank = silence(2);

@@ -123,6 +123,18 @@ export class Tools implements ToolControls {
       this.#world.enqueue({ type: 'set_recipe', id: selected.id, recipeId });
   }
 
+  land(): void {
+    const { selected } = this;
+    if (selected?.type === 'barge_pad') this.#world.enqueue({ type: 'land', id: selected.id });
+  }
+
+  /** Another planet came into view. The tool stays in hand, but what it was doing is over. */
+  leave(): void {
+    this.#selectedId = null;
+    this.#hover = null;
+    this.abortDrag();
+  }
+
   /** Turns the building to place, or flips the bend while a conveyor line is being drawn. */
   rotate(turns: 1 | -1): void {
     if (this.#dragStart) this.#flipBend = !this.#flipBend;

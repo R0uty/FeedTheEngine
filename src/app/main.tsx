@@ -19,6 +19,7 @@ import { GameLoop } from './gameLoop';
 import { SaveKeeper } from './saveKeeper';
 import { loadSettings, storeSettings } from './settingsStorage';
 import { isOnlyTab } from './tabLock';
+import { ViewedPlanet } from './viewedPlanet';
 import { loadVolume, storeVolume } from './volumeStorage';
 import './styles.css';
 
@@ -79,10 +80,15 @@ const simulation = !benchmark
         ? (await import('./benchmarkFactory')).benchmarkFactory()
         : SEED,
     );
+const viewed = new ViewedPlanet(simulation, () => {
+  tools.leave();
+  loop.publishNow();
+});
 const loop = new GameLoop(
   simulation,
   () => tools.selected?.id ?? null,
   (hud) => useHudStore.setState(hud),
+  () => viewed.id,
 );
 const siteData = () => localStorage;
 useVolumeStore.setState(loadVolume(siteData));
@@ -115,7 +121,7 @@ const research: ResearchControls = {
   },
 };
 const tools: Tools = new Tools(
-  simulation,
+  viewed,
   (model) => {
     useToolStore.setState(model);
     loop.publishNow();
@@ -125,10 +131,11 @@ const tools: Tools = new Tools(
 
 const game = createWorldView({
   element: requireElement('world'),
-  source: simulation,
+  source: viewed,
   sound,
   tools,
   togglePause: () => loop.togglePause(),
+  switchPlanet: () => viewed.showOther(),
   tickFraction: () => loop.tickFraction,
   settings: () => useSettingsStore.getState(),
 });
@@ -136,6 +143,7 @@ createRoot(requireElement('hud')).render(
   <StrictMode>
     <Hud
       clock={loop}
+      view={viewed}
       tools={tools}
       saves={keeper}
       volume={volume}

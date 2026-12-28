@@ -41,7 +41,7 @@ function forge({ recipeId = 'forge_soulsteel', technologies, coal = 2, essence =
   run(simulation, { type: 'set_recipe', id: at(simulation, 100, 100).id, recipeId });
   return editState(simulation, (state) => {
     if (technologies) state.technologies = technologies as typeof state.technologies;
-    for (const b of state.buildings) {
+    for (const b of state.planets.home.buildings) {
       if (b.type === 'soul_forge') b.input = { soul_essence: 4, refined_essence: 2, steel: 4 };
       if (b.type === 'generator' && coal) b.fuel = { coal };
       if (b.type === 'infernal_generator' && essence) b.fuel = { refined_essence: essence };
@@ -92,7 +92,8 @@ describe('the two kinds of power', () => {
     const assembler = at(simulation, 97, 96).id;
     run(simulation, { type: 'set_recipe', id: assembler, recipeId: 'assemble_cog' });
     const starved = editState(simulation, (state) => {
-      for (const b of state.buildings) if (b.type === 'assembler') b.input = { iron_plate: 2 };
+      for (const b of state.planets.home.buildings)
+        if (b.type === 'assembler') b.input = { iron_plate: 2 };
     });
     ticks(starved, 5);
     expect(starved.power.normal).toMatchObject({ demandKW: 150, supplyKW: 0, shortage: true });
@@ -115,7 +116,7 @@ describe('the two kinds of power', () => {
       for (const [x = 0, y = 0] of places) build(simulation, machine('soul_forge', x, y, 0));
       build(simulation, one('infernal_pole', 99, 100));
       const working = editState(simulation, (state) => {
-        for (const b of state.buildings) {
+        for (const b of state.planets.home.buildings) {
           if (b.type === 'soul_forge')
             Object.assign(b, {
               recipeId: 'forge_soulsteel',
@@ -145,7 +146,7 @@ describe('the two kinds of power', () => {
       build(simulation, one(type, 100, 100), ...line([95, 100], [99, 100]));
       const id = at(simulation, 99, 100).id;
       const loaded = editState(simulation, (state) => {
-        for (const b of state.buildings)
+        for (const b of state.planets.home.buildings)
           if (b.id === id && b.type === 'conveyor') b.items = [{ item, pos: 0, from: 0 }];
       });
       ticks(loaded, 30);
@@ -212,7 +213,8 @@ describe('mass graves', () => {
       one('power_pole', x - 1, y - 1),
     );
     const working = editState(simulation, (state) => {
-      for (const b of state.buildings) if (b.type === 'generator') b.fuel = { coal: 1 };
+      for (const b of state.planets.home.buildings)
+        if (b.type === 'generator') b.fuel = { coal: 1 };
     });
     ticks(working, 200);
     expect(working.state.statistics.extracted.soul_essence).toBeGreaterThanOrEqual(2);

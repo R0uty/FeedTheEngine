@@ -10,6 +10,8 @@ export const TECHNOLOGY_IDS = [
   'long_vigil',
   'containment_order',
   'rationing',
+  'deeper_holds',
+  'banked_embers',
 ] as const;
 export type TechnologyId = (typeof TECHNOLOGY_IDS)[number];
 

@@ -48,7 +48,7 @@ test('every technology can be reached on a small screen with large text', async 
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Largest' }).click();
   await page.getByRole('button', { name: /^Insight/ }).click();
-  const last = page.getByRole('heading', { name: 'Rationing' });
+  const last = page.getByRole('heading', { name: 'Banked Embers' });
   await expect(last).not.toBeInViewport();
   const panel = page.getByRole('region', { name: 'Insight' });
   await panel.hover();

@@ -26,7 +26,7 @@ const one = (type: Placement['type'], x: number, y: number, rotation: Rotation =
 /** A storage holding many items at the start of a line: it unloads as fast as a belt can carry. */
 function supply(simulation: Simulation, ...stores: [x: number, y: number, item: ItemId][]) {
   return editState(simulation, (state) => {
-    for (const building of state.buildings)
+    for (const building of state.planets.home.buildings)
       for (const [x, y, item] of stores)
         if (building.type === 'storage' && building.x === x && building.y === y)
           building.items = Array<ItemId>(2000).fill(item);
@@ -56,7 +56,7 @@ describe('storage', () => {
 
     mixed = editState(simulation, (state) => {
       fill(state, into, 'coal');
-      for (const b of state.buildings)
+      for (const b of state.planets.home.buildings)
         if (b.type === 'storage') b.items = Array<ItemId>(190).fill('coal');
     });
     ticks(mixed, 600);
@@ -107,7 +107,7 @@ describe('splitter', () => {
     const [, left = 0, right = 0] = counts(simulation).map((n) => n ?? 0);
     expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
     const full = editState(simulation, (state) => {
-      for (const b of state.buildings)
+      for (const b of state.planets.home.buildings)
         if (b.type === 'storage' && b.y === 94) b.items = Array<ItemId>(200).fill('coal');
     });
     ticks(full, 200);

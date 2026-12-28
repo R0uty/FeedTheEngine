@@ -93,13 +93,17 @@ export class PowerGrid {
   /** Pairs of connected poles, for drawing. */
   readonly lines: PowerLine[] = [];
   readonly #fuelPercent: FuelPercent;
+  readonly #stands: (machine: MachineState) => boolean;
 
   constructor(
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
     fuelPercent: FuelPercent,
+    /** Whether something stops a machine altogether, so that it draws nothing. */
+    stands: (machine: MachineState) => boolean = () => false,
   ) {
     this.#fuelPercent = fuelPercent;
+    this.#stands = stands;
     for (const kind of POWER_KINDS) this.#connect(kind, buildings, buildingAt);
   }
 
@@ -160,7 +164,7 @@ export class PowerGrid {
   #measure(network: Network): Measurement {
     const known = this.#measured.get(network);
     if (known) return known;
-    const measurement = measure(network, this.#fuelPercent);
+    const measurement = measure(network, this.#fuelPercent, this.#stands);
     this.#measured.set(network, measurement);
     return measurement;
   }
@@ -170,7 +174,7 @@ export class PowerGrid {
     const satisfaction = new Map<Network, number>();
     const percent = this.#fuelPercent;
     for (const network of this.#networks) {
-      const { demand, supply, satisfied } = measure(network, percent);
+      const { demand, supply, satisfied } = measure(network, percent, this.#stands);
       satisfaction.set(network, satisfied);
       let left = Math.min(demand, supply);
       for (const generator of network.generators) {
@@ -252,12 +256,13 @@ interface Measurement {
 function measure(
   { kind, generators, machines, wards }: Network,
   percent: FuelPercent,
+  stands: (machine: MachineState) => boolean,
 ): Measurement {
   let demand = wards * WARD.powerKW * JOULES_PER_KW;
   for (const machine of machines)
     if (machine.enabled && machine.crafting) {
       const need = powerNeed(machine);
-      if (need.kind === kind) demand += need.kW * JOULES_PER_KW;
+      if (need.kind === kind && !stands(machine)) demand += need.kW * JOULES_PER_KW;
     }
   let supply = 0;
   for (const generator of generators) supply += available(generator, percent);

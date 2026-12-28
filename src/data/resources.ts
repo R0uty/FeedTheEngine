@@ -15,6 +15,7 @@ export const DEPOSIT_RESOURCES = [
   ...BASIC_DEPOSITS,
   'crystal',
   'soul_essence',
+  'still_iron',
 ] as const satisfies ItemId[];
 export type DepositResource = (typeof DEPOSIT_RESOURCES)[number];
 /** Those that lie far from the Engine. */
@@ -46,4 +47,6 @@ export const ITEMS: Readonly<Record<ItemId, z.infer<typeof itemSchema>>> = z
     refined_essence: { name: 'Refined Essence', fuelKJ: 14_400 },
     soulsteel: { name: 'Soulsteel' },
     fettered_core: { name: 'Fettered Core' },
+    still_iron: { name: 'Still Iron' },
+    awakened_iron: { name: 'Awakened Iron' },
   });

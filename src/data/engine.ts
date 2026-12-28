@@ -80,7 +80,25 @@ export const ENGINE_STAGES: readonly EngineStage[] = z
       opens: { buildings: ['demon_forge'] },
       insight: 1,
     },
-    { name: 'Dominion', demand: { steel: 1000, fettered_core: 150 }, opens: {}, insight: 2 },
+    {
+      name: 'Dominion',
+      demand: { steel: 1000, fettered_core: 150 },
+      opens: { buildings: ['barge_pad', 'heater'] },
+      insight: 2,
+    },
+    {
+      name: 'Landfall',
+      demand: { still_iron: 300, steel: 500 },
+      opens: { recipes: ['awaken_iron'] },
+      insight: 1,
+    },
+    { name: 'The Waking', demand: { awakened_iron: 150 }, opens: {}, insight: 1 },
+    {
+      name: 'The Second Mouth',
+      demand: { awakened_iron: 300, fettered_core: 150 },
+      opens: {},
+      insight: 2,
+    },
   ]);
 
 /** The ore that the first stage is made from. */

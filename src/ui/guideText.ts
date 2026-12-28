@@ -1,12 +1,15 @@
 import { BUILDINGS } from '../data/buildings';
 import { isBuildingOpen, type OpenedBy, type Progress } from '../data/progression';
+import { BARGE } from '../data/barges';
 import { ENGINE_STAGES } from '../data/engine';
+import { PLANETS } from '../data/planets';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import { TECHNOLOGIES } from '../data/technologies';
 import { isPoleType, type BuildingType } from '../shared/building';
 import type { ItemId } from '../shared/items';
-import type { GuideStep } from '../shared/guide';
+import type { GuideStep, Purpose } from '../shared/guide';
+import type { PlanetId } from '../shared/planet';
 
 const named = (type: BuildingType): string => {
   const { name, category } = BUILDINGS[type];
@@ -19,20 +22,41 @@ const inGround = (item: ItemId): string => {
   return deposit ? `a ${deposit}` : name;
 };
 
-/** One sentence or two about the next step. */
-export function guideText(step: GuideStep, progress: Progress): string {
+const purpose = (what: Purpose): string => {
+  if (what === 'landing') return 'the landing';
+  return isPoleType(what) ? `${BUILDINGS[what].name}s` : named(what);
+};
+
+/** What is true wherever the player looks. */
+const ANYWHERE: readonly GuideStep['kind'][] = ['research', 'feeding', 'done'];
+
+/** One sentence or two about the next step. Names its planet if that is not the one in view. */
+export function guideText(step: GuideStep, progress: Progress, viewed: PlanetId = 'home'): string {
+  const text = textOf(step, progress);
+  const planet = step.on ?? 'home';
+  if (planet === viewed || ANYWHERE.includes(step.kind)) return text;
+  return `On ${PLANETS[planet].name}: ${text}`;
+}
+
+function textOf(step: GuideStep, progress: Progress): string {
   switch (step.kind) {
     case 'extract':
-      return `Place ${named(step.building)} on ${inGround(step.item)}, about ${step.distance} tiles ${step.direction} of the Engine.`;
+      return `Place ${named(step.building)} on ${inGround(step.item)}, about ${step.distance} tiles ${step.direction} of ${step.on ? 'the Core' : 'the Engine'}.`;
     case 'build':
+      if (step.building === 'barge_pad')
+        return 'Build a Barge Pad. What the Engine wants next lies on another planet.';
       return step.item
         ? `Build ${named(step.building)} to make ${ITEMS[step.item].name}.`
         : `Build ${named(step.building)} for ${BUILDINGS[step.building].generator?.kind === 'infernal' ? 'infernal power' : 'power'}.`;
     case 'choose_recipe':
       return `Click the ${BUILDINGS[step.building].name} and choose the recipe ${RECIPES[step.recipeId]?.name}.`;
     case 'lead':
+      if (step.to === 'barge_pad' && step.item === BARGE.fuel && !step.on)
+        return `Barges burn ${ITEMS[step.item].name}. Lead some to the Barge Pad, to the port with the flame.`;
       return `Draw a conveyor that brings ${ITEMS[step.item].name} to ${named(step.to)}.`;
     case 'supply': {
+      if (step.on || step.building === 'landing')
+        return `The Core has ${step.have} of ${step.needed} ${ITEMS[step.item].name} for ${purpose(step.building)}. ${step.on ? 'Lead some to a Barge Pad at home, and from the pad here to the Core' : 'Draw a conveyor that brings it more'}.`;
       const { name } = BUILDINGS[step.building];
       const many = step.building === 'conveyor' || isPoleType(step.building);
       const how = isBuildingOpen('splitter', progress)
@@ -41,12 +65,10 @@ export function guideText(step: GuideStep, progress: Progress): string {
       return `The Core has ${step.have} of ${step.needed} ${ITEMS[step.item].name} for ${many ? `${name}s` : named(step.building)}. Draw a conveyor that brings it more.${how}`;
     }
     case 'collect': {
-      const { name } = BUILDINGS[step.building];
-      const what = isPoleType(step.building) ? `${name}s` : named(step.building);
-      return `The Core has ${step.have} of ${step.needed} ${ITEMS[step.item].name} for ${what}. More is on its way.`;
+      return `The Core has ${step.have} of ${step.needed} ${ITEMS[step.item].name} for ${purpose(step.building)}. More is on its way.`;
     }
     case 'recycle':
-      return `The Core cannot pay for ${named(step.building)}. Demolish something you do not need, for a full refund.`;
+      return `The Core cannot pay for ${purpose(step.building)}. Demolish something you do not need, for a full refund.`;
     case 'connect':
       return step.power === 'infernal'
         ? `Link ${named(step.building)} to an Infernal Generator with Infernal Poles, at most 7 tiles apart.`
@@ -61,6 +83,12 @@ export function guideText(step: GuideStep, progress: Progress): string {
       return `${BUILDINGS[step.building].generator?.kind === 'infernal' ? 'Infernal power' : 'Power'} is short, so machines run slowly. Build another ${BUILDINGS[step.building].name}.`;
     case 'ward':
       return `Corruption slows down ${named(step.building)}. A Ward with infernal power keeps the ground clean, 5 tiles to every side.`;
+    case 'unload':
+      return `The Barge Pad is full, and nothing takes the ${ITEMS[step.item].name}. Lead it to the Core, which takes everything.`;
+    case 'land':
+      return `Click the Barge Pad and start the landing on ${PLANETS.frozen.name}.`;
+    case 'warm':
+      return `The cold stops ${named(step.building)}. A Heater that burns coal warms the ground, 7 tiles to every side.`;
     case 'blocked':
       return `${ITEMS[step.item].name} blocks a conveyor into the Engine, which wants no more of it now. Give each item its own conveyor.`;
     case 'wait':

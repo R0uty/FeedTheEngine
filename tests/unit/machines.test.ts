@@ -39,7 +39,9 @@ describe('extractor', () => {
     const simulation = sandbox();
     build(simulation, machine('extractor', 128, 109), ...line([129, 111], [100, 111]));
     ticks(simulation, 1200 + 40);
-    const items = simulation.state.buildings.flatMap((b) => (b.type === 'conveyor' ? b.items : []));
+    const items = simulation.state.planets.home.buildings.flatMap((b) =>
+      b.type === 'conveyor' ? b.items : [],
+    );
     expect(items).toHaveLength(30);
     expect(simulation.state.statistics.extracted).toEqual({ iron_ore: 30 });
   });
@@ -52,7 +54,7 @@ describe('furnace', () => {
     const belt = line([111, 110 - conveyors], [111, 109]);
     build(simulation, machine('furnace', 110, 110), ...belt);
     return editState(simulation, (state) => {
-      for (const building of state.buildings)
+      for (const building of state.planets.home.buildings)
         if (building.type === 'conveyor')
           building.items = [192, 128, 64, 0].map((pos) => ({ item: 'iron_ore', pos, from: 0 }));
     });
@@ -94,7 +96,7 @@ describe('furnace', () => {
     const simulation = sandbox();
     build(simulation, machine('furnace', 110, 110), ...line([111, 108], [111, 109]));
     const jammed = editState(simulation, (state) => {
-      for (const building of state.buildings)
+      for (const building of state.planets.home.buildings)
         if (building.type === 'conveyor' && building.y === 109)
           building.items = [{ item: 'iron_plate', pos: 0, from: 0 }];
     });

@@ -47,14 +47,16 @@ export const BUILDABLE_TYPES = [
   'maw',
   'demon_forge',
   'ward',
+  'barge_pad',
+  'heater',
 ] as const;
 export type BuildableType = (typeof BUILDABLE_TYPES)[number];
 
 /** The key that chooses each of the buildable types. */
 // prettier-ignore
-export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E', 'F', 'G', 'T', 'V', 'B', 'N'] as const;
+export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E', 'F', 'G', 'T', 'V', 'B', 'N', 'C', 'H'] as const;
 
-export const BUILDING_TYPES = [...BUILDABLE_TYPES, 'engine', 'core'] as const;
+export const BUILDING_TYPES = [...BUILDABLE_TYPES, 'engine', 'core', 'dead_engine'] as const;
 export type BuildingType = (typeof BUILDING_TYPES)[number];
 
 export function isMachineType(type: BuildingType): type is MachineType {
@@ -108,6 +110,9 @@ export type PlacementProblem =
   | 'locked_deposit'
   | 'out_of_bounds'
   | 'lava'
+  | 'chasm'
+  /** It has a use only on another planet. */
+  | 'wrong_planet'
   | 'occupied'
   | 'needs_deposit'
   | 'cannot_afford';

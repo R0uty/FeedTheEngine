@@ -1,6 +1,8 @@
 import type { BuildableType, MachineType } from '../shared/building';
 import type { ItemId } from '../shared/items';
 import { TECHNOLOGY_IDS, type TechnologyId } from '../shared/technology';
+import { BARGE } from './barges';
+import { HEATER } from './buildings';
 import { CORRUPTION } from './corruption';
 import { ENGINE_STAGES } from './engine';
 import type { Opens } from './opens';
@@ -78,6 +80,18 @@ export function fuelPercent(item: ItemId, { technologies }: Progress): number {
 /** How long a piece lasts a Demon Engine. 100 is normal. */
 export function feedPercent({ technologies }: Progress): number {
   return technologies.reduce((sum, id) => sum + (TECHNOLOGIES[id].longerFed ?? 0), 100);
+}
+
+/** How many items a barge carries each way. */
+export function bargeLoad({ technologies }: Progress): number {
+  const more = technologies.reduce((sum, id) => sum + (TECHNOLOGIES[id].largerLoad ?? 0), 100);
+  return Math.floor((BARGE.load * more) / 100);
+}
+
+/** For how many ticks a Heater burns a piece of coal. */
+export function heatTicks({ technologies }: Progress): number {
+  const more = technologies.reduce((sum, id) => sum + (TECHNOLOGIES[id].longerHeat ?? 0), 100);
+  return Math.floor((HEATER.ticks * more) / 100);
 }
 
 /** How many tiles corruption spreads from the middle of a Demon Engine. */

@@ -19,7 +19,8 @@ function packed(...lines: Placement[][]) {
   const simulation = sandbox();
   for (const placements of lines) build(simulation, ...placements);
   return editState(simulation, (state) => {
-    for (const building of state.buildings) if (building.type === 'engine') building.stage = FED_UP;
+    for (const building of state.planets.home.buildings)
+      if (building.type === 'engine') building.stage = FED_UP;
     for (const placements of lines) fill(state, placements, 'iron_plate');
   });
 }
@@ -35,7 +36,7 @@ describe('movement', () => {
     const belt = line([100, 100], [102, 100]);
     build(simulation, ...belt);
     const moving = editState(simulation, (state) => {
-      for (const b of state.buildings)
+      for (const b of state.planets.home.buildings)
         if (b.type === 'conveyor' && b.x === 100) b.items = [{ item: 'iron_ore', pos: 0, from: 0 }];
     });
     ticks(moving, 15);
@@ -161,9 +162,9 @@ describe('loops', () => {
     const loop = editState(simulation, (state) => fill(state, ring.slice(0, 6), 'iron_ore'));
     ticks(loop, 1000);
     expect(count(loop, ring)).toBe(24);
-    const before = JSON.stringify(loop.state.buildings);
+    const before = JSON.stringify(loop.state.planets.home.buildings);
     ticks(loop, 1);
-    expect(JSON.stringify(loop.state.buildings)).not.toBe(before);
+    expect(JSON.stringify(loop.state.planets.home.buildings)).not.toBe(before);
   });
 
   test('a very long line does not overflow the stack', () => {

@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
-import { BUILDINGS, poleKind, WARD } from '../data/buildings';
+import { BARGE } from '../data/barges';
+import { BUILDINGS, HEATER, poleKind, WARD } from '../data/buildings';
 import { ENGINE_STAGES } from '../data/engine';
 import { corruptionReach, type Progress } from '../data/progression';
 import {
   isDemonType,
+  isMachineType,
   isPoleType,
   isTransportType,
   type Located,
@@ -14,13 +16,14 @@ import {
 import { ahead, inputPorts, outputPort } from '../world/ports';
 import type { EngineProgress } from '../shared/hud';
 import { TILE_SIZE } from '../shared/grid';
-import type { Building, Conveyor, SimulationState } from '../simulation/simulation';
+import type { PlanetId } from '../shared/planet';
+import type { Building, Conveyor } from '../simulation/simulation';
 import type { WorldMap } from '../world/generateWorld';
-import { WorldCamera } from './camera';
+import { WorldCamera, type View } from './camera';
 import { WorldInput } from './input';
 import { poleArea, polesConnect } from '../world/power';
 import { COLORS } from './colors';
-import { glowsOf, poleTop, smokeOf, sparksOf } from './effects';
+import { bargeAbove, glowsOf, poleTop, smokeOf, sparksOf } from './effects';
 import { corruptionTiles, GROUND_GAP, groundLayers } from './ground';
 import { ImagePool, SPRITES } from './imagePool';
 import { itemPoint } from './itemPath';
@@ -35,7 +38,10 @@ import type { Tools } from './tools';
 /** What the renderer may see of the simulation. */
 export interface WorldSource {
   readonly world: WorldMap;
-  readonly state: SimulationState;
+  /** Which planet this is. It may change from one frame to the next. */
+  readonly id: PlanetId;
+  readonly buildings: readonly Building[];
+  readonly tick: number;
   readonly revision: number;
   readonly engineProgress: EngineProgress;
   readonly progress: Progress;
@@ -45,8 +51,13 @@ export interface WorldSource {
   itemMovement(conveyorId: number): readonly number[];
   powerOf(id: number): number;
   isDelivering(generatorId: number): boolean;
+  isFrozen(building: Building): boolean;
+  /** The barge that serves a pad. */
+  bargeOf(pad: Building): Barge | null;
   readonly powerLines: readonly { kind: PowerKind; from: Tile; to: Tile }[];
 }
+
+type Barge = Readonly<{ at: 'home' | 'going' | 'there' | 'returning'; left: number }>;
 
 export interface WorldSceneOptions {
   element: HTMLElement;
@@ -54,6 +65,7 @@ export interface WorldSceneOptions {
   sound: Pick<Sound, 'play' | 'setLoops'>;
   tools: Tools;
   togglePause: () => void;
+  switchPlanet: () => void;
   /** How far time has come towards the next tick, from 0 to 1. */
   tickFraction: () => number;
   settings: () => Pick<Settings, 'cameraSpeed' | 'calmEffects'>;
@@ -85,6 +97,7 @@ const DEPTH = {
   wires: 4.2,
   sparks: 4.3,
   smoke: 4.4,
+  sky: 4.5,
   preview: 5,
   overlay: 6,
   markers: 7,
@@ -124,6 +137,12 @@ export class WorldScene extends Phaser.Scene {
   #sparks!: ImagePool;
   #glows!: ImagePool;
   #markers!: ImagePool;
+  #barges!: ImagePool;
+  /** The ground of each planet that has been in view. */
+  readonly #ground = new Map<PlanetId, Phaser.GameObjects.GameObject[]>();
+  #planet: PlanetId;
+  /** Where the camera was on the other planet. */
+  readonly #views = new Map<PlanetId, View>();
   #wires!: Phaser.GameObjects.Graphics;
   #corruption!: Phaser.Tilemaps.TilemapLayer;
   #corrupted = new Map<string, number>();
@@ -142,6 +161,7 @@ export class WorldScene extends Phaser.Scene {
   constructor(options: WorldSceneOptions) {
     super('world');
     this.#options = options;
+    this.#planet = options.source.id;
     this.#camera = new WorldCamera(
       options.source.world.size * TILE_SIZE,
       startView(options.source.world),
@@ -160,13 +180,7 @@ export class WorldScene extends Phaser.Scene {
     // The GPU layer jumps across its sheet at the edges of tiles. With smaller copies of the sheet,
     // some renderers pick a tiny one there and draw thin lines between the tiles.
     this.textures.get('ground').setFilter(Phaser.Textures.FilterMode.LINEAR);
-    // The ground covers everything and is drawn on the GPU as a single quad. That costs the same
-    // for empty tiles, so the others, which are mostly empty, draw only what is in view.
-    for (const [texture, data] of Object.entries(groundLayers(source.world)))
-      this.#createLayer(texture, data, texture === 'ground').setDepth(
-        // Corruption must not hide what lies in the ground.
-        texture === 'deposits' ? DEPTH.deposits : DEPTH.ground,
-      );
+    this.#showGround();
     const { size } = source.world;
     const nothing = Array.from({ length: size }, () => Array<number>(size).fill(-1));
     const layer = this.#createLayer('corruption', nothing, false);
@@ -179,6 +193,7 @@ export class WorldScene extends Phaser.Scene {
     this.#sparks = new ImagePool(this, DEPTH.sparks, ADD);
     this.#glows = new ImagePool(this, DEPTH.glow, ADD);
     this.#markers = new ImagePool(this, DEPTH.markers, NORMAL);
+    this.#barges = new ImagePool(this, DEPTH.sky, NORMAL);
     this.#wires = this.add.graphics().setDepth(DEPTH.wires);
     this.#overlay = this.add.graphics().setDepth(DEPTH.overlay);
     this.#input = new WorldInput(
@@ -188,7 +203,47 @@ export class WorldScene extends Phaser.Scene {
       togglePause,
       () => this.#updateHover(),
       () => this.#options.settings().cameraSpeed / 100,
+      this.#options.switchPlanet,
     );
+  }
+
+  /** Draws the ground of the planet in view, and hides the other. */
+  #showGround(): void {
+    const { id, world } = this.#options.source;
+    if (!this.#ground.has(id)) {
+      // The ground covers everything and is drawn on the GPU as a single quad. That costs the same
+      // for empty tiles, so the others, which are mostly empty, draw only what is in view.
+      const layers = Object.entries(groundLayers(world)).map(([texture, data]) =>
+        this.#createLayer(texture, data, texture === 'ground').setDepth(
+          // Corruption must not hide what lies in the ground.
+          texture === 'deposits' ? DEPTH.deposits : DEPTH.ground,
+        ),
+      );
+      this.#ground.set(id, layers);
+    }
+    for (const [planet, layers] of this.#ground)
+      for (const layer of layers as Phaser.Tilemaps.TilemapLayer[]) layer.setVisible(planet === id);
+  }
+
+  /** Puts everything of one planet away and starts with the other. */
+  #syncPlanet(): void {
+    const { source } = this.#options;
+    if (source.id === this.#planet) return;
+    this.#views.set(this.#planet, this.#camera.view);
+    this.#planet = source.id;
+    this.#camera.show(this.#views.get(source.id) ?? startView(source.world));
+    this.#showGround();
+    for (const { images } of this.#sprites.values()) images.forEach((image) => image.destroy());
+    this.#sprites.clear();
+    this.#drawnRevision = -1;
+    for (const key of this.#corrupted.keys()) {
+      const [x = 0, y = 0] = key.split(',').map(Number);
+      this.#corruption.removeTileAt(x, y);
+    }
+    this.#corrupted.clear();
+    this.#corruptionKey = '';
+    this.#corruptionSeen = -1;
+    this.#ghostKey = '';
   }
 
   #createLayer(texture: string, data: number[][], gpu: boolean) {
@@ -207,6 +262,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   override update(_time: number, elapsedMs: number): void {
+    this.#syncPlanet();
     this.#camera.resize(this.scale.width, this.scale.height);
     this.#input.update(elapsedMs);
     // The camera may have moved under a still pointer.
@@ -248,7 +304,7 @@ export class WorldScene extends Phaser.Scene {
 
     const gone = new Set(this.#sprites.keys());
     let built = false;
-    for (const building of source.state.buildings) {
+    for (const building of source.buildings) {
       gone.delete(building.id);
       let drawn = this.#sprites.get(building.id);
       if (drawn?.rotation !== building.rotation) {
@@ -277,13 +333,13 @@ export class WorldScene extends Phaser.Scene {
     if (!opened && built) this.#options.sound.play('place', 0.7, 0.94 + Math.random() * 0.12);
     else if (!opened && gone.size > 0) this.#options.sound.play('demolish', 0.7);
     this.#drawWires();
-    this.#conveyors = source.state.buildings.filter((building) => building.type === 'conveyor');
+    this.#conveyors = source.buildings.filter((building) => building.type === 'conveyor');
   }
 
   /** Changes only the tiles that look different from last time. */
   #syncCorruption(): void {
     const { source } = this.#options;
-    const now = Math.floor(source.state.tick / CORRUPTION_EVERY);
+    const now = Math.floor(source.tick / CORRUPTION_EVERY);
     if (now === this.#corruptionSeen) return;
     this.#corruptionSeen = now;
     const { world, ground } = source;
@@ -295,7 +351,7 @@ export class WorldScene extends Phaser.Scene {
       const [x, y] = at(key);
       const terrain = world.terrainAt(x, y);
       // Lava burns it away.
-      if (terrain === null || terrain === 'lava') tiles.delete(key);
+      if (terrain === null || terrain === 'lava' || terrain === 'chasm') tiles.delete(key);
       else if (this.#corrupted.get(key) !== picture) this.#corruption.putTileAt(picture, x, y);
     }
     for (const key of this.#corrupted.keys())
@@ -317,7 +373,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** In ticks, with fractions. Stands still in a pause. */
   get #time(): number {
-    return this.#options.source.state.tick + this.#options.tickFraction();
+    return this.#options.source.tick + this.#options.tickFraction();
   }
 
   /** Shows what every building in view does, with its smoke, sparks and light. */
@@ -329,7 +385,7 @@ export class WorldScene extends Phaser.Scene {
     this.#lastTime = time;
     const from = this.#camera.toWorld(0, 0);
     const to = this.#camera.toWorld(this.scale.width, this.scale.height);
-    const pools = [this.#glows, this.#smoke, this.#sparks, this.#markers];
+    const pools = [this.#glows, this.#smoke, this.#sparks, this.#markers, this.#barges];
     for (const pool of pools) pool.begin();
     let smoking = 0;
     let engineInView = false;
@@ -363,6 +419,7 @@ export class WorldScene extends Phaser.Scene {
             .setScale(Math.max(1.2, 0.55 / this.#camera.zoom));
       }
       if (type === 'conveyor' || !inView(REACH)) continue;
+      if (type === 'barge_pad') this.#drawBarge(building);
 
       const fire = awake ? this.#engineFire(awake, time, calm) : drawn.heat;
       if (fire <= 0) continue;
@@ -391,6 +448,26 @@ export class WorldScene extends Phaser.Scene {
     this.#hum(passed > 0, heard, engineInView);
   }
 
+  /** The barge on a pad, or on its way up or down, with its shadow. */
+  #drawBarge(pad: Building): void {
+    const { source, tickFraction } = this.#options;
+    const barge = source.bargeOf(pad);
+    const above = barge && bargeAbove(barge, source.id === 'home', barge.left - tickFraction());
+    if (!above) return;
+    const { height } = above;
+    const { size } = BUILDINGS.barge_pad;
+    const [x, y] = [(pad.x + size / 2) * TILE_SIZE, (pad.y + size / 2) * TILE_SIZE];
+    const fade = Math.min((1 - height) * 3, 1);
+    this.#barges
+      .next('barge-shadow', x + height * 500, y + height * 260)
+      .setScale(1 - height * 0.4)
+      .setAlpha(fade * 0.8);
+    this.#barges
+      .next('barge', x + height * 700, y - 14 - height * 760)
+      .setScale(1 + height * 0.5)
+      .setAlpha(fade);
+  }
+
   /** The sound of everything that works in view. A pause silences it. */
   #hum(running: boolean, heard: ReadonlyMap<LoopName, number>, engineInView: boolean): void {
     const { sound, source } = this.#options;
@@ -400,7 +477,8 @@ export class WorldScene extends Phaser.Scene {
       levels.wind = 0.35;
       for (const [loop, count] of heard) levels[loop] = 0.55 * machineLevel(count, zoom);
       // Felt everywhere, but strongest close by.
-      const near = engineInView ? distance(zoom) : 0.2;
+      const elsewhere = source.id === 'home' ? 0.2 : 0;
+      const near = engineInView ? distance(zoom) : elsewhere;
       const { stage } = source.engineProgress;
       levels[`engine-${stage}` as LoopName] = near * Math.min(0.35 + 0.1 * stage, 1);
     }
@@ -455,7 +533,7 @@ export class WorldScene extends Phaser.Scene {
       .fillStyle(colour, 0.2)
       .fillRect(first.x * TILE_SIZE, first.y * TILE_SIZE, side, side)
       .lineStyle(4, colour);
-    for (const other of this.#options.source.state.buildings)
+    for (const other of this.#options.source.buildings)
       if (other.type === type && polesConnect(pole, other)) this.#wire(this.#overlay, pole, other);
   }
 
@@ -471,15 +549,26 @@ export class WorldScene extends Phaser.Scene {
         .fillCircle(...middle, radius)
         .lineStyle(line, WIRE.infernal)
         .strokeCircle(...middle, radius);
-    } else if (type === 'ward') {
-      const [left, top] = [(x - WARD.reach) * TILE_SIZE, (y - WARD.reach) * TILE_SIZE];
-      const side = (size + 2 * WARD.reach) * TILE_SIZE;
+    } else if (type === 'ward' || type === 'heater') {
+      const { reach } = type === 'ward' ? WARD : HEATER;
+      const colour = type === 'ward' ? BONE : LIGHT.fire;
+      const [left, top] = [(x - reach) * TILE_SIZE, (y - reach) * TILE_SIZE];
+      const side = (size + 2 * reach) * TILE_SIZE;
       this.#overlay
-        .fillStyle(BONE, 0.1)
+        .fillStyle(colour, 0.1)
         .fillRect(left, top, side, side)
-        .lineStyle(line, BONE)
+        .lineStyle(line, colour)
         .strokeRect(left, top, side, side);
     }
+  }
+
+  /** Where it is warm enough for the machines that are about to be placed. */
+  #drawWarmth(placements: readonly Located[]): void {
+    const { source } = this.#options;
+    if (source.id === 'home') return;
+    if (!placements.some(({ type }) => type === 'heater' || isMachineType(type))) return;
+    for (const building of source.buildings)
+      if (building.type === 'heater') this.#drawInfluence(building);
   }
 
   #drawItems(): void {
@@ -550,7 +639,10 @@ export class WorldScene extends Phaser.Scene {
       );
     };
     if (!isTransportType(building.type)) {
-      for (const port of inputPorts(building)) mark('in', port, 1);
+      // Barges are fuelled at home.
+      const fuel =
+        building.type === 'barge_pad' && this.#options.source.id === 'home' ? BARGE.fuelPort : -1;
+      inputPorts(building).forEach((port, i) => mark(i === fuel ? 'fuel' : 'in', port, 1));
       const out = outputPort(building);
       if (out) mark('out', out, -1);
     }
@@ -566,6 +658,7 @@ export class WorldScene extends Phaser.Scene {
     if (selected) this.#drawInfluence(selected);
     if (selected) this.#outline(selected, 3);
     if (preview) {
+      this.#drawWarmth(preview.placements);
       for (const placement of preview.placements) {
         if (isPoleType(placement.type)) this.#drawReach(placement.type, placement);
         this.#drawInfluence(placement);

@@ -14,6 +14,8 @@ export const ITEM_IDS = [
   'refined_essence',
   'soulsteel',
   'fettered_core',
+  'still_iron',
+  'awakened_iron',
 ] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
 

@@ -8,6 +8,7 @@ import {
   type PoleType,
 } from '../shared/building';
 import { ITEM_IDS, type ItemCounts } from '../shared/items';
+import { PLANET_IDS } from '../shared/planet';
 
 const row = z.number().int().nonnegative();
 const itemCounts = z.partialRecord(z.enum(ITEM_IDS), z.number().int().positive());
@@ -42,6 +43,17 @@ const buildingSchema = z.strictObject({
   pole: z.strictObject({ kind: z.enum(POWER_KINDS) }).optional(),
   /** For Demon Engines: what they eat while they craft, and for how many ticks one piece lasts. */
   feeds: z.strictObject({ item: z.enum(ITEM_IDS), ticks: z.number().int().positive() }).optional(),
+  /** Warms the ground up to `reach` tiles beyond its own on every side. */
+  heater: z
+    .strictObject({
+      fuel: z.enum(ITEM_IDS),
+      /** How long one piece burns. */
+      ticks: z.number().int().positive(),
+      reach: z.number().int().positive(),
+    })
+    .optional(),
+  /** The only planet where it can be built. */
+  onlyOn: z.enum(PLANET_IDS).optional(),
   /** Keeps corruption away. `reach` is how many tiles beyond its own on every side. */
   ward: z
     .strictObject({
@@ -232,6 +244,27 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       cost: { steel: 20, fettered_core: 2 },
       ward: { kind: 'infernal', powerKW: 300, reach: 5 },
     },
+    barge_pad: {
+      name: 'Barge Pad',
+      description:
+        'A barge carries up to 200 items each way between two pads, in 2 minutes. At home it takes 10 Refined Essence for each trip.',
+      category: 'logistics',
+      size: 4,
+      placement: 'ground',
+      ports: { inputs: [0, 3], output: 1 },
+      cost: { steel: 100, cog: 50, relay: 50 },
+    },
+    heater: {
+      name: 'Heater',
+      description: 'Burns 5 coal a minute and warms the ground 7 tiles to every side.',
+      category: 'power',
+      size: 2,
+      placement: 'ground',
+      ports: { inputs: [0], output: null },
+      cost: { iron_plate: 20, copper_plate: 10 },
+      heater: { fuel: 'coal', ticks: 240, reach: 7 },
+      onlyOn: 'frozen',
+    },
     engine: {
       name: 'The Engine',
       description: 'It takes items from conveyors on every side. Nobody knows what it is for.',
@@ -246,6 +279,15 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       description: 'All construction is paid from here. Conveyors can bring it anything.',
       category: 'landmark',
       size: 4,
+      placement: 'ground',
+      ports: NO_PORTS,
+      cost: {},
+    },
+    dead_engine: {
+      name: 'The Dead Engine',
+      description: 'It has not moved in a long time. Someone fed it once.',
+      category: 'landmark',
+      size: 8,
       placement: 'ground',
       ports: NO_PORTS,
       cost: {},
@@ -267,6 +309,13 @@ export function feedOf(type: DemonType): NonNullable<BuildingDefinition['feeds']
   if (!feeds) throw new Error(`${type} eats nothing`);
   return feeds;
 }
+
+function heaterValues(): NonNullable<BuildingDefinition['heater']> {
+  const { heater } = BUILDINGS.heater;
+  if (!heater) throw new Error('A Heater without values');
+  return heater;
+}
+export const HEATER = heaterValues();
 
 function wardValues(): NonNullable<BuildingDefinition['ward']> {
   const { ward } = BUILDINGS.ward;

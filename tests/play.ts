@@ -1,3 +1,4 @@
+import { ViewedPlanet } from '../src/app/viewedPlanet';
 import { BUILDINGS } from '../src/data/buildings';
 import { ENGINE_STAGES } from '../src/data/engine';
 import { Tools } from '../src/game/tools';
@@ -20,7 +21,10 @@ export function play(
     problem: null,
     cost: [],
   };
-  const tools = new Tools(simulation, (next) => (model = next));
+  const viewed: ViewedPlanet = new ViewedPlanet(simulation, () => {
+    tools.leave();
+  });
+  const tools: Tools = new Tools(viewed, (next) => (model = next));
   const read = () => {
     tools.refresh();
     return model;
@@ -32,7 +36,7 @@ export function play(
       rotation = ((rotation + 1) % 4) as Rotation;
     }
   };
-  const waitUntil = (done: () => boolean, what: () => string, limit = 20 * TICKS_PER_MINUTE) => {
+  const waitUntil = (done: () => boolean, what: () => string, limit = 45 * TICKS_PER_MINUTE) => {
     for (let i = 0; !done(); i++) {
       if (i === limit) throw new Error(`Waited in vain for ${what()}`);
       simulation.tick();
@@ -63,6 +67,13 @@ export function play(
     if (read().building !== what) tools.chooseBuilding(what);
   };
 
+  const select = ([x, y]: readonly [number, number]) => {
+    while (read().mode !== 'select') tools.cancel();
+    tools.hover({ x, y });
+    tools.press();
+    tools.release();
+  };
+
   const act = (action: Action) => {
     if (action.do === 'draw') {
       choose('conveyor');
@@ -82,11 +93,23 @@ export function play(
         if (!result.ok) throw new Error(`Cannot buy ${technology}: ${result.reason}`);
       });
       simulation.applyCommands();
+    } else if (action.do === 'look') {
+      viewed.show(action.planet);
+    } else if (action.do === 'land') {
+      select(action.at);
+      const id = tools.selected?.id ?? -1;
+      const landing = () => {
+        const pad = simulation.inspect(id);
+        return pad?.kind === 'pad' ? pad.landing : null;
+      };
+      waitUntil(
+        () => landing() === 'ready',
+        () => `the landing: ${landing()} ${JSON.stringify(simulation.stock)}`,
+      );
+      tools.land();
+      simulation.applyCommands();
     } else {
-      while (read().mode !== 'select') tools.cancel();
-      tools.hover({ x: action.at[0], y: action.at[1] });
-      tools.press();
-      tools.release();
+      select(action.at);
       tools.setSelectedRecipe(action.recipeId);
       simulation.applyCommands();
     }

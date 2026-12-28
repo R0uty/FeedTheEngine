@@ -84,7 +84,7 @@ describe('construction', () => {
     const simulation = sandbox();
     build(simulation, machine('furnace', 100, 100));
     const loaded = editState(simulation, (state) => {
-      for (const b of state.buildings)
+      for (const b of state.planets.home.buildings)
         if (b.type === 'furnace')
           Object.assign(b, {
             recipeId: 'smelt_iron_plate',
@@ -114,7 +114,7 @@ describe('construction', () => {
 describe('no dead end', () => {
   const worth = (simulation: Simulation): ItemCounts => {
     const total: ItemCounts = { ...coreOf(simulation).stock };
-    for (const { type } of simulation.state.buildings)
+    for (const { type } of simulation.state.planets.home.buildings)
       for (const item of ITEM_IDS)
         total[item] = (total[item] ?? 0) + (BUILDINGS[type].cost[item] ?? 0);
     return total;
@@ -149,7 +149,8 @@ describe('no dead end', () => {
                 : [{ type, x, y, rotation }]),
             );
       if (result.ok) done++;
-      for (const { type: standingType } of simulation.state.buildings) built.add(standingType);
+      for (const { type: standingType } of simulation.state.planets.home.buildings)
+        built.add(standingType);
       ticks(simulation, pick(7, 20));
       const now = worth(simulation);
       for (const item of ITEM_IDS) {
@@ -181,6 +182,7 @@ describe('no dead end', () => {
   test.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i has iron within reach of the Core', (seed) => {
     const { coreSite, startDeposits } = new Simulation(seed).world;
     const iron = startDeposits.iron_ore;
+    if (!iron) throw new Error('No iron ore');
     const distance = Math.abs(coreSite.x + 2 - iron.x) + Math.abs(coreSite.y + 2 - iron.y);
     // An extractor and a furnace cost 10 of the 100 plates; each conveyor one more.
     expect(distance).toBeLessThan(60);

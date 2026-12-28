@@ -63,6 +63,18 @@ describe('WorldCamera', () => {
     expect(camera.toWorld(4000, 0).x).toBe(WORLD / 2);
   });
 
+  test('looks at a view it is shown, and gives it back', () => {
+    const camera = setup();
+    const before = camera.view;
+    camera.show({ x: 5000, y: 6000, zoom: 0.5 });
+    expect(camera.view).toEqual({ x: 5000, y: 6000, zoom: 0.5 });
+    camera.show(before);
+    expect(camera.view).toEqual(before);
+    // Never past the edge.
+    camera.show({ x: 0, y: 0, zoom: 1 });
+    expect(camera.toWorld(96, 96)).toEqual({ x: 0, y: 0 });
+  });
+
   test('resizing keeps the centre and stays inside the limits', () => {
     const camera = setup();
     camera.resize(800, 600);

@@ -29,10 +29,12 @@ All numbers are **starting values for playtesting**, chosen for simple ratios. C
 | `refined_essence` | Refined Essence | Soul Forge; infernal fuel, and what Demon Engines eat |
 | `soulsteel` | Soulsteel | Soul Forge |
 | `fettered_core` | Fettered Core | Soul Forge; what binds a Demon Engine |
+| `still_iron` | Still Iron | Deep Extractor on the body of the dead Engine, on Rime only |
+| `awakened_iron` | Awakened Iron | Soul Forge |
 
 **Souls are those of the buried dead:** the former workers of the manufactorum, in mass graves around it. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by a network of its own.
 
-Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava. Nothing can be built on lava; ash and rock differ only in looks. Deposits never run out, so a working factory is never stopped by the map.
+Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava, and on Rime snow, ice or chasms. Nothing can be built on lava or over a chasm; the others differ only in looks. Deposits never run out, so a working factory is never stopped by the map.
 
 ## Recipes
 
@@ -53,8 +55,10 @@ Each definition has an ID, name, description, icon reference and category. The g
 | 1 refined essence | 2 soul essence | Soul Forge, 300 kW | 80 | 15 |
 | 1 soulsteel | 1 refined essence, 2 steel | Soul Forge, 900 kW infernal | 80 | 15 |
 | 1 fettered core | 2 soulsteel, 1 resonator, 1 refined essence | Soul Forge, 900 kW infernal | 120 | 10 |
+| 1 still iron | none | Deep Extractor | 60 | 20 |
+| 1 awakened iron | 2 still iron, 1 fettered core | Soul Forge, 900 kW infernal | 120 | 10 |
 | 5 ore, coal or stone | none | Maw | 40 | 150 |
-| 5 crystal or soul essence | none | Maw | 60 | 100 |
+| 5 crystal, soul essence or still iron | none | Maw | 60 | 100 |
 | 1 steel | 3 iron ore, 1 coal | Demon Forge | 20 | 60 |
 
 One extractor supplies one furnace. One belt carries the output of ten.
@@ -82,17 +86,20 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 | Maw | 5 x 5 | eats 5 refined essence per minute | 100 steel, 20 fettered core | M8 |
 | Demon Forge | 6 x 6 | eats 10 refined essence per minute | 150 steel, 30 fettered core | M8 |
 | Ward | 2 x 2 | 300 kW infernal, always | 20 steel, 2 fettered core | M8 |
+| Barge Pad | 4 x 4 | none; its barge burns 10 refined essence per round trip | 100 steel, 50 cog, 50 relay | M9 |
+| Heater | 2 x 2 | burns 5 coal per minute, always | 20 iron plate, 10 copper plate | M9 |
 | The Core | 4 x 4 | none | pre-placed | M3 |
 | The Engine | 8 x 8 | none | pre-placed | M2 |
 
 - **Extractor:** one building for all basic deposits. All four tiles must cover the same resource, which decides what it extracts.
-- **Deep Extractor:** the same for Crystal and mass graves, which the Extractor cannot reach. All nine tiles must cover it.
+- **Deep Extractor:** the same for Crystal, mass graves and Still Iron, which the Extractor cannot reach. All nine tiles must cover it.
 - **Soul Forge:** the player chooses the recipe, which also decides the kind of power it needs.
 - **Infernal Generator:** one Refined Essence holds 14,400 kJ, so full load burns 15 per minute, the output of one Soul Forge. It runs four Soul Forges that make Soulsteel.
 - **Infernal Pole:** like the Power Pole, with the same range, but for infernal power only. The two kinds never link, and may serve the same building.
 - **Maw:** the Extractor's work on any deposit, five times as fast. All 25 tiles must cover the same resource.
 - **Demon Forge:** makes steel from ore, without furnaces in between.
 - **Ward:** keeps corruption away from the ground up to 5 tiles beyond its own on every side, 12 x 12 in all, while it has any infernal power.
+- **Barge Pad and Heater:** see [Rime](#rime). A Heater can only be built there.
 - **Storage:** holds 200 items of any type, first in, first out. It is a buffer and does not supply construction.
 - **Generator:** one coal holds 3,600 kJ, so full load burns 15 coal per minute. One coal extractor supports two generators.
 - **Power Pole:** connects to poles up to 7 tiles away along each axis and serves buildings touching the 5 x 5 area around it. All poles that could serve the same building are therefore connected, so a building never belongs to two networks.
@@ -111,6 +118,26 @@ The Maw and the Demon Forge are **Demon Engines**. They do the work of many mach
 
 So the player chooses: build Demon Engines far away and lead long conveyors to them, or close by and hold the ground with Wards.
 
+## Rime
+
+The second planet, beside **Cinder**, where the game begins. It is frozen. A second Engine lies dead in its ice: someone fed it once, and the game never says who. Both planets always produce at the same time, and one key switches the view.
+
+**The landing.** Stage 12 opens it. It is started from the inspector of a Barge Pad on Cinder and takes 10 Refined Essence from the pad, and 500 iron plate, 200 copper plate, 200 steel, 100 cog and 50 relay from the Core. It is refused unless 100 iron plate and 50 stone would remain, so it can never leave a player without the means to go on. All it takes is in the new Core on Rime, which pays for everything built there. A Barge Pad stands beside it, free of charge. That pad cannot be demolished, so home can always send more, and there is no dead end on Rime either.
+
+**What is there.** Iron, copper and stone near the Core, but no coal. **Still Iron** surrounds the dead Engine, which lies 44 to 54 tiles from the centre and can always be reached over land.
+
+**The cold** stops ordinary machines completely; they then draw no power. A **Heater** warms its own ground and 7 tiles to every side, 16 x 16 in all. A machine works only if all of its tiles lie in the square of one burning Heater. A Heater burns whether it is needed or not. Conveyors, generators, poles, Barge Pads and Demon Engines do not feel the cold. So the player chooses: heat with coal from home, or feed Demon Engines with Refined Essence from home.
+
+**Barges** link one pad on Cinder with one on Rime. A pad links itself to the oldest one on the other planet that is still free. More routes carry more.
+
+- A barge takes up to 200 items each way, in the order they arrived, and needs 1 minute each way.
+- It leaves Cinder as soon as it has fuel, is unloaded, and there is anything to carry at either end. It turns round on Rime as soon as it is unloaded there.
+- **Fuel** is 10 Refined Essence for each round trip, loaded on Cinder. The port with the flame takes fuel and nothing else, up to 20; the other takes cargo, also Refined Essence. On Rime both ports take cargo.
+- A pad holds a full load that waits and a full load that has arrived. If nothing takes away what arrived, the barge waits.
+- Demolishing a pad loses nothing: what it holds goes to the Core of its planet. A barge that finds no pad flies back with its cargo.
+
+Buildings, power, corruption and the Core belong to one planet each. Stages, Insight, technologies and the statistics are shared. The Engine that must be fed is the one on Cinder.
+
 ## Construction and the Core
 
 Everything is built from **the Core**, the manufactorum's surviving heart. It stands beside the Engine, on the side of the ore that the first stage needs.
@@ -120,7 +147,7 @@ Everything is built from **the Core**, the manufactorum's surviving heart. It st
 - The game starts with 100 iron plates and 50 stone in the Core.
 - The starting area always has iron, copper, coal and stone within 30 tiles of the map's centre, and no lava. The innermost 12 tiles have no deposits, leaving room for the Core and the Engine.
 
-**This makes a dead end impossible.** Core stock plus the value of standing buildings never falls, and the starting stock pays for an iron line back to the Core: an extractor, a furnace and up to 90 belts. Basic extraction and smelting need no power, so a blackout cannot lock the player out either. Test the invariant, and keep it when changing costs.
+**This makes a dead end impossible.** Core stock plus the value of standing buildings never falls, except by the landing, which moves some of it to Rime and is refused unless the starting stock remains. That stock pays for an iron line back to the Core: an extractor, a furnace and up to 90 belts. Basic extraction and smelting need no power, so a blackout cannot lock the player out either. Test the invariant, and keep it when changing costs.
 
 ## The Engine
 
@@ -140,7 +167,10 @@ The Engine stands in the centre of the map and is fed by belts from any side. It
 | 9. Soulsteel | 150 soulsteel, 150 resonator | The fettered core recipe | 2 |
 | 10. The Binding | 100 fettered core, 300 steel | Maw, Ward | 1 |
 | 11. Appetite | 1,500 iron plate, 100 fettered core | Demon Forge | 1 |
-| 12. Dominion | 1,000 steel, 150 fettered core | | 2 |
+| 12. Dominion | 1,000 steel, 150 fettered core | Barge Pad, Heater, the landing on Rime | 2 |
+| 13. Landfall | 300 still iron, 500 steel | The awakened iron recipe | 1 |
+| 14. The Waking | 150 awakened iron | | 1 |
+| 15. The Second Mouth | 300 awakened iron, 150 fettered core | | 2 |
 
 Each stage must visibly and audibly change the Engine.
 
@@ -151,7 +181,7 @@ There is no penalty for feeding slowly.
 Feeding **is** the research system. There is no separate science item or lab.
 
 - **A completed stage opens what the next one needs,** free of charge. If that cost Insight, a player could spend it on something else and be stuck. A test proves that every stage can be reached without any technology.
-- **Insight buys extras.** The stages give 18 in total, exactly what all technologies cost, so in the end nothing is missed. Until then the order is the player's choice.
+- **Insight buys extras.** The stages give 22 in total, exactly what all technologies cost, so in the end nothing is missed. Until then the order is the player's choice.
 
 | Technology | Insight | Effect |
 |---|---|---|
@@ -165,6 +195,8 @@ Feeding **is** the research system. There is no separate science item or lab.
 | Long Vigil | 2 | Refined Essence gives Infernal Generators 50% more energy |
 | Containment Order | 2 | Corruption spreads 12 tiles instead of 16. Where it reaches further, it recedes |
 | Rationing | 2 | Demon Engines work 50% longer for each Refined Essence |
+| Deeper Holds | 2 | Barges carry 300 items each way instead of 200, and pads hold as much |
+| Banked Embers | 2 | Heaters burn 50% longer for each coal |
 
 A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instead of 60 and 54 instead of 80.
 
@@ -174,21 +206,15 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 **Infernal power** is the challenge of these stages: a second network, beside the first, fed by the product of the first.
 
-**Guided start.** One line above the build bar names the next useful step. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. It can be switched off, and nothing else waits for it.
+**Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. It can be switched off, and nothing else waits for it.
 
 **Settings:** volume, interface size, camera speed, calmer effects and the guide. They belong to the browser, not to a save.
-
-## Later systems
-
-Direction only. Do not build or prepare code for these early. Each needs a design section here, approved by the owner, before its milestone starts.
-
-- **Planets (M9):** new terrain, hazards and resources, linked by logistics.
 
 ## Interface
 
 It should look like a professional desktop strategy game: dense, compact and quiet. The factory fills the viewport.
 
-- **Top:** stock, rates, power, speed controls
+- **Top:** the planet in view (after the landing), its stock and power, rates over both planets, speed controls
 - **Bottom:** build bar with categories and hotkeys
 - **Side, only when something is selected:** inspector with contents, recipe, power and the reason it is stopped
 - **Engine progress:** a compact line that expands on click
@@ -201,7 +227,8 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 |---|---|
 | WASD / arrows, middle-drag | Move the camera |
 | Wheel | Zoom towards the pointer |
-| 1 to 9, 0, E, F, G, T, V, B, N | Choose a building |
+| 1 to 9, 0, E, F, G, T, V, B, N, C, H | Choose a building |
+| M | Look at the other planet |
 | R / Shift+R | Rotate, or flip the bend while drawing |
 | Left click / drag | Place or select / draw a belt line |
 | Right click, Esc | Step back: stop the drag, put the tool away, clear the selection |

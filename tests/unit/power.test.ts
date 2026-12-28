@@ -26,7 +26,7 @@ function plant(setup: {
   }
   for (const [x, y] of setup.poles) build(simulation, one('power_pole', x, y));
   return editState(simulation, (state) => {
-    for (const b of state.buildings) {
+    for (const b of state.planets.home.buildings) {
       if (b.type === 'assembler') b.input = { iron_plate: 1000 };
       const found = setup.generators.find(([x, y]) => b.x === x && b.y === y);
       if (b.type === 'generator' && found?.[2]) b.fuel = { coal: found[2] };
@@ -141,7 +141,7 @@ describe('power', () => {
     const id = at(simulation, 99, 100).id;
     const load = (item: 'coal' | 'stone') =>
       editState(simulation, (state) => {
-        for (const b of state.buildings)
+        for (const b of state.planets.home.buildings)
           if (b.id === id && b.type === 'conveyor') b.items = [{ item, pos: 0, from: 0 }];
       });
     const [coal, stone] = [load('coal'), load('stone')];

@@ -17,13 +17,20 @@ export function contentsOf(building: BuildingState): [ItemId, number][] {
       return building.items.map(single);
     case 'generator':
     case 'infernal_generator':
+    case 'heater':
       return itemEntries(building.fuel);
+    case 'barge_pad': {
+      const { fuel, outgoing, incoming, barge } = building;
+      const cargo = barge?.cargo ?? [];
+      return [...itemEntries(fuel), ...[...outgoing, ...incoming, ...cargo].map(single)];
+    }
     case 'core':
       return itemEntries(building.stock);
     case 'power_pole':
     case 'infernal_pole':
     case 'ward':
     case 'engine':
+    case 'dead_engine':
       return [];
     default: {
       const inProgress: ItemCounts = building.crafting ? (recipeOf(building)?.inputs ?? {}) : {};

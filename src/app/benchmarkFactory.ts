@@ -1,6 +1,6 @@
 import type { Rotation } from '../shared/building';
 import { Simulation, type SimulationState } from '../simulation/simulation';
-import type { BuildingState, MachineState } from '../simulation/state';
+import type { BuildingState, MachineState, State } from '../simulation/state';
 
 // The factory of the performance targets in docs/ARCHITECTURE.md: 1,000 machines at work and 10,000
 // items on the move. It is written straight into the state, so it stands on no deposits.
@@ -10,12 +10,9 @@ type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
 const ENDLESS = 1_000_000;
 
 export function benchmarkFactory(): SimulationState {
-  const state = structuredClone(new Simulation(1).state) as unknown as {
-    nextId: number;
-    buildings: BuildingState[];
-  } & SimulationState;
+  const state = structuredClone(new Simulation(1).state) as State;
   const add = (building: WithoutId<BuildingState>) =>
-    state.buildings.push({ id: state.nextId++, ...building } as BuildingState);
+    state.planets.home.buildings.push({ id: state.nextId++, ...building } as BuildingState);
 
   const machine = (
     type: MachineState['type'],

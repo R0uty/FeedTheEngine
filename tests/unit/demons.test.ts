@@ -42,8 +42,9 @@ function forge({ essence = 2, technologies = [], corruption = 0, more = [] }: Se
   build(simulation, machine('demon_forge', 100, 100, 0), ...more);
   return editState(simulation, (state) => {
     state.technologies = technologies as typeof state.technologies;
-    if (corruption) state.corruption = [{ x: 206, y: 206, reach: corruption * PARTS_PER_TILE }];
-    for (const b of state.buildings) {
+    if (corruption)
+      state.planets.home.corruption = [{ x: 206, y: 206, reach: corruption * PARTS_PER_TILE }];
+    for (const b of state.planets.home.buildings) {
       if (b.type === 'demon_forge') {
         // Far more than its buffers hold, so that it never waits.
         Object.assign(b, {
@@ -72,7 +73,7 @@ function empty(simulation: Simulation, count: number): [Simulation, number] {
   for (let i = 0; i < count; i += 16) {
     ticks(current, Math.min(16, count - i));
     current = editState(current, (state) => {
-      for (const b of state.buildings)
+      for (const b of state.planets.home.buildings)
         if (b.type === 'demon_forge') {
           steel += b.output.steel ?? 0;
           b.output = {};
@@ -81,7 +82,7 @@ function empty(simulation: Simulation, count: number): [Simulation, number] {
   }
   return [current, steel];
 }
-const reachOf = (simulation: Simulation) => simulation.state.corruption[0]?.reach ?? 0;
+const reachOf = (simulation: Simulation) => simulation.state.planets.home.corruption[0]?.reach ?? 0;
 
 describe('a Demon Engine', () => {
   test('works without power, for as long as what it eats lasts', () => {
@@ -98,7 +99,7 @@ describe('a Demon Engine', () => {
 
   test('eats only while it works', () => {
     const simulation = editState(forge(), (state) => {
-      for (const b of state.buildings) if (b.type === 'demon_forge') b.input = {};
+      for (const b of state.planets.home.buildings) if (b.type === 'demon_forge') b.input = {};
     });
     ticks(simulation, 500);
     expect(machineAt(simulation, 100, 100).feed).toEqual({
@@ -132,7 +133,7 @@ describe('a Demon Engine', () => {
         return fresh;
       })(),
       (state) => {
-        for (const b of state.buildings)
+        for (const b of state.planets.home.buildings)
           if (b.type === 'conveyor')
             b.items = [{ item: 'refined_essence' as const, pos: 0, from: 0 as const }];
       },
@@ -189,10 +190,10 @@ describe('the Maw', () => {
       build(fresh, maw);
       const simulation = editState(fresh, (state) => {
         if (reach)
-          state.corruption = [
+          state.planets.home.corruption = [
             { x: 2 * maw.x + 5, y: 2 * maw.y + 5, reach: reach * PARTS_PER_TILE },
           ];
-        for (const b of state.buildings)
+        for (const b of state.planets.home.buildings)
           if (b.type === 'maw') b.feed = { items: { refined_essence: 1 }, left: 0 };
       });
       simulation.tick();
@@ -221,12 +222,12 @@ describe('corruption', () => {
     ticks(simulation, 600);
     expect(reachOf(simulation)).toBe(PARTS_PER_TILE);
     ticks(simulation, 600);
-    expect(simulation.state.corruption).toEqual([]);
+    expect(simulation.state.planets.home.corruption).toEqual([]);
   });
 
   test('stays as it is while the Demon Engine only waits', () => {
     const simulation = editState(forge({ corruption: 5 }), (state) => {
-      for (const b of state.buildings) if (b.type === 'demon_forge') b.input = {};
+      for (const b of state.planets.home.buildings) if (b.type === 'demon_forge') b.input = {};
     });
     ticks(simulation, 300);
     expect(reachOf(simulation)).toBe(5 * PARTS_PER_TILE);
@@ -238,7 +239,7 @@ describe('corruption', () => {
     ticks(simulation, 600);
     expect(reachOf(simulation)).toBe(4 * PARTS_PER_TILE);
     build(simulation, machine('demon_forge', 100, 100, 0));
-    expect(simulation.state.corruption).toHaveLength(1);
+    expect(simulation.state.planets.home.corruption).toHaveLength(1);
   });
 
   test('covers a disc around the middle', () => {
@@ -253,7 +254,7 @@ describe('corruption', () => {
 
   test('lists each of its tiles once, also where it overlaps', () => {
     const simulation = editState(forge({ corruption: 4 }), (state) => {
-      state.corruption.push({ x: 212, y: 206, reach: 4 * PARTS_PER_TILE });
+      state.planets.home.corruption.push({ x: 212, y: 206, reach: 4 * PARTS_PER_TILE });
     });
     const tiles = simulation.ground.tiles();
     expect(new Set(tiles.map(({ x, y }) => `${x},${y}`)).size).toBe(tiles.length);
@@ -323,7 +324,7 @@ describe('a Ward', () => {
     const ward = at(simulation, 112, 104).id;
     expect(simulation.inspect(ward)).toMatchObject({ kind: 'ward', holds: true });
     const dark = editState(simulation, (state) => {
-      for (const b of state.buildings)
+      for (const b of state.planets.home.buildings)
         if (b.type === 'infernal_generator') Object.assign(b, { fuel: {}, energy: 0 });
     });
     ticks(dark, 1);
@@ -333,7 +334,7 @@ describe('a Ward', () => {
 
   test('holds even with little power, so that a small shortage does not flicker', () => {
     const simulation = editState(forge({ essence: 0, corruption: 15, more: power }), (state) => {
-      for (const b of state.buildings)
+      for (const b of state.planets.home.buildings)
         if (b.type === 'infernal_generator') Object.assign(b, { fuel: {}, energy: 7500 });
     });
     // Half of what it asks for in a tick.

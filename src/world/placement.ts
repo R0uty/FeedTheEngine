@@ -66,10 +66,15 @@ export function checkPlacements(
     // What already stands may still be turned, whatever is open.
     if (!isOpen.building(type) && buildingAt(placement.x, placement.y)?.type !== type)
       return 'locked';
+    const { onlyOn } = BUILDINGS[type];
+    if (onlyOn && onlyOn !== world.planet) return 'wrong_planet';
     const tiles = footprint(placement);
     if (!Number.isInteger(placement.x) || !Number.isInteger(placement.y)) return 'out_of_bounds';
     if (tiles.some(({ x, y }) => world.terrainAt(x, y) === null)) return 'out_of_bounds';
-    if (tiles.some(({ x, y }) => world.terrainAt(x, y) === 'lava')) return 'lava';
+    const deadly = tiles
+      .map(({ x, y }) => world.terrainAt(x, y))
+      .find((terrain) => terrain === 'lava' || terrain === 'chasm');
+    if (deadly) return deadly;
     for (const { x, y } of tiles) {
       const existing = buildingAt(x, y);
       const replaces = existing && isTransportType(existing.type) && isTransportType(type);

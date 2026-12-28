@@ -1,0 +1,331 @@
+import { BUILDINGS } from '../data/buildings';
+import { PLANETS } from '../data/planets';
+import {
+  bargeLoad,
+  corruptionReach,
+  feedPercent,
+  fuelPercent,
+  heatTicks,
+  isBuildingOpen,
+  isRecipeOpen,
+  speedPercent,
+  type Progress,
+} from '../data/progression';
+import { extractionRecipe } from '../data/recipes';
+import {
+  isDemonType,
+  isMachineType,
+  MACHINE_TYPES,
+  type Located,
+  type Placement,
+  type PowerKind,
+} from '../shared/building';
+import type { Inspection, ItemCount, PowerSummary } from '../shared/hud';
+import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/items';
+import type { PlanetId } from '../shared/planet';
+import type { WorldMap } from '../world/generateWorld';
+import { checkPlacements, footprint, placementCost, type PlacementCheck } from '../world/placement';
+import { stepHeater, Warmth } from './cold';
+import { contentsOf } from './contents';
+import { Ground, stepCorruption, type Doing } from './corruption';
+import { inspectBuilding, toList } from './inspect';
+import { LogisticsNetwork, type Destination } from './logistics';
+import { stepDemon, stepMachine } from './machines';
+import { PowerGrid, type PowerLine } from './power';
+import type {
+  Barge,
+  BuildingState,
+  CoreState,
+  EngineState,
+  MachineState,
+  PlanetState,
+  Statistics,
+} from './state';
+
+export const isMachine = (building: BuildingState): building is MachineState =>
+  isMachineType(building.type);
+
+/** One map with all that stands on it. Everything here except the state is derived and never saved. */
+export class Planet {
+  readonly id: PlanetId;
+  readonly world: WorldMap;
+  readonly state: PlanetState;
+  readonly core: CoreState;
+  readonly #progress: () => Progress;
+  readonly #byId = new Map<number, BuildingState>();
+  readonly #byTile = new Map<number, BuildingState>();
+  #network: LogisticsNetwork | null = null;
+  #power: PowerGrid | null = null;
+  #revision = 0;
+  /** For the power, which asks often. Known anew whenever `forget` is called. */
+  #warmth: Warmth | null = null;
+
+  constructor(id: PlanetId, world: WorldMap, state: PlanetState, progress: () => Progress) {
+    this.id = id;
+    this.world = world;
+    this.state = state;
+    this.#progress = progress;
+    for (const building of state.buildings) this.#index(building);
+    const core = state.buildings.find((building) => building.type === 'core');
+    if (!core) throw new Error('The state has no Core');
+    this.core = core;
+    this.#warmth = this.warmth;
+  }
+
+  /** Only the home planet has it. */
+  get engine(): EngineState | undefined {
+    return this.state.buildings.find((building) => building.type === 'engine');
+  }
+
+  /** Rises whenever a building is placed, turned or removed. */
+  get revision(): number {
+    return this.#revision;
+  }
+
+  /** What the Core holds. */
+  get stock(): ItemCount[] {
+    return toList(this.core.stock);
+  }
+
+  /** All networks of a kind together, or `null` while there is none. */
+  get power(): Record<PowerKind, PowerSummary | null> {
+    return { normal: this.#grid.summary('normal'), infernal: this.#grid.summary('infernal') };
+  }
+
+  /** Whether a generator burns fuel now. It rests while nobody needs its power. */
+  isDelivering(id: number): boolean {
+    return this.#grid.isDelivering(id);
+  }
+
+  /** How well a building is supplied with power, from 0 to 1000. 0 without a network. */
+  powerOf(id: number): number {
+    const building = this.#byId.get(id);
+    return building ? this.#grid.satisfaction(building) : 0;
+  }
+
+  /** Pairs of connected poles. */
+  get powerLines(): readonly PowerLine[] {
+    return this.#grid.lines;
+  }
+
+  buildingAt = (x: number, y: number): BuildingState | undefined => {
+    if (this.world.terrainAt(x, y) === null) return undefined;
+    return this.#byTile.get(this.#tileKey(x, y));
+  };
+
+  buildingById(id: number): BuildingState | undefined {
+    return this.#byId.get(id);
+  }
+
+  inspect(id: number): Inspection | null {
+    const building = this.#byId.get(id);
+    return building
+      ? inspectBuilding(
+          building,
+          this.#links,
+          this.#grid,
+          this.ground,
+          this.warmth,
+          bargeLoad(this.#progress()),
+        )
+      : null;
+  }
+
+  /** What lies on the ground now. Ask once for many tiles. */
+  get ground(): Ground {
+    const { buildings, corruption } = this.state;
+    if (corruption.length === 0) return new Ground([], []);
+    const holds = (building: BuildingState) =>
+      building.type === 'ward' && this.#grid.satisfaction(building) > 0;
+    return new Ground(corruption, buildings.filter(holds));
+  }
+
+  /** Where it is warm now. `null` on a planet without cold. Ask once for many buildings. */
+  get warmth(): Warmth | null {
+    return PLANETS[this.id].cold ? new Warmth(this.state.buildings) : null;
+  }
+
+  /** Whether the cold leaves a building alone. */
+  isWarm(building: Located): boolean {
+    return this.warmth?.covers(building) ?? true;
+  }
+
+  /** How far each item on a conveyor moved in the last tick, in order. For smooth drawing. */
+  itemMovement(conveyorId: number): readonly number[] {
+    return this.#links.belt(conveyorId)?.moved ?? [];
+  }
+
+  isTravelling(item: ItemId, to: Destination): boolean {
+    return this.#links.isTravelling(item, to);
+  }
+
+  isLinked(item: ItemId, to: Destination): boolean {
+    return this.#links.isLinked(item, to);
+  }
+
+  /** What `place_buildings` would answer now, for previews. */
+  checkPlacements(placements: readonly Placement[]): PlacementCheck {
+    const progress = this.#progress();
+    return checkPlacements(
+      this.world,
+      this.buildingAt,
+      this.core.stock,
+      {
+        building: (type) => isBuildingOpen(type, progress),
+        recipe: (recipeId) => isRecipeOpen(recipeId, progress),
+      },
+      placements,
+    );
+  }
+
+  /** What `place_buildings` would take from the Core. Negative where a refund is higher. */
+  placementCost(placements: readonly Placement[]): ItemCounts {
+    return placementCost(this.buildingAt, placements);
+  }
+
+  /** After `checkPlacements` allowed it. `newId` numbers the buildings. */
+  place(placements: readonly Placement[], newId: () => number): void {
+    for (const [item, count] of itemEntries(this.placementCost(placements)))
+      addItems(this.core.stock, item, -count);
+    for (const placement of placements) this.#place(placement, newId);
+  }
+
+  /** With a full refund. */
+  demolish(building: BuildingState): void {
+    for (const [item, count] of itemEntries(BUILDINGS[building.type].cost))
+      addItems(this.core.stock, item, count);
+    this.#remove(building);
+  }
+
+  returnContents(building: BuildingState): void {
+    for (const [item, count] of contentsOf(building)) addItems(this.core.stock, item, count);
+  }
+
+  /** To be called whenever machines or fuel may have changed. */
+  forget(): void {
+    this.#warmth = this.warmth;
+    this.#grid.forget();
+  }
+
+  /** Power, machines, corruption and logistics, in the order of docs/SIMULATION.md. */
+  step(statistics: Statistics): void {
+    const { buildings, corruption } = this.state;
+    // As they were at the start of the tick.
+    const { ground, warmth } = this;
+    const powerOf = this.#grid.step(statistics);
+    const progress = this.#progress();
+    if (warmth)
+      for (const building of buildings)
+        if (building.type === 'heater') stepHeater(building, statistics, heatTicks(progress));
+    const lasts = feedPercent(progress);
+    const demons: [MachineState, Doing][] = [];
+    const speed = new Map(MACHINE_TYPES.map((type) => [type, speedPercent(type, progress)]));
+    for (const building of buildings) {
+      if (!isMachine(building) || warmth?.stops(building)) continue;
+      const percent = (speed.get(building.type) ?? 100) * ground.percentFor(building);
+      const work = Math.floor((powerOf(building) * percent) / 10_000);
+      if (isDemonType(building.type))
+        demons.push([building, stepDemon(building, statistics, work, lasts)]);
+      else stepMachine(building, statistics, work);
+    }
+    stepCorruption(corruption, demons, corruptionReach(progress));
+    this.#links.step(statistics);
+  }
+
+  get #links(): LogisticsNetwork {
+    this.#network ??= new LogisticsNetwork(this.state.buildings, this.buildingAt, () =>
+      bargeLoad(this.#progress()),
+    );
+    return this.#network;
+  }
+
+  get #grid(): PowerGrid {
+    this.#power ??= new PowerGrid(
+      this.state.buildings,
+      this.buildingAt,
+      (item) => fuelPercent(item, this.#progress()),
+      (machine) => this.#warmth?.stops(machine) ?? false,
+    );
+    return this.#power;
+  }
+
+  #place(placement: Placement, newId: () => number): void {
+    const existing = this.buildingAt(placement.x, placement.y);
+    if (existing?.type === placement.type) {
+      existing.rotation = placement.rotation;
+    } else {
+      // Only transport on transport gets this far with something in the way.
+      if (existing) this.#remove(existing);
+      const building = this.#create(placement, newId());
+      this.state.buildings.push(building);
+      this.#index(building);
+    }
+    this.#changed();
+  }
+
+  #create({ type, x, y, rotation }: Placement, id: number): BuildingState {
+    const base = { id, x, y, rotation };
+    switch (type) {
+      case 'conveyor':
+        return { ...base, type, items: [], nextInput: 0 };
+      case 'splitter':
+        return { ...base, type, item: null, nextOutput: 0 };
+      case 'junction':
+        return { ...base, type, lanes: [null, null] };
+      case 'storage':
+        return { ...base, type, items: [] };
+      case 'generator':
+      case 'infernal_generator':
+        return { ...base, type, fuel: {}, energy: 0 };
+      case 'power_pole':
+      case 'infernal_pole':
+      case 'ward':
+        return { ...base, type };
+      case 'heater':
+        return { ...base, type, fuel: {}, left: 0 };
+      case 'barge_pad': {
+        const barge: Barge | null = this.id === 'home' ? { at: 'home', left: 0, cargo: [] } : null;
+        return { ...base, type, partner: null, fuel: {}, outgoing: [], incoming: [], barge };
+      }
+      default: {
+        const deposit =
+          BUILDINGS[type].machine?.recipeFrom === 'deposit' ? this.world.depositAt(x, y) : null;
+        return {
+          ...base,
+          type,
+          enabled: true,
+          recipeId: deposit && extractionRecipe(type, deposit),
+          crafting: false,
+          progress: 0,
+          input: {},
+          output: {},
+          ...(isDemonType(type) && { feed: { items: {}, left: 0 } }),
+        };
+      }
+    }
+  }
+
+  /** Takes a building off the map. Its contents go to the Core; its cost is up to the caller. */
+  #remove(building: BuildingState): void {
+    this.returnContents(building);
+    this.state.buildings.splice(this.state.buildings.indexOf(building), 1);
+    this.#byId.delete(building.id);
+    for (const { x, y } of footprint(building)) this.#byTile.delete(this.#tileKey(x, y));
+    this.#changed();
+  }
+
+  #changed(): void {
+    this.#revision += 1;
+    this.#network = null;
+    this.#power = null;
+  }
+
+  #index(building: BuildingState): void {
+    this.#byId.set(building.id, building);
+    for (const { x, y } of footprint(building)) this.#byTile.set(this.#tileKey(x, y), building);
+  }
+
+  #tileKey(x: number, y: number): number {
+    return y * this.world.size + x;
+  }
+}

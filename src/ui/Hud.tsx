@@ -1,5 +1,8 @@
 import { useState } from 'react';
+import { PLANETS } from '../data/planets';
 import type { PowerKind } from '../shared/building';
+import { PLANET_IDS } from '../shared/planet';
+import type { ViewControls } from '../shared/view';
 import { SPEEDS, type ClockControls } from '../shared/hud';
 import type { SaveControls } from '../shared/savesModel';
 import type { ToolControls } from '../shared/tools';
@@ -25,12 +28,13 @@ interface PanelControls {
 
 export function Hud({
   clock,
+  view,
   tools,
   ...panels
-}: { clock: ClockControls; tools: ToolControls } & PanelControls) {
+}: { clock: ClockControls; view: ViewControls; tools: ToolControls } & PanelControls) {
   return (
     <div className="flex h-full flex-col text-xs text-bone select-none">
-      <TopBar clock={clock} {...panels} />
+      <TopBar clock={clock} view={view} {...panels} />
       <StockBar />
       <SaveNoticeBar saves={panels.saves} />
       <Inspector tools={tools} />
@@ -43,11 +47,12 @@ type Panel = 'insight' | 'saves' | 'settings';
 
 function TopBar({
   clock,
+  view,
   saves,
   volume,
   settings,
   research,
-}: { clock: ClockControls } & PanelControls) {
+}: { clock: ClockControls; view: ViewControls } & PanelControls) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const toggle = (name: Panel) => setPanel(panel === name ? null : name);
   const insight = useHudStore((hud) => hud.insight);
@@ -58,6 +63,7 @@ function TopBar({
   return (
     <header className="pointer-events-auto flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 border-b border-bronze/50 bg-iron/95 px-3 py-0.5 whitespace-nowrap">
       <h1 className="font-semibold tracking-widest uppercase">Feed The Engine</h1>
+      <PlanetSwitch view={view} />
       <EngineStatus />
       <PowerStatus kind="normal" name="Power" />
       <PowerStatus kind="infernal" name="Infernal" />
@@ -100,6 +106,22 @@ function TopBar({
         </div>
       </div>
     </header>
+  );
+}
+
+/** Only once there is a second planet to look at. */
+function PlanetSwitch({ view }: { view: ViewControls }) {
+  const landed = useHudStore((hud) => hud.landed);
+  const planet = useHudStore((hud) => hud.planet);
+  if (!landed) return null;
+  return (
+    <div role="group" aria-label="Planet" className="flex gap-1">
+      {PLANET_IDS.map((id) => (
+        <Button key={id} title="M" aria-pressed={planet === id} onClick={() => view.show(id)}>
+          {PLANETS[id].name}
+        </Button>
+      ))}
+    </div>
   );
 }
 

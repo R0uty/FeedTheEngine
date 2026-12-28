@@ -112,6 +112,9 @@ export async function dragWorld(page: Page, dx: number, dy: number): Promise<voi
 /** What the game shows at first with seed 1: halfway between the Engine and the iron. */
 export const START = { x: 129.5, y: 118, zoom: 0.5 };
 
+/** The same after the landing on Rime: halfway between the pad and the Core. */
+export const RIME_START = { x: 128, y: 128, zoom: 0.5 };
+
 /** The tile in the middle of the view after `moveToOpenGround`. */
 export const OPEN_GROUND = 108;
 

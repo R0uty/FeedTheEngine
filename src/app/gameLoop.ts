@@ -1,4 +1,5 @@
 import type { ClockControls, HudModel, Speed } from '../shared/hud';
+import type { PlanetId } from '../shared/planet';
 import type { Simulation } from '../simulation/simulation';
 import { Clock } from './clock';
 import { SteadyGuide } from './steadyGuide';
@@ -10,6 +11,7 @@ export class GameLoop implements ClockControls {
   readonly #simulation: Simulation;
   readonly #selectedId: () => number | null;
   readonly #publish: (hud: HudModel) => void;
+  readonly #viewed: () => PlanetId;
   readonly #clock = new Clock();
   readonly #guide = new SteadyGuide();
   #hidden = false;
@@ -20,7 +22,9 @@ export class GameLoop implements ClockControls {
     simulation: Simulation,
     selectedId: () => number | null,
     publish: (hud: HudModel) => void,
+    viewed: () => PlanetId = () => 'home',
   ) {
+    this.#viewed = viewed;
     this.#simulation = simulation;
     this.#selectedId = selectedId;
     this.#publish = publish;
@@ -66,14 +70,18 @@ export class GameLoop implements ClockControls {
   /** For actions of the player, which should show at once. */
   publishNow(): void {
     const selectedId = this.#selectedId();
+    const planet = this.#viewed();
+    const { stock, power } = this.#simulation.planet(planet) ?? this.#simulation;
     this.#publish({
       tick: this.#simulation.state.tick,
       paused: this.#clock.paused,
       speed: this.#clock.speed,
       engine: this.#simulation.engineProgress,
-      stock: this.#simulation.stock,
+      planet,
+      landed: this.#simulation.planet('frozen') !== undefined,
+      stock,
       rates: this.#simulation.rates,
-      power: this.#simulation.power,
+      power,
       insight: this.#simulation.insight,
       // A copy, as the original changes in place and React would see no difference.
       technologies: [...this.#simulation.state.technologies],

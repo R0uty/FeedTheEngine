@@ -20,6 +20,12 @@ Something answers when Soulsteel is closed around refined souls. The manuals cal
 
 A Ward does not calm them. It only marks where they stop.
 
+## Rime
+
+The Engine's demands lead to a second planet, frozen and unlit. Another Engine lies there in the ice. It is complete, and it has not moved in a long time. Someone fed it once. The records of the manufactorum have a page for it, and the page is blank. **Never say who, or why they stopped.**
+
+Its iron can be broken off and carried home. With a Fettered Core beside it, the iron remembers. The Engine on Cinder asks for it by name.
+
 ## Voice
 
 Short, cold and official, like the paperwork of something terrible. State horrors as procedure. No jokes and no exclamation marks.

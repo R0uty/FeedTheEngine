@@ -35,8 +35,20 @@ export class WorldCamera {
     return this.#y;
   }
 
-  get zoom(): number {
+  get zoom(): View['zoom'] {
     return ZOOM_LEVELS[this.#level] ?? 1;
+  }
+
+  get view(): View {
+    return { x: this.#x, y: this.#y, zoom: this.zoom };
+  }
+
+  /** Looks somewhere else, such as at another world of the same size. */
+  show({ x, y, zoom }: View): void {
+    this.#x = x;
+    this.#y = y;
+    this.#level = ZOOM_LEVELS.indexOf(zoom);
+    this.#clamp();
   }
 
   resize(width: number, height: number): void {

@@ -1,4 +1,5 @@
 import type { BuildableType, Rotation } from '../src/shared/building';
+import type { PlanetId } from '../src/shared/planet';
 import type { TechnologyId } from '../src/shared/technology';
 
 // A complete game on seed 1, from the starting stock to the end of the last stage, as the clicks and drags
@@ -12,7 +13,10 @@ export type Action =
   /** One drag for each pair of neighbouring points. */
   | { do: 'draw'; points: readonly Point[] }
   | { do: 'recipe'; at: Point; recipeId: string; name: string }
-  | { do: 'research'; technology: TechnologyId };
+  | { do: 'research'; technology: TechnologyId }
+  /** The first landing, from the pad at `at`. The view follows the barge. */
+  | { do: 'land'; at: Point }
+  | { do: 'look'; planet: PlanetId };
 
 export interface Chapter {
   name: string;
@@ -427,13 +431,96 @@ export const PLAYTHROUGH: Chapter[] = [
     stage: 12,
     actions: [research('containment_order')],
   },
+  {
+    name: 'The barge',
+    stage: 12,
+    actions: [
+      // Coal to send.
+      place('extractor', 124, 149, SOUTH),
+      place('extractor', 126, 149, SOUTH),
+      // Not below the first one: a splitter there would mix Refined Essence into the coal.
+      draw([125, 151], [127, 151], [127, 152], [141, 152], [141, 153], [142, 153]),
+      place('barge_pad', 143, 153, EAST),
+      // Refined Essence as fuel, to the port with the flame.
+      place('splitter', 134, 156, NORTH),
+      draw([135, 156], [142, 156]),
+      // The Engine and the Core have enough Fettered Cores: they wait for the Awakened Iron.
+      place('conveyor', 152, 147, EAST),
+      place('storage', 153, 147, EAST),
+      draw([155, 147], [155, 148]),
+      place('storage', 154, 149, SOUTH),
+      draw([155, 151], [155, 153], [152, 153], [152, 152]),
+      place('soul_forge', 150, 149, NORTH),
+      place('infernal_pole', 149, 151),
+      place('conveyor', 151, 148, NORTH),
+      place('junction', 151, 147),
+      // What the barge brings goes to the forge and the Engine.
+      draw([147, 154], [150, 154], [150, 152]),
+      place('splitter', 148, 154, EAST),
+      draw([148, 153], [148, 145], [150, 145]),
+      // No longer into two dead ends, which one item could block for ever, but past the Engine.
+      place('conveyor', 134, 118, SOUTH),
+      { do: 'land', at: [143, 153] },
+    ],
+  },
+  {
+    name: 'Rime',
+    stage: 12,
+    actions: [
+      // Coal for the Heater and the Generator. What they leave goes to the Core.
+      draw([126, 126], [130, 126]),
+      place('splitter', 128, 126, EAST),
+      draw([128, 127], [128, 157], [110, 157]),
+      place('conveyor', 110, 157, SOUTH),
+      place('heater', 109, 158, SOUTH),
+      place('splitter', 114, 157, WEST),
+      place('generator', 113, 158, SOUTH),
+      ...(
+        [
+          [112, 161],
+          [108, 162],
+          [113, 162],
+        ] as const
+      ).map(([x, y]) => place('power_pole', x, y)),
+      ...[105, 108, 111].map((x) => place('deep_extractor', x, 164, NORTH)),
+      draw([106, 163], [119, 163], [119, 128], [121, 128]),
+      { do: 'look', planet: 'home' },
+    ],
+  },
+  {
+    name: 'Awakened Iron',
+    stage: 13,
+    actions: [
+      { do: 'recipe', at: [150, 149], recipeId: 'awaken_iron', name: 'Awaken Iron' },
+      // A barge brings much at once, which would run past the forge into the Core.
+      place('conveyor', 148, 154, EAST),
+    ],
+  },
+  {
+    name: 'The Second Mouth',
+    stage: 14,
+    actions: [
+      research('deeper_holds'),
+      // Half of the new Fettered Cores for the Engine. The forge lives on what has gathered.
+      place('conveyor', 149, 146, EAST),
+      place('conveyor', 150, 146, EAST),
+      place('splitter', 149, 147, EAST),
+    ],
+  },
+  {
+    name: 'Nothing left to learn',
+    stage: 15,
+    actions: [research('banked_embers')],
+  },
 ];
 
 const graves = PLAYTHROUGH.findIndex(({ name }) => name === 'The graves');
 const cores = PLAYTHROUGH.findIndex(({ name }) => name === 'Fettered Cores');
-/** `save-v2.json` is the end of the first part, `save-v3.json` that of the second. */
-export const [TO_RESONANCE, TO_SOULSTEEL, TO_DOMINION] = [
+const barge = PLAYTHROUGH.findIndex(({ name }) => name === 'The barge');
+/** `save-v2.json` is the end of the first part, `save-v3.json` and `save-v4.json` of the next two. */
+export const [TO_RESONANCE, TO_SOULSTEEL, TO_DOMINION, TO_THE_SECOND_MOUTH] = [
   PLAYTHROUGH.slice(0, graves),
   PLAYTHROUGH.slice(graves, cores),
-  PLAYTHROUGH.slice(cores),
+  PLAYTHROUGH.slice(cores, barge),
+  PLAYTHROUGH.slice(barge),
 ];

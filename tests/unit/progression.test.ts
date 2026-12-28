@@ -84,6 +84,7 @@ describe('what is open', () => {
       'extract_soul_essence',
       'forge_soulsteel',
       'forge_fettered_core',
+      'awaken_iron',
       'cast_cogs',
     ]);
     for (const id of recipes) expect(RECIPES).toHaveProperty(id);
@@ -91,7 +92,7 @@ describe('what is open', () => {
 
   test('all Insight together buys all technologies, and nothing is left', () => {
     expect(insightLeft({ stage: LAST, technologies: [...TECHNOLOGY_IDS] })).toBe(0);
-    expect(insightLeft(none(LAST))).toBe(18);
+    expect(insightLeft(none(LAST))).toBe(22);
     expect(insightLeft(none(0))).toBe(0);
   });
 });
@@ -130,7 +131,8 @@ describe('in the game', () => {
 
   test('completing a stage opens the next buildings at once', () => {
     const simulation = editState(new Simulation(SEED), (state) => {
-      for (const b of state.buildings) if (b.type === 'engine') b.delivered = { iron_plate: 100 };
+      for (const b of state.planets.home.buildings)
+        if (b.type === 'engine') b.delivered = { iron_plate: 100 };
     });
     const splitter = [{ type: 'splitter', x: 100, y: 100, rotation: 0 }] as const;
     expect(simulation.checkPlacements(splitter)).toMatchObject({ reason: 'locked' });
@@ -148,7 +150,7 @@ describe('technologies', () => {
     build(simulation, { type: 'power_pole', x: 99, y: 99, rotation: 0 });
     simulation = editState(simulation, (state) => {
       state.technologies = technologies as typeof state.technologies;
-      for (const b of state.buildings) {
+      for (const b of state.planets.home.buildings) {
         if (b.type === type) Object.assign(b, { recipeId, input: { iron_ore: 9, iron_plate: 9 } });
         if (b.type === 'generator') b.fuel = { coal: 1 };
       }

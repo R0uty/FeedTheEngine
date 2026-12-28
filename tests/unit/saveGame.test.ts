@@ -11,6 +11,7 @@ const V1 = readFileSync('tests/fixtures/save-v1.json', 'utf8');
 const V2 = readFileSync('tests/fixtures/save-v2.json', 'utf8');
 const V3 = readFileSync('tests/fixtures/save-v3.json', 'utf8');
 const V4 = readFileSync('tests/fixtures/save-v4.json', 'utf8');
+const V5 = readFileSync('tests/fixtures/save-v5.json', 'utf8');
 
 function groundWithout(world: WorldMap, later: readonly string[]): string {
   let text = '';
@@ -54,7 +55,7 @@ describe('saves of earlier versions', () => {
   test('a game that version 3 called finished goes on at the tenth stage', () => {
     const simulation = openSave(V3);
     expect(engineOf(simulation).stage).toBe(9);
-    expect(simulation.state.corruption).toEqual([]);
+    expect(simulation.state.planets.home.corruption).toEqual([]);
     expect(simulation.engineProgress.demand.map(({ item }) => item)).toContain('fettered_core');
     expect(simulation.guide.kind).not.toBe('done');
     const before = engineOf(simulation).totals.steel ?? 0;
@@ -65,11 +66,23 @@ describe('saves of earlier versions', () => {
   test('a finished game saved by version 4 opens and runs, with its corruption', () => {
     const simulation = openSave(V4);
     expect(engineOf(simulation).stage).toBe(12);
-    expect(simulation.guide).toEqual({ kind: 'done' });
-    expect(simulation.state.corruption).toHaveLength(2);
-    const before = engineOf(simulation).totals.fettered_core ?? 0;
+    expect(simulation.state.planets.frozen).toBeNull();
+    expect(simulation.guide).toMatchObject({ kind: 'build', building: 'barge_pad' });
+    expect(simulation.state.planets.home.corruption).toHaveLength(2);
+    const before = engineOf(simulation).totals.steel ?? 0;
     ticks(simulation, 1200);
-    expect(engineOf(simulation).totals.fettered_core).toBeGreaterThan(before);
+    expect(engineOf(simulation).totals.steel).toBeGreaterThan(before);
+  });
+
+  test('a finished game saved by version 5 opens and runs on both planets', () => {
+    const simulation = openSave(V5);
+    expect(engineOf(simulation).stage).toBe(15);
+    expect(simulation.guide).toEqual({ kind: 'done' });
+    const rime = simulation.planet('frozen');
+    expect(rime?.state.buildings.filter(({ type }) => type === 'deep_extractor')).toHaveLength(3);
+    const before = engineOf(simulation).totals.awakened_iron ?? 0;
+    ticks(simulation, 2400);
+    expect(engineOf(simulation).totals.awakened_iron).toBeGreaterThan(before);
   });
 
   test('a save of version 1 has the unlocks and the Insight of its stages', () => {
@@ -129,7 +142,7 @@ describe('saves that cannot be opened', () => {
   });
 
   const first = (state: EditableState, type: string) => {
-    const building = state.buildings.find((entry) => entry.type === type);
+    const building = state.planets.home.buildings.find((entry) => entry.type === type);
     if (!building) throw new Error(`No ${type}`);
     return building;
   };
@@ -139,7 +152,7 @@ describe('saves that cannot be opened', () => {
     ['a cut-off file', V1.slice(0, V1.length / 2)],
     ['no version', V1.replace('"version":1,', '')],
     ['a negative tick', edited((state) => (state.tick = -1))],
-    ['no Core', edited((state) => state.buildings.splice(1, 1))],
+    ['no Core', edited((state) => state.planets.home.buildings.splice(1, 1))],
     ['two buildings with one ID', edited((state) => (first(state, 'splitter').id = 5))],
     ['an ID to be given out again', edited((state) => (state.nextId = 10))],
     [

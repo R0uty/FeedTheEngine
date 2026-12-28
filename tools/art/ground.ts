@@ -84,6 +84,31 @@ const lava: Surface = (x, y) => {
   return { color: mix(crust, hot, t), height: 7 * (1 - t) + flow * 3, glow: t };
 };
 
+const snow: Surface = (x, y) => {
+  const drift = layered(x, y, 64, 201);
+  const grain = soft(x, y, 2, 203);
+  // Long low waves, as the wind leaves them.
+  const wave = soft(x, y * 1, 32, 205);
+  const color = mix([86, 92, 101], [116, 122, 130], drift * 0.75 + grain * 0.25);
+  return { color, height: drift * 11 + wave * 5 + grain * 0.5 };
+};
+
+const ice: Surface = (x, y) => {
+  const [crack, plate] = plates(x, y, 32, 211);
+  const [fine] = plates(x, y, 16, 213);
+  const depth = layered(x, y, 32, 215);
+  const line = Math.max(1 - crack / 1.6, 0) + Math.max(1 - fine / 0.9, 0) * 0.3;
+  const body = mix([42, 56, 70], [74, 92, 106], depth * 0.7 + plate * 0.3);
+  return { color: mix(body, [142, 158, 168], Math.min(line, 1) * 0.6), height: plate * 3 };
+};
+
+const chasm: Surface = (x, y) => {
+  const [crack, plate] = plates(x, y, 64, 221);
+  const deep = layered(x, y, 32, 223);
+  const ledge = Math.max(1 - crack / 9, 0) * deep;
+  return { color: mix([9, 11, 16], [30, 38, 49], ledge + plate * 0.12), height: deep * 3 };
+};
+
 /** Colour of a surface with light from the north-west. */
 function lit(surface: Surface, x: number, y: number): Vec {
   const { color, height, glow = 0 } = surface(x, y);
@@ -111,10 +136,10 @@ function paint(
     }
 }
 
-/** Ash, rock and lava, sixteen tiles each. */
+/** Ash, rock and lava, then snow, ice and chasm, sixteen tiles each. */
 export function groundSheet(): Picture {
-  const sheet = picture(GROUND_COLUMNS, 4);
-  [ash, rock, lava].forEach((surface, kind) => {
+  const sheet = picture(GROUND_COLUMNS, 8);
+  [ash, rock, lava, snow, ice, chasm].forEach((surface, kind) => {
     for (let i = 0; i < GROUND_PATTERN ** 2; i++) {
       const [px, py] = [(i % GROUND_PATTERN) * T, Math.floor(i / GROUND_PATTERN) * T];
       paint(sheet, i, kind, (x, y) => [...lit(surface, px + x, py + y), 255]);
@@ -143,9 +168,12 @@ function inward(mask: number, x: number, y: number): number {
   return nearest;
 }
 
-/** Borders within rock, within lava, and the light of lava on what lies beside it. */
+/**
+ * Borders within rock, within lava, and the light of lava on what lies beside it. Then the same three
+ * for ice and chasms, which take light away instead.
+ */
 export function bordersSheet(): Picture {
-  const sheet = picture(GROUND_COLUMNS, 16);
+  const sheet = picture(GROUND_COLUMNS, 32);
   // Repeats every tile, so that neighbouring borders meet.
   const ragged = (x: number, y: number, seed: number) =>
     noise(x / 8, y / 8, seed, 8) * 0.65 + noise(x / 4, y / 4, seed + 3, 16) * 0.35;
@@ -170,6 +198,27 @@ export function bordersSheet(): Picture {
     paint(sheet, ...spot(1 + BLOBS.length * 2 + i), (x, y) => {
       const near = Math.max(1 - inward(mask, x, y) / 56, 0);
       return [230, 92, 28, near * near * 105];
+    });
+    // Snow blown against the ice.
+    paint(sheet, ...spot(1 + BLOBS.length * 3 + i), (x, y) => {
+      const d = inward(mask, x, y) - ragged(x, y, 230) * 20;
+      if (d >= 0) return [20, 28, 38, Math.max(70 - d * 9, 0)];
+      const shade = 0.86 + ragged(x, y, 233) * 0.2;
+      return [142 * shade, 149 * shade, 157 * shade, Math.min(120 - d * 14, 235)];
+    });
+    // The lip of a chasm breaks off, and its wall falls away into the dark.
+    paint(sheet, ...spot(1 + BLOBS.length * 4 + i), (x, y) => {
+      const d = inward(mask, x, y) - ragged(x, y, 240) * 14;
+      if (d < 0) {
+        const shade = 0.75 + ragged(x, y, 243) * 0.35;
+        return [118 * shade, 126 * shade, 135 * shade, 255];
+      }
+      const wall = Math.max(1 - d / 24, 0);
+      return [52, 70, 86, 235 * wall ** 1.6];
+    });
+    paint(sheet, ...spot(1 + BLOBS.length * 5 + i), (x, y) => {
+      const near = Math.max(1 - inward(mask, x, y) / 30, 0);
+      return [14, 20, 28, near * near * 120];
     });
   });
   return sheet;

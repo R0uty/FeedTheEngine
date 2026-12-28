@@ -11,6 +11,7 @@ export const SOUND_OF: Partial<Record<BuildingType, LoopName>> = {
   generator: 'turbine',
   soul_forge: 'press',
   infernal_generator: 'rotor',
+  heater: 'heater',
   maw: 'maw',
   demon_forge: 'maul',
 };

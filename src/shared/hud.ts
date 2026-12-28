@@ -1,6 +1,7 @@
 import type { PowerKind } from './building';
 import type { GuideStep } from './guide';
 import type { ItemId } from './items';
+import type { PlanetId } from './planet';
 import type { TechnologyId } from './technology';
 
 export const SPEEDS = [1, 2, 4] as const;
@@ -31,6 +32,8 @@ export type MachineStatus =
   /** Runs, but slowly. */
   | 'low_power'
   | 'no_power'
+  /** On a frozen planet, and no Heater warms it. */
+  | 'frozen'
   /** A Demon Engine without anything to eat. */
   | 'starving'
   | 'no_recipe'
@@ -89,7 +92,28 @@ export type Inspection =
   /** `holds` while it keeps corruption away. */
   | { kind: 'ward'; id: number; holds: boolean; powerKW: number; network: PowerSummary | null }
   | { kind: 'core'; id: number; stock: ItemCount[] }
-  | { kind: 'engine'; id: number };
+  | { kind: 'heater'; id: number; lit: boolean; fuel: ItemCount[] }
+  | {
+      kind: 'pad';
+      id: number;
+      /** What its barge does. `null` for pads that are not at home. */
+      barge: 'home' | 'going' | 'there' | 'returning' | null;
+      /** Seconds until the barge arrives. */
+      seconds: number;
+      /** What the barge waits for on the ground, if it does. */
+      waitsFor: 'fuel' | 'partner' | 'unloading' | 'cargo' | null;
+      linked: boolean;
+      /** How many items of its fuel it holds, and burns for a trip. */
+      fuel: number;
+      load: number;
+      outgoing: ItemCount[];
+      incoming: ItemCount[];
+      cargo: ItemCount[];
+      /** Whether the first landing can start from here. `null` once it is done. */
+      landing: 'ready' | 'no_fuel' | 'cannot_afford' | null;
+    }
+  | { kind: 'engine'; id: number }
+  | { kind: 'dead_engine'; id: number };
 
 /** Small summary of the game for React. Published at most 5 times per second. */
 export interface HudModel {
@@ -97,6 +121,10 @@ export interface HudModel {
   paused: boolean;
   speed: Speed;
   engine: EngineProgress;
+  /** The planet in view. Stock and power are of this one. */
+  planet: PlanetId;
+  /** Whether there is a second planet to look at. */
+  landed: boolean;
   /** What the Core holds. */
   stock: ItemCount[];
   rates: ItemRate[];

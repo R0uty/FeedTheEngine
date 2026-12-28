@@ -1,7 +1,8 @@
 import { RECIPES } from '../data/recipes';
 import { isMachineType } from '../shared/building';
 import { parseSave, SaveError } from '../saves/saveGame';
-import { Simulation } from '../simulation/simulation';
+import { PLANET_IDS } from '../shared/planet';
+import { Simulation, type PlanetView } from '../simulation/simulation';
 import { footprint } from '../world/placement';
 
 /**
@@ -20,10 +21,18 @@ export function openSave(text: string): Simulation {
   }
 }
 
-function checkFactory({ state, world, buildingAt, insight }: Simulation): void {
+function checkFactory(simulation: Simulation): void {
+  const { state, insight } = simulation;
   const { technologies } = state;
   if (insight < 0 || new Set(technologies).size < technologies.length)
     throw new Error('The technologies cost more Insight than there was');
+  for (const id of PLANET_IDS) {
+    const planet = simulation.planet(id);
+    if (planet) checkPlanet(planet);
+  }
+}
+
+function checkPlanet({ state, world, buildingAt }: PlanetView): void {
   for (const building of state.buildings) {
     const fits = footprint(building).every(
       ({ x, y }) => world.terrainAt(x, y) !== null && buildingAt(x, y)?.id === building.id,

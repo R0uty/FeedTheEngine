@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
+import { PLANETS } from '../../src/data/planets';
 import { TECHNOLOGIES } from '../../src/data/technologies';
 import {
   BUILD_KEYS,
@@ -8,14 +9,23 @@ import {
   type BuildableType,
   type Rotation,
 } from '../../src/shared/building';
-import { TO_DOMINION, TO_RESONANCE, TO_SOULSTEEL, type Action, type Chapter } from '../playthrough';
-import { dragWorld, openGame, START, TILE } from './helpers';
-import { prepare, RESONANCE, SOULSTEEL, stage4 } from './savedGame';
+import {
+  TO_DOMINION,
+  TO_RESONANCE,
+  TO_SOULSTEEL,
+  TO_THE_SECOND_MOUTH,
+  type Action,
+  type Chapter,
+} from '../playthrough';
+import { dragWorld, nextFrames, openGame, RIME_START, START, TILE } from './helpers';
+import { DOMINION, prepare, RESONANCE, SOULSTEEL, stage4 } from './savedGame';
 
 interface View {
   width: number;
   height: number;
   centre: { x: number; y: number };
+  /** The middle of the view on Rime. */
+  rime?: { x: number; y: number };
 }
 
 /** Plays chapters at 4x speed. Afterwards `finished` stands on the Engine's panel. */
@@ -26,15 +36,18 @@ async function playWithMouse(
   finished: string,
 ) {
   const problems = await openGame(page);
-  const { centre } = view;
+  let { centre } = view;
   await page.setViewportSize(view);
   await page.getByRole('button', { name: '4x' }).click();
 
   // Show the whole area at once.
   const size = TILE * 0.25;
-  await page.mouse.move(view.width / 2, view.height / 2);
-  await page.mouse.wheel(0, 120);
-  await dragWorld(page, (START.x - centre.x) * size, (START.y - centre.y) * size);
+  const showAll = async (start: { x: number; y: number }) => {
+    await page.mouse.move(view.width / 2, view.height / 2);
+    await page.mouse.wheel(0, 120);
+    await dragWorld(page, (start.x - centre.x) * size, (start.y - centre.y) * size);
+  };
+  await showAll(START);
   const moveTo = async (x: number, y: number) => {
     await page.mouse.move(
       view.width / 2 + (x + 0.5 - centre.x) * size,
@@ -88,6 +101,26 @@ async function playWithMouse(
       const { name } = TECHNOLOGIES[action.technology];
       await page.getByRole('button', { name: `${name} for` }).click();
       await insight.click();
+    } else if (action.do === 'look') {
+      await page.keyboard.press('m');
+      await expect(page.getByRole('button', { name: PLANETS[action.planet].name })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      if (action.planet === 'home') ({ centre } = view);
+      else centre = view.rime ?? centre;
+      await nextFrames(page);
+    } else if (action.do === 'land') {
+      await page.keyboard.press('Escape');
+      tool = null;
+      await drag(action.at, action.at);
+      await page.getByRole('button', { name: 'Land on Rime' }).click({ timeout: 300_000 });
+      await expect(page.getByRole('button', { name: 'Rime', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      centre = view.rime ?? centre;
+      await showAll(RIME_START);
     } else {
       await page.keyboard.press('Escape');
       tool = null;
@@ -104,7 +137,7 @@ async function playWithMouse(
   for (const { name, stage, actions } of chapters) {
     // Chapters start at a stage or later.
     const later = [...ENGINE_STAGES.slice(stage).map((entry) => entry.name), 'not satisfied'];
-    await expect(engine).toContainText(new RegExp(later.join('|')), { timeout: 600_000 });
+    await expect(engine).toContainText(new RegExp(later.join('|')), { timeout: 900_000 });
     for (const action of actions) await act(action);
     log(`${name}: built`);
     await page.screenshot({ path: `test-results/playthrough-${name.replaceAll(' ', '-')}.png` });
@@ -130,11 +163,23 @@ test('a game with the mouse, from stage 7 to the end of stage 9 @slow', async ({
   await playWithMouse(await context.newPage(), TO_SOULSTEEL, view, 'The Binding');
 });
 
-test('a game with the mouse, from stage 10 to the end of the last stage @slow', async ({
-  context,
-}) => {
+test('a game with the mouse, from stage 10 to the end of stage 12 @slow', async ({ context }) => {
   test.setTimeout(30 * 60_000);
   await prepare(context, [stage4(100, 'auto-1', SOULSTEEL)]);
   const view = { width: 2300, height: 1200, centre: { x: 100, y: 130 } };
-  await playWithMouse(await context.newPage(), TO_DOMINION, view, 'not satisfied');
+  await playWithMouse(await context.newPage(), TO_DOMINION, view, 'Landfall');
+});
+
+test('a game with the mouse, on two planets to the end of the last stage @slow', async ({
+  context,
+}) => {
+  test.setTimeout(30 * 60_000);
+  await prepare(context, [stage4(100, 'auto-1', DOMINION)]);
+  const view = {
+    width: 1600,
+    height: 1000,
+    centre: { x: 135, y: 138 },
+    rime: { x: 120, y: 147 },
+  };
+  await playWithMouse(await context.newPage(), TO_THE_SECOND_MOUTH, view, 'not satisfied');
 });

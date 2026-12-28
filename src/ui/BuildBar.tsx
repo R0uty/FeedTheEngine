@@ -9,6 +9,7 @@ import { Button } from './Button';
 import { GuideLine } from './GuideLine';
 import { opensWhen } from './guideText';
 import { describeItems } from './ItemList';
+import { useHudStore } from './hudStore';
 import { useToolStore } from './toolStore';
 import { useProgress } from './useProgress';
 
@@ -18,6 +19,8 @@ const PROBLEMS: Record<
 > = {
   out_of_bounds: 'Outside the map',
   lava: 'Cannot build on lava',
+  chasm: 'Cannot build over a chasm',
+  wrong_planet: 'Only of use where the cold stops machines',
   occupied: 'Something is already here',
   needs_deposit: 'Place it fully on one deposit, such as iron ore, the light grey rocks',
   cannot_afford: 'The Core does not hold enough',
@@ -66,6 +69,7 @@ export function BuildBar({ tools }: { tools: ToolControls }) {
   const model = useToolStore();
   const progress = useProgress();
   const { building } = model;
+  const landed = useHudStore((hud) => hud.landed);
   // Said at once, before the pointer is over the world.
   const locked = building !== null && !isBuildingOpen(building, progress);
   const problem = locked ? opensWhen(buildingOpenedBy(building)) : problemText(model);
@@ -75,6 +79,7 @@ export function BuildBar({ tools }: { tools: ToolControls }) {
       <GuideLine />
       <p role="status" className="mb-1.5 h-4">
         {problem ? `✕ ${problem}` : hint(model)}
+        {!problem && landed && model.mode === 'select' && ' · M for the other planet'}
       </p>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {CATEGORIES.map((category) => (

@@ -121,8 +121,13 @@ export function stepDemon(
 }
 
 /** Derived rather than stored, so it can never disagree with the facts. */
-export function machineStatus(machine: ReadonlyMachine, power: number): MachineStatus {
+export function machineStatus(
+  machine: ReadonlyMachine,
+  power: number,
+  frozen = false,
+): MachineStatus {
   if (!machine.enabled) return 'disabled';
+  if (frozen) return 'frozen';
   if (isStarving(machine)) return 'starving';
   const recipe = recipeOf(machine);
   if (!recipe) return picksRecipeByItem(machine) ? 'no_input' : 'no_recipe';

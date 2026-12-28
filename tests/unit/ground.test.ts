@@ -5,11 +5,19 @@ import { BLOBS, corruptionTiles, groundLayers } from '../../src/game/ground';
 import { ITEM_IDS } from '../../src/shared/items';
 import { generateWorld, type Terrain, type WorldMap } from '../../src/world/generateWorld';
 
-/** A map of 3 x 3 tiles from letters: a for ash, r for rock, l for lava. */
+/** A map of 3 x 3 tiles from letters: a for ash, r for rock, l for lava, s for snow, i for ice, c for chasm. */
 function tiny(...rows: string[]): WorldMap {
-  const kinds: Record<string, Terrain> = { a: 'ash', r: 'rock', l: 'lava' };
+  const kinds: Record<string, Terrain> = {
+    a: 'ash',
+    r: 'rock',
+    l: 'lava',
+    s: 'snow',
+    i: 'ice',
+    c: 'chasm',
+  };
   return {
     ...generateWorld(1),
+    planet: /[sic]/.test(rows.join('')) ? 'frozen' : 'home',
     size: 3,
     terrainAt: (x, y) => kinds[rows[y]?.[x] ?? ''] ?? null,
     depositAt: () => null,
@@ -34,6 +42,23 @@ describe('borders of the ground', () => {
     expect(middle('rrr', 'aaa', 'aaa')).toBe(1 + north);
     expect(middle('rrr', 'lll', 'lll')).toBe(1 + 46 + north);
     expect(middle('lll', 'aaa', 'aaa')).toBe(1 + 92 + north);
+  });
+
+  test('the frozen planet has the same borders in pictures of its own', () => {
+    const warm = [
+      middle('rrr', 'aaa', 'aaa'),
+      middle('rrr', 'lll', 'lll'),
+      middle('lll', 'aaa', 'aaa'),
+    ];
+    const cold = [
+      middle('iii', 'sss', 'sss'),
+      middle('iii', 'ccc', 'ccc'),
+      middle('ccc', 'sss', 'sss'),
+    ];
+    const apart = cold.map((index, i) => index - (warm[i] ?? 0));
+    expect(apart[0]).toBeGreaterThanOrEqual(3 * 46);
+    expect(new Set(apart).size).toBe(1);
+    expect(middle('sss', 'sss', 'sss')).toBe(-1);
   });
 
   test('a corner counts only if neither side beside it does', () => {
@@ -80,6 +105,7 @@ test('there is a picture for everything the game asks for', () => {
       maw: 12,
       demon_forge: 8,
       ward: 8,
+      heater: 6,
     }).flatMap(([type, frames]) => [`${type}-still`, ...upTo(frames).map((i) => `${type}-${i}`)]),
     ...[1, 2, 3, 4, 5, 6, 7].flatMap((shape) =>
       upTo(4).flatMap((rotation) => upTo(16).map((i) => `belt-${shape}-${rotation}-${i}`)),
@@ -88,9 +114,21 @@ test('there is a picture for everything the game asks for', () => {
     ...upTo(5).map((i) => `storage-${i}`),
     ...upTo(ENGINE_STAGES.length + 1).flatMap((i) => [`engine-${i}`, `engine-${i}-awake`]),
     'soul_forge-still',
+    ...upTo(4).map((i) => `port-fuel-${i}`),
     ...['normal', 'infernal'].flatMap((kind) => upTo(8).map((i) => `soul_forge-${kind}-${i}`)),
     ...upTo(3).map((i) => `smoke-${i}`),
-    ...['junction', 'power_pole', 'infernal_pole', 'core', 'glow', 'spark', 'no-power', 'starving'],
+    ...[
+      'junction',
+      'power_pole',
+      'infernal_pole',
+      'core',
+      'glow',
+      'spark',
+      'no-power',
+      'starving',
+      'cold',
+    ],
+    ...['barge_pad', 'barge', 'barge-shadow', 'dead_engine'],
   ];
   expect(names.toSorted()).toEqual(wanted.toSorted());
 });

@@ -136,6 +136,21 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     output: { item: 'fettered_core', count: 1 },
     power: { kind: 'infernal', kW: 900 },
   },
+  extract_still_iron: {
+    name: 'Extract Still Iron',
+    machine: 'deep_extractor',
+    ticks: 60,
+    inputs: {},
+    output: { item: 'still_iron', count: 1 },
+  },
+  awaken_iron: {
+    name: 'Awaken Iron',
+    machine: 'soul_forge',
+    ticks: 120,
+    inputs: { still_iron: 2, fettered_core: 1 },
+    output: { item: 'awakened_iron', count: 1 },
+    power: { kind: 'infernal', kW: 900 },
+  },
   // Whole mouthfuls, as a craft takes whole ticks: one at a time could not get 25% faster.
   devour_iron_ore: {
     name: 'Devour Iron Ore',
@@ -178,6 +193,13 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     ticks: 60,
     inputs: {},
     output: { item: 'soul_essence', count: 5 },
+  },
+  devour_still_iron: {
+    name: 'Devour Still Iron',
+    machine: 'maw',
+    ticks: 60,
+    inputs: {},
+    output: { item: 'still_iron', count: 5 },
   },
   smelt_steel_from_ore: {
     name: 'Smelt Steel from Ore',

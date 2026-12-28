@@ -156,6 +156,28 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 97 | The stage demands are those of the approved design | The scripted player needs about 14 minutes for each of the three new stages, the test player that only follows the guide 17, 22 and 32 |
 | 98 | A list of technologies too long for the screen scrolls | Ten do not fit at 1024 x 768 with the largest text |
 
+## 2026-12-28: Milestone 9
+
+| # | Choice | Reason |
+|---|---|---|
+| 99 | One new planet with a complete loop, before the exit criterion of Milestone 6 is met (owner) | As in #73. Several planets would each have been thin |
+| 100 | The planets are called Cinder and Rime | They needed names to be told apart in the interface |
+| 101 | A Barge Pad costs 100 steel, 50 cogs and 50 relays, a Heater 20 iron and 10 copper plates. Keys C, H, and M for the other planet | The design left it open. A pad is a large step, a Heater must be affordable on Rime |
+| 102 | A pad on Cinder has a port for fuel alone | The test player that only follows the guide got stuck: with mixed ports, surplus Refined Essence travelled as cargo, piled up on Rime and blocked the route for good. Refined Essence must still be able to travel, for Maws on Rime |
+| 103 | The landing is refused unless the starting stock of a new game would remain | The invariant that there is no dead end holds on both planets |
+| 104 | The pad that comes with the landing cannot be demolished | It is the way out of any trouble on Rime |
+| 105 | A machine must lie in the square of one Heater as a whole | The same rule as for deposits, and easy to see in the preview |
+| 106 | A Heater burns all the time | Otherwise heating would cost nothing while machines wait, and a cold start could not be planned |
+| 107 | The cold stops machines, while corruption only slows them | It is what makes Rime different. It cannot lock anyone out: conveyors, power and barges go on |
+| 108 | Pads link themselves, the oldest first | Choosing partners needs an interface of its own, and with one other planet it decides little |
+| 109 | The simulation has two fixed places for planets, not a list of any length | There are two. A list would be a preparation for something nobody has asked for, see #19 |
+| 110 | The renderer and the tools see only the planet in view, through one object | Neither had to learn about planets, and both stay testable with a plain simulation |
+| 111 | Save version 5 moves buildings and corruption under `planets.home` | This is the refactoring that #19 expected |
+| 112 | The guide no longer reports a blocked conveyor at the Engine while the item behind it arrives another way | The finished factory of Milestone 8 has two such dead ends, which hid all other advice |
+| 113 | The guide names the planet of a hint if the other one is in view | A hint about home, read on Rime, sent the player looking in the wrong place |
+| 114 | The browser test of a whole game has a fourth part, from `save-v4.json` | As in #82: it is the exit criterion itself |
+| 115 | The stage demands are those of the approved design | The scripted player needs about 60 minutes for the three new stages, most of it waiting for Fettered Cores, of which it makes 11 a minute. The test player that only follows the guide takes 28, 11 and 44 |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.

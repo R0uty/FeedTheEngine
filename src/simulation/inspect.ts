@@ -3,11 +3,14 @@ import type { ConveyorStatus, Inspection, ItemCount } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import { contentsOf } from './contents';
 import type { Ground } from './corruption';
+import { isFuelled } from './barges';
+import { isLit, type Warmth } from './cold';
+import { BARGE } from '../data/barges';
 import { TILE_LENGTH, wants, type LogisticsNetwork } from './logistics';
 import { machineStatus, recipeOf } from './machines';
 import { powerNeed } from '../data/power';
 import { FULL, type PowerGrid } from './power';
-import type { BuildingState } from './state';
+import type { BuildingState, PadState } from './state';
 
 export const toList = (counts: Readonly<ItemCounts>): ItemCount[] =>
   itemEntries(counts).map(([item, count]) => ({ item, count }));
@@ -23,11 +26,19 @@ export function inspectBuilding(
   links: LogisticsNetwork,
   grid: PowerGrid,
   ground: Ground,
+  warmth: Warmth | null,
+  load: number,
 ): Inspection {
   const { id } = building;
   switch (building.type) {
     case 'engine':
       return { kind: 'engine', id };
+    case 'dead_engine':
+      return { kind: 'dead_engine', id };
+    case 'heater':
+      return { kind: 'heater', id, lit: isLit(building), fuel: toList(building.fuel) };
+    case 'barge_pad':
+      return inspectPad(building, load);
     case 'core':
       return { kind: 'core', id, stock: toList(building.stock) };
     case 'conveyor':
@@ -75,7 +86,7 @@ export function inspectBuilding(
       return {
         kind: 'machine',
         id,
-        status: machineStatus(building, satisfaction),
+        status: machineStatus(building, satisfaction, warmth?.stops(building)),
         recipeId: building.recipeId,
         progress: recipe ? Math.min(1, building.progress / (recipe.ticks * FULL)) : 0,
         powerKind: need.kind,
@@ -88,6 +99,33 @@ export function inspectBuilding(
       };
     }
   }
+}
+
+const tallyItems = (items: readonly ItemId[]) => tally(items.map((item) => [item, 1]));
+
+/** Whether a landing can start is up to the whole game, so that is filled in there. */
+function inspectPad(pad: PadState, load: number): Inspection {
+  const { id, barge, partner, outgoing, incoming, fuel } = pad;
+  const waitsFor = () => {
+    if (barge?.at !== 'home' && barge?.at !== 'there') return null;
+    if (barge.cargo.length > 0) return 'unloading';
+    if (partner === null) return 'partner';
+    return isFuelled(pad) ? 'cargo' : 'fuel';
+  };
+  return {
+    kind: 'pad',
+    id,
+    barge: barge?.at ?? null,
+    seconds: Math.ceil((barge?.left ?? 0) / 20),
+    waitsFor: waitsFor(),
+    linked: partner !== null,
+    fuel: fuel[BARGE.fuel] ?? 0,
+    load,
+    outgoing: tallyItems(outgoing),
+    incoming: tallyItems(incoming),
+    cargo: tallyItems(barge?.cargo ?? []),
+    landing: null,
+  };
 }
 
 function transportStatus(

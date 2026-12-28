@@ -17,12 +17,14 @@ import {
   type Tile,
 } from '../shared/building';
 import type { PowerSummary } from '../shared/hud';
-import { DIRECTIONS, type GuideStep } from '../shared/guide';
-import { itemEntries, type ItemId } from '../shared/items';
+import { directionTo, type GuideStep, type Purpose } from '../shared/guide';
+import { itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { WorldMap } from '../world/generateWorld';
 import { ahead } from '../world/ports';
 import { engineRoomFor } from './engine';
+import { Expedition, isImported, type Abroad, type AtHome } from './expedition';
+import type { Destination } from './logistics';
 import type { LastMinute } from './rates';
 import type {
   BuildingState,
@@ -64,9 +66,11 @@ export interface GuideView {
   isTravelling(item: ItemId, to: Where): boolean;
   /** Whether conveyors link something that gives the item to such a building. */
   isLinked(item: ItemId, to: Where): boolean;
+  /** The frozen planet, once the player has landed there. */
+  abroad: Abroad | null;
 }
 
-type Where = (building: Readonly<BuildingState>) => boolean;
+type Where = Destination;
 
 const isEngine: Where = ({ type }) => type === 'engine';
 const isCore: Where = ({ type }) => type === 'core';
@@ -104,7 +108,11 @@ export function nextStep(view: GuideView): GuideStep {
       const lead = chain.lead(item, 'engine', isEngine);
       if (lead.kind === 'lead') return lead;
       waiting ??= lead;
-    } else if (view.lastMinute(item)?.fed === 0 && !view.isTravelling(item, isEngine))
+    } else if (
+      view.lastMinute(item)?.fed === 0 &&
+      !view.isTravelling(item, isEngine) &&
+      !chain.expedition.isShipped(item)
+    )
       stalled ??= chain.stalled(item);
   }
   if (stalled) return stalled;
@@ -122,7 +130,8 @@ export function nextStep(view: GuideView): GuideStep {
     return chain.pay(building, 1) ?? { kind: 'more_power', building };
   }
   for (const [item] of wanted) {
-    const fed = view.lastMinute(item)?.fed;
+    // Barges bring what they carry all at once, so what is made says more.
+    const fed = view.lastMinute(item)?.[isImported(item) ? 'made' : 'fed'];
     const slow = fed !== undefined && engineRoomFor(engine, item) > fed * PATIENCE;
     const step = slow ? chain.slowest(item, 'engine') : null;
     if (isWaiting(step)) waiting ??= step;
@@ -139,21 +148,26 @@ const generatorFor = (kind: PowerKind) =>
 const poleFor = (kind: PowerKind) =>
   POLE_TYPES.find((type) => poleKind(type) === kind) ?? POLE_TYPES[0];
 
-/** What stands still at the Engine, although something it wants is right behind. */
-function blockedBy({ state, engine, buildingAt }: GuideView): ItemId | null {
-  for (const belt of state.buildings) {
+/**
+ * What stands still at the Engine, although something it wants is right behind. A dead end does no
+ * harm while the same comes another way.
+ */
+function blockedBy({ state, engine, buildingAt, lastMinute }: GuideView): ItemId | null {
+  for (const belt of state.planets.home.buildings) {
     if (belt.type !== 'conveyor') continue;
     const [front, ...behind] = belt.items;
     if (front?.pos !== AT_THE_END || engineRoomFor(engine, front.item) > 0) continue;
     const next = ahead(belt, belt.rotation);
     if (buildingAt(next.x, next.y)?.type !== 'engine') continue;
-    if (behind.some(({ item }) => engineRoomFor(engine, item) > 0)) return front.item;
+    if (behind.some(({ item }) => engineRoomFor(engine, item) > 0 && !lastMinute(item)?.fed))
+      return front.item;
   }
   return null;
 }
 
 /** Follows the recipes back from an item to the ground, and finds the first missing link. */
-class Chain {
+class Chain implements AtHome {
+  readonly expedition: Expedition;
   readonly #view: GuideView;
   readonly #machines: readonly Readonly<MachineState>[];
   /** Items being looked at, as buildings may cost what they help to make. */
@@ -163,7 +177,8 @@ class Chain {
 
   constructor(view: GuideView) {
     this.#view = view;
-    this.#machines = view.state.buildings.filter(
+    this.expedition = new Expedition(this, view.state.planets.home, view.abroad, view.progress);
+    this.#machines = view.state.planets.home.buildings.filter(
       (building): building is MachineState => isMachineType(building.type) && 'enabled' in building,
     );
   }
@@ -205,6 +220,7 @@ class Chain {
   }
 
   #make(item: ItemId): GuideStep | null {
+    if (isImported(item)) return this.expedition.next(item);
     const { state, progress, powerOf } = this.#view;
     const found = Object.entries(RECIPES).find(
       ([id, { output }]) => output.item === item && isRecipeOpen(id, progress),
@@ -263,7 +279,9 @@ class Chain {
       (machine) => machine.crafting && groundPercent(machine) < 100,
     );
     if (!victim) return null;
-    const dark = state.buildings.find(({ type, id }) => type === 'ward' && powerOf(id) === 0);
+    const dark = state.planets.home.buildings.find(
+      ({ type, id }) => type === 'ward' && powerOf(id) === 0,
+    );
     if (dark) return this.#power(dark, WARD.kind);
     return this.pay('ward', 1) ?? { kind: 'ward', building: victim.type };
   }
@@ -301,7 +319,7 @@ class Chain {
   }
 
   /** Why an item that reached the Engine before no longer does. */
-  stalled(item: ItemId): GuideStep {
+  stalled(item: ItemId): GuideStep | null {
     const elsewhere: GuideStep = { kind: 'lead', item, to: 'engine' };
     const makers = this.#machines.filter(
       ({ recipeId }) => RECIPES[recipeId ?? '']?.output.item === item,
@@ -311,6 +329,7 @@ class Chain {
     if (!first || first.output[item] || this.#view.lastMinute(item)?.made !== 0) return elsewhere;
     const inputs = itemEntries(RECIPES[first.recipeId ?? '']?.inputs ?? {});
     const missing = inputs.find(([input, needed]) => (first.input[input] ?? 0) < needed);
+    if (missing && this.expedition.isShipped(missing[0])) return null;
     return missing ? { kind: 'lead', item: missing[0], to: first.type } : elsewhere;
   }
 
@@ -322,6 +341,7 @@ class Chain {
     const { core, progress, lastMinute, groundPercent } = this.#view;
     const last = lastMinute(item);
     if (!last) return null;
+    if (isImported(item)) return this.expedition.slowest(item, last);
     if ((core.stock[item] ?? 0) > PLENTY && last.stored > STREAM)
       return { kind: 'divert', item, to: waiting };
     const makers = this.#machines.filter(
@@ -375,10 +395,16 @@ class Chain {
 
   /** How to get what so many of a building cost, or `null` if the Core holds it. */
   pay(building: BuildingType, count: number): GuideStep | null {
+    const cost: ItemCounts = {};
+    for (const [part, each] of itemEntries(BUILDINGS[building].cost)) cost[part] = each * count;
+    return this.afford(cost, building);
+  }
+
+  /** The same for any cost. */
+  afford(cost: Readonly<ItemCounts>, building: Purpose): GuideStep | null {
     const { core, state } = this.#view;
-    for (const [part, each] of itemEntries(BUILDINGS[building].cost)) {
+    for (const [part, needed] of itemEntries(cost)) {
       const have = core.stock[part] ?? 0;
-      const needed = each * count;
       if (have >= needed) continue;
       const step = this.#open.has(part) ? { kind: 'recycle' as const, building } : this.make(part);
       if (step) return step;
@@ -396,17 +422,12 @@ class Chain {
     const near = Object.entries(startDeposits).find(([resource]) => resource === item)?.[1];
     const far = Object.entries(distantDeposits).find(([resource]) => resource === item)?.[1][0];
     const site = near ?? far ?? from;
-    const [dx, dy] = [site.x - from.x, site.y - from.y];
-    const eighth = Math.round((Math.atan2(dy, dx) * 4) / Math.PI);
-    return {
-      distance: Math.round(Math.hypot(dx, dy)),
-      direction: DIRECTIONS[(eighth + 8) % 8] ?? DIRECTIONS[0],
-    };
+    return directionTo(from, site);
   }
 
   #power(machine: Readonly<BuildingState>, power: PowerKind): GuideStep {
     const type = generatorFor(power);
-    const generators = this.#view.state.buildings.filter(
+    const generators = this.#view.state.planets.home.buildings.filter(
       (entry): entry is GeneratorState => entry.type === type,
     );
     if (generators.length === 0) return this.build(type, null);

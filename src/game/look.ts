@@ -20,6 +20,8 @@ interface Source {
   itemMovement(conveyorId: number): readonly number[];
   powerOf(id: number): number;
   isDelivering(generatorId: number): boolean;
+  /** Whether the cold stops a building. Left out where there is none. */
+  isFrozen?(building: Building): boolean;
 }
 
 const TICKS_PER_SECOND = 20;
@@ -37,6 +39,7 @@ const FRAMES = {
   demon_forge: 8,
 } as const;
 const WARD_FRAMES = 8;
+const HEATER_FRAMES = 6;
 const GENERATOR_FRAMES = 6;
 const BELT_FRAMES = 16;
 const STORAGE_LEVELS = 4;
@@ -75,8 +78,12 @@ function isStarving(building: Building): boolean {
 }
 
 /** What to show over a building that lacks what keeps it going. */
-export function markerOf(building: Building, source: Source): 'no-power' | 'starving' | null {
+export function markerOf(
+  building: Building,
+  source: Source,
+): 'no-power' | 'starving' | 'cold' | null {
   const { type } = building;
+  if (source.isFrozen?.(building)) return 'cold';
   if (isStarving(building)) return 'starving';
   const needsPower = type === 'ward' || (isMachineType(type) && !!BUILDINGS[type].machine?.powerKW);
   return needsPower && !source.powerOf(building.id) ? 'no-power' : null;
@@ -84,6 +91,8 @@ export function markerOf(building: Building, source: Source): 'no-power' | 'star
 
 export function isWorking(building: Building, source: Source): boolean {
   if (building.type === 'ward') return source.powerOf(building.id) > 0;
+  if (building.type === 'heater') return building.left > 0;
+  if (source.isFrozen?.(building)) return false;
   if (isGeneratorType(building.type)) return source.isDelivering(building.id);
   if (!isMachineType(building.type) || !('crafting' in building)) return false;
   const { type, recipeId } = building;
@@ -111,6 +120,8 @@ export function stillFrame(building: Located, buildingAt: BuildingAt): string {
     case 'power_pole':
     case 'infernal_pole':
     case 'core':
+    case 'barge_pad':
+    case 'dead_engine':
       return type;
     case 'storage':
     case 'engine':
@@ -152,7 +163,13 @@ export function frameOf(building: Building, source: Source, time: number, shape 
     case 'power_pole':
     case 'infernal_pole':
     case 'core':
+    case 'barge_pad':
+    case 'dead_engine':
       return building.type;
+    case 'heater':
+      return isWorking(building, source)
+        ? `heater-${Math.floor(time / 2 + building.id * 1.7) % HEATER_FRAMES}`
+        : 'heater-still';
   }
   if (!isWorking(building, source)) return `${building.type}-still`;
   const frames = FRAMES[building.type];

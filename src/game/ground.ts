@@ -45,7 +45,12 @@ export const BLOBS: readonly number[] = [
   .filter((mask) => mask !== 0)
   .sort((a, b) => a - b);
 
-const RANK = { ash: 0, rock: 1, lava: 2 } as const;
+/** Low ground, high ground, and what nothing stands on. */
+const RANK = { ash: 0, rock: 1, lava: 2, snow: 0, ice: 1, chasm: 2 } as const;
+const DEADLY = 2;
+/** The pictures of the frozen planet come after those of the first. */
+const FROZEN_KINDS = 3;
+const FROZEN_BORDERS = 3 * BLOBS.length;
 
 /**
  * Pictures of corrupted ground by tile, as `x,y`. The first sixteen repeat like the ground. The others
@@ -83,21 +88,24 @@ export function groundLayers(world: WorldMap) {
     return BLOBS.indexOf(simplified(mask));
   };
 
+  const isHome = world.planet === 'home';
+  const [kinds, first] = isHome ? [0, 1] : [FROZEN_KINDS, 1 + FROZEN_BORDERS];
+
   return {
     ground: rows((x, y) => {
-      const kind = RANK[world.terrainAt(x, y) ?? 'ash'];
+      const kind = kinds + RANK[world.terrainAt(x, y) ?? 'ash'];
       return kind * GROUND_COLUMNS + (y % GROUND_PATTERN) * GROUND_PATTERN + (x % GROUND_PATTERN);
     }),
     borders: rows((x, y) => {
       const rank = RANK[world.terrainAt(x, y) ?? 'ash'];
       // The bank of the lava lies on the lava. Its light and the rubble of rock lie on lower ground.
       const [set, border] =
-        rank === RANK.lava
+        rank === DEADLY
           ? [1, around(x, y, (other) => other < rank)]
-          : [2, around(x, y, (other) => other === RANK.lava)];
-      if (border >= 0) return 1 + set * BLOBS.length + border;
+          : [2, around(x, y, (other) => other === DEADLY)];
+      if (border >= 0) return first + set * BLOBS.length + border;
       const rubble = rank === RANK.ash ? around(x, y, (other) => other === RANK.rock) : -1;
-      return rubble < 0 ? -1 : 1 + rubble;
+      return rubble < 0 ? -1 : first + rubble;
     }),
     deposits: rows((x, y) => {
       const resource = world.depositAt(x, y);

@@ -29,10 +29,12 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - **Commands** are plain typed objects, queued and applied at the next tick boundary, also while paused, so players can build during a pause. After it is applied, each reports success or a typed rejection reason that the UI can show. Placement previews call the same validation function, `checkPlacements` in `src/world`, which also checks that the Core can pay.
 - **Render view** is a read-only view of the current state plus the previous belt positions, so Phaser can interpolate. The previous positions are how far each item moved in the last tick (`itemMovement`), which is derived and not saved.
 - **Links between belts and the power networks,** one set for each kind of power, are derived from the state and rebuilt when a building changes.
+- **Planets.** `Planet` in `src/simulation/planet.ts` holds what is derived for one planet: its map, links, networks and ground. `Simulation` holds one or two of them, and what they share: the tick, the Engine, statistics and technologies.
+- **The planet in view** (`src/app/viewedPlanet.ts`) stands between the simulation and the tools and the renderer. They see one planet and do not know that there is another. Which one is in view is not part of the state, and each keeps its own camera position.
 - **The ground** (`Ground` in `src/simulation/corruption.ts`) says which tiles are corrupted. It is worked out from the discs and the Wards with power, never stored as tiles.
 - **Production rates** cover the last minute. They are sampled from the lifetime statistics and are neither state nor saved.
 - **HUD model** is a small summary (stock, rates, power, Engine progress, Insight, the next step of the guide, details of the selected building) copied into Zustand at most 5 times per second, and at once after an action of the player.
-- **The guide** (`src/simulation/guide.ts`) works out the next useful step from the state and the rates. It returns plain data; the words are in `src/ui/guideText.ts`. It keeps nothing and changes nothing. `src/app/steadyGuide.ts` holds back hints that waver, so that the line does not flicker.
+- **The guide** (`src/simulation/guide.ts`) works out the next useful step from the state and the rates. It returns plain data; the words are in `src/ui/guideText.ts`. What concerns Rime is in `src/simulation/expedition.ts`. It keeps nothing and changes nothing. `src/app/steadyGuide.ts` holds back hints that waver, so that the line does not flicker.
 - **Tool model** says what the player is doing: the chosen tool, why the preview cannot be built, and the selected building. It comes from `src/game/tools.ts`, not from the simulation, and is published only when it changes, so it can follow a click at once.
 - **Saves model** lists the saves and any problem with them. It comes from `src/app/saveKeeper.ts` and is published after each change.
 - Commands, the HUD model, the tool model and the saves model are plain data, so the simulation can move to a Web Worker later. The render view would then need its own transfer format. Move only if profiling shows a need.
@@ -52,6 +54,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - The view is top-down orthographic. Sprites are drawn at a slight angle, but logic and picking use the plain grid.
 - The first map is 256 x 256 tiles. The ground is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. Borders and deposits are mostly empty and use ordinary tile layers, which draw only what is in view. So does corruption, on a layer of its own: the scene looks once in 20 ticks whether it changed, and then changes only the tiles that differ. WebGL is required.
 - Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. Crystal and then mass graves are placed last and only on free ground, so they moved nothing. Tests pin the ground of several seeds, because changing the generator would move the ground under saved factories.
+- The map of Rime comes from the same seed with a salt of its own, so it changed nothing at home. Both maps have the same size.
 - `WorldCamera` is the only place that converts between screen and world. Zoom levels are 0.25x, 0.5x, 1x and 2x.
 
 ## Pictures, effects and sound
@@ -95,3 +98,5 @@ Profile before optimizing.
 | 2026-12-28 | The benchmark factory after Milestone 7, same computer and method. It has no infernal buildings | Tick mean 0.35 ms, p95 0.49 ms. Frame mean 4.1 ms, p95 4.6 ms, longest 7.5 ms |
 | 2026-12-28 | The benchmark factory after Milestone 8, same computer and method. It has no Demon Engines | Tick mean 0.37 ms, p95 0.51 ms. Frame mean 4.0 ms, p95 4.6 ms, longest 7.2 ms |
 | 2026-12-28 | The same with 20 Demon Forges, 20 Wards and 40 patches of corruption added | Tick mean 0.60 ms, p95 0.69 ms. Frame mean 4.2 ms, p95 5.0 ms, longest 21.3 ms: a single frame is late when so much corruption is drawn anew, which happens at most once in 20 ticks |
+| 2026-12-28 | The benchmark factory after Milestone 9, same computer and method. It has one planet | Tick mean 0.42 ms, p95 0.58 ms. Frame mean 4.4 ms, p95 5.0 ms, longest 8.2 ms |
+| 2026-12-28 | The finished scripted game on both planets (`save-v5.json`), same method for the tick | Mean 0.10 ms, p95 0.11 ms |

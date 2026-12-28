@@ -1,4 +1,5 @@
 import type { BuildingType, Tile } from '../shared/building';
+import { BARGE } from '../data/barges';
 import { TILE_SIZE } from '../shared/grid';
 import { hashUnit } from '../world/noise';
 
@@ -49,6 +50,7 @@ const SMOKE: Partial<Record<BuildingType, Smoke>> = {
     puffs: 3,
   },
   generator: { from: [[108, -3]], size: 0.6, life: 60, puffs: 4 },
+  heater: { from: [[64, -2]], size: 0.45, life: 60, puffs: 3 },
   engine: { from: STACKS, size: 1.9, life: 150, puffs: 6 },
   infernal_generator: {
     from: [
@@ -79,6 +81,7 @@ const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
   infernal_generator: [{ x: 96, y: 88, radius: 190, strength: 0.36 }],
   maw: [{ x: T * 2.5, y: T * 2.5, radius: 300, strength: 0.4 }],
   demon_forge: [{ x: T * 3, y: T * 3 - 20, radius: 360, strength: 0.4 }],
+  heater: [{ x: T, y: T, radius: 300, strength: 0.34 }],
   ward: [{ x: T, y: T - 30, radius: 80, strength: 0.3 }],
 };
 
@@ -163,6 +166,28 @@ export function glowsOf(
     ? 0.86
     : 0.86 + 0.09 * Math.sin(time / 2.3 + id * 2.1) + 0.05 * Math.sin(time / 0.9 + id * 5.3);
   return (GLOWS[type] ?? []).map((glow) => ({ ...glow, strength: glow.strength * heat * flicker }));
+}
+
+/** Ticks in which a barge comes down, or is gone. */
+const FLIGHT = 90;
+
+/**
+ * Where a barge is above a pad: `height` is 0 on the pad and 1 where it can no longer be seen. `null`
+ * while it is somewhere else. `left` is in ticks, with fractions.
+ */
+export function bargeAbove(
+  barge: Readonly<{ at: 'home' | 'going' | 'there' | 'returning'; left: number }>,
+  isHome: boolean,
+  left: number,
+): { height: number } | null {
+  const [here, away, back] = isHome
+    ? (['home', 'going', 'returning'] as const)
+    : (['there', 'returning', 'going'] as const);
+  if (barge.at === here) return { height: 0 };
+  const flown = barge.at === away ? BARGE.ticks - left : barge.at === back ? left : FLIGHT;
+  if (flown >= FLIGHT) return null;
+  // It lifts off slowly, and sets down slowly.
+  return { height: (Math.max(flown, 0) / FLIGHT) ** 2 };
 }
 
 /** Where wires meet a pole: at the top of its mast. */
