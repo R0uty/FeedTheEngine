@@ -120,11 +120,11 @@ describe('no dead end', () => {
     return total;
   };
 
-  test.each([1, 2, 3, 4])('stock plus standing buildings never falls (run %i)', (game) => {
-    // With everything open and enough for the dearest buildings, now and then on Crystal.
+  test.each([1, 2, 3, 4, 5])('stock plus standing buildings never falls (run %i)', (game) => {
+    // With everything open and enough for the dearest buildings, now and then on Crystal or graves.
     const stock = Object.fromEntries(ITEM_IDS.map((item) => [item, 150]));
     const simulation = sandbox(undefined, stock);
-    const [site] = simulation.world.distantDeposits;
+    const [site] = simulation.world.distantDeposits[game > 4 ? 'soul_essence' : 'crystal'];
     const [west, north] = game > 2 && site ? [site.x - 8, site.y - 8] : [112, 100];
     const range = game > 2 ? 16 : 26;
     const built = new Set<string>();
@@ -134,7 +134,10 @@ describe('no dead end', () => {
       const pick = (salt: number, range: number) => roll(game, step, salt) % range;
       const [x, y] = [west + pick(1, range), north + pick(2, range)];
       const rotation = pick(3, 4) as Rotation;
-      const type = BUILDABLE_TYPES[pick(4, BUILDABLE_TYPES.length)] ?? 'conveyor';
+      const type =
+        game > 2 && pick(8, 4) === 0
+          ? 'deep_extractor'
+          : (BUILDABLE_TYPES[pick(4, BUILDABLE_TYPES.length)] ?? 'conveyor');
       const standing = simulation.buildingAt(x, y);
       const result =
         standing && pick(5, 3) === 0

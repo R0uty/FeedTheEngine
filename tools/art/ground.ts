@@ -8,7 +8,7 @@ import {
   GROUND_PATTERN,
 } from '../../src/game/ground.ts';
 import { noise, render, type Part, type Picture, type Vec } from './solid.ts';
-import { ORES } from './sprites.ts';
+import { DEPOSITS } from './sprites.ts';
 
 // The ground: large patterns that repeat every four tiles, the borders between kinds of ground, and
 // the deposits. src/game/ground.ts decides which tile goes where.
@@ -188,7 +188,7 @@ export function depositsSheet(): Picture {
         const [column, row] = i === 4 ? [0.5, 0.5] : [i % 2, Math.floor(i / 2)];
         const [x, y] = [16 + column * 32 + roll(i, 1) * 8 - 4, 17 + row * 32 + roll(i, 2) * 8 - 4];
         const size = 0.85 + roll(i, 3) * 0.5;
-        for (const lump of ORES[resource]) {
+        for (const lump of DEPOSITS[resource]) {
           const [x0, y0, z0, x1, y1, z1] = lump.bounds;
           parts.push({
             material: lump.material,

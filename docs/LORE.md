@@ -12,7 +12,7 @@ The player has been sent to an abandoned manufactorum on a hostile, volcanic pla
 
 ## The descent
 
-Ore, energy, souls, worlds. Production begins as ordinary industry. Each step is a reasonable answer to the Engine's next demand, and each is worse than the last. Souls become fuel, demonic entities become machinery, planets become factories.
+Ore, energy, souls, worlds. Production begins as ordinary industry. Each step is a reasonable answer to the Engine's next demand, and each is worse than the last. The first souls are those of the manufactorum's former workers, who lie in mass graves around it. Nobody recorded why. Souls become fuel, demonic entities become machinery, planets become factories.
 
 ## Voice
 

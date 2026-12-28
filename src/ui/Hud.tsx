@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { PowerKind } from '../shared/building';
 import { SPEEDS, type ClockControls } from '../shared/hud';
 import type { SaveControls } from '../shared/savesModel';
 import type { ToolControls } from '../shared/tools';
@@ -55,56 +56,66 @@ function TopBar({
   const speed = useHudStore((hud) => hud.speed);
 
   return (
-    <header className="pointer-events-auto flex h-8 items-center gap-4 border-b border-bronze/50 bg-iron/95 px-3">
+    <header className="pointer-events-auto flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 border-b border-bronze/50 bg-iron/95 px-3 py-0.5 whitespace-nowrap">
       <h1 className="font-semibold tracking-widest uppercase">Feed The Engine</h1>
       <EngineStatus />
-      <PowerStatus />
-      <span className="ml-auto tabular-nums">
-        Tick <span data-testid="tick">{tick}</span>
-      </span>
-      <div className="relative flex gap-1">
-        <Button
-          className="tabular-nums"
-          aria-expanded={panel === 'insight'}
-          onClick={() => toggle('insight')}
-        >
-          Insight {insight}
-        </Button>
-        <Button aria-expanded={panel === 'saves'} onClick={() => toggle('saves')}>
-          Saves
-        </Button>
-        <Button aria-expanded={panel === 'settings'} onClick={() => toggle('settings')}>
-          Settings
-        </Button>
-        {panel === 'insight' && <InsightPanel controls={research} />}
-        {panel === 'saves' && <SavesPanel controls={saves} />}
-        {panel === 'settings' && <SettingsPanel controls={settings} volume={volume} />}
-      </div>
-      <Button className="w-16" title="Space" onClick={() => clock.togglePause()}>
-        {paused ? 'Resume' : 'Pause'}
-      </Button>
-      <div role="group" aria-label="Speed" className="flex gap-1">
-        {SPEEDS.map((option) => (
+      <PowerStatus kind="normal" name="Power" />
+      <PowerStatus kind="infernal" name="Infernal" />
+      {/* Together, so that they stay on the right when the bar takes two lines. */}
+      <div className="ml-auto flex items-center gap-4">
+        <span className="tabular-nums">
+          Tick <span data-testid="tick">{tick}</span>
+        </span>
+        <div className="relative flex gap-1">
           <Button
-            key={option}
-            aria-pressed={!paused && speed === option}
-            onClick={() => clock.setSpeed(option)}
+            className="tabular-nums"
+            aria-expanded={panel === 'insight'}
+            onClick={() => toggle('insight')}
           >
-            {option}x
+            Insight {insight}
           </Button>
-        ))}
+          <Button aria-expanded={panel === 'saves'} onClick={() => toggle('saves')}>
+            Saves
+          </Button>
+          <Button aria-expanded={panel === 'settings'} onClick={() => toggle('settings')}>
+            Settings
+          </Button>
+          {panel === 'insight' && <InsightPanel controls={research} />}
+          {panel === 'saves' && <SavesPanel controls={saves} />}
+          {panel === 'settings' && <SettingsPanel controls={settings} volume={volume} />}
+        </div>
+        <Button className="w-16" title="Space" onClick={() => clock.togglePause()}>
+          {paused ? 'Resume' : 'Pause'}
+        </Button>
+        <div role="group" aria-label="Speed" className="flex gap-1">
+          {SPEEDS.map((option) => (
+            <Button
+              key={option}
+              aria-pressed={!paused && speed === option}
+              onClick={() => clock.setSpeed(option)}
+            >
+              {option}x
+            </Button>
+          ))}
+        </div>
       </div>
     </header>
   );
 }
 
-function PowerStatus() {
-  const power = useHudStore((hud) => hud.power);
+function PowerStatus({ kind, name }: { kind: PowerKind; name: string }) {
+  const power = useHudStore((hud) => hud.power[kind]);
   if (!power) return null;
   return (
-    <span className="tabular-nums" data-testid="power">
-      Power {power.demandKW} / {power.supplyKW} kW
-      {power.shortage && <strong className="ml-1.5">▼ Shortage</strong>}
+    <span className="tabular-nums" data-testid={`power-${kind}`}>
+      {/* Its place is always kept, or the bar would jump whenever a shortage comes and goes. */}
+      <strong
+        className={power.shortage ? undefined : 'invisible'}
+        title="Shortage: machines run slowly"
+      >
+        ▼{' '}
+      </strong>
+      {name} {power.demandKW} / {power.supplyKW} kW
     </span>
   );
 }

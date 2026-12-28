@@ -25,10 +25,13 @@ function workshop(type: MachineType, recipeId: string, input: ItemCounts) {
   build(simulation, machine(type, 100, 100, 0));
   build(simulation, { type: 'generator', x: 96, y: 100, rotation: 0 });
   build(simulation, { type: 'power_pole', x: 99, y: 99, rotation: 0 });
+  build(simulation, { type: 'infernal_generator', x: 100, y: 104, rotation: 0 });
+  build(simulation, { type: 'infernal_pole', x: 103, y: 103, rotation: 0 });
   return editState(simulation, (state) => {
     for (const b of state.buildings) {
       if (b.type === type) Object.assign(b, { recipeId, input: { ...input } });
       if (b.type === 'generator') b.fuel = { coal: 2 };
+      if (b.type === 'infernal_generator') b.fuel = { refined_essence: 2 };
     }
   });
 }
@@ -39,7 +42,7 @@ describe('recipes', () => {
   );
   test.each(made)(
     '%s takes its inputs and its time',
-    (id, { machine: type, inputs, output, ticks: time }) => {
+    (id, { machine: type, inputs, output, ticks: time, power }) => {
       const simulation = workshop(type, id, inputs);
       ticks(simulation, time);
       expect(machineAt(simulation, 100, 100).output).toEqual({});
@@ -47,9 +50,10 @@ describe('recipes', () => {
       expect(machineAt(simulation, 100, 100).output).toEqual({ [output.item]: output.count });
       ticks(simulation, time * 2);
       expect(machineAt(simulation, 100, 100).output).toEqual({ [output.item]: output.count });
+      const fuel = power?.kind === 'infernal' ? 'refined_essence' : 'coal';
       for (const item of ITEM_IDS)
         expect(simulation.state.statistics.consumed[item] ?? 0).toBe(
-          (inputs[item] ?? 0) + (item === 'coal' && type !== 'furnace' ? 1 : 0),
+          (inputs[item] ?? 0) + (item === fuel && type !== 'furnace' ? 1 : 0),
         );
     },
   );
@@ -68,7 +72,7 @@ describe('recipes', () => {
 
   test('everything the Engine asks for can be made', () => {
     const outputs = new Set<ItemId>(Object.values(RECIPES).map(({ output }) => output.item));
-    expect(ENGINE_STAGES).toHaveLength(6);
+    expect(ENGINE_STAGES).toHaveLength(9);
     for (const { demand } of ENGINE_STAGES)
       for (const item of Object.keys(demand)) expect(outputs).toContain(item);
   });
@@ -153,10 +157,10 @@ test('the Engine goes through all its stages', () => {
     }
   });
   const { stage, totals } = engineOf(fed);
-  expect(stage).toBe(6);
-  expect(totals).toMatchObject({ iron_plate: 400, copper_plate: 200, cog: 150, steel: 400 });
+  expect(stage).toBe(9);
+  expect(totals).toMatchObject({ iron_plate: 400, cog: 150, steel: 550 });
   // It keeps eating after the last stage.
-  expect(totals.resonator).toBeGreaterThan(150);
+  expect(totals.soulsteel).toBeGreaterThan(150);
 });
 
 test('production rates cover the last minute', () => {

@@ -44,7 +44,25 @@ export const ENGINE_STAGES: readonly EngineStage[] = z
       insight: 2,
     },
     { name: 'The Deep', demand: { crystal: 200, steel: 100 }, opens: {}, insight: 2 },
-    { name: 'Resonance', demand: { resonator: 150, relay: 150 }, opens: {}, insight: 2 },
+    {
+      name: 'Resonance',
+      demand: { resonator: 150, relay: 150 },
+      opens: { recipes: ['extract_soul_essence'] },
+      insight: 2,
+    },
+    {
+      name: 'Exhumation',
+      demand: { soul_essence: 200, resonator: 100 },
+      opens: { buildings: ['soul_forge'] },
+      insight: 1,
+    },
+    {
+      name: 'Refinement',
+      demand: { refined_essence: 200, steel: 150 },
+      opens: { buildings: ['infernal_generator', 'infernal_pole'], recipes: ['forge_soulsteel'] },
+      insight: 1,
+    },
+    { name: 'Soulsteel', demand: { soulsteel: 150, resonator: 150 }, opens: {}, insight: 2 },
   ]);
 
 /** The ore that the first stage is made from. */

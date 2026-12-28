@@ -29,3 +29,21 @@ test('what follows from an action of the player is shown at once', () => {
   expect(guide.show(lead, 200)).toEqual(lead);
   expect(guide.show(research, 400)).toEqual(research);
 });
+
+test('a shortage of power that comes and goes stays on the screen', () => {
+  const guide = new SteadyGuide();
+  const short: GuideStep = { kind: 'more_power', building: 'generator' };
+  guide.show(research, 0);
+  expect(guide.show(short, 200)).toEqual(short);
+  for (let ms = 400; ms < 20_000; ms += 200)
+    expect(guide.show(ms % 6000 < 2000 ? short : ms % 6000 < 4000 ? more : research, ms)).toEqual(
+      short,
+    );
+  // Once there is enough for a while, it goes, whatever comes next.
+  expect(guide.show(research, 20_000)).toEqual(short);
+  for (let ms = 20_200; ms < 31_000; ms += 200) guide.show(ms % 2000 < 1000 ? more : research, ms);
+  expect(guide.show(research, 31_000)).toEqual(research);
+  // What the player does counts at once.
+  guide.show(short, 40_000);
+  expect(guide.show(lead, 40_200)).toEqual(lead);
+});

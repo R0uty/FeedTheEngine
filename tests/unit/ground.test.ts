@@ -57,6 +57,7 @@ test('there is a picture for everything the game asks for', () => {
       arc_furnace: 6,
       deep_extractor: 12,
       generator: 6,
+      infernal_generator: 6,
     }).flatMap(([type, frames]) => [`${type}-still`, ...upTo(frames).map((i) => `${type}-${i}`)]),
     ...[1, 2, 3, 4, 5, 6, 7].flatMap((shape) =>
       upTo(4).flatMap((rotation) => upTo(16).map((i) => `belt-${shape}-${rotation}-${i}`)),
@@ -64,8 +65,10 @@ test('there is a picture for everything the game asks for', () => {
     ...upTo(4).flatMap((i) => [`splitter-${i}`, `port-in-${i}`, `port-out-${i}`]),
     ...upTo(5).map((i) => `storage-${i}`),
     ...upTo(ENGINE_STAGES.length + 1).flatMap((i) => [`engine-${i}`, `engine-${i}-awake`]),
+    'soul_forge-still',
+    ...['normal', 'infernal'].flatMap((kind) => upTo(8).map((i) => `soul_forge-${kind}-${i}`)),
     ...upTo(3).map((i) => `smoke-${i}`),
-    ...['junction', 'power_pole', 'core', 'glow', 'spark', 'no-power'],
+    ...['junction', 'power_pole', 'infernal_pole', 'core', 'glow', 'spark', 'no-power'],
   ];
   expect(names.toSorted()).toEqual(wanted.toSorted());
 });

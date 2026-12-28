@@ -120,8 +120,24 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 71 | Settings belong to the browser, like the volume | Loading a game should not change the size of the text |
 | 72 | The test of closing a page accepts the copy in `localStorage` | In 1 of 24 closings the browser dropped the write to IndexedDB. The copy was there, and the next start stores it, so nothing was lost |
 
+## 2026-12-28: Milestone 7
+
+| # | Choice | Reason |
+|---|---|---|
+| 73 | More milestones follow, before the exit criterion of Milestone 6 is met (owner) | It still needs a new player. The owner chose to go on meanwhile |
+| 74 | Souls are those of the buried dead (owner) | Grim without cruelty, and a deposit fits the conveyors and distances the game has |
+| 75 | Infernal power has its own network (owner) | Mining graves plays like mining Crystal, so the new challenge is a second power system |
+| 76 | The kind of power belongs to the recipe | One Soul Forge makes Refined Essence with normal power and Soulsteel with infernal power |
+| 77 | The player chooses the recipe of a Soul Forge | If the first item decided, steel could choose a recipe that is not open yet |
+| 78 | Soul Forge and Infernal Generator are 3 x 3, the Infernal Pole is 1 x 1 with the range of the Power Pole. Keys F, G and T | The design left it open. They follow the other large machines, and a known range needs no learning |
+| 79 | The two technologies are Swifter Rites and Long Vigil. Slow Burning now names coal as its fuel | Each fuel has a technology of its own, so neither replaces the other |
+| 80 | A Deep Extractor on a mass grave is refused until stage 6 is complete, with a text that says so | The building opens earlier, for Crystal. Without this, stages could be prepared out of order |
+| 81 | Save version 3 changes nothing in the state | Older versions of the game do not know graves or the new buildings, and must not call such a save damaged |
+| 82 | The browser test of a whole game runs in two halves, the second from `save-v2.json` | Both run at once, and the second is the exit criterion itself: a finished game of Milestone 6 played on |
+| 83 | The bars at the top take a second line when they are full | With three more items and a second kind of power, texts were squeezed into each other at 1024 pixels with the largest text |
+| 84 | A shortage of power keeps its place in the bar, and its hint stays for ten seconds | Demand changes with every craft, so a small shortage comes and goes within seconds. The bar jumped and the hint could not be read |
+
 ## Open questions for the owner
 
-1. **What comes after Milestone 6:** a free web demo, more milestones, or stop. With it, the **price and platform** of a paid version.
-2. **Where souls come from.** This sets the game's tone and probably its age rating. Decide before Milestone 7.
-3. **Licence.** The GitHub repository is public. Without a licence file, others may read the code but have no permission to reuse it. Decide whether that is intended, and whether it should be public if the game will be sold.
+1. **Price and platform** of a paid version, and whether there will be a free web demo.
+2. **Licence.** The GitHub repository is public. Without a licence file, others may read the code but have no permission to reuse it. Decide whether that is intended, and whether it should be public if the game will be sold.

@@ -4,7 +4,8 @@ import { ENGINE_STAGES } from '../data/engine';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import { TECHNOLOGIES } from '../data/technologies';
-import type { BuildingType } from '../shared/building';
+import { isPoleType, type BuildingType } from '../shared/building';
+import type { ItemId } from '../shared/items';
 import type { GuideStep } from '../shared/guide';
 
 const named = (type: BuildingType): string => {
@@ -13,22 +14,27 @@ const named = (type: BuildingType): string => {
   return `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 };
 
+const inGround = (item: ItemId): string => {
+  const { name, deposit } = ITEMS[item];
+  return deposit ? `a ${deposit}` : name;
+};
+
 /** One sentence or two about the next step. */
 export function guideText(step: GuideStep, progress: Progress): string {
   switch (step.kind) {
     case 'extract':
-      return `Place ${named(step.building)} on ${ITEMS[step.item].name}, about ${step.distance} tiles ${step.direction} of the Engine.`;
+      return `Place ${named(step.building)} on ${inGround(step.item)}, about ${step.distance} tiles ${step.direction} of the Engine.`;
     case 'build':
       return step.item
         ? `Build ${named(step.building)} to make ${ITEMS[step.item].name}.`
-        : `Build ${named(step.building)} for power.`;
+        : `Build ${named(step.building)} for ${BUILDINGS[step.building].generator?.kind === 'infernal' ? 'infernal power' : 'power'}.`;
     case 'choose_recipe':
       return `Click the ${BUILDINGS[step.building].name} and choose the recipe ${RECIPES[step.recipeId]?.name}.`;
     case 'lead':
       return `Draw a conveyor that brings ${ITEMS[step.item].name} to ${named(step.to)}.`;
     case 'supply': {
       const { name } = BUILDINGS[step.building];
-      const many = step.building === 'conveyor' || step.building === 'power_pole';
+      const many = step.building === 'conveyor' || isPoleType(step.building);
       const how = isBuildingOpen('splitter', progress)
         ? ' A Splitter can take a share from any conveyor.'
         : '';
@@ -36,13 +42,15 @@ export function guideText(step: GuideStep, progress: Progress): string {
     }
     case 'collect': {
       const { name } = BUILDINGS[step.building];
-      const what = step.building === 'power_pole' ? `${name}s` : named(step.building);
+      const what = isPoleType(step.building) ? `${name}s` : named(step.building);
       return `The Core has ${step.have} of ${step.needed} ${ITEMS[step.item].name} for ${what}. More is on its way.`;
     }
     case 'recycle':
       return `The Core cannot pay for ${named(step.building)}. Demolish something you do not need, for a full refund.`;
     case 'connect':
-      return `Link ${named(step.building)} to a Generator with Power Poles, at most 7 tiles apart.`;
+      return step.power === 'infernal'
+        ? `Link ${named(step.building)} to an Infernal Generator with Infernal Poles, at most 7 tiles apart.`
+        : `Link ${named(step.building)} to a Generator with Power Poles, at most 7 tiles apart.`;
     case 'more':
       return `${ITEMS[step.item].name} is what holds the Engine up. ${
         BUILDINGS[step.building].placement === 'deposit' ? 'Place' : 'Build'
@@ -50,7 +58,7 @@ export function guideText(step: GuideStep, progress: Progress): string {
     case 'divert':
       return `The Core has plenty of ${ITEMS[step.item].name}. Lead more of it to ${named(step.to)} instead.`;
     case 'more_power':
-      return 'Power is short, so machines run slowly. Build another Generator.';
+      return `${BUILDINGS[step.building].generator?.kind === 'infernal' ? 'Infernal power' : 'Power'} is short, so machines run slowly. Build another ${BUILDINGS[step.building].name}.`;
     case 'blocked':
       return `${ITEMS[step.item].name} blocks a conveyor into the Engine, which wants no more of it now. Give each item its own conveyor.`;
     case 'wait':

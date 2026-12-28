@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { TECHNOLOGIES } from '../../src/data/technologies';
@@ -8,19 +8,29 @@ import {
   type BuildableType,
   type Rotation,
 } from '../../src/shared/building';
-import { PLAYTHROUGH, type Action } from '../playthrough';
+import { AFTER_RESONANCE, TO_RESONANCE, type Action, type Chapter } from '../playthrough';
 import { dragWorld, openGame, START, TILE } from './helpers';
+import { prepare, RESONANCE, stage4 } from './savedGame';
 
-// A whole game at 4x speed takes several minutes, so it only runs with `npm run test:playthrough`.
-test('a whole game with the mouse, to the end of the last stage @slow', async ({ page }) => {
-  test.setTimeout(20 * 60_000);
+interface View {
+  width: number;
+  height: number;
+  centre: { x: number; y: number };
+}
+
+/** Plays chapters at 4x speed. Afterwards `finished` stands on the Engine's panel. */
+async function playWithMouse(
+  page: Page,
+  chapters: readonly Chapter[],
+  view: View,
+  finished: string,
+) {
   const problems = await openGame(page);
-  const view = { width: 1600, height: 1000 };
+  const { centre } = view;
   await page.setViewportSize(view);
   await page.getByRole('button', { name: '4x' }).click();
 
   // Show the whole area at once.
-  const centre = { x: 128.5, y: 127 };
   const size = TILE * 0.25;
   await page.mouse.move(view.width / 2, view.height / 2);
   await page.mouse.wheel(0, 120);
@@ -91,16 +101,33 @@ test('a whole game with the mouse, to the end of the last stage @slow', async ({
   const log = (text: string) => {
     console.log(`${((Date.now() - started) / 1000).toFixed(0)} s: ${text}`);
   };
-  for (const { name, stage, actions } of PLAYTHROUGH) {
+  for (const { name, stage, actions } of chapters) {
     // Chapters start at a stage or later.
-    const later = ENGINE_STAGES.slice(stage).map((entry) => entry.name);
+    const later = [...ENGINE_STAGES.slice(stage).map((entry) => entry.name), 'not satisfied'];
     await expect(engine).toContainText(new RegExp(later.join('|')), { timeout: 600_000 });
     for (const action of actions) await act(action);
     log(`${name}: built`);
     await page.screenshot({ path: `test-results/playthrough-${name.replaceAll(' ', '-')}.png` });
   }
-  await expect(engine).toContainText('The Engine is not satisfied', { timeout: 600_000 });
-  log('the last stage is complete');
-  await page.screenshot({ path: 'test-results/playthrough-end.png' });
+  await expect(engine).toContainText(finished, { timeout: 900_000 });
+  log(`${finished}: reached`);
+  await page.screenshot({ path: `test-results/playthrough-end-${chapters.length}.png` });
   expect(problems).toEqual([]);
+}
+
+// At 4x speed this takes many minutes, so it only runs with `npm run test:playthrough`. The second
+// half starts from the save that the first one would end with, so that both can run at the same time.
+test('a game with the mouse, from the start to the end of stage 6 @slow', async ({ page }) => {
+  test.setTimeout(30 * 60_000);
+  const view = { width: 1600, height: 1000, centre: { x: 128.5, y: 127 } };
+  await playWithMouse(page, TO_RESONANCE, view, 'Exhumation');
+});
+
+test('a game with the mouse, from stage 7 to the end of the last stage @slow', async ({
+  context,
+}) => {
+  test.setTimeout(30 * 60_000);
+  await prepare(context, [stage4(100, 'auto-1', RESONANCE)]);
+  const view = { width: 1600, height: 1400, centre: { x: 145.5, y: 158 } };
+  await playWithMouse(await context.newPage(), AFTER_RESONANCE, view, 'not satisfied');
 });

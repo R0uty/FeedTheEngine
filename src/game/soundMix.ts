@@ -9,6 +9,8 @@ export const SOUND_OF: Partial<Record<BuildingType, LoopName>> = {
   arc_furnace: 'arc',
   deep_extractor: 'bore',
   generator: 'turbine',
+  soul_forge: 'press',
+  infernal_generator: 'rotor',
 };
 
 /** How loud a kind of machine is when `count` of them work in view, from 0 to 1. */

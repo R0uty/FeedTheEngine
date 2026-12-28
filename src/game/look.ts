@@ -1,6 +1,13 @@
-import { BUILDINGS, STORAGE_CAPACITY } from '../data/buildings';
+import { STORAGE_CAPACITY } from '../data/buildings';
+import { powerNeed } from '../data/power';
 import { RECIPES } from '../data/recipes';
-import { isMachineType, type Located, type Rotation, type Tile } from '../shared/building';
+import {
+  isGeneratorType,
+  isMachineType,
+  type Located,
+  type Rotation,
+  type Tile,
+} from '../shared/building';
 import type { Building } from '../simulation/simulation';
 import { ahead, outputPort } from '../world/ports';
 
@@ -24,6 +31,7 @@ const FRAMES = {
   assembler: 16,
   arc_furnace: 6,
   deep_extractor: 12,
+  soul_forge: 8,
 } as const;
 const GENERATOR_FRAMES = 6;
 const BELT_FRAMES = 16;
@@ -56,11 +64,18 @@ export function beltShape(belt: Located, buildingAt: BuildingAt): number {
 }
 
 export function isWorking(building: Building, source: Source): boolean {
-  if (building.type === 'generator') return source.isDelivering(building.id);
+  if (isGeneratorType(building.type)) return source.isDelivering(building.id);
   if (!isMachineType(building.type) || !('crafting' in building)) return false;
-  const powered =
-    BUILDINGS[building.type].machine?.powerKW === 0 || source.powerOf(building.id) > 0;
+  const { type, recipeId } = building;
+  const powered = powerNeed({ type, recipeId }).kW === 0 || source.powerOf(building.id) > 0;
   return building.enabled && building.crafting && powered;
+}
+
+/** What burns or shines in a building decides the colour of its light. */
+export function lightOf(building: Building): 'fire' | 'pale' | 'infernal' {
+  if (building.type === 'infernal_generator') return 'infernal';
+  if (building.type !== 'soul_forge') return 'fire';
+  return powerNeed(building).kind === 'infernal' ? 'infernal' : 'pale';
 }
 
 /** How a building looks when nothing happens. Also for previews. */
@@ -73,6 +88,7 @@ export function stillFrame(building: Located, buildingAt: BuildingAt): string {
       return `splitter-${rotation}`;
     case 'junction':
     case 'power_pole':
+    case 'infernal_pole':
     case 'core':
       return type;
     case 'storage':
@@ -103,11 +119,13 @@ export function frameOf(building: Building, source: Source, time: number, shape 
     case 'engine':
       return `engine-${building.stage}`;
     case 'generator':
+    case 'infernal_generator':
       return isWorking(building, source)
-        ? `generator-${Math.floor(time / 1.5) % GENERATOR_FRAMES}`
-        : 'generator-still';
+        ? `${building.type}-${Math.floor(time / 1.5) % GENERATOR_FRAMES}`
+        : `${building.type}-still`;
     case 'junction':
     case 'power_pole':
+    case 'infernal_pole':
     case 'core':
       return building.type;
   }
@@ -116,6 +134,10 @@ export function frameOf(building: Building, source: Source, time: number, shape 
   if (building.type === 'furnace' || building.type === 'arc_furnace')
     // Neighbours do not flicker together.
     return `${building.type}-${Math.floor(time / 2 + building.id * 1.7) % frames}`;
+  if (building.type === 'soul_forge') {
+    const { kind } = powerNeed(building);
+    return `soul_forge-${kind}-${Math.floor(time / 2 + building.id * 1.7) % frames}`;
+  }
   const recipe = building.recipeId === null ? undefined : RECIPES[building.recipeId];
   const done = recipe ? building.progress / (recipe.ticks * FULL) : 0;
   const rounds = recipe ? Math.max(1, Math.round(recipe.ticks / TICKS_PER_SECOND)) : 1;

@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { BUILDING_TYPES, type BuildingType } from '../shared/building';
+import {
+  BUILDING_TYPES,
+  POWER_KINDS,
+  type BuildingType,
+  type GeneratorType,
+  type PoleType,
+} from '../shared/building';
 import { ITEM_IDS, type ItemCounts } from '../shared/items';
 
 const row = z.number().int().nonnegative();
@@ -21,10 +27,18 @@ const buildingSchema = z.strictObject({
     .strictObject({
       /** What decides the recipe. */
       recipeFrom: z.enum(['deposit', 'first_item', 'player']),
-      /** Drawn while crafting. */
+      /** Normal power drawn while crafting, unless the recipe says otherwise. */
       powerKW: z.number().int().nonnegative(),
     })
     .optional(),
+  generator: z
+    .strictObject({
+      kind: z.enum(POWER_KINDS),
+      powerKW: z.number().int().positive(),
+      fuels: z.array(z.enum(ITEM_IDS)).min(1),
+    })
+    .optional(),
+  pole: z.strictObject({ kind: z.enum(POWER_KINDS) }).optional(),
 });
 
 export type BuildingDefinition = z.infer<typeof buildingSchema>;
@@ -113,13 +127,23 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
     },
     deep_extractor: {
       name: 'Deep Extractor',
-      description: 'Drills for Crystal, far from the Engine. All nine tiles must cover it.',
+      description: 'Drills for what lies deep, far from the Engine. All nine tiles must cover it.',
       category: 'production',
       size: 3,
       placement: 'deposit',
       ports: { inputs: [], output: 1 },
       cost: { steel: 20, cog: 20, relay: 10 },
       machine: { recipeFrom: 'deposit', powerKW: 300 },
+    },
+    soul_forge: {
+      name: 'Soul Forge',
+      description: 'Processes Soul Essence. The recipe decides which kind of power it needs.',
+      category: 'production',
+      size: 3,
+      placement: 'ground',
+      ports: { inputs: [0, 2], output: 1 },
+      cost: { steel: 30, resonator: 20 },
+      machine: { recipeFrom: 'player', powerKW: 300 },
     },
     generator: {
       name: 'Generator',
@@ -129,6 +153,7 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       placement: 'ground',
       ports: { inputs: [0], output: null },
       cost: { iron_plate: 20, copper_plate: 10 },
+      generator: { kind: 'normal', powerKW: 900, fuels: ['coal'] },
     },
     power_pole: {
       name: 'Power Pole',
@@ -139,6 +164,28 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       placement: 'ground',
       ports: NO_PORTS,
       cost: { iron_plate: 1, copper_plate: 1 },
+      pole: { kind: 'normal' },
+    },
+    infernal_generator: {
+      name: 'Infernal Generator',
+      description: 'Burns Refined Essence for up to 3600 kW of infernal power.',
+      category: 'power',
+      size: 3,
+      placement: 'ground',
+      ports: { inputs: [0, 2], output: null },
+      cost: { steel: 40, resonator: 20 },
+      generator: { kind: 'infernal', powerKW: 3600, fuels: ['refined_essence'] },
+    },
+    infernal_pole: {
+      name: 'Infernal Pole',
+      description:
+        'Carries infernal power only. Links up to 7 tiles away and serves the 5 x 5 around it.',
+      category: 'power',
+      size: 1,
+      placement: 'ground',
+      ports: NO_PORTS,
+      cost: { steel: 1 },
+      pole: { kind: 'infernal' },
     },
     engine: {
       name: 'The Engine',
@@ -163,7 +210,18 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
 /** What the Core holds in a new game. */
 export const STARTING_STOCK: Readonly<ItemCounts> = { iron_plate: 100, stone: 50 };
 export const STORAGE_CAPACITY = 200;
-export const GENERATOR_KW = 900;
+
+export function generatorOf(type: GeneratorType): NonNullable<BuildingDefinition['generator']> {
+  const { generator } = BUILDINGS[type];
+  if (!generator) throw new Error(`${type} is not a generator`);
+  return generator;
+}
+
+export function poleKind(type: PoleType): NonNullable<BuildingDefinition['pole']>['kind'] {
+  const { pole } = BUILDINGS[type];
+  if (!pole) throw new Error(`${type} is not a pole`);
+  return pole.kind;
+}
 /** Along each axis, in tiles. */
 export const POLE_RANGE = 7;
 /** A pole serves what touches the tiles up to this far away: 2 makes 5 x 5. */

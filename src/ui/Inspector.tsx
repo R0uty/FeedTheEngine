@@ -2,7 +2,13 @@ import type { ReactNode } from 'react';
 import { BUILDINGS } from '../data/buildings';
 import { isRecipeOpen, recipeOpenedBy } from '../data/progression';
 import { RECIPES, recipesOf } from '../data/recipes';
-import { isMachineType, type PlacedBuilding, type Rotation } from '../shared/building';
+import { ITEMS } from '../data/resources';
+import {
+  isMachineType,
+  type BuildingType,
+  type PlacedBuilding,
+  type Rotation,
+} from '../shared/building';
 import type { ConveyorStatus, Inspection, MachineStatus, PowerSummary } from '../shared/hud';
 import type { ToolControls } from '../shared/tools';
 import { Button } from './Button';
@@ -39,38 +45,46 @@ export function Inspector({ tools }: { tools: ToolControls }) {
   const { name, description } = BUILDINGS[selected.type];
 
   return (
-    <aside
-      aria-label="Selected building"
-      className="pointer-events-auto absolute top-16 right-2 w-56 border border-bronze/50 bg-iron/95 p-2"
-    >
-      <h2 className="font-semibold">{name}</h2>
-      <p className="mt-1 text-bone/70">{description}</p>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
-        <Row label="Position">
-          <span data-testid="position">
-            {selected.x}, {selected.y}
-          </span>
-        </Row>
-        {BUILDINGS[selected.type].category !== 'landmark' && (
-          <Row label="Facing">
-            <span data-testid="facing">{FACING[selected.rotation]}</span>
+    // Below the bars, however many lines they take.
+    <div className="relative">
+      <aside
+        aria-label="Selected building"
+        className="pointer-events-auto absolute top-2 right-2 w-56 border border-bronze/50 bg-iron/95 p-2"
+      >
+        <h2 className="font-semibold">{name}</h2>
+        <p className="mt-1 text-bone/70">{description}</p>
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
+          <Row label="Position">
+            <span data-testid="position">
+              {selected.x}, {selected.y}
+            </span>
           </Row>
+          {BUILDINGS[selected.type].category !== 'landmark' && (
+            <Row label="Facing">
+              <span data-testid="facing">{FACING[selected.rotation]}</span>
+            </Row>
+          )}
+          {inspection?.id === selected.id && (
+            <Details type={selected.type} inspection={inspection} />
+          )}
+        </dl>
+        {inspection?.id === selected.id && inspection.kind === 'machine' && (
+          <RecipeChoice selected={selected} current={inspection.recipeId} tools={tools} />
         )}
-        {inspection?.id === selected.id && <Details inspection={inspection} />}
-      </dl>
-      {inspection?.id === selected.id && inspection.kind === 'machine' && (
-        <RecipeChoice selected={selected} current={inspection.recipeId} tools={tools} />
-      )}
-      {inspection?.kind === 'machine' && (
-        <Button className="mt-2" onClick={() => tools.toggleSelectedMachine()}>
-          {inspection.status === 'disabled' ? 'Switch on' : 'Switch off'}
-        </Button>
-      )}
-    </aside>
+        {inspection?.kind === 'machine' && (
+          <Button className="mt-2" onClick={() => tools.toggleSelectedMachine()}>
+            {inspection.status === 'disabled' ? 'Switch on' : 'Switch off'}
+          </Button>
+        )}
+      </aside>
+    </div>
   );
 }
 
-function Details({ inspection }: { inspection: Inspection }) {
+const fuelNames = (type: BuildingType) =>
+  (BUILDINGS[type].generator?.fuels ?? []).map((item) => ITEMS[item].name).join(' or ');
+
+function Details({ type, inspection }: { type: BuildingType; inspection: Inspection }) {
   switch (inspection.kind) {
     case 'engine':
       return null;
@@ -87,7 +101,7 @@ function Details({ inspection }: { inspection: Inspection }) {
         <>
           <Row label="Status">
             <span data-testid="building-status">
-              {inspection.fuelled ? 'Ready' : 'Stopped: waiting for coal'}
+              {inspection.fuelled ? 'Ready' : `Stopped: waiting for ${fuelNames(type)}`}
             </span>
           </Row>
           <Row label="Makes">up to {inspection.capacityKW} kW</Row>
@@ -123,7 +137,11 @@ function Details({ inspection }: { inspection: Inspection }) {
       return (
         <>
           <Row label="Status">
-            <span data-testid="building-status">{MACHINE_STATUS[inspection.status]}</span>
+            <span data-testid="building-status">
+              {inspection.status === 'no_power' && inspection.powerKind === 'infernal'
+                ? 'Stopped: no infernal power. It needs an Infernal Pole nearby and a fuelled Infernal Generator.'
+                : MACHINE_STATUS[inspection.status]}
+            </span>
           </Row>
           <Row label="Recipe">
             {inspection.recipeId ? RECIPES[inspection.recipeId]?.name : 'None yet'}
@@ -131,6 +149,7 @@ function Details({ inspection }: { inspection: Inspection }) {
           {inspection.powerKW > 0 && (
             <Row label="Power">
               {Math.round(inspection.power * 100)}% of {inspection.powerKW} kW
+              {inspection.powerKind === 'infernal' && ' infernal'}
             </Row>
           )}
           <Row label="Progress">

@@ -6,6 +6,8 @@ export const TECHNOLOGY_IDS = [
   'hotter_fires',
   'tighter_gears',
   'slow_burning',
+  'swifter_rites',
+  'long_vigil',
 ] as const;
 export type TechnologyId = (typeof TECHNOLOGY_IDS)[number];
 

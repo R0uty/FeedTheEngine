@@ -4,6 +4,7 @@ import {
   DEPOSIT_RESOURCES,
   type BasicDeposit,
   type DepositResource,
+  type DistantDeposit,
 } from '../data/resources';
 import type { Tile } from '../shared/building';
 import { hash, hashUnit, valueNoise } from './noise';
@@ -19,8 +20,8 @@ export interface WorldMap {
   readonly coreSite: Tile;
   /** Middle of the deposit of each resource that lies near the Engine. */
   readonly startDeposits: Readonly<Record<BasicDeposit, Tile>>;
-  /** Middle of the two deposits of Crystal, far from the Engine on opposite sides. */
-  readonly distantDeposits: readonly Tile[];
+  /** Middle of the two deposits of each other resource, far from the Engine on opposite sides. */
+  readonly distantDeposits: Readonly<Record<DistantDeposit, readonly Tile[]>>;
   /** `null` outside the map. */
   terrainAt(x: number, y: number): Terrain | null;
   depositAt(x: number, y: number): DepositResource | null;
@@ -52,12 +53,13 @@ const CORE_SIZE = 4;
 const CELL = 32;
 const DEPOSIT_CHANCE = 0.6;
 
-const CRYSTAL = DEPOSIT_RESOURCES.indexOf('crystal');
 /** Holds four Deep Extractors. */
-const CRYSTAL_RADIUS = 6;
-/** How far the middle of a Crystal deposit is from the centre. */
-const CRYSTAL_NEAR = 44;
-const CRYSTAL_FAR = 56;
+const DISTANT_RADIUS = 6;
+/** How far the middle of a deposit is from the centre. */
+const DISTANCES: Readonly<Record<DistantDeposit, { near: number; far: number }>> = {
+  crystal: { near: 44, far: 56 },
+  soul_essence: { near: 64, far: 84 },
+};
 
 /** A different sub-seed for each use, so that the patterns are unrelated. */
 const Salt = {
@@ -71,6 +73,7 @@ const Salt = {
   y: 8,
   radius: 9,
   crystal: 10,
+  soul_essence: 11,
 };
 
 export function generateWorld(seed: number): WorldMap {
@@ -133,9 +136,16 @@ export function generateWorld(seed: number): WorldMap {
     }
   }
 
-  // Last, and only where nothing lies: maps from before there was Crystal stay as they were.
-  const distantDeposits = crystalSites(terrain, deposits, salted(Salt.crystal));
-  for (const { x, y } of distantDeposits) addDeposit(x, y, CRYSTAL_RADIUS, CRYSTAL);
+  // Last, in the order they came into the game, and only where nothing lies: older maps stay as
+  // they were.
+  const addDistant = (resource: DistantDeposit) => {
+    const sites = distantSites(terrain, deposits, salted(Salt[resource]), DISTANCES[resource]);
+    for (const { x, y } of sites)
+      addDeposit(x, y, DISTANT_RADIUS, DEPOSIT_RESOURCES.indexOf(resource));
+    return sites;
+  };
+  const crystal = addDistant('crystal');
+  const distantDeposits = { crystal, soul_essence: addDistant('soul_essence') };
 
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < SIZE && y < SIZE;
   return {
@@ -151,21 +161,26 @@ export function generateWorld(seed: number): WorldMap {
 }
 
 /** Two places on opposite sides, on free ground that can be reached over land. */
-function crystalSites(terrain: Uint8Array, deposits: Uint8Array, seed: number): Tile[] {
+function distantSites(
+  terrain: Uint8Array,
+  deposits: Uint8Array,
+  seed: number,
+  { near, far }: { near: number; far: number },
+): Tile[] {
   const reachable = landFromCentre(terrain);
   const isFree = (centreX: number, centreY: number) => {
     // One tile more, so that it never touches another deposit.
-    const reach = CRYSTAL_RADIUS + 1;
+    const reach = DISTANT_RADIUS + 1;
     for (let y = centreY - reach; y <= centreY + reach; y++)
       for (let x = centreX - reach; x <= centreX + reach; x++)
         if (!reachable[y * SIZE + x] || deposits[y * SIZE + x]) return false;
     return true;
   };
   const places: Tile[] = [];
-  for (let y = CENTRE - CRYSTAL_FAR; y <= CENTRE + CRYSTAL_FAR; y++) {
-    for (let x = CENTRE - CRYSTAL_FAR; x <= CENTRE + CRYSTAL_FAR; x++) {
+  for (let y = CENTRE - far; y <= CENTRE + far; y++) {
+    for (let x = CENTRE - far; x <= CENTRE + far; x++) {
       const distance2 = (x - CENTRE) ** 2 + (y - CENTRE) ** 2;
-      if (distance2 < CRYSTAL_NEAR ** 2 || distance2 > CRYSTAL_FAR ** 2) continue;
+      if (distance2 < near ** 2 || distance2 > far ** 2) continue;
       if (isFree(x, y)) places.push({ x, y });
     }
   }
@@ -176,7 +191,7 @@ function crystalSites(terrain: Uint8Array, deposits: Uint8Array, seed: number): 
     const second = opposite[hash(seed, 1, 0) % opposite.length];
     if (second) return [first, second];
   }
-  throw new Error('The map has no place for Crystal');
+  throw new Error('The map has no place for a distant deposit');
 }
 
 /** More than 120 degrees apart, seen from the centre. In integers, so equal in every browser. */

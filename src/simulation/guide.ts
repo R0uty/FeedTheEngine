@@ -1,19 +1,34 @@
-import { BUILDINGS, POLE_RANGE } from '../data/buildings';
+import { BUILDINGS, generatorOf, POLE_RANGE, poleKind } from '../data/buildings';
+import { powerNeed } from '../data/power';
 import { ENGINE_STAGES } from '../data/engine';
 import { isRecipeOpen, speedPercent, type Progress } from '../data/progression';
 import { RECIPES } from '../data/recipes';
-import { ITEMS } from '../data/resources';
 import { TECHNOLOGIES } from '../data/technologies';
-import { isMachineType, type BuildingType, type Tile } from '../shared/building';
+import {
+  GENERATOR_TYPES,
+  isMachineType,
+  POLE_TYPES,
+  POWER_KINDS,
+  type BuildingType,
+  type PowerKind,
+  type Tile,
+} from '../shared/building';
+import type { PowerSummary } from '../shared/hud';
 import { DIRECTIONS, type GuideStep } from '../shared/guide';
-import { ITEM_IDS, itemEntries, type ItemId } from '../shared/items';
+import { itemEntries, type ItemId } from '../shared/items';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { WorldMap } from '../world/generateWorld';
 import { ahead } from '../world/ports';
 import { engineRoomFor } from './engine';
-import { powerNeed } from './power';
 import type { LastMinute } from './rates';
-import type { BuildingState, CoreState, EngineState, MachineState, State } from './state';
+import type {
+  BuildingState,
+  CoreState,
+  EngineState,
+  GeneratorState,
+  MachineState,
+  State,
+} from './state';
 
 /** Below this many, the Core is running low on what conveyors are made of. */
 const LOW = 30;
@@ -35,7 +50,7 @@ export interface GuideView {
   core: Readonly<CoreState>;
   progress: Progress;
   insight: number;
-  shortage: boolean;
+  power: Readonly<Record<PowerKind, PowerSummary | null>>;
   /** `null` before a whole minute was seen, for example after loading. */
   lastMinute(item: ItemId): LastMinute | null;
   powerOf(id: number): number;
@@ -93,7 +108,8 @@ export function nextStep(view: GuideView): GuideStep {
     if (have < LOW && made(state, item) > 0 && !chain.arrives(item, isCore))
       return { kind: 'supply', item, have, needed: LOW, building: 'conveyor' };
   }
-  if (view.shortage) return { kind: 'more_power' };
+  const short = POWER_KINDS.find((kind) => view.power[kind]?.shortage);
+  if (short) return { kind: 'more_power', building: generatorFor(short) };
   for (const [item] of wanted) {
     const fed = view.lastMinute(item)?.fed;
     const slow = fed !== undefined && engineRoomFor(engine, item) > fed * PATIENCE;
@@ -106,6 +122,11 @@ export function nextStep(view: GuideView): GuideStep {
 
 const made = ({ statistics }: Readonly<State>, item: ItemId) =>
   (statistics.extracted[item] ?? 0) + (statistics.crafted[item] ?? 0);
+
+const generatorFor = (kind: PowerKind) =>
+  GENERATOR_TYPES.find((type) => generatorOf(type).kind === kind) ?? GENERATOR_TYPES[0];
+const poleFor = (kind: PowerKind) =>
+  POLE_TYPES.find((type) => poleKind(type) === kind) ?? POLE_TYPES[0];
 
 /** What stands still at the Engine, although something it wants is right behind. */
 function blockedBy({ state, engine, buildingAt }: GuideView): ItemId | null {
@@ -141,7 +162,9 @@ class Chain {
 
   /** Bringing an item somewhere, or waiting for it if a conveyor stands. */
   lead(item: ItemId, to: BuildingType, where: Where): GuideStep {
-    return { kind: this.arrives(item, where) ? 'on_the_way' : 'lead', item, to };
+    return this.arrives(item, where)
+      ? { kind: 'on_the_way', item, to }
+      : { kind: 'lead', item, to };
   }
 
   /** What a machine without a recipe needs to make the item, or `null` if there is none. */
@@ -189,7 +212,8 @@ class Chain {
     );
     const [first] = maker;
     if (!first) return this.#idle(recipeId) ?? this.build(recipe.machine, item);
-    if (powerNeed(first) > 0 && !maker.some(({ id }) => powerOf(id) > 0)) return this.#power(first);
+    if (powerNeed(first).kW > 0 && !maker.some(({ id }) => powerOf(id) > 0))
+      return this.#power(first);
     if (made(state, item) > 0) return waiting;
     const missing = inputs.find((input) => !first.crafting && !first.input[input]);
     return missing
@@ -264,13 +288,9 @@ class Chain {
       const step = this.#open.has(part) ? { kind: 'recycle' as const, building } : this.make(part);
       if (step) return step;
       return made(state, part) > 0
-        ? {
-            kind: this.arrives(part, isCore) ? 'collect' : 'supply',
-            item: part,
-            have,
-            needed,
-            building,
-          }
+        ? this.arrives(part, isCore)
+          ? { kind: 'collect', item: part, have, needed, building }
+          : { kind: 'supply', item: part, have, needed, building }
         : { kind: 'recycle', building };
     }
     return null;
@@ -279,7 +299,8 @@ class Chain {
   #way(from: Tile, item: ItemId) {
     const { startDeposits, distantDeposits } = this.#view.world;
     const near = Object.entries(startDeposits).find(([resource]) => resource === item)?.[1];
-    const site = near ?? distantDeposits[0] ?? from;
+    const far = Object.entries(distantDeposits).find(([resource]) => resource === item)?.[1][0];
+    const site = near ?? far ?? from;
     const [dx, dy] = [site.x - from.x, site.y - from.y];
     const eighth = Math.round((Math.atan2(dy, dx) * 4) / Math.PI);
     return {
@@ -289,15 +310,19 @@ class Chain {
   }
 
   #power(machine: Readonly<MachineState>): GuideStep {
-    const generators = this.#view.state.buildings.filter((entry) => entry.type === 'generator');
-    if (generators.length === 0) return this.build('generator', null);
+    const power = powerNeed(machine).kind;
+    const type = generatorFor(power);
+    const generators = this.#view.state.buildings.filter(
+      (entry): entry is GeneratorState => entry.type === type,
+    );
+    if (generators.length === 0) return this.build(type, null);
     if (generators.some(({ energy, fuel }) => energy > 0 || itemEntries(fuel).length > 0)) {
       const far = ({ x, y }: Tile) => Math.max(Math.abs(x - machine.x), Math.abs(y - machine.y));
       const poles = Math.ceil(Math.min(...generators.map(far)) / POLE_RANGE) + 1;
-      return this.#pay('power_pole', poles) ?? { kind: 'connect', building: machine.type };
+      return this.#pay(poleFor(power), poles) ?? { kind: 'connect', building: machine.type, power };
     }
-    const fuel = ITEM_IDS.find((item) => ITEMS[item].fuelKJ !== undefined);
+    const [fuel] = generatorOf(type).fuels;
     if (!fuel) throw new Error('Nothing burns');
-    return this.make(fuel) ?? this.lead(fuel, 'generator', ({ type }) => type === 'generator');
+    return this.make(fuel) ?? this.lead(fuel, type, (building) => building.type === type);
   }
 }

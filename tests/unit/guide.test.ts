@@ -1,9 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { BUILDINGS, POLE_RANGE } from '../../src/data/buildings';
+import { powerNeed } from '../../src/data/power';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { RECIPES } from '../../src/data/recipes';
 import { TECHNOLOGIES } from '../../src/data/technologies';
-import { isBuildableType, type BuildableType, type Tile } from '../../src/shared/building';
+import {
+  isBuildableType,
+  isGeneratorType,
+  isMachineType,
+  type BuildableType,
+  type PowerKind,
+  type Tile,
+} from '../../src/shared/building';
 import type { GuideStep } from '../../src/shared/guide';
 import { addItems, itemEntries, type ItemId } from '../../src/shared/items';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
@@ -237,7 +245,7 @@ class ObedientPlayer {
         this.#lines.get(step.item)?.delete('core');
         break;
       case 'connect':
-        this.#wire(step.building);
+        this.#wire(step.building, step.power);
         break;
       case 'research': {
         const id = TECHNOLOGY_IDS.find(
@@ -268,12 +276,13 @@ class ObedientPlayer {
             recipeId: recipeId ?? '',
           });
         }
-        if (needs?.powerKW) this.#wire(building);
+        if (needs?.powerKW && added && 'recipeId' in added && isMachineType(added.type))
+          this.#wire(building, powerNeed({ type: added.type, recipeId: added.recipeId }).kind);
         break;
       }
       case 'more_power':
-        this.#place('generator', this.#freeGround());
-        this.#wire('generator');
+        this.#place(step.building, this.#freeGround());
+        this.#wire(step.building, BUILDINGS[step.building].generator?.kind ?? 'normal');
         break;
       case 'recycle':
       case 'blocked':
@@ -315,8 +324,8 @@ class ObedientPlayer {
   #extract(building: string, item: ItemId): void {
     const type = building as BuildableType;
     const { world } = this.simulation;
-    for (let y = 60; y < 200; y++)
-      for (let x = 60; x < 200; x++) {
+    for (let y = 30; y < 226; y++)
+      for (let x = 30; x < 226; x++) {
         const placement = { type, x, y, rotation: 0 } as const;
         if (world.depositAt(x, y) !== item) continue;
         if (!this.simulation.checkPlacements([placement]).ok) continue;
@@ -327,16 +336,17 @@ class ObedientPlayer {
   }
 
   /** Poles from a generator to every building of the type. The Core pays, as for anyone. */
-  #wire(type: string): void {
+  #wire(type: string, power: PowerKind): void {
     const { buildings } = this.simulation.state;
-    const generator = buildings.find((b) => b.type === 'generator');
+    const generator = buildings.find((b) => BUILDINGS[b.type].generator?.kind === power);
+    const pole = power === 'infernal' ? 'infernal_pole' : 'power_pole';
     const target = buildings.findLast((b) => b.type === type);
     if (!generator || !target) throw new Error('Nothing to connect');
     let [x, y] = [generator.x - 1, generator.y - 1];
     const [toX, toY] = [target.x - 1, target.y - 1];
     for (;;) {
       if (!this.simulation.buildingAt(x, y))
-        build(this.simulation, { type: 'power_pole', x, y, rotation: 0 });
+        build(this.simulation, { type: pole, x, y, rotation: 0 });
       if (x === toX && y === toY) return;
       const step = (from: number, to: number) =>
         from + Math.sign(to - from) * Math.min(Math.abs(to - from), POLE_RANGE);
@@ -373,7 +383,8 @@ class ObedientPlayer {
         addItems(state.statistics.delivered, item, 1);
         return true;
       }
-      if (target.type === 'generator') {
+      if (isGeneratorType(target.type) && 'fuel' in target) {
+        if (!BUILDINGS[target.type].generator?.fuels.includes(item)) continue;
         if ((target.fuel[item] ?? 0) >= 2) continue;
         addItems(target.fuel, item, 1);
         return true;
@@ -424,7 +435,7 @@ test('someone who does only what the guide says completes every stage', () => {
   // Slower than someone who plans ahead, but within an evening.
   expect(player.simulation.state.tick / 1200).toBeLessThan(90);
   const built = new Set(player.simulation.state.buildings.map(({ type }) => type));
-  for (const type of ['assembler', 'arc_furnace', 'deep_extractor'] as const)
+  for (const type of ['arc_furnace', 'deep_extractor', 'soul_forge', 'infernal_pole'] as const)
     expect(built).toContain(type);
   // Every step can be put into words.
   const texts = player.steps.map((step) => guideText(step, player.simulation.progress));

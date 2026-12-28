@@ -1,10 +1,11 @@
-import { GENERATOR_KW, STORAGE_CAPACITY } from '../data/buildings';
+import { generatorOf, STORAGE_CAPACITY } from '../data/buildings';
 import type { ConveyorStatus, Inspection, ItemCount } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import { contentsOf } from './contents';
 import { TILE_LENGTH, wants, type LogisticsNetwork } from './logistics';
 import { machineStatus, recipeOf } from './machines';
-import { FULL, powerNeed, type PowerGrid } from './power';
+import { powerNeed } from '../data/power';
+import { FULL, type PowerGrid } from './power';
 import type { BuildingState } from './state';
 
 export const toList = (counts: Readonly<ItemCounts>): ItemCount[] =>
@@ -45,26 +46,31 @@ export function inspectBuilding(
         capacity: STORAGE_CAPACITY,
       };
     case 'generator':
+    case 'infernal_generator':
       return {
         kind: 'generator',
         id,
         fuelled: building.energy > 0 || itemEntries(building.fuel).length > 0,
-        capacityKW: GENERATOR_KW,
+        capacityKW: generatorOf(building.type).powerKW,
         fuel: toList(building.fuel),
-        network: grid.summaryOf(id),
+        network: grid.summaryOf(building),
       };
     case 'power_pole':
-      return { kind: 'pole', id, network: grid.summaryOf(id) };
+    case 'infernal_pole':
+      return { kind: 'pole', id, network: grid.summaryOf(building) };
     default: {
       const recipe = recipeOf(building);
+      const need = powerNeed(building);
+      const satisfaction = grid.satisfaction(building);
       return {
         kind: 'machine',
         id,
-        status: machineStatus(building, grid.satisfaction(id)),
+        status: machineStatus(building, satisfaction),
         recipeId: building.recipeId,
         progress: recipe ? Math.min(1, building.progress / (recipe.ticks * FULL)) : 0,
-        powerKW: powerNeed(building),
-        power: grid.satisfaction(id) / FULL,
+        powerKind: need.kind,
+        powerKW: need.kW,
+        power: satisfaction / FULL,
         input: toList(building.input),
         output: toList(building.output),
       };

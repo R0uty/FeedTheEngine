@@ -9,7 +9,7 @@ import {
 } from '../data/progression';
 import { extractionRecipe, RECIPES } from '../data/recipes';
 import { TECHNOLOGIES } from '../data/technologies';
-import { isMachineType, MACHINE_TYPES, type Placement, type Tile } from '../shared/building';
+import { isMachineType, MACHINE_TYPES, type Placement, type PowerKind } from '../shared/building';
 import type { EngineProgress, Inspection, ItemCount, ItemRate, PowerSummary } from '../shared/hud';
 import type { GuideStep } from '../shared/guide';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
@@ -22,7 +22,7 @@ import { nextStep } from './guide';
 import { inspectBuilding, toList } from './inspect';
 import { LogisticsNetwork } from './logistics';
 import { stepMachine } from './machines';
-import { PowerGrid } from './power';
+import { PowerGrid, type PowerLine } from './power';
 import { RateMeter } from './rates';
 import type { BuildingState, CoreState, EngineState, MachineState, State } from './state';
 
@@ -124,7 +124,7 @@ export class Simulation {
       core: this.#core,
       progress: this.progress,
       insight: this.insight,
-      shortage: this.power?.shortage ?? false,
+      power: this.power,
       lastMinute: (item) => this.#meter.lastMinute(item),
       powerOf: (id) => this.powerOf(id),
       buildingAt: (x, y) => this.#at(x, y),
@@ -142,9 +142,9 @@ export class Simulation {
     return this.#meter.rates;
   }
 
-  /** All power networks together, or `null` while there is none. */
-  get power(): PowerSummary | null {
-    return this.#grid.summary;
+  /** All networks of a kind together, or `null` while there is none. */
+  get power(): Record<PowerKind, PowerSummary | null> {
+    return { normal: this.#grid.summary('normal'), infernal: this.#grid.summary('infernal') };
   }
 
   /** Whether a generator burns fuel now. It rests while nobody needs its power. */
@@ -154,11 +154,12 @@ export class Simulation {
 
   /** How well a building is supplied with power, from 0 to 1000. 0 without a network. */
   powerOf(id: number): number {
-    return this.#grid.satisfaction(id);
+    const building = this.#byId.get(id);
+    return building ? this.#grid.satisfaction(building) : 0;
   }
 
   /** Pairs of connected poles. */
-  get powerLines(): readonly (readonly [Tile, Tile])[] {
+  get powerLines(): readonly DeepReadonly<PowerLine>[] {
     return this.#grid.lines;
   }
 
@@ -185,7 +186,10 @@ export class Simulation {
       this.world,
       this.buildingAt,
       this.#core.stock,
-      (type) => isBuildingOpen(type, progress),
+      {
+        building: (type) => isBuildingOpen(type, progress),
+        recipe: (recipeId) => isRecipeOpen(recipeId, progress),
+      },
       placements,
     );
   }
@@ -238,7 +242,7 @@ export class Simulation {
     this.#power ??= new PowerGrid(
       this.#state.buildings,
       (x, y) => this.#at(x, y),
-      () => fuelPercent(this.progress),
+      (item) => fuelPercent(item, this.progress),
     );
     return this.#power;
   }
@@ -329,8 +333,10 @@ export class Simulation {
       case 'storage':
         return { ...base, type, items: [] };
       case 'generator':
+      case 'infernal_generator':
         return { ...base, type, fuel: {}, energy: 0 };
       case 'power_pole':
+      case 'infernal_pole':
         return { ...base, type };
       default: {
         const deposit =

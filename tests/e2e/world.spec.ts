@@ -96,10 +96,10 @@ test('the highlight is right at the edges of the map', async ({ page }) => {
       await page.mouse.up({ button: 'middle' });
     }
   };
-  await dragTo([100, 100], [1180, 620]);
+  await dragTo([100, 100], [1180, 580]);
   await expectHighlightUnderPointer(page, 0.25, 100, 100);
-  await dragTo([1180, 620], [100, 100]);
-  await expectHighlightUnderPointer(page, 0.25, 1180, 620);
+  await dragTo([1180, 580], [100, 100]);
+  await expectHighlightUnderPointer(page, 0.25, 1180, 580);
   // Beyond the last tile there is nothing to highlight.
   await leaveWorld(page);
   const without = await photo(page);

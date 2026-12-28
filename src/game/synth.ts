@@ -11,6 +11,8 @@ export const LOOPS = [
   'arc',
   'turbine',
   'bore',
+  'press',
+  'rotor',
   'engine-0',
   'engine-1',
   'engine-2',
@@ -18,6 +20,9 @@ export const LOOPS = [
   'engine-4',
   'engine-5',
   'engine-6',
+  'engine-7',
+  'engine-8',
+  'engine-9',
 ] as const;
 export type LoopName = (typeof LOOPS)[number];
 
@@ -109,7 +114,8 @@ function strike(
 /** A heartbeat of iron: slow and faint when cold, faster and with more voices at each stage. */
 function engine(stage: number): Float32Array {
   const seconds = 6;
-  const beats = [2, 3, 4, 5, 6, 7, 8][stage] ?? 2;
+  // From one in three seconds to almost two a second.
+  const beats = 2 + stage;
   const pulse = silence(seconds);
   for (let i = 0; i < beats; i++) {
     const at = (i * seconds) / beats;
@@ -127,7 +133,10 @@ function engine(stage: number): Float32Array {
       [stage >= 3 ? 0.07 * (stage - 2) : 0, fifth],
       [stage * 0.32, furnace],
       // The Crystal sings.
-      [stage >= 5 ? 0.02 * (stage - 4) : 0, tone(seconds, 660, [1, 0, 0.35])],
+      [stage >= 5 ? 0.02 * Math.min(stage - 4, 2) : 0, tone(seconds, 660, [1, 0, 0.35])],
+      // Below it, two low voices that do not quite agree.
+      [stage >= 7 ? 0.03 * (stage - 6) : 0, tone(seconds, 110, [1, 0.3, 0.2])],
+      [stage >= 7 ? 0.03 * (stage - 6) : 0, tone(seconds, 110.7, [1, 0.3, 0.2])],
     ),
   );
 }
@@ -198,6 +207,21 @@ function loop(name: LoopName): Float32Array {
       const ringing = silence(4);
       for (let i = 0; i < 4; i++) strike(ringing, i, 1240, 0.12, 0.12, [1, 1.51, 2.3]);
       return scaled(together([1, grind], [0.14, tone(4, 34, [1, 0.7, 0.5, 0.2])], [0.5, ringing]));
+    }
+    case 'press': {
+      // The lid comes down once in a while, and what is under it breathes out.
+      const breath = band(hiss(4, 81), 150, 600);
+      const sigh = each(silence(4), (t, i) => (breath[i] ?? 0) * Math.sin((Math.PI * t) / 2) ** 4);
+      const lid = silence(4);
+      for (const at of [0, 2]) strike(lid, at, 62, 1, 0.14, [1, 1.5, 2.3]);
+      return scaled(together([1, sigh], [0.9, lid], [0.08, tone(4, 58, [1, 0.5, 0.2])]));
+    }
+    case 'rotor': {
+      const air = band(hiss(3, 91), 60, 300);
+      const spin = each(silence(3), (t, i) => (air[i] ?? 0) * (0.6 + 0.4 * Math.sin(TAU * 3 * t)));
+      // A tone and its neighbour beat against each other.
+      const drone = together([1, tone(3, 41, [1, 0.6, 0.4, 0.3])], [0.8, tone(3, 43, [1, 0.6])]);
+      return scaled(together([1, spin], [0.16, drone]));
     }
     default:
       return engine(Number(name.slice(-1)));

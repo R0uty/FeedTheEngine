@@ -1,7 +1,15 @@
 import Phaser from 'phaser';
-import { BUILDINGS } from '../data/buildings';
+import { BUILDINGS, poleKind } from '../data/buildings';
 import { ENGINE_STAGES } from '../data/engine';
-import { isMachineType, isTransportType, type Located, type Tile } from '../shared/building';
+import {
+  isMachineType,
+  isPoleType,
+  isTransportType,
+  type Located,
+  type PoleType,
+  type PowerKind,
+  type Tile,
+} from '../shared/building';
 import { ahead, inputPorts, outputPort } from '../world/ports';
 import type { EngineProgress } from '../shared/hud';
 import { TILE_SIZE } from '../shared/grid';
@@ -15,7 +23,7 @@ import { glowsOf, poleTop, smokeOf, sparksOf } from './effects';
 import { GROUND_GAP, groundLayers } from './ground';
 import { ImagePool, SPRITES } from './imagePool';
 import { itemPoint } from './itemPath';
-import { beltShape, frameOf, isWorking, stillFrame } from './look';
+import { beltShape, frameOf, isWorking, lightOf, stillFrame } from './look';
 import type { LoopLevels, Sound } from './sound';
 import { distance, machineLevel, SOUND_OF } from './soundMix';
 import { startView } from './startView';
@@ -33,7 +41,7 @@ export interface WorldSource {
   itemMovement(conveyorId: number): readonly number[];
   powerOf(id: number): number;
   isDelivering(generatorId: number): boolean;
-  readonly powerLines: readonly (readonly [Tile, Tile])[];
+  readonly powerLines: readonly { kind: PowerKind; from: Tile; to: Tile }[];
 }
 
 export interface WorldSceneOptions {
@@ -77,9 +85,16 @@ const DEPTH = {
 };
 const hex = (color: string) => Phaser.Display.Color.HexStringToColor(color).color;
 const BONE = hex(COLORS.bone);
-const COPPER = hex(COLORS.copper);
+const WIRE: Readonly<Record<PowerKind, number>> = {
+  normal: hex(COLORS.copper),
+  infernal: hex(COLORS.blood),
+};
 const IRON = hex(COLORS.iron);
-const FURNACE = hex(COLORS.furnace);
+const LIGHT = {
+  fire: hex(COLORS.furnace),
+  pale: hex(COLORS.pale),
+  infernal: hex(COLORS.blood),
+};
 
 /** Ticks until a fire burns or is out. */
 const WARM_UP = 30;
@@ -305,7 +320,7 @@ export class WorldScene extends Phaser.Scene {
       for (const glow of glowsOf(type, id, time, fire, calm))
         this.#glows
           .next('glow', left + glow.x, top + glow.y)
-          .setTint(FURNACE)
+          .setTint(LIGHT[lightOf(building)])
           .setScale(glow.radius / 64)
           .setAlpha(Math.min(glow.strength, 1));
       if (smoking < MAX_SMOKE)
@@ -337,7 +352,7 @@ export class WorldScene extends Phaser.Scene {
       // Felt everywhere, but strongest close by.
       const near = engineInView ? distance(zoom) : 0.2;
       const { stage } = source.engineProgress;
-      levels[`engine-${stage}` as LoopName] = near * (0.35 + 0.1 * stage);
+      levels[`engine-${stage}` as LoopName] = near * Math.min(0.35 + 0.1 * stage, 1);
     }
     sound.setLoops(levels);
   }
@@ -358,8 +373,11 @@ export class WorldScene extends Phaser.Scene {
   }
 
   #drawWires(): void {
-    this.#wires.clear().lineStyle(4, COPPER);
-    for (const [a, b] of this.#options.source.powerLines) this.#wire(this.#wires, a, b);
+    this.#wires.clear();
+    for (const { kind, from, to } of this.#options.source.powerLines) {
+      this.#wires.lineStyle(4, WIRE[kind]);
+      this.#wire(this.#wires, from, to);
+    }
   }
 
   /** From mast to mast, hanging down a little. */
@@ -378,17 +396,17 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** What a pole serves, and which poles it would connect to. */
-  #drawReach(pole: Tile): void {
+  #drawReach(type: PoleType, pole: Tile): void {
+    const colour = WIRE[poleKind(type)];
     const [first, last] = [poleArea(pole)[0], poleArea(pole).at(-1)];
     if (!first || !last) return;
     const side = (last.x - first.x + 1) * TILE_SIZE;
     this.#overlay
-      .fillStyle(COPPER, 0.2)
+      .fillStyle(colour, 0.2)
       .fillRect(first.x * TILE_SIZE, first.y * TILE_SIZE, side, side)
-      .lineStyle(4, COPPER);
+      .lineStyle(4, colour);
     for (const other of this.#options.source.state.buildings)
-      if (other.type === 'power_pole' && polesConnect(pole, other))
-        this.#wire(this.#overlay, pole, other);
+      if (other.type === type && polesConnect(pole, other)) this.#wire(this.#overlay, pole, other);
   }
 
   #drawItems(): void {
@@ -471,11 +489,11 @@ export class WorldScene extends Phaser.Scene {
     this.#overlay.clear();
 
     const { preview, target, hovered, mode, selected } = tools;
-    if (selected?.type === 'power_pole') this.#drawReach(selected);
+    if (selected && isPoleType(selected.type)) this.#drawReach(selected.type, selected);
     if (selected) this.#outline(selected, 3);
     if (preview) {
       for (const placement of preview.placements) {
-        if (placement.type === 'power_pole') this.#drawReach(placement);
+        if (isPoleType(placement.type)) this.#drawReach(placement.type, placement);
         if (!preview.ok) this.#cross(placement);
         this.#outline(placement, 2);
       }

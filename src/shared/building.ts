@@ -5,8 +5,19 @@ export const MACHINE_TYPES = [
   'assembler',
   'arc_furnace',
   'deep_extractor',
+  'soul_forge',
 ] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
+
+/** Each has its own generators, poles and networks. */
+export const POWER_KINDS = ['normal', 'infernal'] as const;
+export type PowerKind = (typeof POWER_KINDS)[number];
+
+export const GENERATOR_TYPES = ['generator', 'infernal_generator'] as const;
+export type GeneratorType = (typeof GENERATOR_TYPES)[number];
+
+export const POLE_TYPES = ['power_pole', 'infernal_pole'] as const;
+export type PoleType = (typeof POLE_TYPES)[number];
 
 /** Buildings of one tile that carry items. They can replace each other. */
 export const TRANSPORT_TYPES = ['conveyor', 'splitter', 'junction'] as const;
@@ -25,17 +36,29 @@ export const BUILDABLE_TYPES = [
   'generator',
   'power_pole',
   'deep_extractor',
+  'soul_forge',
+  'infernal_generator',
+  'infernal_pole',
 ] as const;
 export type BuildableType = (typeof BUILDABLE_TYPES)[number];
 
 /** The key that chooses each of the buildable types. */
-export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E'] as const;
+// prettier-ignore
+export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E', 'F', 'G', 'T'] as const;
 
 export const BUILDING_TYPES = [...BUILDABLE_TYPES, 'engine', 'core'] as const;
 export type BuildingType = (typeof BUILDING_TYPES)[number];
 
 export function isMachineType(type: BuildingType): type is MachineType {
   return (MACHINE_TYPES as readonly string[]).includes(type);
+}
+
+export function isGeneratorType(type: BuildingType): type is GeneratorType {
+  return (GENERATOR_TYPES as readonly string[]).includes(type);
+}
+
+export function isPoleType(type: BuildingType): type is PoleType {
+  return (POLE_TYPES as readonly string[]).includes(type);
 }
 
 export function isTransportType(type: BuildingType): type is TransportType {
@@ -68,4 +91,11 @@ export interface PlacedBuilding extends Located {
 }
 
 export type PlacementProblem =
-  'locked' | 'out_of_bounds' | 'lava' | 'occupied' | 'needs_deposit' | 'cannot_afford';
+  | 'locked'
+  /** The building is open, but not what lies in the ground. */
+  | 'locked_deposit'
+  | 'out_of_bounds'
+  | 'lava'
+  | 'occupied'
+  | 'needs_deposit'
+  | 'cannot_afford';

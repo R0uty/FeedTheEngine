@@ -16,10 +16,12 @@ export function contentsOf(building: BuildingState): [ItemId, number][] {
     case 'storage':
       return building.items.map(single);
     case 'generator':
+    case 'infernal_generator':
       return itemEntries(building.fuel);
     case 'core':
       return itemEntries(building.stock);
     case 'power_pole':
+    case 'infernal_pole':
     case 'engine':
       return [];
     default: {

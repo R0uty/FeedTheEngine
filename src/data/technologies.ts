@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MACHINE_TYPES } from '../shared/building';
+import { ITEM_IDS } from '../shared/items';
 import { TECHNOLOGY_IDS, type TechnologyId } from '../shared/technology';
 import { opensSchema } from './opens';
 
@@ -13,8 +14,8 @@ const technologySchema = z.strictObject({
   opens: opensSchema.optional(),
   /** How much more these machines do in the same time. */
   faster: z.strictObject({ machines: z.array(z.enum(MACHINE_TYPES)).min(1), percent }).optional(),
-  /** How much more energy fuel gives. */
-  moreFuelEnergy: percent.optional(),
+  /** How much more energy these fuels give. */
+  moreEnergy: z.strictObject({ fuels: z.array(z.enum(ITEM_IDS)).min(1), percent }).optional(),
 });
 
 export type Technology = z.infer<typeof technologySchema>;
@@ -57,6 +58,18 @@ export const TECHNOLOGIES: Readonly<Record<TechnologyId, Technology>> = z
       name: 'Slow Burning',
       description: 'Coal gives Generators 50% more energy.',
       insight: 2,
-      moreFuelEnergy: 50,
+      moreEnergy: { fuels: ['coal'], percent: 50 },
+    },
+    swifter_rites: {
+      name: 'Swifter Rites',
+      description: 'Soul Forges work 50% faster, for the same power.',
+      insight: 2,
+      faster: { machines: ['soul_forge'], percent: 50 },
+    },
+    long_vigil: {
+      name: 'Long Vigil',
+      description: 'Refined Essence gives Infernal Generators 50% more energy.',
+      insight: 2,
+      moreEnergy: { fuels: ['refined_essence'], percent: 50 },
     },
   });

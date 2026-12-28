@@ -131,6 +131,10 @@ A splitter or junction releases its item before the belt feeding it is processed
 
 ## Power
 
+- There are two kinds of power, normal and infernal. Each has its own generators, poles and networks, which never mix. A building may stand in reach of both kinds of pole.
+- A recipe may say how much of which kind it needs; otherwise the building does. Demand therefore follows the recipe the machine has now.
+- A generator takes only its own fuels: coal or Refined Essence.
+
 - Poles connect to poles within range and serve buildings inside their area. Each connected group is an independent network.
 - Energy is counted in joules per tick: 1 kW = 50 J per tick.
 - A machine demands power only while crafting.

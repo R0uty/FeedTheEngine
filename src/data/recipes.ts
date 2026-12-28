@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MACHINE_TYPES } from '../shared/building';
+import { MACHINE_TYPES, POWER_KINDS } from '../shared/building';
 import { ITEM_IDS, type ItemId } from '../shared/items';
 import type { DepositResource } from './resources';
 
@@ -13,6 +13,8 @@ const recipeSchema = z.strictObject({
   /** Empty for extraction. */
   inputs: z.partialRecord(z.enum(ITEM_IDS), count),
   output: z.strictObject({ item: z.enum(ITEM_IDS), count }),
+  /** Drawn while crafting. Without it, the machine decides. */
+  power: z.strictObject({ kind: z.enum(POWER_KINDS), kW: count }).optional(),
 });
 
 export type Recipe = z.infer<typeof recipeSchema>;
@@ -102,6 +104,29 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     ticks: 80,
     inputs: { steel: 1 },
     output: { item: 'cog', count: 3 },
+  },
+  extract_soul_essence: {
+    name: 'Extract Soul Essence',
+    machine: 'deep_extractor',
+    ticks: 60,
+    inputs: {},
+    output: { item: 'soul_essence', count: 1 },
+  },
+  refine_essence: {
+    name: 'Refine Essence',
+    machine: 'soul_forge',
+    ticks: 80,
+    inputs: { soul_essence: 2 },
+    output: { item: 'refined_essence', count: 1 },
+    power: { kind: 'normal', kW: 300 },
+  },
+  forge_soulsteel: {
+    name: 'Forge Soulsteel',
+    machine: 'soul_forge',
+    ticks: 80,
+    inputs: { refined_essence: 1, steel: 2 },
+    output: { item: 'soulsteel', count: 1 },
+    power: { kind: 'infernal', kW: 900 },
   },
 });
 

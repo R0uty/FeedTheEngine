@@ -4,4 +4,8 @@ export const COLORS = {
   copper: '#4f7d6d',
   furnace: '#e0782a',
   bone: '#e4dccb',
+  /** Soul Essence and what is made from it. */
+  pale: '#ced8c4',
+  /** Infernal power only. */
+  blood: '#b3242c',
 } as const;

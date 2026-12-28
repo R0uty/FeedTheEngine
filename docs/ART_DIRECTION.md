@@ -19,8 +19,9 @@ Dark, monumental, industrial. Gothic structures, ancient foundries, volcanic gro
 | Dark bronze | Machinery |
 | Oxidised copper | Pipes and infrastructure |
 | Furnace orange | Heat and active production |
-| Blood red | Corruption and infernal energy only |
+| Blood red | Corruption and infernal energy only: infernal generators, poles, wires and forges at work. Not the Engine |
 | Bone white | Highlights and text |
+| Pale grey-green | Soul Essence and what is made from it, in jars, cartridges and seams, and the Engine from stage 7 |
 | Cold blue | Advanced technology: Crystal, what is made from it, and the Engine from stage 5 |
 
 Keep saturation low. Red must mean something when it appears. Status must not rely on colour alone: add an icon or shape.

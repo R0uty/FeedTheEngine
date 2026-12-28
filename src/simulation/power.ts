@@ -1,6 +1,13 @@
-import { BUILDINGS, GENERATOR_KW } from '../data/buildings';
+import { generatorOf, poleKind } from '../data/buildings';
+import { mayNeed, powerNeed } from '../data/power';
 import { ITEMS } from '../data/resources';
-import { isMachineType } from '../shared/building';
+import {
+  isGeneratorType,
+  isMachineType,
+  isPoleType,
+  POWER_KINDS,
+  type PowerKind,
+} from '../shared/building';
 import type { PowerSummary } from '../shared/hud';
 import { addItems, itemEntries, type ItemId } from '../shared/items';
 import { poleArea, polesConnect } from '../world/power';
@@ -13,39 +20,42 @@ const JOULES_PER_KW = 50;
 const FUEL_BUFFER = 2;
 
 interface Network {
+  readonly kind: PowerKind;
   readonly generators: GeneratorState[];
+  /** All that might draw this kind of power. What they draw follows from their recipes. */
   readonly machines: MachineState[];
 }
 
-export const powerNeed = (machine: Pick<MachineState, 'type'>): number =>
-  BUILDINGS[machine.type].machine?.powerKW ?? 0;
+/** For each fuel, what technologies make of its energy; 100 is normal. */
+type FuelPercent = (item: ItemId) => number;
 
-/** In joules. `percent` is what technologies make of it; 100 is normal. */
-const fuelEnergy = (item: ItemId, percent: number): number =>
-  (ITEMS[item].fuelKJ ?? 0) * 10 * percent;
+/** In joules. */
+const fuelEnergy = (item: ItemId, percent: FuelPercent): number =>
+  (ITEMS[item].fuelKJ ?? 0) * 10 * percent(item);
 
-export const burns = (item: ItemId): boolean => ITEMS[item].fuelKJ !== undefined;
+export const burns = ({ type }: Pick<GeneratorState, 'type'>, item: ItemId): boolean =>
+  generatorOf(type).fuels.includes(item);
 
 export function acceptFuel(generator: GeneratorState, item: ItemId): boolean {
   const held = itemEntries(generator.fuel).reduce((sum, [, count]) => sum + count, 0);
-  if (!burns(item) || held >= FUEL_BUFFER) return false;
+  if (!burns(generator, item) || held >= FUEL_BUFFER) return false;
   addItems(generator.fuel, item, 1);
   return true;
 }
 
 /** What a generator could deliver in this tick, in joules. */
-function available({ energy, fuel }: GeneratorState, percent: number): number {
+function available({ type, energy, fuel }: GeneratorState, percent: FuelPercent): number {
   const stored = itemEntries(fuel).reduce(
     (sum, [item, count]) => sum + count * fuelEnergy(item, percent),
     energy,
   );
-  return Math.min(GENERATOR_KW * JOULES_PER_KW, stored);
+  return Math.min(generatorOf(type).powerKW * JOULES_PER_KW, stored);
 }
 
 function burn(
   generator: GeneratorState,
   joules: number,
-  percent: number,
+  percent: FuelPercent,
   statistics: Statistics,
 ): void {
   while (generator.energy < joules) {
@@ -59,52 +69,79 @@ function burn(
   generator.energy -= joules;
 }
 
+export interface PowerLine {
+  readonly kind: PowerKind;
+  readonly from: PoleState;
+  readonly to: PoleState;
+}
+
+const isGenerator = (building: BuildingState): building is GeneratorState =>
+  isGeneratorType(building.type);
+
 /** Poles and what they serve. Derived from the state whenever a building changes. */
 export class PowerGrid {
   readonly #networks: Network[] = [];
-  readonly #networkOf = new Map<number, Network>();
+  /** A building may stand in reach of both kinds of pole. */
+  readonly #networkOf: Readonly<Record<PowerKind, Map<number, Network>>> = {
+    normal: new Map(),
+    infernal: new Map(),
+  };
   /** Until something changes. Every machine of a network asks for the same numbers. */
   readonly #measured = new Map<Network, Measurement>();
   /** Pairs of connected poles, for drawing. */
-  readonly lines: (readonly [PoleState, PoleState])[] = [];
-  readonly #fuelPercent: () => number;
+  readonly lines: PowerLine[] = [];
+  readonly #fuelPercent: FuelPercent;
 
   constructor(
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
-    fuelPercent: () => number,
+    fuelPercent: FuelPercent,
   ) {
     this.#fuelPercent = fuelPercent;
-    const poles = buildings.filter((building) => building.type === 'power_pole');
-    for (const [i, first] of poles.entries()) {
-      for (const second of poles.slice(i + 1))
-        if (polesConnect(first, second)) this.lines.push([first, second]);
-    }
+    for (const kind of POWER_KINDS) this.#connect(kind, buildings, buildingAt);
+  }
+
+  #connect(
+    kind: PowerKind,
+    buildings: readonly BuildingState[],
+    buildingAt: (x: number, y: number) => BuildingState | undefined,
+  ): void {
+    const networkOf = this.#networkOf[kind];
+    const poles = buildings.filter(
+      (building): building is PoleState =>
+        isPoleType(building.type) && poleKind(building.type) === kind,
+    );
     const neighbours = new Map<PoleState, PoleState[]>(poles.map((pole) => [pole, []]));
-    for (const [a, b] of this.lines) {
-      neighbours.get(a)?.push(b);
-      neighbours.get(b)?.push(a);
+    for (const [i, first] of poles.entries()) {
+      for (const second of poles.slice(i + 1)) {
+        if (!polesConnect(first, second)) continue;
+        this.lines.push({ kind, from: first, to: second });
+        neighbours.get(first)?.push(second);
+        neighbours.get(second)?.push(first);
+      }
     }
 
     for (const start of poles) {
-      if (this.#networkOf.has(start.id)) continue;
-      const network: Network = { generators: [], machines: [] };
+      if (networkOf.has(start.id)) continue;
+      const network: Network = { kind, generators: [], machines: [] };
       this.#networks.push(network);
-      this.#networkOf.set(start.id, network);
+      networkOf.set(start.id, network);
       const stack = [start];
       for (let pole = stack.pop(); pole; pole = stack.pop()) {
         for (const { x, y } of poleArea(pole)) {
           const served = buildingAt(x, y);
-          if (!served || served.type === 'power_pole' || this.#networkOf.has(served.id)) continue;
-          if (served.type === 'generator') network.generators.push(served);
-          else if (isMachineType(served.type) && powerNeed(served as MachineState) > 0)
+          if (!served || networkOf.has(served.id)) continue;
+          if (isGenerator(served)) {
+            if (generatorOf(served.type).kind !== kind) continue;
+            network.generators.push(served);
+          } else if (isMachineType(served.type) && mayNeed(served.type, kind))
             network.machines.push(served as MachineState);
           else continue;
-          this.#networkOf.set(served.id, network);
+          networkOf.set(served.id, network);
         }
         for (const next of neighbours.get(pole) ?? []) {
-          if (this.#networkOf.has(next.id)) continue;
-          this.#networkOf.set(next.id, network);
+          if (networkOf.has(next.id)) continue;
+          networkOf.set(next.id, network);
           stack.push(next);
         }
       }
@@ -120,7 +157,7 @@ export class PowerGrid {
   #measure(network: Network): Measurement {
     const known = this.#measured.get(network);
     if (known) return known;
-    const measurement = measure(network, this.#fuelPercent());
+    const measurement = measure(network, this.#fuelPercent);
     this.#measured.set(network, measurement);
     return measurement;
   }
@@ -128,7 +165,7 @@ export class PowerGrid {
   /** Burns fuel for this tick and returns how well each machine is supplied, from 0 to 1000. */
   step(statistics: Statistics): (machine: MachineState) => number {
     const satisfaction = new Map<Network, number>();
-    const percent = this.#fuelPercent();
+    const percent = this.#fuelPercent;
     for (const network of this.#networks) {
       const { demand, supply, satisfied } = measure(network, percent);
       satisfaction.set(network, satisfied);
@@ -141,42 +178,52 @@ export class PowerGrid {
       }
     }
     return (machine) => {
-      if (powerNeed(machine) === 0) return FULL;
-      const network = this.#networkOf.get(machine.id);
+      const { kind, kW } = powerNeed(machine);
+      if (kW === 0) return FULL;
+      const network = this.#networkOf[kind].get(machine.id);
       return (network && satisfaction.get(network)) ?? 0;
     };
   }
 
-  /** How well a building's network is supplied now, from 0 to 1000. 0 without a network. */
-  satisfaction(id: number): number {
-    const network = this.#networkOf.get(id);
+  /** How well a building is supplied now, from 0 to 1000. 0 without a network. */
+  satisfaction(building: BuildingState): number {
+    const network = this.#networkFor(building);
     return network ? this.#measure(network).satisfied : 0;
   }
 
   /** Whether a generator delivers now. `step` takes the power from the first ones that have it. */
   isDelivering(id: number): boolean {
-    const network = this.#networkOf.get(id);
+    const network = this.#networks.find(({ generators }) => generators.some((g) => g.id === id));
     if (!network) return false;
     const { demand, supply } = this.#measure(network);
     let left = Math.min(demand, supply);
     for (const generator of network.generators) {
       if (left === 0) return false;
-      const share = Math.min(left, available(generator, this.#fuelPercent()));
+      const share = Math.min(left, available(generator, this.#fuelPercent));
       if (generator.id === id) return share > 0;
       left -= share;
     }
     return false;
   }
 
-  /** Of the network a building belongs to. */
-  summaryOf(id: number): PowerSummary | null {
-    const network = this.#networkOf.get(id);
+  /** Of the network that supplies a building, or that it belongs to. */
+  summaryOf(building: BuildingState): PowerSummary | null {
+    const network = this.#networkFor(building);
     return network ? this.#summarize([network]) : null;
   }
 
-  /** Of all networks together. */
-  get summary(): PowerSummary | null {
-    return this.#networks.length > 0 ? this.#summarize(this.#networks) : null;
+  /** Of all networks of a kind together. */
+  summary(kind: PowerKind): PowerSummary | null {
+    const networks = this.#networks.filter((network) => network.kind === kind);
+    return networks.length > 0 ? this.#summarize(networks) : null;
+  }
+
+  #networkFor(building: BuildingState): Network | undefined {
+    const { type, id } = building;
+    if (isPoleType(type)) return this.#networkOf[poleKind(type)].get(id);
+    if (isGeneratorType(type)) return this.#networkOf[generatorOf(type).kind].get(id);
+    if (!isMachineType(type)) return undefined;
+    return this.#networkOf[powerNeed(building as MachineState).kind].get(id);
   }
 
   #summarize(networks: readonly Network[]): PowerSummary {
@@ -198,10 +245,13 @@ interface Measurement {
   satisfied: number;
 }
 
-function measure({ generators, machines }: Network, percent: number): Measurement {
+function measure({ kind, generators, machines }: Network, percent: FuelPercent): Measurement {
   let demand = 0;
   for (const machine of machines)
-    if (machine.enabled && machine.crafting) demand += powerNeed(machine) * JOULES_PER_KW;
+    if (machine.enabled && machine.crafting) {
+      const need = powerNeed(machine);
+      if (need.kind === kind) demand += need.kW * JOULES_PER_KW;
+    }
   let supply = 0;
   for (const generator of generators) supply += available(generator, percent);
   const satisfied =

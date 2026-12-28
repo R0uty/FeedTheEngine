@@ -28,7 +28,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 - **Commands** are plain typed objects, queued and applied at the next tick boundary, also while paused, so players can build during a pause. After it is applied, each reports success or a typed rejection reason that the UI can show. Placement previews call the same validation function, `checkPlacements` in `src/world`, which also checks that the Core can pay.
 - **Render view** is a read-only view of the current state plus the previous belt positions, so Phaser can interpolate. The previous positions are how far each item moved in the last tick (`itemMovement`), which is derived and not saved.
-- **Links between belts and the power networks** are derived from the state and rebuilt when a building changes.
+- **Links between belts and the power networks,** one set for each kind of power, are derived from the state and rebuilt when a building changes.
 - **Production rates** cover the last minute. They are sampled from the lifetime statistics and are neither state nor saved.
 - **HUD model** is a small summary (stock, rates, power, Engine progress, Insight, the next step of the guide, details of the selected building) copied into Zustand at most 5 times per second, and at once after an action of the player.
 - **The guide** (`src/simulation/guide.ts`) works out the next useful step from the state and the rates. It returns plain data; the words are in `src/ui/guideText.ts`. It keeps nothing and changes nothing. `src/app/steadyGuide.ts` holds back hints that waver, so that the line does not flicker.
@@ -50,7 +50,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - Square integer grid. X grows east, Y grows south.
 - The view is top-down orthographic. Sprites are drawn at a slight angle, but logic and picking use the plain grid.
 - The first map is 256 x 256 tiles. The ground is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. Borders and deposits are mostly empty and use ordinary tile layers, which draw only what is in view. WebGL is required.
-- Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. Crystal is placed last and only on free ground, so it moved nothing. Tests pin the ground of several seeds, because changing the generator would move the ground under saved factories.
+- Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. Crystal and then mass graves are placed last and only on free ground, so they moved nothing. Tests pin the ground of several seeds, because changing the generator would move the ground under saved factories.
 - `WorldCamera` is the only place that converts between screen and world. Zoom levels are 0.25x, 0.5x, 1x and 2x.
 
 ## Pictures, effects and sound
@@ -91,3 +91,4 @@ Profile before optimizing.
 | 2026-12-28 | Drawing a new game at 1280 x 720 without a graphics card (software rendering), Ryzen 7 9800X3D | 16 to 19 ms per frame. The three ground layers as GPU layers took 54 ms |
 | 2026-12-28 | Turning the state into text for a save, median of 50. Node 22, Ryzen 7 9800X3D | 0.08 ms for the stage 4 factory (51 KB), 1.7 ms for the benchmark factory (1 MB). The browser writes it in the background |
 | 2026-12-28 | The benchmark factory after Milestone 6, same computer. Tick in Node 22; frames as in the row for Milestone 5 | Tick mean 0.32 ms, p95 0.44 ms. Frame mean 4.0 ms, p95 4.5 ms, longest 6.9 ms |
+| 2026-12-28 | The benchmark factory after Milestone 7, same computer and method. It has no infernal buildings | Tick mean 0.35 ms, p95 0.49 ms. Frame mean 4.1 ms, p95 4.6 ms, longest 7.5 ms |

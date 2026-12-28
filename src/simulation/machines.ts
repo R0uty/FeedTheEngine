@@ -1,8 +1,9 @@
 import { BUILDINGS } from '../data/buildings';
+import { powerNeed } from '../data/power';
 import { RECIPES, recipeUsing, type Recipe } from '../data/recipes';
 import type { MachineStatus } from '../shared/hud';
 import { addItems, itemEntries, type ItemId } from '../shared/items';
-import { FULL, powerNeed } from './power';
+import { FULL } from './power';
 import type { MachineState, Statistics } from './state';
 
 /** Buffers hold this many crafts' worth. */
@@ -83,6 +84,6 @@ export function machineStatus(machine: ReadonlyMachine, power: number): MachineS
     if (!hasRoomForOutput(machine, recipe)) return 'output_full';
     if (missesInput(machine, recipe)) return 'no_input';
   }
-  if (powerNeed(machine) === 0 || power === FULL) return 'working';
+  if (powerNeed(machine).kW === 0 || power === FULL) return 'working';
   return power === 0 ? 'no_power' : 'low_power';
 }

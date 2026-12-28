@@ -25,8 +25,11 @@ All numbers are **starting values for playtesting**, chosen for simple ratios. C
 | `steel` | Steel | Arc Furnace |
 | `crystal` | Crystal | Deep Extractor |
 | `resonator` | Resonator | Assembler |
+| `soul_essence` | Soul Essence | Deep Extractor on a mass grave |
+| `refined_essence` | Refined Essence | Soul Forge; infernal fuel |
+| `soulsteel` | Soulsteel | Soul Forge |
 
-Soul Essence, Refined Essence and Soulsteel arrive in Milestone 7. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by the power network.
+**Souls are those of the buried dead:** the former workers of the manufactorum, in mass graves around it. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by a network of its own.
 
 Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava. Nothing can be built on lava; ash and rock differ only in looks. Deposits never run out, so a working factory is never stopped by the map.
 
@@ -45,6 +48,9 @@ Each definition has an ID, name, description, icon reference and category. The g
 | 1 crystal | none | Deep Extractor | 60 | 20 |
 | 1 resonator | 2 crystal, 1 steel | Assembler | 80 | 15 |
 | 3 cog | 1 steel | Assembler | 80 | 45 |
+| 1 soul essence | none | Deep Extractor | 60 | 20 |
+| 1 refined essence | 2 soul essence | Soul Forge, 300 kW | 80 | 15 |
+| 1 soulsteel | 1 refined essence, 2 steel | Soul Forge, 900 kW infernal | 80 | 15 |
 
 One extractor supplies one furnace. One belt carries the output of ten.
 
@@ -65,11 +71,17 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 | Assembler | 3 x 3 | 150 kW | 20 iron plate, 10 copper plate | M3 |
 | Arc Furnace | 3 x 3 | 300 kW | 20 stone, 10 cog, 10 relay | M3 |
 | Deep Extractor | 3 x 3 | 300 kW | 20 steel, 20 cog, 10 relay | M6 |
+| Soul Forge | 3 x 3 | by recipe | 30 steel, 20 resonator | M7 |
+| Infernal Generator | 3 x 3 | makes 3,600 kW infernal | 40 steel, 20 resonator | M7 |
+| Infernal Pole | 1 x 1 | none | 1 steel | M7 |
 | The Core | 4 x 4 | none | pre-placed | M3 |
 | The Engine | 8 x 8 | none | pre-placed | M2 |
 
 - **Extractor:** one building for all basic deposits. All four tiles must cover the same resource, which decides what it extracts.
-- **Deep Extractor:** the same for Crystal, which the Extractor cannot reach. All nine tiles must cover it.
+- **Deep Extractor:** the same for Crystal and mass graves, which the Extractor cannot reach. All nine tiles must cover it.
+- **Soul Forge:** the player chooses the recipe, which also decides the kind of power it needs.
+- **Infernal Generator:** one Refined Essence holds 14,400 kJ, so full load burns 15 per minute, the output of one Soul Forge. It runs four Soul Forges that make Soulsteel.
+- **Infernal Pole:** like the Power Pole, with the same range, but for infernal power only. The two kinds never link, and may serve the same building.
 - **Storage:** holds 200 items of any type, first in, first out. It is a buffer and does not supply construction.
 - **Generator:** one coal holds 3,600 kJ, so full load burns 15 coal per minute. One coal extractor supports two generators.
 - **Power Pole:** connects to poles up to 7 tiles away along each axis and serves buildings touching the 5 x 5 area around it. All poles that could serve the same building are therefore connected, so a building never belongs to two networks.
@@ -98,7 +110,10 @@ The Engine stands in the centre of the map and is fed by belts from any side. It
 | 3. The Mechanism | 150 cog, 150 relay | Arc Furnace | 2 |
 | 4. Iron Will | 300 steel | Deep Extractor, the resonator recipe | 2 |
 | 5. The Deep | 200 crystal, 100 steel | | 2 |
-| 6. Resonance | 150 resonator, 150 relay | | 2 |
+| 6. Resonance | 150 resonator, 150 relay | Deep Extractors may open mass graves | 2 |
+| 7. Exhumation | 200 soul essence, 100 resonator | Soul Forge | 1 |
+| 8. Refinement | 200 refined essence, 150 steel | Infernal Generator, Infernal Pole, the soulsteel recipe | 1 |
+| 9. Soulsteel | 150 soulsteel, 150 resonator | | 2 |
 
 Each stage must visibly and audibly change the Engine.
 
@@ -109,7 +124,7 @@ There is no penalty for feeding slowly.
 Feeding **is** the research system. There is no separate science item or lab.
 
 - **A completed stage opens what the next one needs,** free of charge. If that cost Insight, a player could spend it on something else and be stuck. A test proves that every stage can be reached without any technology.
-- **Insight buys extras.** The stages give 10 in total, exactly what all technologies cost, so in the end nothing is missed. Until then the order is the player's choice.
+- **Insight buys extras.** The stages give 14 in total, exactly what all technologies cost, so in the end nothing is missed. Until then the order is the player's choice.
 
 | Technology | Insight | Effect |
 |---|---|---|
@@ -119,10 +134,16 @@ Feeding **is** the research system. There is no separate science item or lab.
 | Hotter Fires | 2 | Furnaces work 50% faster |
 | Tighter Gears | 2 | Assemblers and Arc Furnaces work 50% faster, for the same power |
 | Slow Burning | 2 | Coal gives 50% more energy |
+| Swifter Rites | 2 | Soul Forges work 50% faster, for the same power |
+| Long Vigil | 2 | Refined Essence gives 50% more energy |
 
 A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instead of 60 and 54 instead of 80.
 
 **Crystal** lies in two deposits, 40 to 60 tiles from the centre, on opposite sides of the map. Both can always be reached over land. The distance is the challenge: a long conveyor and a long power line.
+
+**Mass graves** lie in two places, 60 to 90 tiles from the centre, on opposite sides of the map, and can be reached over land like Crystal.
+
+**Infernal power** is the challenge of these stages: a second network, beside the first, fed by the product of the first.
 
 **Guided start.** One line above the build bar names the next useful step. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. It can be switched off, and nothing else waits for it.
 
@@ -132,7 +153,6 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 Direction only. Do not build or prepare code for these early. Each needs a design section here, approved by the owner, before its milestone starts.
 
-- **Soul Forges (M7):** turn Soul Essence into Refined Essence and Soulsteel, and introduce Infernal Energy. Where souls come from is undecided.
 - **Demon Engines (M8):** enormous autonomous constructs for specialised work.
 - **Corruption (M8):** a planetary condition with real effects on production, never only cosmetic.
 - **Planets (M9):** new terrain, hazards and resources, linked by logistics.
@@ -154,7 +174,7 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 |---|---|
 | WASD / arrows, middle-drag | Move the camera |
 | Wheel | Zoom towards the pointer |
-| 1 to 9, 0, E | Choose a building |
+| 1 to 9, 0, E, F, G, T | Choose a building |
 | R / Shift+R | Rotate, or flip the bend while drawing |
 | Left click / drag | Place or select / draw a belt line |
 | Right click, Esc | Step back: stop the drag, put the tool away, clear the selection |

@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { MACHINE_TYPES } from '../shared/building';
+import { GENERATOR_TYPES, MACHINE_TYPES, POLE_TYPES } from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
 import type { SaveProblem } from '../shared/savesModel';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { SimulationState } from '../simulation/simulation';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
@@ -17,6 +17,8 @@ const MIGRATIONS: Migrations = {
     const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
     return { ...save, state: { ...state, technologies: [] } };
   },
+  // Milestone 7 added graves to the ground, and only new kinds of buildings and items.
+  2: (save) => save,
 };
 
 const whole = z.number().int().nonnegative();
@@ -57,8 +59,8 @@ const building = z.discriminatedUnion('type', [
   }),
   z.strictObject({ ...located, type: z.literal('junction'), lanes: z.tuple([lane, lane]) }),
   z.strictObject({ ...located, type: z.literal('storage'), items: z.array(item) }),
-  z.strictObject({ ...located, type: z.literal('generator'), fuel: counts, energy: whole }),
-  z.strictObject({ ...located, type: z.literal('power_pole') }),
+  z.strictObject({ ...located, type: z.enum(GENERATOR_TYPES), fuel: counts, energy: whole }),
+  z.strictObject({ ...located, type: z.enum(POLE_TYPES) }),
   z.strictObject({ ...located, type: z.literal('core'), stock: counts }),
   z.strictObject({
     ...located,

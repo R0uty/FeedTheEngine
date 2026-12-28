@@ -11,13 +11,21 @@ export const BASIC_DEPOSITS = [
 export type BasicDeposit = (typeof BASIC_DEPOSITS)[number];
 
 /** All resources found as deposits in the ground. New ones go last: maps are made from the order. */
-export const DEPOSIT_RESOURCES = [...BASIC_DEPOSITS, 'crystal'] as const satisfies ItemId[];
+export const DEPOSIT_RESOURCES = [
+  ...BASIC_DEPOSITS,
+  'crystal',
+  'soul_essence',
+] as const satisfies ItemId[];
 export type DepositResource = (typeof DEPOSIT_RESOURCES)[number];
+/** Those that lie far from the Engine. */
+export type DistantDeposit = Exclude<DepositResource, BasicDeposit>;
 
 const itemSchema = z.strictObject({
   name: z.string().min(1),
   /** Energy released when burnt. Only fuels have it. */
   fuelKJ: z.number().int().positive().optional(),
+  /** What the place is called where it lies in the ground, if not after the item. */
+  deposit: z.string().min(1).optional(),
 });
 
 export const ITEMS: Readonly<Record<ItemId, z.infer<typeof itemSchema>>> = z
@@ -34,4 +42,7 @@ export const ITEMS: Readonly<Record<ItemId, z.infer<typeof itemSchema>>> = z
     steel: { name: 'Steel' },
     crystal: { name: 'Crystal' },
     resonator: { name: 'Resonator' },
+    soul_essence: { name: 'Soul Essence', deposit: 'Mass Grave' },
+    refined_essence: { name: 'Refined Essence', fuelKJ: 14_400 },
+    soulsteel: { name: 'Soulsteel' },
   });

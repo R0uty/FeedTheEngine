@@ -1,4 +1,10 @@
-import type { BuildingType, MachineType, Rotation } from '../shared/building';
+import type {
+  BuildingType,
+  GeneratorType,
+  MachineType,
+  PoleType,
+  Rotation,
+} from '../shared/building';
 import type { ItemCounts, ItemId } from '../shared/items';
 import type { TechnologyId } from '../shared/technology';
 
@@ -60,13 +66,13 @@ export interface StorageState extends Base<'storage'> {
   items: ItemId[];
 }
 
-export interface GeneratorState extends Base<'generator'> {
+export interface GeneratorState extends Base<GeneratorType> {
   fuel: ItemCounts;
   /** What is left of the fuel being burnt, in joules. */
   energy: number;
 }
 
-export type PoleState = Base<'power_pole'>;
+export type PoleState = Base<PoleType>;
 
 export interface EngineState extends Base<'engine'> {
   /** Index into the stages; equal to their number once all are complete. */

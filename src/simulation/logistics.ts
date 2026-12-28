@@ -98,6 +98,7 @@ export class LogisticsNetwork {
       if (!building) return null;
       switch (building.type) {
         case 'power_pole':
+        case 'infernal_pole':
           return null;
         case 'conveyor': {
           const node = this.#belts.get(building.id);
@@ -403,6 +404,7 @@ function receive(receiver: Receiver, item: ItemId, statistics: Statistics): bool
       receiver.items.push(item);
       return true;
     case 'generator':
+    case 'infernal_generator':
       return acceptFuel(receiver, item);
     default:
       return acceptItem(receiver, item);
@@ -444,7 +446,8 @@ export function wants(target: Target, item: ItemId): boolean {
     case 'storage':
       return true;
     case 'generator':
-      return burns(item);
+    case 'infernal_generator':
+      return burns(receiver, item);
     default:
       return usesItem(receiver, item);
   }

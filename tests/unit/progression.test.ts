@@ -51,7 +51,9 @@ describe('what is open', () => {
             ...itemEntries(BUILDINGS[recipe.machine].cost),
           ];
           if (recipe.machine !== 'extractor' && recipe.machine !== 'furnace')
-            for (const type of ['generator', 'power_pole'] as const) {
+            for (const type of recipe.power?.kind === 'infernal'
+              ? (['infernal_generator', 'infernal_pole'] as const)
+              : (['generator', 'power_pole'] as const)) {
               expect(isBuildingOpen(type, none(stage))).toBe(true);
               wanted.push(...itemEntries(BUILDINGS[type].cost));
             }
@@ -77,13 +79,18 @@ describe('what is open', () => {
       [...BUILDABLE_TYPES].sort(),
     );
     const recipes = opened.flatMap((what) => what?.recipes ?? []);
-    expect(recipes).toEqual(['assemble_resonator', 'cast_cogs']);
+    expect(recipes).toEqual([
+      'assemble_resonator',
+      'extract_soul_essence',
+      'forge_soulsteel',
+      'cast_cogs',
+    ]);
     for (const id of recipes) expect(RECIPES).toHaveProperty(id);
   });
 
   test('all Insight together buys all technologies, and nothing is left', () => {
     expect(insightLeft({ stage: LAST, technologies: [...TECHNOLOGY_IDS] })).toBe(0);
-    expect(insightLeft(none(LAST))).toBe(10);
+    expect(insightLeft(none(LAST))).toBe(14);
     expect(insightLeft(none(0))).toBe(0);
   });
 });
@@ -178,7 +185,7 @@ describe('technologies', () => {
 
 test('only the Deep Extractor reaches Crystal, and it reaches nothing else', () => {
   const simulation = sandbox();
-  const [site] = simulation.world.distantDeposits;
+  const [site] = simulation.world.distantDeposits.crystal;
   if (!site) throw new Error('No Crystal');
   const check = (type: 'extractor' | 'deep_extractor', x: number, y: number) =>
     simulation.checkPlacements([{ type, x, y, rotation: 0 }]);

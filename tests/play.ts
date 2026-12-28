@@ -4,12 +4,16 @@ import { Tools } from '../src/game/tools';
 import type { Rotation, Tile } from '../src/shared/building';
 import type { ToolModel } from '../src/shared/tools';
 import type { Simulation } from '../src/simulation/simulation';
-import { PLAYTHROUGH, type Action } from './playthrough';
+import { PLAYTHROUGH, type Action, type Chapter } from './playthrough';
 
 export const TICKS_PER_MINUTE = 1200;
 
 /** Uses the same tools as the mouse, and waits like a player until the Core can pay. */
-export function play(simulation: Simulation, report: (text: string) => void) {
+export function play(
+  simulation: Simulation,
+  report: (text: string) => void,
+  chapters: readonly Chapter[] = PLAYTHROUGH,
+) {
   let model: Pick<ToolModel, 'mode' | 'building' | 'problem' | 'cost'> = {
     mode: 'select',
     building: null,
@@ -88,7 +92,7 @@ export function play(simulation: Simulation, report: (text: string) => void) {
     }
   };
 
-  for (const { name, stage, actions } of PLAYTHROUGH) {
+  for (const { name, stage, actions } of chapters) {
     waitUntil(
       () => simulation.engineProgress.stage >= stage,
       () => `stage ${stage}: ${JSON.stringify(simulation.engineProgress)}`,

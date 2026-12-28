@@ -50,6 +50,15 @@ const SMOKE: Partial<Record<BuildingType, Smoke>> = {
   },
   generator: { from: [[108, -3]], size: 0.6, life: 60, puffs: 4 },
   engine: { from: STACKS, size: 1.9, life: 150, puffs: 6 },
+  infernal_generator: {
+    from: [
+      [24, -26],
+      [168, -26],
+    ],
+    size: 0.6,
+    life: 80,
+    puffs: 3,
+  },
 };
 
 const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
@@ -57,6 +66,8 @@ const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
   arc_furnace: [{ x: 96, y: 92, radius: 190, strength: 0.42 }],
   generator: [{ x: 102, y: 110, radius: 60, strength: 0.3 }],
   engine: [{ x: T * 4, y: T * 4 - 12, radius: 620, strength: 0.5 }],
+  soul_forge: [{ x: 96, y: 70, radius: 130, strength: 0.28 }],
+  infernal_generator: [{ x: 96, y: 88, radius: 190, strength: 0.36 }],
 };
 
 const SPARKS: Partial<

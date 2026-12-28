@@ -1,4 +1,5 @@
 import type { BuildableType, MachineType } from '../shared/building';
+import type { ItemId } from '../shared/items';
 import { TECHNOLOGY_IDS, type TechnologyId } from '../shared/technology';
 import { ENGINE_STAGES } from './engine';
 import type { Opens } from './opens';
@@ -66,6 +67,9 @@ export function speedPercent(type: MachineType, { technologies }: Progress): num
 }
 
 /** 100 is the normal energy of a fuel. */
-export function fuelPercent({ technologies }: Progress): number {
-  return technologies.reduce((sum, id) => sum + (TECHNOLOGIES[id].moreFuelEnergy ?? 0), 100);
+export function fuelPercent(item: ItemId, { technologies }: Progress): number {
+  return technologies.reduce((sum, id) => {
+    const { moreEnergy } = TECHNOLOGIES[id];
+    return moreEnergy?.fuels.includes(item) ? sum + moreEnergy.percent : sum;
+  }, 100);
 }

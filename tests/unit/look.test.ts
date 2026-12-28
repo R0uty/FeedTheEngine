@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { beltShape, frameOf, isWorking } from '../../src/game/look';
+import { beltShape, frameOf, isWorking, lightOf } from '../../src/game/look';
 import type { BuildingType, Rotation } from '../../src/shared/building';
 import type { Building, Simulation } from '../../src/simulation/simulation';
 import { build, editState, line, run, sandbox, ticks } from './factory';
@@ -179,5 +179,42 @@ describe('what a building shows', () => {
     // Nothing takes its plates away.
     frames(200);
     expect(new Set(frames(10))).toEqual(new Set(['furnace-still']));
+  });
+
+  test('a Soul Forge shows which kind of power it runs on', () => {
+    let simulation = sandbox();
+    build(
+      simulation,
+      machine('soul_forge', 100, 100),
+      machine('generator', 96, 100),
+      machine('power_pole', 99, 99),
+      machine('infernal_generator', 100, 104),
+      machine('infernal_pole', 103, 103),
+    );
+    const forge = () => at(simulation, 100, 100);
+    expect(frameOf(forge(), simulation, 0)).toBe('soul_forge-still');
+    const workOn = (recipeId: string) => {
+      simulation = editState(simulation, (state) => {
+        for (const b of state.buildings) {
+          if (b.type === 'soul_forge')
+            Object.assign(b, {
+              recipeId,
+              crafting: false,
+              input: { soul_essence: 4, refined_essence: 2, steel: 4 },
+            });
+          if (b.type === 'generator') b.fuel = { coal: 1 };
+          if (b.type === 'infernal_generator') b.fuel = { refined_essence: 1 };
+        }
+      });
+      ticks(simulation, 5);
+    };
+    workOn('refine_essence');
+    expect(frameOf(forge(), simulation, 0)).toMatch(/^soul_forge-normal-/);
+    expect(lightOf(forge())).toBe('pale');
+    workOn('forge_soulsteel');
+    expect(frameOf(forge(), simulation, 0)).toMatch(/^soul_forge-infernal-/);
+    expect(lightOf(forge())).toBe('infernal');
+    expect(frameOf(at(simulation, 100, 104), simulation, 0)).toMatch(/^infernal_generator-\d$/);
+    expect(frameOf(at(simulation, 96, 100), simulation, 0)).toBe('generator-still');
   });
 });

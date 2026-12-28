@@ -10,6 +10,9 @@ export const ITEM_IDS = [
   'steel',
   'crystal',
   'resonator',
+  'soul_essence',
+  'refined_essence',
+  'soulsteel',
 ] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
 

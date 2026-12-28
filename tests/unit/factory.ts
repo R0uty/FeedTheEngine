@@ -160,7 +160,7 @@ export function expectAccountsToBalance(
     else if (building.type === 'storage') building.items.forEach((item) => add(item));
     else if (building.type === 'splitter' && building.item) add(building.item);
     else if (building.type === 'junction') building.lanes.forEach((lane) => lane && add(lane.item));
-    else if (building.type === 'generator') addAll(building.fuel);
+    else if ('fuel' in building) addAll(building.fuel);
     else if (building.type === 'core') addAll(building.stock);
     else if ('recipeId' in building) {
       addAll(building.input);

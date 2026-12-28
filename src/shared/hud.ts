@@ -1,3 +1,4 @@
+import type { PowerKind } from './building';
 import type { GuideStep } from './guide';
 import type { ItemId } from './items';
 import type { TechnologyId } from './technology';
@@ -60,6 +61,7 @@ export type Inspection =
       recipeId: string | null;
       /** From 0 to 1. */
       progress: number;
+      powerKind: PowerKind;
       /** 0 for machines that need none. */
       powerKW: number;
       /** How well it is supplied, from 0 to 1. */
@@ -90,8 +92,8 @@ export interface HudModel {
   /** What the Core holds. */
   stock: ItemCount[];
   rates: ItemRate[];
-  /** All networks together, or `null` while there is none. */
-  power: PowerSummary | null;
+  /** All networks of a kind together, or `null` while there is none. */
+  power: Readonly<Record<PowerKind, PowerSummary | null>>;
   /** What is left to spend on technologies. */
   insight: number;
   technologies: readonly TechnologyId[];

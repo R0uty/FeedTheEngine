@@ -24,7 +24,7 @@ export function SettingsPanel({
   return (
     <section
       aria-label="Settings"
-      className="absolute top-7 right-0 z-10 w-84 border border-bronze/50 bg-iron p-2"
+      className="absolute top-7 right-0 z-10 whitespace-normal w-84 border border-bronze/50 bg-iron p-2"
       data-hud
     >
       <Heading>Sound</Heading>

@@ -1,4 +1,4 @@
-import type { BuildingType } from './building';
+import type { BuildingType, GeneratorType, PowerKind } from './building';
 import type { ItemId } from './items';
 
 export const DIRECTIONS = [
@@ -34,9 +34,9 @@ export type GuideStep =
   | { kind: 'collect'; item: ItemId; have: number; needed: number; building: BuildingType }
   /** The Core cannot pay, and nothing makes what it lacks. */
   | { kind: 'recycle'; building: BuildingType }
-  /** Link a building to the generators with poles. */
-  | { kind: 'connect'; building: BuildingType }
-  | { kind: 'more_power' }
+  /** Link a building to the generators of that kind of power with poles. */
+  | { kind: 'connect'; building: BuildingType; power: PowerKind }
+  | { kind: 'more_power'; building: GeneratorType }
   /** The stage will take long, and this is what holds it up. */
   | { kind: 'more'; building: BuildingType; item: ItemId }
   /** The Core gets more of the item than it needs, while this building waits for it. */

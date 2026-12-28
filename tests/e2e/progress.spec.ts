@@ -102,5 +102,26 @@ test('a finished game says so', async ({ context }) => {
     'not satisfied',
   );
   await expect(page.getByRole('button', { name: /Deep Extractor/ })).toBeVisible();
+  await expect(page.getByTestId('power-normal')).toContainText(/Power \d+/);
+  await expect(page.getByTestId('power-infernal')).toContainText(/Infernal \d+/);
+
+  // Even on a small screen with large text, nothing at the top is cut off or squeezed.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Largest' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  for (const bar of [page.locator('header'), page.getByRole('region', { name: /stock/ })]) {
+    const squeezed = await bar.evaluate((element) => {
+      const { bottom, right } = element.getBoundingClientRect();
+      const line = parseFloat(getComputedStyle(element).fontSize) * 2;
+      return [...element.querySelectorAll('span, button, h1')]
+        .filter((part) => {
+          const box = part.getBoundingClientRect();
+          return box.bottom > bottom || box.right > right || box.height > line * 1.3;
+        })
+        .map((part) => part.textContent);
+    });
+    expect(squeezed).toEqual([]);
+  }
   expect(problems).toEqual([]);
 });

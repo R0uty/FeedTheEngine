@@ -13,7 +13,7 @@ export function StockBar() {
     <div
       role="region"
       aria-label="The Core's stock"
-      className="pointer-events-auto relative flex h-6 items-center gap-4 border-b border-bronze/50 bg-iron/95 px-3 tabular-nums"
+      className="pointer-events-auto relative flex min-h-6 flex-wrap items-center gap-x-4 border-b border-bronze/50 bg-iron/95 px-3 whitespace-nowrap tabular-nums"
       data-hud
     >
       <Button aria-expanded={open} onClick={() => setOpen(!open)}>

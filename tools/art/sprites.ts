@@ -1,4 +1,5 @@
 import type { DepositResource } from '../../src/data/resources.ts';
+import { POWER_KINDS, type PowerKind } from '../../src/shared/building.ts';
 import type { ItemId } from '../../src/shared/items.ts';
 import {
   ball,
@@ -77,6 +78,14 @@ const CRYSTAL: Material = {
 };
 const COLD: Vec = [96, 170, 230];
 const cold = (glow: number): Material => ({ color: [112, 186, 240], grime: 0.6, glow });
+
+// What is left of the dead shines pale, without a colour of its own.
+const PALE: Vec = [206, 216, 196];
+const pale = (glow: number): Material => ({ color: PALE, grime: 0.25, glow });
+const BLOOD: Vec = [214, 36, 40];
+/** Infernal power, and nothing else. */
+const blood = (glow: number): Material => ({ color: [196, 30, 36], grime: 0.5, glow });
+const BLACK_STEEL: Material = { color: [40, 40, 48], shine: 1.3, grime: 0.2, wear: 0.35 };
 
 const rivets = (points: readonly (readonly [number, number])[], z: number, radius = 2): Part[] =>
   points.map(([x, y]) => ball([x, y, z], radius, BRASS));
@@ -413,6 +422,117 @@ function generator(phase: number, working: boolean): Scene {
   };
 }
 
+/**
+ * A sealed press between two cylinders. The seam between its jaws shows the power it runs on: pale
+ * with normal power, red with infernal power.
+ */
+function soulForge(phase: number, power: PowerKind | null): Scene {
+  const s = 3 * T;
+  const c = s / 2;
+  const breath = 0.5 + 0.5 * Math.cos(phase * 2 * Math.PI);
+  const light = (glow: number): Material =>
+    power === null ? DARK : power === 'infernal' ? blood(glow) : pale(glow * 0.8);
+  const lift = power === null ? 0 : 5 * breath;
+  return {
+    parts: [
+      ...slab(3),
+      // A low vault with a slit all around.
+      box([22, 22, 4], [s - 22, s - 22, 24], { ...IRON, pattern: seams(35) }, 5),
+      box([31, 31, 20], [s - 31, s - 31, 28], light(0.3 + 0.4 * breath), 3),
+      box([41, 41, 24 + lift], [s - 41, s - 41, 38 + lift], { ...BLACK_STEEL, wear: 0.6 }, 5),
+      box([54, 54, 36 + lift], [s - 54, s - 54, 43 + lift], BRONZE, 3),
+      // Columns hold the lid at its corners.
+      ...(
+        [
+          [26, 26],
+          [s - 26, 26],
+          [26, s - 26],
+          [s - 26, s - 26],
+        ] as const
+      ).flatMap(([x, y]) => [
+        column([x, y, 4], 15, 50, IRON, { top: 12 }),
+        column([x, y, 48], 11, 58, BRONZE, { top: 7 }),
+        ball([x, y, 59], 5, BONE),
+      ]),
+      // A window in the lid, barred.
+      column([c, c, 40 + lift], 27, 51 + lift, IRON, { hole: 19 }),
+      column([c, c, 40 + lift], 19, 47 + lift, light(1.2)),
+      ...[-11, 0, 11].map((d) =>
+        box([c + d - 2, c - 20, 47 + lift], [c + d + 2, c + 20, 52 + lift], DARK, 1),
+      ),
+      ring([c, c, 51 + lift], 23, 3, BRASS),
+      // Pipes on both sides.
+      bar([12, 44, 14], [12, s - 44, 14], 6, COPPER),
+      bar([s - 12, 44, 14], [s - 12, s - 44, 14], 6, COPPER),
+      ...[60, 96, 132].flatMap((y) => [
+        box([8, y - 5, 4], [28, y + 5, 20], IRON, 2),
+        box([s - 28, y - 5, 4], [s - 8, y + 5, 20], IRON, 2),
+      ]),
+    ],
+    lamps:
+      power === null
+        ? []
+        : [{ at: [c, c, 70], color: power === 'infernal' ? BLOOD : PALE, reach: 80 }],
+  };
+}
+
+/** Three drums around a red heart. A third of a turn looks like the start again. */
+function infernalGenerator(phase: number, working: boolean): Scene {
+  const s = 3 * T;
+  const c = s / 2;
+  const turn = (phase * 2 * Math.PI) / 3;
+  const at = (r: number, a: number, z: number): Vec => [
+    c + Math.cos(a) * r,
+    c + Math.sin(a) * r,
+    z,
+  ];
+  return {
+    parts: [
+      ...slab(3),
+      column([c, c, 4], 84, 24, { ...IRON, color: [48, 47, 53] }, { top: 78, hole: 62, round: 3 }),
+      ring([c, c, 25], 71, 4.5, BRONZE),
+      column(
+        [c, c, 4],
+        63,
+        9,
+        working
+          ? { ...blood(0.42), pattern: (x, y) => 0.35 + 0.9 * noise(x / 10, y / 10, 5) }
+          : PIT,
+      ),
+      // The rotor.
+      ...steps(3).flatMap((i): Part[] => {
+        const a = turn + (i * 2 * Math.PI) / 3;
+        return [
+          plank(at(18, a, 20), at(56, a + 0.5, 15), 15, 6, BLACK_STEEL),
+          bar(at(20, a, 25), at(54, a + 0.5, 20), 2, working ? blood(1.1) : DARK),
+        ];
+      }),
+      column([c, c, 6], 25, 44, IRON, { top: 21, round: 3 }),
+      column([c, c, 40], 15, 50, working ? blood(1.4) : DARK, { top: 11 }),
+      ...steps(6).map((i) => {
+        const a = (i * Math.PI) / 3 + 0.2;
+        return bar(at(23, a, 30), at(10, a, 58), 2.6, BRONZE);
+      }),
+      column([c, c, 56], 12, 61, BRASS, { top: 8 }),
+      // Drums of fuel at the corners.
+      ...(
+        [
+          [24, 24],
+          [s - 24, 24],
+          [24, s - 24],
+          [s - 24, s - 24],
+        ] as const
+      ).flatMap(([x, y]) => [
+        column([x, y, 4], 19, 46, IRON, { top: 17, round: 3 }),
+        ring([x, y, 18], 19, 2.4, BRONZE),
+        ring([x, y, 36], 18, 2.4, BRONZE),
+        column([x, y, 44], 8, 51, working ? blood(0.9) : DARK, { top: 6 }),
+      ]),
+    ],
+    lamps: working ? [{ at: [c, c, 62], color: BLOOD, reach: 95 }] : [],
+  };
+}
+
 /** `level` from 0, empty, to 4, full. */
 function storage(level: number): Scene {
   const s = 2 * T;
@@ -476,6 +596,33 @@ function powerPole(): Scene {
   };
 }
 
+/** Two horns instead of the crossbeams of the other kind, so that its outline tells them apart. */
+function infernalPole(): Scene {
+  const c = T / 2;
+  return {
+    parts: [
+      box([12, 12, 0], [52, 52, 6], SLAB, 2),
+      column([c, c, 5], 15, 14, BLACK_STEEL, { top: 12 }),
+      column([c, c, 10], 7, 72, BLACK_STEEL, { top: 5 }),
+      ...[-1, 1].flatMap((d) => [
+        bar([c, c, 50], [c + 17 * d, c, 60], 3.6, BLACK_STEEL),
+        bar([c + 17 * d, c, 60], [c + 21 * d, c, 80], 2.8, BLACK_STEEL),
+        ring([c, c, 30 + 8 * d], 9, 2, BRONZE),
+      ]),
+      ball([c, c, 77], 6.5, blood(1)),
+      ...steps(4).map((i) => {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        return bar(
+          [c + Math.cos(a) * 18, c + Math.sin(a) * 18, 7],
+          [c + Math.cos(a) * 6, c + Math.sin(a) * 6, 26],
+          3,
+          IRON,
+        );
+      }),
+    ],
+  };
+}
+
 function core(): Scene {
   const s = 4 * T;
   const c = s / 2;
@@ -518,7 +665,8 @@ function core(): Scene {
 
 /**
  * Every completed stage opens the maw wider. The first four light three of the twelve channels each,
- * the last two raise a crown of Crystal around the heart: first half of it, then all.
+ * two more raise a crown of Crystal around the heart: first half of it, then all. The last three light
+ * its valves pale, then the outer ring, and at the end blades of Soulsteel stand between the ribs.
  * `awake` is how it looks at the height of its breath.
  */
 function engine(stage: number, awake: boolean): Scene {
@@ -567,6 +715,7 @@ function engine(stage: number, awake: boolean): Scene {
         return [
           column(around(176, a, 8), 13, 28, IRON, { top: 11 }),
           column(around(176, a, 26), 8, 33, BRASS, { top: 5 }),
+          ...(stage >= 7 ? [ball(around(176, a, 37), 8, pale(awake ? 1 : 0.25))] : []),
           bar(around(176, a, 16), around(150, a, 16), 6, COPPER),
         ];
       }),
@@ -634,6 +783,16 @@ function engine(stage: number, awake: boolean): Scene {
         ];
       }),
       ...(stage >= 6 ? [ring([c, c, 66], 117, 3.5, cold(awake ? 1.1 : 0.35))] : []),
+      ...(stage >= 8 ? [ring([c, c, 24], 194, 3.5, pale(awake ? 0.9 : 0.25))] : []),
+      ...(stage >= 9
+        ? steps(12).flatMap((i): Part[] => {
+            const a = (i * Math.PI) / 6;
+            return [
+              plank(around(200, a, 18), around(166, a, 104), 13, 6, BLACK_STEEL),
+              bar(around(204, a, 24), around(170, a, 104), 1.8, pale(awake ? 1.1 : 0.3)),
+            ];
+          })
+        : []),
     ],
     lamps: awake
       ? [
@@ -812,12 +971,22 @@ function splinters(material: Material): Part[] {
 }
 
 /** What comes out of the ground: the same on a conveyor as in its deposit. */
-export const ORES: Record<DepositResource, Part[]> = {
+const ORES = {
   iron_ore: lumps({ color: [164, 169, 186], shine: 0.7, grime: 0.5, wear: 0.5 }, 0.8),
   copper_ore: lumps({ color: [82, 158, 128], shine: 0.3, grime: 0.7 }, 0.1),
   coal: lumps({ color: [30, 29, 33], shine: 1.4, grime: 0.3, wear: 0.6 }, 0.95),
   stone: lumps({ color: [186, 172, 144], shine: 0.05, grime: 0.6 }, 0.45),
   crystal: splinters(CRYSTAL),
+};
+
+/** What lies in the ground. The dead lie under numbered markers. */
+export const DEPOSITS: Record<DepositResource, Part[]> = {
+  ...ORES,
+  soul_essence: [
+    box([3, 8, 0], [21, 21, 3.5], { color: [96, 92, 86], shine: 0.05, grime: 0.8 }, 2),
+    box([6, 6, 0], [18, 10, 15], { color: [150, 146, 136], shine: 0.1, grime: 0.6 }, 2),
+    box([9, 9, 8], [15, 11, 12], BRASS, 0.5),
+  ],
 };
 
 const ITEMS: Record<ItemId, Part[]> = {
@@ -856,6 +1025,25 @@ const ITEMS: Record<ItemId, Part[]> = {
     ...[2.5, 18.5].map((x) =>
       box([x, 11, 0], [x + 3, 15, 15], { color: [142, 162, 184], shine: 1, wear: 0.5 }, 0.8),
     ),
+  ],
+  // A glass jar, sealed and labelled.
+  soul_essence: [
+    column([12, 13, 0], 8, 3, DARK),
+    column([12, 13, 2], 7.4, 14, pale(0.5), { top: 6.4 }),
+    column([12, 13, 13], 6, 17, BRASS, { top: 4.5 }),
+    box([8, 18, 4], [16, 21.5, 10], BONE, 0.5),
+  ],
+  // A long steel cartridge with a slit of light.
+  refined_essence: [
+    box([1, 8, 0], [23, 17, 9], { ...IRON, color: [84, 86, 92] }, 3),
+    box([5, 10.5, 7], [19, 14.5, 10.5], pale(1.2), 1),
+    ...[1, 19].map((x) => box([x, 7, 0], [x + 4, 18, 10], BRASS, 1.5)),
+  ],
+  // Black, with a pale edge, and pointed unlike the beam of steel.
+  soulsteel: [
+    plank([2, 14, 3], [17, 4, 3], 7, 6, BLACK_STEEL),
+    plank([7, 21, 3], [22, 11, 3], 7, 6, BLACK_STEEL),
+    bar([4, 18, 10], [20, 7, 10], 1.6, pale(1)),
   ],
 };
 
@@ -927,10 +1115,16 @@ export function allSprites(): Sprite[] {
     ...moving('arc_furnace', 3, 28, 6, arcFurnace),
     ...moving('deep_extractor', 3, 56, 12, deepExtractor),
     ...moving('generator', 2, 22, 6, generator),
+    of('soul_forge-still', 3 * T, 24, soulForge(0, null)),
+    ...POWER_KINDS.flatMap((kind) =>
+      steps(8).map((i) => of(`soul_forge-${kind}-${i}`, 3 * T, 24, soulForge(i / 8, kind))),
+    ),
+    ...moving('infernal_generator', 3, 24, 6, infernalGenerator),
     ...steps(5).map((level) => of(`storage-${level}`, 2 * T, 16, storage(level))),
     of('power_pole', T, 24, powerPole()),
+    of('infernal_pole', T, 28, infernalPole()),
     of('core', 4 * T, 32, core()),
-    ...steps(7).flatMap((stage) => [
+    ...steps(10).flatMap((stage) => [
       of(`engine-${stage}`, 8 * T, 64, engine(stage, false)),
       of(`engine-${stage}-awake`, 8 * T, 64, engine(stage, true)),
     ]),

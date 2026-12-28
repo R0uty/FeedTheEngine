@@ -67,7 +67,12 @@ describe('generateWorld', () => {
     expect(lava).toBeGreaterThan(500);
   });
 
-  test.each(seeds)('seed %i has Crystal on two sides, reachable over land', (seed) => {
+  test.each(
+    seeds.flatMap((seed) => [
+      [seed, 'crystal', 40, 60] as const,
+      [seed, 'soul_essence', 60, 90] as const,
+    ]),
+  )('seed %i has %s on two sides, reachable over land', (seed, resource, near, far) => {
     const world = generateWorld(seed);
     const reached = new Set<number>();
     const open = [[CENTRE, CENTRE - 10]];
@@ -79,16 +84,17 @@ describe('generateWorld', () => {
       reached.add(key);
       open.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
     }
-    expect(world.distantDeposits).toHaveLength(2);
-    const [a, b] = world.distantDeposits;
-    for (const { x, y } of world.distantDeposits) {
+    const sites = world.distantDeposits[resource];
+    expect(sites).toHaveLength(2);
+    const [a, b] = sites;
+    for (const { x, y } of sites) {
       expect(reached).toContain(y * world.size + x);
       const distance = Math.hypot(x - CENTRE, y - CENTRE);
-      expect(distance).toBeGreaterThanOrEqual(40);
-      expect(distance).toBeLessThanOrEqual(60);
+      expect(distance).toBeGreaterThanOrEqual(near);
+      expect(distance).toBeLessThanOrEqual(far);
       // Room for a Deep Extractor.
       for (let i = 0; i < 9; i++)
-        expect(world.depositAt(x - 1 + (i % 3), y - 1 + Math.floor(i / 3))).toBe('crystal');
+        expect(world.depositAt(x - 1 + (i % 3), y - 1 + Math.floor(i / 3))).toBe(resource);
     }
     expect(Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0))).toBeGreaterThan(60);
   });

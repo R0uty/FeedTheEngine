@@ -1,7 +1,9 @@
 import { BUILDINGS } from '../data/buildings';
-import { ITEMS } from '../data/resources';
-import { buildingOpenedBy, isBuildingOpen } from '../data/progression';
-import { BUILD_KEYS, BUILDABLE_TYPES } from '../shared/building';
+import { extractionRecipe } from '../data/recipes';
+import { DEPOSIT_RESOURCES, ITEMS } from '../data/resources';
+import { buildingOpenedBy, isBuildingOpen, recipeOpenedBy } from '../data/progression';
+import { BUILD_KEYS, BUILDABLE_TYPES, isMachineType } from '../shared/building';
+import type { ItemId } from '../shared/items';
 import type { ToolControls, ToolModel } from '../shared/tools';
 import { Button } from './Button';
 import { GuideLine } from './GuideLine';
@@ -10,7 +12,10 @@ import { describeItems } from './ItemList';
 import { useToolStore } from './toolStore';
 import { useProgress } from './useProgress';
 
-const PROBLEMS: Record<Exclude<ToolModel['problem'], null | 'locked'>, string> = {
+const PROBLEMS: Record<
+  Exclude<ToolModel['problem'], null | 'locked' | 'locked_deposit'>,
+  string
+> = {
   out_of_bounds: 'Outside the map',
   lava: 'Cannot build on lava',
   occupied: 'Something is already here',
@@ -25,8 +30,19 @@ const CATEGORIES = ['logistics', 'production', 'power'] as const;
 const listed = (cost: ToolModel['cost']) =>
   describeItems(Object.fromEntries(cost.map(({ item, count }) => [item, count])));
 
-function problemText({ problem, locked, cost, building }: ToolModel): string {
+/** The building is open, but what lies here is not. */
+function depositLocked(building: ToolModel['building'], deposit: ItemId | null): string {
+  const resource = DEPOSIT_RESOURCES.find((entry) => entry === deposit);
+  const recipeId =
+    building && isMachineType(building) && resource && extractionRecipe(building, resource);
+  return recipeId && resource
+    ? `${ITEMS[resource].deposit ?? ITEMS[resource].name}: ${opensWhen(recipeOpenedBy(recipeId))}`
+    : 'Not open yet';
+}
+
+function problemText({ problem, locked, cost, building, deposit }: ToolModel): string {
   if (problem === null) return '';
+  if (problem === 'locked_deposit') return depositLocked(building, deposit);
   if (problem === 'locked') {
     if (!locked) return 'Not open yet';
     const when = opensWhen(buildingOpenedBy(locked));
@@ -42,7 +58,7 @@ function hint({ mode, building, cost, deposit }: ToolModel): string {
   if (building === 'conveyor')
     return `${price}Drag to draw · R to turn, or flip the bend · Esc to stop`;
   if (building) return `${price}Click to build · R to turn · Esc to stop`;
-  const ground = deposit ? `${ITEMS[deposit].name} deposit · ` : '';
+  const ground = deposit ? `${ITEMS[deposit].deposit ?? `${ITEMS[deposit].name} deposit`} · ` : '';
   return `${ground}Click a building to inspect it · WASD or middle-drag to move · wheel to zoom`;
 }
 

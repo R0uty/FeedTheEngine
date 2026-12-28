@@ -24,7 +24,7 @@ export function EngineStatus() {
         <EngineLine />
       </Button>
       {open && (
-        <div className="absolute top-7 left-0 z-10 w-64 border border-bronze/50 bg-iron/95 p-2">
+        <div className="absolute top-7 left-0 z-10 whitespace-normal w-64 border border-bronze/50 bg-iron/95 p-2">
           <p>
             {demand.length > 0
               ? `Stage ${stage + 1} of ${ENGINE_STAGES.length}: ${ENGINE_STAGES[stage]?.name}`

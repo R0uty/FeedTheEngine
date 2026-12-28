@@ -1,8 +1,8 @@
 # Roadmap
 
-**Current: Milestone 6 built (2026-12-28). Its exit criterion is open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
+**Current: Milestone 7 built (2026-12-28); its exit criterion is met by a scripted game with the mouse, but nobody has played it by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
 
-Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun. Meet each exit criterion in the running game before starting the next.
+Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun, as for Milestone 7. Meet each exit criterion in the running game before starting the next.
 
 ## Milestone 0: Foundation (done)
 
@@ -89,11 +89,25 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Decision point:** release a free web demo, continue, or stop.
 
+## Milestone 7: Infernal Industry
+
+- Mass graves, Soul Essence, Soul Forges, Refined Essence, Soulsteel
+- Infernal power with its own generators, poles and networks
+- Engine stages 7 to 9 and two technologies
+
+**Acceptance criteria**
+- The numbers are those of `GAME_DESIGN.md`. Every stage can be reached without Insight, and all Insight buys everything.
+- The two kinds of power never mix: a shortage in one leaves the other alone, and each generator refuses the other's fuel.
+- Graves can be reached on every tested map, and the ground of older saves is otherwise unchanged. Saves of versions 1 and 2 open, and a finished one continues at stage 7.
+- The guide leads through the new stages.
+- All new items, buildings and stages have art and sound. The dead are treated as paperwork, without gore.
+
+**Exit:** a finished game of Milestone 6 is played to the end of stage 9 without developer tools.
+
 ## Expansions
 
 | Milestone | Contents |
 |---|---|
-| 7: Infernal Industry | Soul Essence, Soul Forges, Infernal Energy, Soulsteel |
 | 8: Demon Engines | Autonomous constructs, corruption |
 | 9: Planetary Expansion | Multiple planets, hazards, interplanetary logistics |
 | 10: Commercial Release | Balancing, full tutorial, store or web release, privacy requirements |

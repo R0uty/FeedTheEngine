@@ -220,4 +220,103 @@ export const PLAYTHROUGH: Chapter[] = [
     stage: 5,
     actions: [research('slow_burning')],
   },
+  {
+    name: 'The graves',
+    stage: 6,
+    actions: [
+      research('swifter_rites'),
+      // Soul Forges cost resonators, so the Core needs some.
+      place('splitter', 128, 134, NORTH),
+      draw([127, 134], [120, 134]),
+      ...(
+        [
+          [138, 150],
+          [138, 157],
+          [138, 163],
+          [140, 170],
+          [140, 177],
+          [140, 184],
+          [146, 187],
+          [153, 187],
+          [160, 187],
+          [167, 187],
+          [167, 191],
+          [174, 188],
+        ] as const
+      ).map(([x, y]) => place('power_pole', x, y)),
+      place('deep_extractor', 168, 186, SOUTH),
+      draw([172, 189], [139, 189], [139, 129], [132, 129]),
+      place('deep_extractor', 171, 186, SOUTH),
+      place('deep_extractor', 168, 190, NORTH),
+      place('deep_extractor', 171, 190, NORTH),
+      // Two more generators on the first line of coal.
+      place('splitter', 119, 148, WEST),
+      place('conveyor', 119, 147, NORTH),
+      place('splitter', 119, 146, NORTH),
+      place('conveyor', 118, 146, WEST),
+      place('generator', 116, 145, WEST),
+      draw([119, 145], [118, 145], [118, 144], [114, 144]),
+      place('conveyor', 114, 144, SOUTH),
+      place('generator', 113, 145, SOUTH),
+      place('power_pole', 115, 147),
+    ],
+  },
+  {
+    name: 'Refined Essence',
+    stage: 7,
+    actions: [
+      ...[153, 159, 165].flatMap((y) => [
+        place('soul_forge', 135, y, WEST),
+        { do: 'recipe', at: [135, y], recipeId: 'refine_essence', name: 'Refine Essence' } as const,
+        place('splitter', 139, y, NORTH),
+        place('conveyor', 138, y, WEST),
+      ]),
+      draw([134, 166], [134, 146], [137, 146], [137, 131], [132, 131]),
+    ],
+  },
+  {
+    name: 'Soulsteel',
+    stage: 8,
+    actions: [
+      research('long_vigil'),
+      ...[125, 121].flatMap((x) => [
+        place('soul_forge', x, 157, SOUTH),
+        {
+          do: 'recipe',
+          at: [x, 157],
+          recipeId: 'forge_soulsteel',
+          name: 'Forge Soulsteel',
+        } as const,
+      ]),
+      place('infernal_generator', 116, 153, WEST),
+      place('infernal_pole', 119, 157),
+      place('infernal_pole', 124, 157),
+      draw([122, 160], [132, 160], [132, 145], [130, 145], [130, 132]),
+      // Steel for both forges, before the Core and the resonators get theirs.
+      place('splitter', 121, 141, EAST),
+      draw([121, 142], [121, 149], [123, 149], [123, 156]),
+      place('splitter', 123, 155, SOUTH),
+      draw([124, 155], [127, 155], [127, 156]),
+      // Refined Essence for both forges and the generator.
+      place('splitter', 134, 153, NORTH),
+      draw([133, 153], [119, 153]),
+      place('splitter', 125, 153, WEST),
+      place('conveyor', 125, 154, SOUTH),
+      place('conveyor', 125, 156, SOUTH),
+      place('splitter', 121, 153, WEST),
+      draw([121, 154], [121, 156]),
+    ],
+  },
+  {
+    name: 'All that is left to learn',
+    stage: 9,
+    actions: [research('storage'), research('cast_cogs')],
+  },
+];
+
+const graves = PLAYTHROUGH.findIndex(({ name }) => name === 'The graves');
+/** What a game of version 2 ends with, and what came after it. `save-v2.json` is the end of the first. */
+export const [TO_RESONANCE, AFTER_RESONANCE] = [
+  PLAYTHROUGH.slice(0, graves),
+  PLAYTHROUGH.slice(graves),
 ];

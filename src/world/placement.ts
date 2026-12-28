@@ -13,6 +13,12 @@ import {
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
 import type { WorldMap } from './generateWorld';
 
+/** What the player's progress allows. */
+export interface Access {
+  building(type: BuildableType): boolean;
+  recipe(recipeId: string): boolean;
+}
+
 export type PlacementCheck =
   | { ok: true }
   /** `index` is the first placement in the list that is not possible. */
@@ -51,14 +57,15 @@ export function checkPlacements(
   world: WorldMap,
   buildingAt: BuildingAt,
   stock: Readonly<ItemCounts>,
-  isOpen: (type: BuildableType) => boolean,
+  isOpen: Access,
   placements: readonly Placement[],
 ): PlacementCheck {
   const claimed = new Set<number>();
   const problemWith = (placement: Placement): PlacementProblem | null => {
     const { type } = placement;
     // What already stands may still be turned, whatever is open.
-    if (!isOpen(type) && buildingAt(placement.x, placement.y)?.type !== type) return 'locked';
+    if (!isOpen.building(type) && buildingAt(placement.x, placement.y)?.type !== type)
+      return 'locked';
     const tiles = footprint(placement);
     if (!Number.isInteger(placement.x) || !Number.isInteger(placement.y)) return 'out_of_bounds';
     if (tiles.some(({ x, y }) => world.terrainAt(x, y) === null)) return 'out_of_bounds';
@@ -74,7 +81,9 @@ export function checkPlacements(
     if (BUILDINGS[type].placement === 'deposit') {
       const [first, ...rest] = tiles.map(({ x, y }) => world.depositAt(x, y));
       if (!first || rest.some((deposit) => deposit !== first)) return 'needs_deposit';
-      if (isMachineType(type) && extractionRecipe(type, first) === null) return 'needs_deposit';
+      const recipe = isMachineType(type) ? extractionRecipe(type, first) : null;
+      if (recipe === null) return 'needs_deposit';
+      if (!isOpen.recipe(recipe)) return 'locked_deposit';
     }
     return null;
   };

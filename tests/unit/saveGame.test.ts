@@ -4,11 +4,23 @@ import { describe, expect, test } from 'vitest';
 import { openSave } from '../../src/app/openSave';
 import { migrate, parseSave, serializeSave } from '../../src/saves/saveGame';
 import { Simulation } from '../../src/simulation/simulation';
-import { generateWorld } from '../../src/world/generateWorld';
+import { generateWorld, type WorldMap } from '../../src/world/generateWorld';
 import { engineOf, SEED, ticks, type EditableState } from './factory';
 
 const V1 = readFileSync('tests/fixtures/save-v1.json', 'utf8');
 const V2 = readFileSync('tests/fixtures/save-v2.json', 'utf8');
+const V3 = readFileSync('tests/fixtures/save-v3.json', 'utf8');
+
+function groundWithout(world: WorldMap, later: readonly string[]): string {
+  let text = '';
+  for (let y = 0; y < world.size; y++)
+    for (let x = 0; x < world.size; x++) {
+      const deposit = world.depositAt(x, y);
+      text +=
+        (world.terrainAt(x, y)?.[0] ?? '') + (deposit && !later.includes(deposit) ? deposit : '-');
+    }
+  return createHash('sha256').update(text).digest('hex').slice(0, 16);
+}
 
 /** The stored factory with a change that JSON can still express. */
 function edited(edit: (state: EditableState) => void): string {
@@ -27,13 +39,24 @@ describe('saves of earlier versions', () => {
     expect(engineOf(simulation).totals.steel).toBeGreaterThan(before);
   });
 
-  test('a finished game saved by version 2 still opens and runs', () => {
+  test('a game that version 2 called finished goes on at the seventh stage', () => {
     const simulation = openSave(V2);
     expect(engineOf(simulation).stage).toBe(6);
+    expect(simulation.engineProgress.demand.map(({ item }) => item)).toContain('soul_essence');
+    expect(simulation.guide).toMatchObject({ kind: 'extract', item: 'soul_essence' });
     expect(simulation.state.technologies).toHaveLength(4);
     const before = engineOf(simulation).totals.resonator ?? 0;
     ticks(simulation, 1200);
     expect(engineOf(simulation).totals.resonator).toBeGreaterThan(before);
+  });
+
+  test('a finished game saved by version 3 opens and runs', () => {
+    const simulation = openSave(V3);
+    expect(engineOf(simulation).stage).toBe(9);
+    expect(simulation.guide).toEqual({ kind: 'done' });
+    const before = engineOf(simulation).totals.soulsteel ?? 0;
+    ticks(simulation, 1200);
+    expect(engineOf(simulation).totals.soulsteel).toBeGreaterThan(before);
   });
 
   test('a save of version 1 has the unlocks and the Insight of its stages', () => {
@@ -53,18 +76,22 @@ describe('saves of earlier versions', () => {
     [7919, 'e5451a9edb744a06'],
     [123456789, '7e209cfadcdd7985'],
     [4294967295, '51c46ced55eda7eb'],
-  ])('the ground of seed %i never changes', (seed, ground) => {
+  ])('the ground of seed %i is as it was before there was Crystal', (seed, ground) => {
     const world = generateWorld(seed);
-    // Crystal came later and may only lie where there was nothing.
-    const depositAt = (x: number, y: number) => {
-      const deposit = world.depositAt(x, y);
-      return deposit === 'crystal' ? null : deposit;
-    };
-    let text = '';
-    for (let y = 0; y < world.size; y++)
-      for (let x = 0; x < world.size; x++)
-        text += (world.terrainAt(x, y)?.[0] ?? '') + (depositAt(x, y) ?? '-');
-    expect(createHash('sha256').update(text).digest('hex').slice(0, 16)).toBe(ground);
+    expect(groundWithout(world, ['crystal', 'soul_essence'])).toBe(ground);
+  });
+
+  // Factories of version 2 stand on Crystal too. What came later may only lie where nothing was.
+  test.each([
+    [SEED, '656195834fffec15'],
+    [2, 'ca8b2884e4f86e42'],
+    [7, '57e194b5197ab726'],
+    [42, 'e2fd24aadef782ea'],
+    [7919, 'f6ecbe0bc7ecf513'],
+    [123456789, 'f527faca98331532'],
+    [4294967295, 'd7ed8e4bfa4eeb33'],
+  ])('the ground of seed %i is as it was before there were graves', (seed, ground) => {
+    expect(groundWithout(generateWorld(seed), ['soul_essence'])).toBe(ground);
   });
 
   test('migrations run in order, from the version of the save', () => {
