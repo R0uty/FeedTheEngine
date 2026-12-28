@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { beltShape, frameOf, isWorking, lightOf } from '../../src/game/look';
+import { beltShape, frameOf, isWorking, lightOf, markerOf } from '../../src/game/look';
 import type { BuildingType, Rotation } from '../../src/shared/building';
 import type { Building, Simulation } from '../../src/simulation/simulation';
 import { build, editState, line, run, sandbox, ticks } from './factory';
@@ -216,5 +216,57 @@ describe('what a building shows', () => {
     expect(lightOf(forge())).toBe('infernal');
     expect(frameOf(at(simulation, 100, 104), simulation, 0)).toMatch(/^infernal_generator-\d$/);
     expect(frameOf(at(simulation, 96, 100), simulation, 0)).toBe('generator-still');
+  });
+
+  test('a Demon Engine is still and marked when it starves, and shuts its mouth when it waits', () => {
+    let simulation = sandbox();
+    build(simulation, machine('demon_forge', 100, 100));
+    const forge = () => at(simulation, 100, 100);
+    const fill = (essence: number, ore: number) => {
+      simulation = editState(simulation, (state) => {
+        for (const b of state.buildings)
+          if (b.type === 'demon_forge') {
+            b.recipeId = 'smelt_steel_from_ore';
+            b.input = { iron_ore: ore, coal: ore };
+            b.feed = { items: essence ? { refined_essence: essence } : {}, left: 0 };
+          }
+      });
+      ticks(simulation, 3);
+    };
+    fill(0, 6);
+    expect(markerOf(forge(), simulation)).toBe('starving');
+    expect(isWorking(forge(), simulation)).toBe(false);
+    expect(frameOf(forge(), simulation, 7)).toBe('demon_forge-still');
+    fill(2, 6);
+    expect(markerOf(forge(), simulation)).toBeNull();
+    expect(isWorking(forge(), simulation)).toBe(true);
+    expect(frameOf(forge(), simulation, 7)).toMatch(/^demon_forge-\d$/);
+    expect(lightOf(forge())).toBe('infernal');
+  });
+
+  test('a Ward is marked and still without infernal power, and turns with it', () => {
+    let simulation = sandbox();
+    build(simulation, machine('ward', 100, 100));
+    const ward = () => at(simulation, 100, 100);
+    ticks(simulation, 1);
+    expect(markerOf(ward(), simulation)).toBe('no-power');
+    expect(frameOf(ward(), simulation, 3)).toBe('ward-still');
+    build(simulation, machine('infernal_generator', 104, 100), machine('infernal_pole', 102, 102));
+    simulation = editState(simulation, (state) => {
+      for (const b of state.buildings)
+        if (b.type === 'infernal_generator') b.fuel = { refined_essence: 2 };
+    });
+    ticks(simulation, 2);
+    expect(markerOf(ward(), simulation)).toBeNull();
+    expect(frameOf(ward(), simulation, 3)).toMatch(/^ward-\d$/);
+    expect(lightOf(ward())).toBe('pale');
+  });
+
+  test('only machines that need power are marked without it', () => {
+    const simulation = sandbox();
+    build(simulation, machine('assembler', 100, 100), machine('furnace', 104, 100));
+    ticks(simulation, 1);
+    expect(markerOf(at(simulation, 100, 100), simulation)).toBe('no-power');
+    expect(markerOf(at(simulation, 104, 100), simulation)).toBeNull();
   });
 });

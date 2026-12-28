@@ -8,7 +8,11 @@ const HOLD_SHORTAGE_MS = 10_000;
 const byRates = ({ kind }: GuideStep) => kind === 'more' || kind === 'divert';
 /** Nothing urgent, so it can wait. */
 const calm = ({ kind }: GuideStep) =>
-  kind === 'research' || kind === 'feeding' || kind === 'wait' || kind === 'on_the_way';
+  kind === 'ward' ||
+  kind === 'research' ||
+  kind === 'feeding' ||
+  kind === 'wait' ||
+  kind === 'on_the_way';
 
 /** Keeps the line of the guide from flickering between two hints. */
 export class SteadyGuide {

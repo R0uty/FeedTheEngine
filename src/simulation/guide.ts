@@ -1,15 +1,18 @@
-import { BUILDINGS, generatorOf, POLE_RANGE, poleKind } from '../data/buildings';
+import { BUILDINGS, feedOf, generatorOf, POLE_RANGE, poleKind, WARD } from '../data/buildings';
 import { powerNeed } from '../data/power';
 import { ENGINE_STAGES } from '../data/engine';
-import { isRecipeOpen, speedPercent, type Progress } from '../data/progression';
-import { RECIPES } from '../data/recipes';
+import { isBuildingOpen, isRecipeOpen, speedPercent, type Progress } from '../data/progression';
+import { RECIPES, recipesOf } from '../data/recipes';
 import { TECHNOLOGIES } from '../data/technologies';
 import {
+  DEMON_TYPES,
   GENERATOR_TYPES,
+  isDemonType,
   isMachineType,
   POLE_TYPES,
   POWER_KINDS,
   type BuildingType,
+  type DemonType,
   type PowerKind,
   type Tile,
 } from '../shared/building';
@@ -54,6 +57,8 @@ export interface GuideView {
   /** `null` before a whole minute was seen, for example after loading. */
   lastMinute(item: ItemId): LastMinute | null;
   powerOf(id: number): number;
+  /** The speed that the ground allows a machine. 100 is normal. */
+  groundPercent(building: Readonly<BuildingState>): number;
   buildingAt(x: number, y: number): Readonly<BuildingState> | undefined;
   /** Whether conveyors carry the item to such a building now. */
   isTravelling(item: ItemId, to: Where): boolean;
@@ -103,13 +108,19 @@ export function nextStep(view: GuideView): GuideStep {
       stalled ??= chain.stalled(item);
   }
   if (stalled) return stalled;
+  const hungry = chain.demons();
+  if (isWaiting(hungry)) waiting ??= hungry;
+  else if (hungry) return hungry;
   for (const [item] of itemEntries(BUILDINGS.conveyor.cost)) {
     const have = core.stock[item] ?? 0;
     if (have < LOW && made(state, item) > 0 && !chain.arrives(item, isCore))
       return { kind: 'supply', item, have, needed: LOW, building: 'conveyor' };
   }
   const short = POWER_KINDS.find((kind) => view.power[kind]?.shortage);
-  if (short) return { kind: 'more_power', building: generatorFor(short) };
+  if (short) {
+    const building = generatorFor(short);
+    return chain.pay(building, 1) ?? { kind: 'more_power', building };
+  }
   for (const [item] of wanted) {
     const fed = view.lastMinute(item)?.fed;
     const slow = fed !== undefined && engineRoomFor(engine, item) > fed * PATIENCE;
@@ -117,7 +128,7 @@ export function nextStep(view: GuideView): GuideStep {
     if (isWaiting(step)) waiting ??= step;
     else if (step) return step;
   }
-  return research ?? waiting ?? { kind: 'feeding' };
+  return research ?? chain.ward() ?? waiting ?? { kind: 'feeding' };
 }
 
 const made = ({ statistics }: Readonly<State>, item: ItemId) =>
@@ -147,6 +158,8 @@ class Chain {
   readonly #machines: readonly Readonly<MachineState>[];
   /** Items being looked at, as buildings may cost what they help to make. */
   readonly #open = new Set<ItemId>();
+  /** Items whose makers `slowest` has judged. */
+  readonly #followed = new Set<ItemId>();
 
   constructor(view: GuideView) {
     this.#view = view;
@@ -213,12 +226,78 @@ class Chain {
     const [first] = maker;
     if (!first) return this.#idle(recipeId) ?? this.build(recipe.machine, item);
     if (powerNeed(first).kW > 0 && !maker.some(({ id }) => powerOf(id) > 0))
-      return this.#power(first);
+      return this.#power(first, powerNeed(first).kind);
     if (made(state, item) > 0) return waiting;
     const missing = inputs.find((input) => !first.crafting && !first.input[input]);
     return missing
       ? this.lead(missing, first.type, ({ id }) => id === first.id)
       : { kind: 'wait', item };
+  }
+
+  /** What Demon Engines lack, to eat or to work with. */
+  demons(): GuideStep | null {
+    let waiting: GuideStep | null = null;
+    for (const machine of this.#machines) {
+      const { id, type, recipeId, crafting, input, feed } = machine;
+      if (!feed || !isDemonType(type)) continue;
+      const missing: ItemId[] = [];
+      const { item: food } = feedOf(type);
+      if (feed.left === 0 && !feed.items[food]) missing.push(food);
+      const recipe = RECIPES[recipeId ?? ''] ?? recipesOf(type)[0]?.[1];
+      if (!crafting)
+        for (const [item, needed] of itemEntries(recipe?.inputs ?? {}))
+          if ((input[item] ?? 0) < needed) missing.push(item);
+      for (const item of missing) {
+        const step = this.make(item) ?? this.lead(item, type, (building) => building.id === id);
+        if (isWaiting(step)) waiting ??= step;
+        else return step;
+      }
+    }
+    return waiting;
+  }
+
+  /** What to do about corruption that slows machines down. */
+  ward(): GuideStep | null {
+    const { state, powerOf, groundPercent } = this.#view;
+    const victim = this.#machines.find(
+      (machine) => machine.crafting && groundPercent(machine) < 100,
+    );
+    if (!victim) return null;
+    const dark = state.buildings.find(({ type, id }) => type === 'ward' && powerOf(id) === 0);
+    if (dark) return this.#power(dark, WARD.kind);
+    return this.pay('ward', 1) ?? { kind: 'ward', building: victim.type };
+  }
+
+  /** The Demon Engine that makes an item, if the player may build it. */
+  #demonFor(item: ItemId): DemonType | undefined {
+    const { progress } = this.#view;
+    return DEMON_TYPES.find(
+      (type) =>
+        isBuildingOpen(type, progress) &&
+        recipesOf(type).some(([, { output }]) => output.item === item),
+    );
+  }
+
+  /** Of what lies far away there are only two deposits, which can be full. */
+  #hasRoom(type: BuildingType, item: ItemId): boolean {
+    const { world, buildingAt } = this.#view;
+    const { size, placement } = BUILDINGS[type];
+    const sites = Object.entries(world.distantDeposits).find(
+      ([resource]) => resource === item,
+    )?.[1];
+    if (placement !== 'deposit' || !sites) return true;
+    const reach = 8;
+    const fits = (left: number, top: number) => {
+      for (let y = top; y < top + size; y++)
+        for (let x = left; x < left + size; x++)
+          if (world.depositAt(x, y) !== item || buildingAt(x, y)) return false;
+      return true;
+    };
+    return sites.some(({ x, y }) => {
+      for (let top = y - reach; top <= y + reach; top++)
+        for (let left = x - reach; left <= x + reach; left++) if (fits(left, top)) return true;
+      return false;
+    });
   }
 
   /** Why an item that reached the Engine before no longer does. */
@@ -237,7 +316,10 @@ class Chain {
 
   /** Follows the recipes back to the machines that are busy while others wait for them. */
   slowest(item: ItemId, waiting: BuildingType): GuideStep | null {
-    const { core, progress, lastMinute } = this.#view;
+    // A Maw on a grave digs up what it eats.
+    if (this.#followed.has(item)) return null;
+    this.#followed.add(item);
+    const { core, progress, lastMinute, groundPercent } = this.#view;
     const last = lastMinute(item);
     if (!last) return null;
     if ((core.stock[item] ?? 0) > PLENTY && last.stored > STREAM)
@@ -247,19 +329,32 @@ class Chain {
     );
     const [first] = makers;
     if (!first) return null;
-    const perMinute = makers.reduce((sum, { type, recipeId }) => {
-      const recipe = RECIPES[recipeId ?? ''];
+    const perMinute = makers.reduce((sum, machine) => {
+      const recipe = RECIPES[machine.recipeId ?? ''];
       if (!recipe) return sum;
-      return sum + (recipe.output.count * 12 * speedPercent(type, progress)) / recipe.ticks;
+      const percent = (speedPercent(machine.type, progress) * groundPercent(machine)) / 100;
+      return sum + (recipe.output.count * 12 * percent) / recipe.ticks;
     }, 0);
-    if (last.made >= perMinute * BUSY)
+    if (last.made >= perMinute * BUSY) {
+      const demon = this.#demonFor(item);
+      const ordinary = makers.find(({ type }) => !isDemonType(type))?.type;
+      const type = [demon, ordinary].find((entry) => entry && this.#hasRoom(entry, item));
+      if (!type) return null;
+      if (type === demon && !makers.some((maker) => maker.type === demon))
+        return this.build(type, item);
       return (
         this.#idle(first.recipeId ?? '') ??
-        this.#pay(first.type, 1) ?? { kind: 'more', building: first.type, item }
+        this.pay(type, 1) ?? { kind: 'more', building: type, item }
       );
-    for (const [input] of itemEntries(RECIPES[first.recipeId ?? '']?.inputs ?? {})) {
-      const step = this.slowest(input, first.type);
-      if (step) return step;
+    }
+    for (const type of new Set(makers.map((maker) => maker.type))) {
+      const { recipeId } = makers.find((maker) => maker.type === type) ?? first;
+      const inputs = itemEntries(RECIPES[recipeId ?? '']?.inputs ?? {}).map(([input]) => input);
+      if (isDemonType(type)) inputs.push(feedOf(type).item);
+      for (const input of inputs) {
+        const step = this.slowest(input, type);
+        if (step) return step;
+      }
     }
     return null;
   }
@@ -267,7 +362,7 @@ class Chain {
   /** Placing a building, or what is needed to pay for it. */
   build(building: BuildingType, item: ItemId | null): GuideStep {
     const { engine } = this.#view;
-    const missing = this.#pay(building, 1);
+    const missing = this.pay(building, 1);
     if (missing) return missing;
     if (BUILDINGS[building].placement !== 'deposit' || !item)
       return { kind: 'build', building, item };
@@ -279,7 +374,7 @@ class Chain {
   }
 
   /** How to get what so many of a building cost, or `null` if the Core holds it. */
-  #pay(building: BuildingType, count: number): GuideStep | null {
+  pay(building: BuildingType, count: number): GuideStep | null {
     const { core, state } = this.#view;
     for (const [part, each] of itemEntries(BUILDINGS[building].cost)) {
       const have = core.stock[part] ?? 0;
@@ -309,8 +404,7 @@ class Chain {
     };
   }
 
-  #power(machine: Readonly<MachineState>): GuideStep {
-    const power = powerNeed(machine).kind;
+  #power(machine: Readonly<BuildingState>, power: PowerKind): GuideStep {
     const type = generatorFor(power);
     const generators = this.#view.state.buildings.filter(
       (entry): entry is GeneratorState => entry.type === type,
@@ -319,7 +413,7 @@ class Chain {
     if (generators.some(({ energy, fuel }) => energy > 0 || itemEntries(fuel).length > 0)) {
       const far = ({ x, y }: Tile) => Math.max(Math.abs(x - machine.x), Math.abs(y - machine.y));
       const poles = Math.ceil(Math.min(...generators.map(far)) / POLE_RANGE) + 1;
-      return this.#pay(poleFor(power), poles) ?? { kind: 'connect', building: machine.type, power };
+      return this.pay(poleFor(power), poles) ?? { kind: 'connect', building: machine.type, power };
     }
     const [fuel] = generatorOf(type).fuels;
     if (!fuel) throw new Error('Nothing burns');

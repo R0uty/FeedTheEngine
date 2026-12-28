@@ -165,6 +165,7 @@ export function expectAccountsToBalance(
     else if ('recipeId' in building) {
       addAll(building.input);
       addAll(building.output);
+      addAll(building.feed?.items ?? {});
       if (building.crafting) addAll(RECIPES[building.recipeId ?? '']?.inputs ?? {});
     }
   }

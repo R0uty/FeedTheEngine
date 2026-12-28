@@ -1,6 +1,7 @@
 import type { BuildableType, MachineType } from '../shared/building';
 import type { ItemId } from '../shared/items';
 import { TECHNOLOGY_IDS, type TechnologyId } from '../shared/technology';
+import { CORRUPTION } from './corruption';
 import { ENGINE_STAGES } from './engine';
 import type { Opens } from './opens';
 import { TECHNOLOGIES } from './technologies';
@@ -72,4 +73,15 @@ export function fuelPercent(item: ItemId, { technologies }: Progress): number {
     const { moreEnergy } = TECHNOLOGIES[id];
     return moreEnergy?.fuels.includes(item) ? sum + moreEnergy.percent : sum;
   }, 100);
+}
+
+/** How long a piece lasts a Demon Engine. 100 is normal. */
+export function feedPercent({ technologies }: Progress): number {
+  return technologies.reduce((sum, id) => sum + (TECHNOLOGIES[id].longerFed ?? 0), 100);
+}
+
+/** How many tiles corruption spreads from the middle of a Demon Engine. */
+export function corruptionReach({ technologies }: Progress): number {
+  const less = technologies.reduce((sum, id) => sum + (TECHNOLOGIES[id].lessCorruption ?? 0), 0);
+  return Math.floor((CORRUPTION.reach * (100 - less)) / 100);
 }

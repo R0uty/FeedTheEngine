@@ -1,5 +1,7 @@
 import { BUILDINGS, STARTING_STOCK } from '../data/buildings';
 import {
+  corruptionReach,
+  feedPercent,
   fuelPercent,
   insightLeft,
   isBuildingOpen,
@@ -9,7 +11,13 @@ import {
 } from '../data/progression';
 import { extractionRecipe, RECIPES } from '../data/recipes';
 import { TECHNOLOGIES } from '../data/technologies';
-import { isMachineType, MACHINE_TYPES, type Placement, type PowerKind } from '../shared/building';
+import {
+  isDemonType,
+  isMachineType,
+  MACHINE_TYPES,
+  type Placement,
+  type PowerKind,
+} from '../shared/building';
 import type { EngineProgress, Inspection, ItemCount, ItemRate, PowerSummary } from '../shared/hud';
 import type { GuideStep } from '../shared/guide';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
@@ -17,11 +25,12 @@ import { isTechnologyId } from '../shared/technology';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
 import { checkPlacements, footprint, placementCost, type PlacementCheck } from '../world/placement';
 import { contentsOf } from './contents';
+import { Ground, stepCorruption, type Doing } from './corruption';
 import { advanceEngine, engineProgress } from './engine';
 import { nextStep } from './guide';
 import { inspectBuilding, toList } from './inspect';
 import { LogisticsNetwork } from './logistics';
-import { stepMachine } from './machines';
+import { stepDemon, stepMachine } from './machines';
 import { PowerGrid, type PowerLine } from './power';
 import { RateMeter } from './rates';
 import type { BuildingState, CoreState, EngineState, MachineState, State } from './state';
@@ -44,6 +53,7 @@ export type CommandResult =
         | 'not_found'
         | 'not_removable'
         | 'not_a_machine'
+        | 'not_switchable'
         | 'wrong_recipe'
         | 'locked'
         | 'already_known'
@@ -117,6 +127,7 @@ export class Simulation {
 
   /** What a player who wants advice should do next. */
   get guide(): GuideStep {
+    const { ground } = this;
     return nextStep({
       state: this.#state,
       world: this.world,
@@ -127,6 +138,7 @@ export class Simulation {
       power: this.power,
       lastMinute: (item) => this.#meter.lastMinute(item),
       powerOf: (id) => this.powerOf(id),
+      groundPercent: (building) => ground.percentFor(building),
       buildingAt: (x, y) => this.#at(x, y),
       isTravelling: (item, to) => this.#links.isTravelling(item, to),
       isLinked: (item, to) => this.#links.isLinked(item, to),
@@ -171,7 +183,16 @@ export class Simulation {
 
   inspect(id: number): Inspection | null {
     const building = this.#byId.get(id);
-    return building ? inspectBuilding(building, this.#links, this.#grid) : null;
+    return building ? inspectBuilding(building, this.#links, this.#grid, this.ground) : null;
+  }
+
+  /** What lies on the ground now. Ask once for many tiles. */
+  get ground(): Ground {
+    const { buildings, corruption } = this.#state;
+    if (corruption.length === 0) return new Ground([], []);
+    const holds = (building: BuildingState) =>
+      building.type === 'ward' && this.#grid.satisfaction(building) > 0;
+    return new Ground(corruption, buildings.filter(holds));
   }
 
   /** How far each item on a conveyor moved in the last tick, in order. For smooth drawing. */
@@ -218,14 +239,21 @@ export class Simulation {
   tick(): void {
     this.applyCommands();
     const { buildings, statistics } = this.#state;
+    const ground = this.ground;
     const powerOf = this.#grid.step(statistics);
     const { progress } = this;
+    const lasts = feedPercent(progress);
+    const demons: [MachineState, Doing][] = [];
     const speed = new Map(MACHINE_TYPES.map((type) => [type, speedPercent(type, progress)]));
     for (const building of buildings) {
       if (!isMachine(building)) continue;
-      const work = Math.floor((powerOf(building) * (speed.get(building.type) ?? 100)) / 100);
-      stepMachine(building, statistics, work);
+      const percent = (speed.get(building.type) ?? 100) * ground.percentFor(building);
+      const work = Math.floor((powerOf(building) * percent) / 10_000);
+      if (isDemonType(building.type))
+        demons.push([building, stepDemon(building, statistics, work, lasts)]);
+      else stepMachine(building, statistics, work);
     }
+    stepCorruption(this.#state.corruption, demons, corruptionReach(progress));
     this.#links.step(statistics);
     advanceEngine(this.#engine);
     this.#state.tick += 1;
@@ -271,6 +299,7 @@ export class Simulation {
         const building = this.#byId.get(command.id);
         if (!building) return { ok: false, reason: 'not_found' };
         if (!isMachine(building)) return { ok: false, reason: 'not_a_machine' };
+        if (isDemonType(building.type)) return { ok: false, reason: 'not_switchable' };
         building.enabled = command.enabled;
         return { ok: true };
       }
@@ -337,6 +366,7 @@ export class Simulation {
         return { ...base, type, fuel: {}, energy: 0 };
       case 'power_pole':
       case 'infernal_pole':
+      case 'ward':
         return { ...base, type };
       default: {
         const deposit =
@@ -350,6 +380,7 @@ export class Simulation {
           progress: 0,
           input: {},
           output: {},
+          ...(isDemonType(type) && { feed: { items: {}, left: 0 } }),
         };
       }
     }
@@ -417,5 +448,6 @@ function newState(seed: number, world: WorldMap): State {
     buildings: [engine, core],
     technologies: [],
     statistics: { extracted: {}, crafted: {}, consumed: {}, delivered: {} },
+    corruption: [],
   };
 }

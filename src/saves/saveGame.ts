@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { GENERATOR_TYPES, MACHINE_TYPES, POLE_TYPES } from '../shared/building';
+import { DEMON_TYPES, GENERATOR_TYPES, MACHINE_TYPES, POLE_TYPES } from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
 import type { SaveProblem } from '../shared/savesModel';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { SimulationState } from '../simulation/simulation';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
@@ -19,6 +19,11 @@ const MIGRATIONS: Migrations = {
   },
   // Milestone 7 added graves to the ground, and only new kinds of buildings and items.
   2: (save) => save,
+  // Corruption came with Milestone 8.
+  3: (save) => {
+    const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
+    return { ...save, state: { ...state, corruption: [] } };
+  },
 };
 
 const whole = z.number().int().nonnegative();
@@ -34,16 +39,22 @@ const located = {
   rotation,
 };
 
+const machine = {
+  ...located,
+  enabled: z.boolean(),
+  recipeId: z.string().nullable(),
+  crafting: z.boolean(),
+  progress: whole,
+  input: counts,
+  output: counts,
+};
+
 const building = z.discriminatedUnion('type', [
+  z.strictObject({ ...machine, type: z.enum(MACHINE_TYPES).exclude([...DEMON_TYPES]) }),
   z.strictObject({
-    ...located,
-    type: z.enum(MACHINE_TYPES),
-    enabled: z.boolean(),
-    recipeId: z.string().nullable(),
-    crafting: z.boolean(),
-    progress: whole,
-    input: counts,
-    output: counts,
+    ...machine,
+    type: z.enum(DEMON_TYPES),
+    feed: z.strictObject({ items: counts, left: whole }),
   }),
   z.strictObject({
     ...located,
@@ -60,7 +71,7 @@ const building = z.discriminatedUnion('type', [
   z.strictObject({ ...located, type: z.literal('junction'), lanes: z.tuple([lane, lane]) }),
   z.strictObject({ ...located, type: z.literal('storage'), items: z.array(item) }),
   z.strictObject({ ...located, type: z.enum(GENERATOR_TYPES), fuel: counts, energy: whole }),
-  z.strictObject({ ...located, type: z.enum(POLE_TYPES) }),
+  z.strictObject({ ...located, type: z.enum([...POLE_TYPES, 'ward']) }),
   z.strictObject({ ...located, type: z.literal('core'), stock: counts }),
   z.strictObject({
     ...located,
@@ -84,6 +95,7 @@ const stateSchema: z.ZodType<SimulationState> = z
       consumed: counts,
       delivered: counts,
     }),
+    corruption: z.array(z.strictObject({ x: whole, y: whole, reach: whole })),
   })
   .refine(
     ({ nextId, buildings }) =>

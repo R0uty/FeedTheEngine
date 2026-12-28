@@ -9,13 +9,14 @@ import {
   isGeneratorType,
   isMachineType,
   type BuildableType,
+  type Placement,
   type PowerKind,
   type Tile,
 } from '../../src/shared/building';
 import type { GuideStep } from '../../src/shared/guide';
 import { addItems, itemEntries, type ItemId } from '../../src/shared/items';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
-import { Simulation } from '../../src/simulation/simulation';
+import { Simulation, type Building } from '../../src/simulation/simulation';
 import { guideText } from '../../src/ui/guideText';
 import {
   at,
@@ -203,6 +204,71 @@ test('names the item that blocks a mixed conveyor into the Engine', () => {
   expect(mixed.guide).toEqual({ kind: 'blocked', item: 'iron_plate' });
 });
 
+describe('Demon Engines', () => {
+  /** Steel is all that is missing, and one busy Arc Furnace makes it. */
+  const short = (stage: number) => {
+    const simulation = sandbox(stage);
+    // All that steel comes from.
+    build(simulation, machine('extractor', 130, 107), machine('extractor', 124, 147));
+    build(simulation, machine('furnace', 90, 100), machine('arc_furnace', 100, 100, 0));
+    build(simulation, { type: 'generator', x: 96, y: 100, rotation: 0 });
+    build(simulation, { type: 'power_pole', x: 99, y: 99, rotation: 0 });
+    build(simulation, ...line([103, 101], [123, 128]));
+    return editState(simulation, (state) => {
+      for (const b of state.buildings) {
+        if (b.type === 'engine') b.delivered = { steel: 1, fettered_core: 150 };
+        if (b.type === 'generator') Object.assign(b, { energy: 1e9 });
+        if (b.type === 'furnace') Object.assign(b, { recipeId: 'smelt_iron_plate' });
+        if (b.type === 'arc_furnace')
+          Object.assign(b, { recipeId: 'forge_steel', input: { iron_plate: 900, coal: 300 } });
+      }
+      state.statistics.crafted = { steel: 1, iron_plate: 1 };
+      state.statistics.extracted = { iron_ore: 1, coal: 1 };
+    });
+  };
+
+  test('are advised once they are open, and then what they need', () => {
+    const simulation = short(11);
+    ticks(simulation, 3000);
+    expect(simulation.guide).toEqual({ kind: 'build', building: 'demon_forge', item: 'steel' });
+    build(simulation, machine('demon_forge', 80, 100, 0));
+    // Nothing makes essence here, so the guide goes back to where it comes from.
+    expect(simulation.guide).toMatchObject({ kind: 'extract', item: 'soul_essence' });
+  });
+
+  test('that corrupt machines lead to a Ward, and it to infernal power', () => {
+    const simulation = editState(short(11), (state) => {
+      state.corruption = [{ x: 203, y: 203, reach: 9600 }];
+      state.technologies = [...TECHNOLOGY_IDS];
+    });
+    ticks(simulation, 1);
+    expect(simulation.guide).toEqual({ kind: 'ward', building: 'arc_furnace' });
+    build(simulation, { type: 'ward', x: 100, y: 104, rotation: 0 });
+    expect(simulation.guide).toMatchObject({ kind: 'build', building: 'infernal_generator' });
+    build(simulation, { type: 'infernal_generator', x: 100, y: 108, rotation: 0 });
+    const state = simulation.state as EditableState;
+    for (const b of state.buildings) if (b.type === 'infernal_generator') b.energy = 1e9;
+    expect(new Simulation(simulation.state).guide).toEqual({
+      kind: 'connect',
+      building: 'ward',
+      power: 'infernal',
+    });
+    build(simulation, { type: 'infernal_pole', x: 102, y: 106, rotation: 0 });
+    expect(new Simulation(simulation.state).guide).toEqual({ kind: 'feeding' });
+  });
+
+  test('a machine that corruption slows down still counts as busy', () => {
+    const simulation = editState(short(10), (state) => {
+      state.corruption = [{ x: 203, y: 203, reach: 9600 }];
+      for (const b of state.buildings)
+        if (b.type === 'engine')
+          Object.assign(b, { stage: 9, delivered: { fettered_core: 100, steel: 1 } });
+    });
+    ticks(simulation, 3000);
+    expect(simulation.guide).toMatchObject({ kind: 'more', building: 'arc_furnace' });
+  });
+});
+
 /**
  * Does only what the guide says. Instead of drawing conveyors, it carries what machines have made
  * to every place the guide has named, so that the layout does not matter.
@@ -213,17 +279,24 @@ class ObedientPlayer {
   readonly #lines = new Map<ItemId, Set<string>>();
   #column = 0;
   #patience = 0;
+  /** Poles that the Core could not pay yet. */
+  readonly #planned: Placement[] = [];
   readonly #turns = new Map<ItemId, number>();
 
   obey(step: GuideStep): void {
     const last = this.steps.at(-1);
     if (JSON.stringify(last) !== JSON.stringify(step)) this.steps.push(step);
+    this.#finishWiring();
+    if (this.#planned.length > 0 && !['lead', 'supply', 'divert'].includes(step.kind)) return;
     switch (step.kind) {
       case 'extract':
         this.#extract(step.building, step.item);
         break;
       case 'build':
-        this.#place(step.building, this.#freeGround());
+        this.#place(step.building, this.#freeGround(step.building));
+        break;
+      case 'ward':
+        this.#ward();
         break;
       case 'choose_recipe': {
         const waiting = this.simulation.state.buildings.find(
@@ -264,8 +337,8 @@ class ObedientPlayer {
         if (tick < this.#patience) return;
         this.#patience = tick + 1500;
         const { building, item } = step;
-        if (building.endsWith('extractor')) this.#extract(building, item);
-        else this.#place(building, this.#freeGround());
+        if (BUILDINGS[building].placement === 'deposit') this.#extract(building, item);
+        else this.#place(building, this.#freeGround(building));
         const added = this.simulation.state.buildings.at(-1);
         const { machine: needs } = BUILDINGS[building];
         if (needs?.recipeFrom === 'player') {
@@ -281,7 +354,7 @@ class ObedientPlayer {
         break;
       }
       case 'more_power':
-        this.#place(step.building, this.#freeGround());
+        this.#place(step.building, this.#freeGround(step.building));
         this.#wire(step.building, BUILDINGS[step.building].generator?.kind ?? 'normal');
         break;
       case 'recycle':
@@ -292,6 +365,16 @@ class ObedientPlayer {
       case 'wait':
       case 'feeding':
       case 'done':
+    }
+  }
+
+  #finishWiring(): void {
+    for (let next = this.#planned[0]; next; next = this.#planned[0]) {
+      const check = this.simulation.checkPlacements([next]);
+      if (!check.ok && check.reason === 'cannot_afford') return;
+      this.#planned.shift();
+      if (this.simulation.buildingAt(next.x, next.y)?.type !== next.type)
+        build(this.simulation, next);
     }
   }
 
@@ -306,11 +389,16 @@ class ObedientPlayer {
   }
 
   /** Rows of open ground west of the Core, with room for poles between them. */
-  #freeGround(): Tile {
-    for (;;) {
-      const i = this.#column++;
-      const tile = { x: 62 + (i % 8) * 5, y: 110 + Math.floor(i / 8) * 5 };
-      const free = this.simulation.checkPlacements([{ type: 'furnace', ...tile, rotation: 0 }]);
+  #freeGround(building: string): Tile {
+    const type = building as BuildableType;
+    // Demon Forges are larger than the grid, and better far from everything else.
+    const large = BUILDINGS[type].size > 4;
+    for (let n = 0; ; n++) {
+      const i = large ? n : this.#column++;
+      const tile = large
+        ? { x: 60 + i * 8, y: 60 }
+        : { x: 62 + (i % 8) * 5, y: 110 + Math.floor(i / 8) * 5 };
+      const free = this.simulation.checkPlacements([{ type, ...tile, rotation: 0 }]);
       if (free.ok || free.reason === 'cannot_afford') return tile;
     }
   }
@@ -335,6 +423,29 @@ class ObedientPlayer {
     throw new Error(`No room for ${building} on ${item}`);
   }
 
+  /** Beside the first machine that suffers. */
+  #ward(): void {
+    const { simulation } = this;
+    const victim = simulation.state.buildings.find((b) => {
+      const seen = simulation.inspect(b.id);
+      return seen?.kind === 'machine' && seen.corrupted && seen.feed === null;
+    });
+    if (!victim) throw new Error('No machine suffers');
+    for (let i = 0; i < 144; i++) {
+      const ward = {
+        type: 'ward',
+        x: victim.x - 5 + (i % 12),
+        y: victim.y - 5 + Math.floor(i / 12),
+        rotation: 0,
+      } as const;
+      const check = simulation.checkPlacements([ward]);
+      if (!check.ok && check.reason !== 'cannot_afford') continue;
+      build(simulation, ward);
+      return;
+    }
+    throw new Error('No room for a Ward');
+  }
+
   /** Poles from a generator to every building of the type. The Core pays, as for anyone. */
   #wire(type: string, power: PowerKind): void {
     const { buildings } = this.simulation.state;
@@ -342,16 +453,43 @@ class ObedientPlayer {
     const pole = power === 'infernal' ? 'infernal_pole' : 'power_pole';
     const target = buildings.findLast((b) => b.type === type);
     if (!generator || !target) throw new Error('Nothing to connect');
-    let [x, y] = [generator.x - 1, generator.y - 1];
-    const [toX, toY] = [target.x - 1, target.y - 1];
-    for (;;) {
-      if (!this.simulation.buildingAt(x, y))
-        build(this.simulation, { type: pole, x, y, rotation: 0 });
-      if (x === toX && y === toY) return;
-      const step = (from: number, to: number) =>
-        from + Math.sign(to - from) * Math.min(Math.abs(to - from), POLE_RANGE);
-      [x, y] = [step(x, toX), step(y, toY)];
+    const free = (x: number, y: number) =>
+      this.simulation.buildingAt(x, y)?.type === pole ||
+      ['cannot_afford', undefined].includes(
+        ((check) => (check.ok ? undefined : check.reason))(
+          this.simulation.checkPlacements([{ type: pole, x, y, rotation: 0 }]),
+        ),
+      );
+    // As far as a pole reaches, around lava and whatever stands in the way.
+    const nearest = (from: Tile, reach: number, to: Tile): Tile => {
+      let best = from;
+      let distance = Infinity;
+      for (let y = from.y - reach; y <= from.y + reach; y++)
+        for (let x = from.x - reach; x <= from.x + reach; x++) {
+          const d = Math.hypot(x - to.x, y - to.y);
+          if (d < distance && free(x, y)) [best, distance] = [{ x, y }, d];
+        }
+      return best;
+    };
+    /** A free tile from which a pole serves the building. */
+    const beside = ({ type: kind, x, y }: Building): Tile => {
+      const { size } = BUILDINGS[kind];
+      const side = size + 4;
+      for (let i = 0; i < side * side; i++) {
+        const tile = { x: x - 2 + (i % side), y: y - 2 + Math.floor(i / side) };
+        if (free(tile.x, tile.y)) return tile;
+      }
+      throw new Error(`No room for a pole beside ${kind}`);
+    };
+    const goal = beside(target);
+    let here = beside(generator);
+    for (let i = 0; i < 60; i++) {
+      if (this.simulation.buildingAt(here.x, here.y)?.type !== pole)
+        this.#planned.push({ type: pole, ...here, rotation: 0 });
+      if (here.x === goal.x && here.y === goal.y) return this.#finishWiring();
+      here = nearest(here, POLE_RANGE, goal);
     }
+    throw new Error(`No way for the poles: ${JSON.stringify([generator, target, here, goal])}`);
   }
 
   /** Carries what lies ready, one item at a time and to each place in turn. */
@@ -390,6 +528,13 @@ class ObedientPlayer {
         return true;
       }
       if ('recipeId' in target) {
+        if (target.feed && BUILDINGS[target.type].feeds?.item === item) {
+          if ((target.feed.items[item] ?? 0) >= 2) continue;
+          addItems(target.feed.items, item, 1);
+          return true;
+        }
+        if (target.recipeId === null && BUILDINGS[target.type].machine?.recipeFrom === 'player')
+          continue;
         const recipe =
           target.recipeId === null
             ? Object.entries(RECIPES).find(
@@ -409,12 +554,17 @@ class ObedientPlayer {
 
 test('someone who does only what the guide says completes every stage', () => {
   const player = new ObedientPlayer();
+  /** In minutes. */
+  const ends: number[] = [];
   try {
     for (let i = 0; player.simulation.guide.kind !== 'done'; i++) {
       if (i > 60_000) throw new Error('It leads nowhere');
       player.obey(player.simulation.guide);
+      const { stage } = engineOf(player.simulation);
       ticks(player.simulation, 5);
       player.carry();
+      if (engineOf(player.simulation).stage > stage)
+        ends.push(Math.round(player.simulation.state.tick / 1200));
     }
   } catch (error) {
     const { simulation, steps } = player;
@@ -433,15 +583,15 @@ test('someone who does only what the guide says completes every stage', () => {
   expect(engineOf(player.simulation).stage).toBe(ENGINE_STAGES.length);
   expect(player.simulation.insight).toBe(0);
   // Slower than someone who plans ahead, but within an evening.
-  expect(player.simulation.state.tick / 1200).toBeLessThan(90);
+  expect(player.simulation.state.tick / 1200).toBeLessThan(170);
   const built = new Set(player.simulation.state.buildings.map(({ type }) => type));
-  for (const type of ['arc_furnace', 'deep_extractor', 'soul_forge', 'infernal_pole'] as const)
+  for (const type of ['soul_forge', 'infernal_pole', 'maw', 'demon_forge', 'ward'] as const)
     expect(built).toContain(type);
   // Every step can be put into words.
   const texts = player.steps.map((step) => guideText(step, player.simulation.progress));
   for (const text of texts) expect(text).toMatch(/^[A-Z][^_]*[.]$/);
-  console.info([...new Set(texts)].join('\n'));
-});
+  console.info([...new Set(texts), `The stages end after ${ends.join(', ')} minutes`].join('\n'));
+}, 60_000);
 
 test('the text names buildings and items as the player knows them', () => {
   const simulation = new Simulation(SEED);

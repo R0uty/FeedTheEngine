@@ -312,11 +312,128 @@ export const PLAYTHROUGH: Chapter[] = [
     stage: 9,
     actions: [research('storage'), research('cast_cogs')],
   },
+  {
+    name: 'Fettered Cores',
+    stage: 9,
+    actions: [
+      // Enough cogs and relays for ever: their iron plates go to the Core and the Engine.
+      {
+        do: 'recipe',
+        at: [140, 111],
+        recipeId: 'assemble_resonator',
+        name: 'Assemble Resonator',
+      },
+      place('conveyor', 143, 109, SOUTH),
+      draw([143, 110], [143, 115]),
+      place('soul_forge', 144, 146, EAST),
+      {
+        do: 'recipe',
+        at: [144, 146],
+        recipeId: 'forge_fettered_core',
+        name: 'Forge Fettered Core',
+      },
+      ...(
+        [
+          [131, 157],
+          [133, 150],
+          [138, 151],
+          [142, 150],
+        ] as const
+      ).map(([x, y]) => place('infernal_pole', x, y)),
+      // Resonators, soulsteel and essence, each to a port of its own.
+      // The Core has enough of them, so all go to the forge.
+      place('conveyor', 128, 134, NORTH),
+      place('conveyor', 132, 136, NORTH),
+      draw([132, 135], [135, 135], [135, 143], [142, 143], [142, 146], [143, 146]),
+      place('conveyor', 132, 147, EAST),
+      draw([133, 147], [143, 147]),
+      place('splitter', 134, 148, NORTH),
+      draw([135, 148], [143, 148]),
+      // To the Core, with two branches to the Engine.
+      draw([147, 147], [151, 147], [151, 118], [123, 118]),
+      place('splitter', 136, 118, WEST),
+      draw([136, 119], [136, 125], [132, 125]),
+      place('splitter', 135, 118, WEST),
+      draw([135, 119], [135, 124], [132, 124]),
+    ],
+  },
+  {
+    name: 'More steel',
+    stage: 9,
+    actions: [
+      ...[101, 97].flatMap((x) => [
+        place('arc_furnace', x, 138, SOUTH),
+        // Iron plates and coal, each on from where it ended.
+        place('splitter', x + 6, 136, WEST),
+        draw([x + 5, 136], [x + 2, 136], [x + 2, 137]),
+        place('splitter', x + 4, 134, WEST),
+        draw([x + 3, 134], [x, 134], [x, 137]),
+        place('power_pole', x + 3, 142),
+      ]),
+      draw([98, 141], [105, 141]),
+      // No more steel for the Core.
+      place('conveyor', 125, 135, NORTH),
+      // The plates of two furnaces that no cog needs any more.
+      place('conveyor', 132, 100, WEST),
+      place('conveyor', 131, 100, WEST),
+      draw([130, 100], [117, 100], [117, 114]),
+    ],
+  },
+  {
+    name: 'The Maw',
+    stage: 10,
+    actions: [
+      // Far in the west, where corruption meets little.
+      place('maw', 44, 106, SOUTH),
+      place('splitter', 120, 153, WEST),
+      draw([120, 154], [120, 156], [62, 156], [62, 103], [46, 103], [46, 105]),
+    ],
+  },
+  {
+    name: 'The Demon Forge',
+    stage: 11,
+    actions: [
+      research('rationing'),
+      place('demon_forge', 44, 126, SOUTH),
+      draw([46, 111], [46, 125]),
+      place('splitter', 62, 124, NORTH),
+      draw([61, 124], [49, 124], [49, 125]),
+      place('extractor', 48, 144, WEST),
+      place('extractor', 48, 146, WEST),
+      draw([47, 147], [47, 143], [42, 143], [42, 124], [44, 124], [44, 125]),
+      // Steel for the Engine, and on to the Core. Not beside the coal splitters: they would feed it.
+      draw([47, 132], [123, 132], [123, 124]),
+      ...[130, 128, 126].map((y) => place('splitter', 123, y, NORTH)),
+      // The coal lies on corrupted ground.
+      ...(
+        [
+          [112, 157],
+          [105, 157],
+          [98, 157],
+          [91, 157],
+          [84, 157],
+          [77, 157],
+          [70, 155],
+          [63, 151],
+          [57, 147],
+          [54, 144],
+        ] as const
+      ).map(([x, y]) => place('infernal_pole', x, y)),
+      place('ward', 51, 143),
+    ],
+  },
+  {
+    name: 'The last technology',
+    stage: 12,
+    actions: [research('containment_order')],
+  },
 ];
 
 const graves = PLAYTHROUGH.findIndex(({ name }) => name === 'The graves');
-/** What a game of version 2 ends with, and what came after it. `save-v2.json` is the end of the first. */
-export const [TO_RESONANCE, AFTER_RESONANCE] = [
+const cores = PLAYTHROUGH.findIndex(({ name }) => name === 'Fettered Cores');
+/** `save-v2.json` is the end of the first part, `save-v3.json` that of the second. */
+export const [TO_RESONANCE, TO_SOULSTEEL, TO_DOMINION] = [
   PLAYTHROUGH.slice(0, graves),
-  PLAYTHROUGH.slice(graves),
+  PLAYTHROUGH.slice(graves, cores),
+  PLAYTHROUGH.slice(cores),
 ];

@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { BUILDINGS } from '../data/buildings';
+import { CORRUPTION } from '../data/corruption';
 import { isRecipeOpen, recipeOpenedBy } from '../data/progression';
 import { RECIPES, recipesOf } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import {
+  isDemonType,
   isMachineType,
   type BuildingType,
   type PlacedBuilding,
@@ -24,6 +26,7 @@ const MACHINE_STATUS: Record<MachineStatus, string> = {
   working: 'Working',
   low_power: 'Slow: not enough power',
   no_power: 'Stopped: no power. It needs a pole nearby and a fuelled generator.',
+  starving: 'Starving: lead Refined Essence to one of its inputs',
   no_recipe: 'Stopped: choose what it should make',
   no_input: 'Stopped: waiting for items',
   output_full: 'Stopped: output is full. Lead a conveyor away from its output.',
@@ -71,7 +74,7 @@ export function Inspector({ tools }: { tools: ToolControls }) {
         {inspection?.id === selected.id && inspection.kind === 'machine' && (
           <RecipeChoice selected={selected} current={inspection.recipeId} tools={tools} />
         )}
-        {inspection?.kind === 'machine' && (
+        {inspection?.kind === 'machine' && !isDemonType(selected.type) && (
           <Button className="mt-2" onClick={() => tools.toggleSelectedMachine()}>
             {inspection.status === 'disabled' ? 'Switch on' : 'Switch off'}
           </Button>
@@ -96,6 +99,20 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
       );
     case 'pole':
       return <Network network={inspection.network} />;
+    case 'ward':
+      return (
+        <>
+          <Row label="Status">
+            <span data-testid="building-status">
+              {inspection.holds
+                ? 'Holds the corruption back'
+                : 'Powerless: it needs an Infernal Pole nearby and a fuelled Infernal Generator.'}
+            </span>
+          </Row>
+          <Row label="Power">{inspection.powerKW} kW infernal, always</Row>
+          <Network network={inspection.network} />
+        </>
+      );
     case 'generator':
       return (
         <>
@@ -150,6 +167,21 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
             <Row label="Power">
               {Math.round(inspection.power * 100)}% of {inspection.powerKW} kW
               {inspection.powerKind === 'infernal' && ' infernal'}
+            </Row>
+          )}
+          {inspection.corrupted && (
+            <Row label="Ground">
+              <span data-testid="ground">
+                Corrupted:{' '}
+                {isDemonType(type)
+                  ? `${CORRUPTION.demonPercent - 100}% faster`
+                  : `works at ${CORRUPTION.machinePercent}% speed`}
+              </span>
+            </Row>
+          )}
+          {inspection.feed && (
+            <Row label="Eats">
+              <ItemList items={inspection.feed} />
             </Row>
           )}
           <Row label="Progress">

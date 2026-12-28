@@ -6,7 +6,7 @@ Values for content (recipes, costs, sizes) are in `GAME_DESIGN.md`. This file de
 
 1. Apply queued commands in the order received. While paused, only this step runs, once per frame, and the tick counter does not advance.
 2. Power: compute supply, demand and satisfaction for each network.
-3. Machines: advance crafts, finish into output buffers, start new crafts.
+3. Machines: advance crafts, finish into output buffers, start new crafts. Demon Engines eat. The ground is as it was at the start of the tick. Then corruption spreads or recedes.
 4. Logistics: move belts, splitters and junctions; hand items to and from machines.
 5. Engine: check the stage. Update statistics.
 6. Increase the tick counter.
@@ -28,7 +28,11 @@ interface State {
   buildings: BuildingState[]; // ascending ID; the Engine is ID 1, the Core ID 2
   statistics: Record<'extracted' | 'crafted' | 'consumed' | 'delivered', ItemCounts>;
   technologies: TechnologyId[]; // bought with Insight, in that order
+  corruption: Corruption[];     // oldest first
 }
+
+// x and y are the middle in half tiles, reach is in 1/600 of a tile.
+interface Corruption { x: number; y: number; reach: number }
 
 // Every building has these. x and y are the north-west tile of the footprint.
 interface Base { id: number; type: string; x: number; y: number; rotation: Rotation }
@@ -40,6 +44,7 @@ interface MachineState extends Base {
   progress: number;          // work done, 1000 = one tick at full power
   input: ItemCounts;
   output: ItemCounts;
+  feed?: { items: ItemCounts; left: number }; // Demon Engines only; work left of what was eaten
 }
 
 interface ConveyorState extends Base { // rotation = direction of travel
@@ -59,14 +64,14 @@ interface JunctionState extends Base { lanes: [Lane, Lane] } // east-west, north
 type Lane = { item: ItemId; direction: Rotation } | null;
 interface StorageState extends Base { items: ItemId[] }      // oldest first
 interface GeneratorState extends Base { fuel: ItemCounts; energy: number } // joules left of burning fuel
-// A power pole has only the base fields.
+// Poles and Wards have only the base fields.
 ```
 
 `from` is the side an item entered by. Only drawing uses it. A conveyor that is turned keeps its ID and items.
 
 The code is in `src/simulation/state.ts`.
 
-Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_recipe`, `low_power`, `no_power` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
+Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_recipe`, `low_power`, `no_power`, `starving` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
 
 ## Progression
 
@@ -83,6 +88,21 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - Changing the recipe or demolishing returns all contents, including the inputs of an unfinished craft, to the Core. A furnace switches recipe by itself, but only when it is completely empty.
 - Extractors are machines with a recipe that has no inputs.
 
+## Demon Engines
+
+- They are machines that need no power. Besides its buffers, each has a feed: up to two pieces of Refined Essence, and the work it will still do for the piece it ate last.
+- Work comes out of that. A piece is eaten, and counts as `consumed`, when a craft goes on and what is left does not cover the tick. It pays for 240 ticks of a Maw or 120 of a Demon Forge at normal speed.
+- `starving` means that nothing is left, neither work nor pieces. The command `set_enabled` is refused with `not_switchable`.
+- Demolishing returns the pieces that were not eaten.
+
+## Corruption
+
+- An entry in the state is a disc around the middle of a Demon Engine. A tile is corrupted if its middle lies in a disc and not in the square of a Ward with power.
+- In a tick in which the Demon Engine works, `reach` grows by 2, up to the limit. While it waits for items or room, nothing changes. If it starves or none stands there, or `reach` is above the limit, it falls by 1. At 0 the entry is removed.
+- The ground multiplies the work per tick: 50% for an ordinary machine with at least one corrupted tile, 125% for a Demon Engine if all of its tiles are corrupted.
+- A Ward holds as long as its network has any power, so a small shortage does not make the ground flicker. It always draws its power, also without corruption near.
+- Everything is counted in integers, so it is the same in every browser. The values are in `src/data/corruption.ts`.
+
 ## Ports
 
 Machines exchange items only through ports, which rotate with the building. At rotation 0, inputs are on the west side and the output is on the east side. Rows count from the north, starting at 0.
@@ -91,6 +111,9 @@ Machines exchange items only through ports, which rotate with the building. At r
 |---|---|---|
 | 2 x 2 | 0 | 0 |
 | 3 x 3 | 0 and 2 | 1 |
+| Soul Forge, 3 x 3 | 0, 1 and 2 | 1 |
+| Maw, 5 x 5 | 2 | 2 |
+| Demon Forge, 6 x 6 | 0, 3 and 5 | 2 |
 
 A building without inputs or outputs omits those ports. The Core and the Engine accept items on every edge tile. An item enters a machine when a belt, splitter or junction points into an input port. Two machines placed side by side do not exchange items directly. Machine outputs do feed a splitter or junction beside them.
 
@@ -149,6 +172,7 @@ A splitter or junction releases its item before the belt feeding it is processed
 - Rotation of footprints and ports; placement rejection reasons
 - Belt throughput of 300 per minute over a long line, backpressure and release, even merging and splitting
 - Item accounting: `extracted + crafted + starting stock = consumed + delivered + spent on standing buildings + present`, where `present` includes the Core's stock and the inputs of unfinished crafts. Fuel counts as `consumed` when a generator converts it to stored energy
+- Demon Engines: eating, starving, and that nothing is lost. Corruption: spreading, staying, receding, Wards with and without power, and saving in between
 - Power shortage slows machines in proportion; separate networks stay separate
 - Determinism: two runs of 10,000 ticks with the same commands have equal hashes, whether ticks are run one at a time or in batches
 - Save at tick N, load, continue to tick M: equal to a run that never stopped

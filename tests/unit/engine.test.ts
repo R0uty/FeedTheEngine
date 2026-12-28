@@ -158,7 +158,7 @@ describe('bookkeeping', () => {
 describe('save files', () => {
   test('carry a version and the time', () => {
     const save = parseSave(serializeSave(sandbox(0).state, 1234));
-    expect(save).toMatchObject({ version: 3, savedAt: 1234 });
+    expect(save).toMatchObject({ version: 4, savedAt: 1234 });
   });
 
   test.each([

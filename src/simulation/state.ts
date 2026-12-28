@@ -29,6 +29,15 @@ export interface MachineState extends Base<MachineType> {
   progress: number;
   input: ItemCounts;
   output: ItemCounts;
+  /** Only Demon Engines have it. */
+  feed?: Feed;
+}
+
+/** What a Demon Engine holds to eat. */
+export interface Feed {
+  items: ItemCounts;
+  /** Work it will still do for the piece it ate last. 1000 is one tick at normal speed. */
+  left: number;
 }
 
 export interface BeltItem {
@@ -72,6 +81,9 @@ export interface GeneratorState extends Base<GeneratorType> {
   energy: number;
 }
 
+/** Keeps corruption away while it has any power. */
+export type WardState = Base<'ward'>;
+
 export type PoleState = Base<PoleType>;
 
 export interface EngineState extends Base<'engine'> {
@@ -95,6 +107,7 @@ export type BuildingState =
   | StorageState
   | GeneratorState
   | PoleState
+  | WardState
   | EngineState
   | CoreState;
 
@@ -108,6 +121,15 @@ export interface Statistics {
   delivered: ItemCounts;
 }
 
+/** Lies around a Demon Engine, and stays for a while after it is gone. */
+export interface Corruption {
+  /** The middle, in half tiles: that of a building with an even size lies on a corner. */
+  x: number;
+  y: number;
+  /** In parts of a tile, see src/data/corruption.ts. */
+  reach: number;
+}
+
 export interface State {
   tick: number;
   /** The map is generated from this and is not part of the state. */
@@ -118,4 +140,6 @@ export interface State {
   /** Bought with Insight, oldest first. What the stages give is not stored, as it follows from them. */
   technologies: TechnologyId[];
   statistics: Statistics;
+  /** Oldest first. */
+  corruption: Corruption[];
 }

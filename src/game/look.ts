@@ -1,7 +1,8 @@
-import { STORAGE_CAPACITY } from '../data/buildings';
+import { BUILDINGS, STORAGE_CAPACITY } from '../data/buildings';
 import { powerNeed } from '../data/power';
 import { RECIPES } from '../data/recipes';
 import {
+  isDemonType,
   isGeneratorType,
   isMachineType,
   type Located,
@@ -32,7 +33,10 @@ const FRAMES = {
   arc_furnace: 6,
   deep_extractor: 12,
   soul_forge: 8,
+  maw: 12,
+  demon_forge: 8,
 } as const;
+const WARD_FRAMES = 8;
 const GENERATOR_FRAMES = 6;
 const BELT_FRAMES = 16;
 const STORAGE_LEVELS = 4;
@@ -63,17 +67,34 @@ export function beltShape(belt: Located, buildingAt: BuildingAt): number {
   return open(2, 1) | open(3, 2) | open(1, 4) || 1;
 }
 
+/** A Demon Engine that has nothing to eat, neither in its mouth nor in store. */
+function isStarving(building: Building): boolean {
+  if (!('feed' in building) || !building.feed) return false;
+  const { left, items } = building.feed;
+  return left === 0 && !Object.values(items).some((count) => count > 0);
+}
+
+/** What to show over a building that lacks what keeps it going. */
+export function markerOf(building: Building, source: Source): 'no-power' | 'starving' | null {
+  const { type } = building;
+  if (isStarving(building)) return 'starving';
+  const needsPower = type === 'ward' || (isMachineType(type) && !!BUILDINGS[type].machine?.powerKW);
+  return needsPower && !source.powerOf(building.id) ? 'no-power' : null;
+}
+
 export function isWorking(building: Building, source: Source): boolean {
+  if (building.type === 'ward') return source.powerOf(building.id) > 0;
   if (isGeneratorType(building.type)) return source.isDelivering(building.id);
   if (!isMachineType(building.type) || !('crafting' in building)) return false;
   const { type, recipeId } = building;
   const powered = powerNeed({ type, recipeId }).kW === 0 || source.powerOf(building.id) > 0;
-  return building.enabled && building.crafting && powered;
+  return building.enabled && building.crafting && powered && !isStarving(building);
 }
 
 /** What burns or shines in a building decides the colour of its light. */
 export function lightOf(building: Building): 'fire' | 'pale' | 'infernal' {
-  if (building.type === 'infernal_generator') return 'infernal';
+  if (building.type === 'infernal_generator' || isDemonType(building.type)) return 'infernal';
+  if (building.type === 'ward') return 'pale';
   if (building.type !== 'soul_forge') return 'fire';
   return powerNeed(building).kind === 'infernal' ? 'infernal' : 'pale';
 }
@@ -123,6 +144,10 @@ export function frameOf(building: Building, source: Source, time: number, shape 
       return isWorking(building, source)
         ? `${building.type}-${Math.floor(time / 1.5) % GENERATOR_FRAMES}`
         : `${building.type}-still`;
+    case 'ward':
+      return isWorking(building, source)
+        ? `ward-${Math.floor(time / 4) % WARD_FRAMES}`
+        : 'ward-still';
     case 'junction':
     case 'power_pole':
     case 'infernal_pole':

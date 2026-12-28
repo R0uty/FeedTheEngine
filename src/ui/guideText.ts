@@ -59,6 +59,8 @@ export function guideText(step: GuideStep, progress: Progress): string {
       return `The Core has plenty of ${ITEMS[step.item].name}. Lead more of it to ${named(step.to)} instead.`;
     case 'more_power':
       return `${BUILDINGS[step.building].generator?.kind === 'infernal' ? 'Infernal power' : 'Power'} is short, so machines run slowly. Build another ${BUILDINGS[step.building].name}.`;
+    case 'ward':
+      return `Corruption slows down ${named(step.building)}. A Ward with infernal power keeps the ground clean, 5 tiles to every side.`;
     case 'blocked':
       return `${ITEMS[step.item].name} blocks a conveyor into the Engine, which wants no more of it now. Give each item its own conveyor.`;
     case 'wait':

@@ -1,0 +1,115 @@
+import { BUILDINGS, WARD } from '../data/buildings';
+import { CORRUPTION, DECAY_PER_TICK, GROWTH_PER_TICK, PARTS_PER_TILE } from '../data/corruption';
+import { isDemonType, type Located, type Tile } from '../shared/building';
+import type { Corruption } from './state';
+
+/** The middle of a building, in half tiles. */
+export const middleOf = ({ type, x, y }: Located): Tile => ({
+  x: 2 * x + BUILDINGS[type].size,
+  y: 2 * y + BUILDINGS[type].size,
+});
+
+/** Whether the middle of a tile lies within reach. In integers, so equal in every browser. */
+function covers({ x, y, reach }: Readonly<Corruption>, tile: Tile): boolean {
+  const [dx, dy] = [2 * tile.x + 1 - x, 2 * tile.y + 1 - y];
+  return (dx * dx + dy * dy) * PARTS_PER_TILE ** 2 <= (2 * reach) ** 2;
+}
+
+/** `ward` is the north-west tile of one that has power. */
+function keepsClean(ward: Tile, { x, y }: Tile): boolean {
+  const far = BUILDINGS.ward.size + WARD.reach;
+  return (
+    x >= ward.x - WARD.reach && y >= ward.y - WARD.reach && x < ward.x + far && y < ward.y + far
+  );
+}
+
+/** What the ground is like at one moment. */
+export class Ground {
+  readonly #corruption: readonly Readonly<Corruption>[];
+  /** Those that have power. */
+  readonly #wards: readonly Tile[];
+
+  constructor(corruption: readonly Readonly<Corruption>[], wards: readonly Tile[]) {
+    this.#corruption = corruption;
+    this.#wards = wards;
+  }
+
+  /** Equal as long as the same tiles are corrupted. */
+  get key(): string {
+    return JSON.stringify([this.#corruption, this.#wards.map(({ x, y }) => [x, y])]);
+  }
+
+  isCorrupted(x: number, y: number): boolean {
+    const tile = { x, y };
+    return (
+      this.#corruption.some((entry) => covers(entry, tile)) &&
+      !this.#wards.some((ward) => keepsClean(ward, tile))
+    );
+  }
+
+  /** All corrupted tiles, each once. Some may lie beyond the edge of the map. */
+  tiles(): Tile[] {
+    const found = new Map<string, Tile>();
+    for (const { x: cx, y: cy, reach } of this.#corruption) {
+      const far = reach / PARTS_PER_TILE;
+      for (let y = Math.floor(cy / 2 - far); y <= cy / 2 + far; y++)
+        for (let x = Math.floor(cx / 2 - far); x <= cx / 2 + far; x++) {
+          const key = `${x},${y}`;
+          if (!found.has(key) && this.isCorrupted(x, y)) found.set(key, { x, y });
+        }
+    }
+    return [...found.values()];
+  }
+
+  /** Ordinary machines suffer from a single tile. Demon Engines gain once all theirs are corrupted. */
+  affects(building: Located): boolean {
+    const { type, x, y } = building;
+    const { size } = BUILDINGS[type];
+    const middle = middleOf(building);
+    const near = this.#corruption.some(({ x: cx, y: cy, reach }) => {
+      const far = (2 * reach) / PARTS_PER_TILE + size;
+      return Math.abs(cx - middle.x) <= far && Math.abs(cy - middle.y) <= far;
+    });
+    if (!near) return false;
+    const all = isDemonType(type);
+    for (let i = 0; i < size * size; i++)
+      if (this.isCorrupted(x + (i % size), y + Math.floor(i / size)) !== all) return !all;
+    return all;
+  }
+
+  /** The speed that the ground allows a machine. 100 is normal. */
+  percentFor(building: Located): number {
+    if (!this.affects(building)) return 100;
+    return isDemonType(building.type) ? CORRUPTION.demonPercent : CORRUPTION.machinePercent;
+  }
+}
+
+/** What a Demon Engine did in a tick. */
+export type Doing = 'working' | 'waiting' | 'starving';
+
+/** Spreads under Demon Engines that work, and recedes where none stands or it starves. */
+export function stepCorruption(
+  corruption: Corruption[],
+  engines: readonly (readonly [Located, Doing])[],
+  tiles: number,
+): void {
+  const most = tiles * PARTS_PER_TILE;
+  const doings = new Map<Corruption, Doing>();
+  for (const [engine, doing] of engines) {
+    const { x, y } = middleOf(engine);
+    let entry = corruption.find((known) => known.x === x && known.y === y);
+    if (!entry) {
+      if (doing !== 'working') continue;
+      entry = { x, y, reach: 0 };
+      corruption.push(entry);
+    }
+    doings.set(entry, doing);
+  }
+  for (const entry of corruption) {
+    const doing = doings.get(entry) ?? 'starving';
+    if (doing === 'starving' || entry.reach > most) entry.reach -= DECAY_PER_TICK;
+    else if (doing === 'working') entry.reach = Math.min(entry.reach + GROWTH_PER_TICK, most);
+  }
+  const gone = corruption.filter(({ reach }) => reach <= 0);
+  for (const entry of gone) corruption.splice(corruption.indexOf(entry), 1);
+}

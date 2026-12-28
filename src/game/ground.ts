@@ -1,5 +1,6 @@
 import { DEPOSIT_RESOURCES } from '../data/resources';
 import type { WorldMap } from '../world/generateWorld';
+import type { Tile } from '../shared/building';
 import { hash } from '../world/noise';
 
 // Which picture of the ground goes where. tools/art/ground.ts draws the pictures in this order.
@@ -45,6 +46,28 @@ export const BLOBS: readonly number[] = [
   .sort((a, b) => a - b);
 
 const RANK = { ash: 0, rock: 1, lava: 2 } as const;
+
+/**
+ * Pictures of corrupted ground by tile, as `x,y`. The first sixteen repeat like the ground. The others
+ * lie on the clean tiles around it, where it frays.
+ */
+export function corruptionTiles(corrupted: readonly Tile[]): Map<string, number> {
+  const pictures = new Map<string, number>();
+  for (const { x, y } of corrupted)
+    pictures.set(`${x},${y}`, (y % GROUND_PATTERN) * GROUND_PATTERN + (x % GROUND_PATTERN));
+  const inside = new Set(pictures.keys());
+  for (const { x, y } of corrupted)
+    for (const [dx, dy] of NEIGHBOURS) {
+      const key = `${x + dx},${y + dy}`;
+      if (pictures.has(key)) continue;
+      const mask = NEIGHBOURS.reduce(
+        (sum, [nx, ny], i) => (inside.has(`${x + dx + nx},${y + dy + ny}`) ? sum | (1 << i) : sum),
+        0,
+      );
+      pictures.set(key, GROUND_PATTERN ** 2 + BLOBS.indexOf(simplified(mask)));
+    }
+  return pictures;
+}
 
 /** Tile numbers as rows, for the ground, its borders and its deposits. -1 is nothing. */
 export function groundLayers(world: WorldMap) {

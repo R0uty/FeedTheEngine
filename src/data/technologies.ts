@@ -16,6 +16,10 @@ const technologySchema = z.strictObject({
   faster: z.strictObject({ machines: z.array(z.enum(MACHINE_TYPES)).min(1), percent }).optional(),
   /** How much more energy these fuels give. */
   moreEnergy: z.strictObject({ fuels: z.array(z.enum(ITEM_IDS)).min(1), percent }).optional(),
+  /** How much longer Demon Engines work for what they eat. */
+  longerFed: percent.optional(),
+  /** How much less far corruption reaches. */
+  lessCorruption: percent.max(99).optional(),
 });
 
 export type Technology = z.infer<typeof technologySchema>;
@@ -71,5 +75,17 @@ export const TECHNOLOGIES: Readonly<Record<TechnologyId, Technology>> = z
       description: 'Refined Essence gives Infernal Generators 50% more energy.',
       insight: 2,
       moreEnergy: { fuels: ['refined_essence'], percent: 50 },
+    },
+    containment_order: {
+      name: 'Containment Order',
+      description: 'Corruption spreads 12 tiles instead of 16.',
+      insight: 2,
+      lessCorruption: 25,
+    },
+    rationing: {
+      name: 'Rationing',
+      description: 'Demon Engines work 50% longer for each Refined Essence.',
+      insight: 2,
+      longerFed: 50,
     },
   });

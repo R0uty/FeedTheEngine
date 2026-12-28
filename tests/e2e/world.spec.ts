@@ -55,7 +55,7 @@ for (const zoom of [0.25, 0.5, 1, 2]) {
       [640, 360],
       [639, 359],
       [203, 117],
-      [1111, 590],
+      [1111, 560],
     ] as const) {
       await expectHighlightUnderPointer(page, zoom, x, y, background);
     }

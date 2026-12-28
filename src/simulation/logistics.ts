@@ -99,6 +99,7 @@ export class LogisticsNetwork {
       switch (building.type) {
         case 'power_pole':
         case 'infernal_pole':
+        case 'ward':
           return null;
         case 'conveyor': {
           const node = this.#belts.get(building.id);

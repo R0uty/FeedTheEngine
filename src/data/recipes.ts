@@ -128,6 +128,64 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     output: { item: 'soulsteel', count: 1 },
     power: { kind: 'infernal', kW: 900 },
   },
+  forge_fettered_core: {
+    name: 'Forge Fettered Core',
+    machine: 'soul_forge',
+    ticks: 120,
+    inputs: { soulsteel: 2, resonator: 1, refined_essence: 1 },
+    output: { item: 'fettered_core', count: 1 },
+    power: { kind: 'infernal', kW: 900 },
+  },
+  // Whole mouthfuls, as a craft takes whole ticks: one at a time could not get 25% faster.
+  devour_iron_ore: {
+    name: 'Devour Iron Ore',
+    machine: 'maw',
+    ticks: 40,
+    inputs: {},
+    output: { item: 'iron_ore', count: 5 },
+  },
+  devour_copper_ore: {
+    name: 'Devour Copper Ore',
+    machine: 'maw',
+    ticks: 40,
+    inputs: {},
+    output: { item: 'copper_ore', count: 5 },
+  },
+  devour_coal: {
+    name: 'Devour Coal',
+    machine: 'maw',
+    ticks: 40,
+    inputs: {},
+    output: { item: 'coal', count: 5 },
+  },
+  devour_stone: {
+    name: 'Devour Stone',
+    machine: 'maw',
+    ticks: 40,
+    inputs: {},
+    output: { item: 'stone', count: 5 },
+  },
+  devour_crystal: {
+    name: 'Devour Crystal',
+    machine: 'maw',
+    ticks: 60,
+    inputs: {},
+    output: { item: 'crystal', count: 5 },
+  },
+  devour_soul_essence: {
+    name: 'Devour Soul Essence',
+    machine: 'maw',
+    ticks: 60,
+    inputs: {},
+    output: { item: 'soul_essence', count: 5 },
+  },
+  smelt_steel_from_ore: {
+    name: 'Smelt Steel from Ore',
+    machine: 'demon_forge',
+    ticks: 20,
+    inputs: { iron_ore: 3, coal: 1 },
+    output: { item: 'steel', count: 1 },
+  },
 });
 
 const entries = Object.entries(RECIPES);

@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { BUILDINGS, poleKind } from '../data/buildings';
+import { BUILDINGS, poleKind, WARD } from '../data/buildings';
 import { ENGINE_STAGES } from '../data/engine';
+import { corruptionReach, type Progress } from '../data/progression';
 import {
-  isMachineType,
+  isDemonType,
   isPoleType,
   isTransportType,
   type Located,
@@ -20,10 +21,10 @@ import { WorldInput } from './input';
 import { poleArea, polesConnect } from '../world/power';
 import { COLORS } from './colors';
 import { glowsOf, poleTop, smokeOf, sparksOf } from './effects';
-import { GROUND_GAP, groundLayers } from './ground';
+import { corruptionTiles, GROUND_GAP, groundLayers } from './ground';
 import { ImagePool, SPRITES } from './imagePool';
 import { itemPoint } from './itemPath';
-import { beltShape, frameOf, isWorking, lightOf, stillFrame } from './look';
+import { beltShape, frameOf, isWorking, lightOf, markerOf, stillFrame } from './look';
 import type { LoopLevels, Sound } from './sound';
 import { distance, machineLevel, SOUND_OF } from './soundMix';
 import { startView } from './startView';
@@ -37,6 +38,9 @@ export interface WorldSource {
   readonly state: SimulationState;
   readonly revision: number;
   readonly engineProgress: EngineProgress;
+  readonly progress: Progress;
+  /** Which tiles are corrupted now. */
+  readonly ground: { readonly key: string; tiles(): Tile[] };
   buildingAt(x: number, y: number): Building | undefined;
   itemMovement(conveyorId: number): readonly number[];
   powerOf(id: number): number;
@@ -71,6 +75,8 @@ interface Drawn {
 // Machines lie between `machines` and `ports`, southern ones in front of northern ones.
 const DEPTH = {
   ground: 0,
+  corruption: 0.5,
+  deposits: 0.6,
   conveyors: 1,
   items: 2,
   machines: 3,
@@ -96,6 +102,8 @@ const LIGHT = {
   infernal: hex(COLORS.blood),
 };
 
+/** Ticks between two looks at the corruption, which spreads slowly. */
+const CORRUPTION_EVERY = 20;
 /** Ticks until a fire burns or is out. */
 const WARM_UP = 30;
 /** Ticks that the Engine flares up after a completed stage. */
@@ -117,6 +125,10 @@ export class WorldScene extends Phaser.Scene {
   #glows!: ImagePool;
   #markers!: ImagePool;
   #wires!: Phaser.GameObjects.Graphics;
+  #corruption!: Phaser.Tilemaps.TilemapLayer;
+  #corrupted = new Map<string, number>();
+  #corruptionSeen = -1;
+  #corruptionKey = '';
   #engineStage: number | null = null;
   /** When the Engine last completed a stage. */
   #flaredAt = -FLARE;
@@ -139,7 +151,8 @@ export class WorldScene extends Phaser.Scene {
   preload(): void {
     this.load.setPath(`${import.meta.env.BASE_URL}assets`);
     this.load.multiatlas(SPRITES, 'sprites.json');
-    for (const layer of ['ground', 'borders', 'deposits']) this.load.image(layer, `${layer}.png`);
+    for (const layer of ['ground', 'borders', 'deposits', 'corruption'])
+      this.load.image(layer, `${layer}.png`);
   }
 
   create(): void {
@@ -147,21 +160,18 @@ export class WorldScene extends Phaser.Scene {
     // The GPU layer jumps across its sheet at the edges of tiles. With smaller copies of the sheet,
     // some renderers pick a tiny one there and draw thin lines between the tiles.
     this.textures.get('ground').setFilter(Phaser.Textures.FilterMode.LINEAR);
-    for (const [texture, data] of Object.entries(groundLayers(source.world))) {
-      const map = this.make.tilemap({ data, tileWidth: TILE_SIZE, tileHeight: TILE_SIZE });
-      const tileset = map.addTilesetImage(
-        texture,
-        undefined,
-        TILE_SIZE,
-        TILE_SIZE,
-        GROUND_GAP,
-        GROUND_GAP * 2,
+    // The ground covers everything and is drawn on the GPU as a single quad. That costs the same
+    // for empty tiles, so the others, which are mostly empty, draw only what is in view.
+    for (const [texture, data] of Object.entries(groundLayers(source.world)))
+      this.#createLayer(texture, data, texture === 'ground').setDepth(
+        // Corruption must not hide what lies in the ground.
+        texture === 'deposits' ? DEPTH.deposits : DEPTH.ground,
       );
-      if (!tileset) throw new Error(`Missing picture of the ${texture}`);
-      // The ground covers everything and is drawn on the GPU as a single quad. That costs the same
-      // for empty tiles, so the other two, which are mostly empty, draw only what is in view.
-      map.createLayer(0, tileset, 0, 0, texture === 'ground');
-    }
+    const { size } = source.world;
+    const nothing = Array.from({ length: size }, () => Array<number>(size).fill(-1));
+    const layer = this.#createLayer('corruption', nothing, false);
+    // Only the layer on the GPU is of the other kind.
+    this.#corruption = (layer as Phaser.Tilemaps.TilemapLayer).setDepth(DEPTH.corruption);
 
     const { NORMAL, ADD } = Phaser.BlendModes;
     this.#items = new ImagePool(this, DEPTH.items, NORMAL);
@@ -181,6 +191,21 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  #createLayer(texture: string, data: number[][], gpu: boolean) {
+    const map = this.make.tilemap({ data, tileWidth: TILE_SIZE, tileHeight: TILE_SIZE });
+    const tileset = map.addTilesetImage(
+      texture,
+      undefined,
+      TILE_SIZE,
+      TILE_SIZE,
+      GROUND_GAP,
+      GROUND_GAP * 2,
+    );
+    const layer = tileset && map.createLayer(0, tileset, 0, 0, gpu);
+    if (!layer) throw new Error(`Missing picture of the ${texture}`);
+    return layer;
+  }
+
   override update(_time: number, elapsedMs: number): void {
     this.#camera.resize(this.scale.width, this.scale.height);
     this.#input.update(elapsedMs);
@@ -194,6 +219,7 @@ export class WorldScene extends Phaser.Scene {
       .setScroll(this.#camera.x - this.scale.width / 2, this.#camera.y - this.scale.height / 2);
 
     this.#syncBuildings();
+    this.#syncCorruption();
     this.#noticeStage();
     this.#drawBuildings();
     this.#drawItems();
@@ -254,13 +280,36 @@ export class WorldScene extends Phaser.Scene {
     this.#conveyors = source.state.buildings.filter((building) => building.type === 'conveyor');
   }
 
+  /** Changes only the tiles that look different from last time. */
+  #syncCorruption(): void {
+    const { source } = this.#options;
+    const now = Math.floor(source.state.tick / CORRUPTION_EVERY);
+    if (now === this.#corruptionSeen) return;
+    this.#corruptionSeen = now;
+    const { world, ground } = source;
+    if (ground.key === this.#corruptionKey) return;
+    this.#corruptionKey = ground.key;
+    const tiles = corruptionTiles(ground.tiles());
+    const at = (key: string) => key.split(',').map(Number) as [number, number];
+    for (const [key, picture] of tiles) {
+      const [x, y] = at(key);
+      const terrain = world.terrainAt(x, y);
+      // Lava burns it away.
+      if (terrain === null || terrain === 'lava') tiles.delete(key);
+      else if (this.#corrupted.get(key) !== picture) this.#corruption.putTileAt(picture, x, y);
+    }
+    for (const key of this.#corrupted.keys())
+      if (!tiles.has(key)) this.#corruption.removeTileAt(...at(key));
+    this.#corrupted = tiles;
+  }
+
   #noticeStage(): void {
     const { stage } = this.#options.source.engineProgress;
     if (stage === this.#engineStage) return;
     // Not for the stage that a loaded game starts with.
     if (this.#engineStage !== null) {
       // Higher with every stage.
-      this.#options.sound.play('stage', 1, 0.8 + stage * 0.1);
+      this.#options.sound.play('stage', 1, Math.min(0.8 + stage * 0.1, 1.7));
       this.#flaredAt = this.#time;
     }
     this.#engineStage = stage;
@@ -306,9 +355,10 @@ export class WorldScene extends Phaser.Scene {
         if (type === 'engine') engineInView = true;
         const frame = frameOf(building, source, time, drawn.shape);
         if (body.frame.name !== frame) body.setFrame(frame);
-        if (isMachineType(type) && BUILDINGS[type].machine?.powerKW && !source.powerOf(id))
+        const marker = markerOf(building, source);
+        if (marker)
           this.#markers
-            .next('no-power', (x + size / 2) * TILE_SIZE, (y + size / 2) * TILE_SIZE)
+            .next(marker, (x + size / 2) * TILE_SIZE, (y + size / 2) * TILE_SIZE)
             // Also to be seen from far away.
             .setScale(Math.max(1.2, 0.55 / this.#camera.zoom));
       }
@@ -409,6 +459,29 @@ export class WorldScene extends Phaser.Scene {
       if (other.type === type && polesConnect(pole, other)) this.#wire(this.#overlay, pole, other);
   }
 
+  /** How far corruption will spread around a Demon Engine, or what a Ward keeps clean. */
+  #drawInfluence({ type, x, y }: Located): void {
+    const { size } = BUILDINGS[type];
+    const line = 2 / this.#camera.zoom;
+    if (isDemonType(type)) {
+      const middle = [(x + size / 2) * TILE_SIZE, (y + size / 2) * TILE_SIZE] as const;
+      const radius = corruptionReach(this.#options.source.progress) * TILE_SIZE;
+      this.#overlay
+        .fillStyle(WIRE.infernal, 0.1)
+        .fillCircle(...middle, radius)
+        .lineStyle(line, WIRE.infernal)
+        .strokeCircle(...middle, radius);
+    } else if (type === 'ward') {
+      const [left, top] = [(x - WARD.reach) * TILE_SIZE, (y - WARD.reach) * TILE_SIZE];
+      const side = (size + 2 * WARD.reach) * TILE_SIZE;
+      this.#overlay
+        .fillStyle(BONE, 0.1)
+        .fillRect(left, top, side, side)
+        .lineStyle(line, BONE)
+        .strokeRect(left, top, side, side);
+    }
+  }
+
   #drawItems(): void {
     const { source, tickFraction } = this.#options;
     const behind = 1 - tickFraction();
@@ -490,10 +563,12 @@ export class WorldScene extends Phaser.Scene {
 
     const { preview, target, hovered, mode, selected } = tools;
     if (selected && isPoleType(selected.type)) this.#drawReach(selected.type, selected);
+    if (selected) this.#drawInfluence(selected);
     if (selected) this.#outline(selected, 3);
     if (preview) {
       for (const placement of preview.placements) {
         if (isPoleType(placement.type)) this.#drawReach(placement.type, placement);
+        this.#drawInfluence(placement);
         if (!preview.ok) this.#cross(placement);
         this.#outline(placement, 2);
       }

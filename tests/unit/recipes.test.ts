@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { RECIPES } from '../../src/data/recipes';
 import { ITEM_IDS, type ItemCounts, type ItemId } from '../../src/shared/items';
-import type { MachineType } from '../../src/shared/building';
+import { isDemonType, type MachineType } from '../../src/shared/building';
 import {
   at,
   beltItems,
@@ -38,7 +39,7 @@ function workshop(type: MachineType, recipeId: string, input: ItemCounts) {
 
 describe('recipes', () => {
   const made = Object.entries(RECIPES).filter(
-    ([, recipe]) => !recipe.machine.endsWith('extractor'),
+    ([, { machine: type }]) => BUILDINGS[type].placement !== 'deposit' && !isDemonType(type),
   );
   test.each(made)(
     '%s takes its inputs and its time',
@@ -72,7 +73,7 @@ describe('recipes', () => {
 
   test('everything the Engine asks for can be made', () => {
     const outputs = new Set<ItemId>(Object.values(RECIPES).map(({ output }) => output.item));
-    expect(ENGINE_STAGES).toHaveLength(9);
+    expect(ENGINE_STAGES).toHaveLength(12);
     for (const { demand } of ENGINE_STAGES)
       for (const item of Object.keys(demand)) expect(outputs).toContain(item);
   });
@@ -157,10 +158,11 @@ test('the Engine goes through all its stages', () => {
     }
   });
   const { stage, totals } = engineOf(fed);
-  expect(stage).toBe(9);
-  expect(totals).toMatchObject({ iron_plate: 400, cog: 150, steel: 550 });
+  expect(stage).toBe(12);
+  expect(totals).toMatchObject({ iron_plate: 1900, cog: 150 });
+  expect(totals.steel).toBeGreaterThanOrEqual(1850);
   // It keeps eating after the last stage.
-  expect(totals.soulsteel).toBeGreaterThan(150);
+  expect(totals.fettered_core).toBeGreaterThan(350);
 });
 
 test('production rates cover the last minute', () => {

@@ -1,8 +1,8 @@
 # Roadmap
 
-**Current: Milestone 7 built (2026-12-28); its exit criterion is met by a scripted game with the mouse, but nobody has played it by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
+**Current: Milestone 8 built (2026-12-28). The exit criteria of Milestones 7 and 8 are met by scripted games with the mouse, but nobody has played either by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
 
-Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun, as for Milestone 7. Meet each exit criterion in the running game before starting the next.
+Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun, as for Milestones 7 and 8. Meet each exit criterion in the running game before starting the next.
 
 ## Milestone 0: Foundation (done)
 
@@ -89,7 +89,7 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Decision point:** release a free web demo, continue, or stop.
 
-## Milestone 7: Infernal Industry
+## Milestone 7: Infernal Industry (built)
 
 - Mass graves, Soul Essence, Soul Forges, Refined Essence, Soulsteel
 - Infernal power with its own generators, poles and networks
@@ -104,10 +104,26 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Exit:** a finished game of Milestone 6 is played to the end of stage 9 without developer tools.
 
+## Milestone 8: Demon Engines (built)
+
+- Fettered Cores, the Maw, the Demon Forge and the Ward
+- Corruption that spreads around Demon Engines and changes how fast machines work
+- Engine stages 10 to 12 and two technologies
+
+**Acceptance criteria**
+- The numbers are those of `GAME_DESIGN.md`. Every stage can be reached without Insight, and all Insight buys everything.
+- Demon Engines work without power, eat only while they work, and cannot be switched off. Everything they eat is accounted for.
+- Corruption spreads, stays and recedes as described, is the same for the same commands, and survives saving while it spreads. Wards hold it back only with infernal power.
+- A Maw fits on every kind of deposit on every tested map. Saves of versions 1 to 3 open, and a finished one continues at stage 10.
+- The guide leads through the new stages. A test player who only follows it finishes them.
+- Corruption can be seen on the ground, and its reach while placing a Demon Engine or a Ward. All new items, buildings and stages have art and sound.
+- The benchmark still meets its targets, also with Demon Engines, Wards and corruption.
+
+**Exit:** a finished game of Milestone 7 is played to the end of stage 12 without developer tools.
+
 ## Expansions
 
 | Milestone | Contents |
 |---|---|
-| 8: Demon Engines | Autonomous constructs, corruption |
 | 9: Planetary Expansion | Multiple planets, hazards, interplanetary logistics |
 | 10: Commercial Release | Balancing, full tutorial, store or web release, privacy requirements |

@@ -22,11 +22,13 @@ export function contentsOf(building: BuildingState): [ItemId, number][] {
       return itemEntries(building.stock);
     case 'power_pole':
     case 'infernal_pole':
+    case 'ward':
     case 'engine':
       return [];
     default: {
       const inProgress: ItemCounts = building.crafting ? (recipeOf(building)?.inputs ?? {}) : {};
-      return [building.input, building.output, inProgress].flatMap(itemEntries);
+      const feed = building.feed?.items ?? {};
+      return [building.input, building.output, inProgress, feed].flatMap(itemEntries);
     }
   }
 }

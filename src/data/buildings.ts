@@ -3,6 +3,7 @@ import {
   BUILDING_TYPES,
   POWER_KINDS,
   type BuildingType,
+  type DemonType,
   type GeneratorType,
   type PoleType,
 } from '../shared/building';
@@ -39,6 +40,16 @@ const buildingSchema = z.strictObject({
     })
     .optional(),
   pole: z.strictObject({ kind: z.enum(POWER_KINDS) }).optional(),
+  /** For Demon Engines: what they eat while they craft, and for how many ticks one piece lasts. */
+  feeds: z.strictObject({ item: z.enum(ITEM_IDS), ticks: z.number().int().positive() }).optional(),
+  /** Keeps corruption away. `reach` is how many tiles beyond its own on every side. */
+  ward: z
+    .strictObject({
+      kind: z.enum(POWER_KINDS),
+      powerKW: z.number().int().positive(),
+      reach: z.number().int().positive(),
+    })
+    .optional(),
 });
 
 export type BuildingDefinition = z.infer<typeof buildingSchema>;
@@ -141,7 +152,7 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       category: 'production',
       size: 3,
       placement: 'ground',
-      ports: { inputs: [0, 2], output: 1 },
+      ports: { inputs: [0, 1, 2], output: 1 },
       cost: { steel: 30, resonator: 20 },
       machine: { recipeFrom: 'player', powerKW: 300 },
     },
@@ -187,6 +198,40 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       cost: { steel: 1 },
       pole: { kind: 'infernal' },
     },
+    maw: {
+      name: 'Maw',
+      description:
+        'A Demon Engine that empties any deposit. It eats Refined Essence and corrupts the ground.',
+      category: 'production',
+      size: 5,
+      placement: 'deposit',
+      ports: { inputs: [2], output: 2 },
+      cost: { steel: 100, fettered_core: 20 },
+      machine: { recipeFrom: 'deposit', powerKW: 0 },
+      feeds: { item: 'refined_essence', ticks: 240 },
+    },
+    demon_forge: {
+      name: 'Demon Forge',
+      description:
+        'A Demon Engine that makes steel from ore. It eats Refined Essence and corrupts the ground.',
+      category: 'production',
+      size: 6,
+      placement: 'ground',
+      ports: { inputs: [0, 3, 5], output: 2 },
+      cost: { steel: 150, fettered_core: 30 },
+      machine: { recipeFrom: 'first_item', powerKW: 0 },
+      feeds: { item: 'refined_essence', ticks: 120 },
+    },
+    ward: {
+      name: 'Ward',
+      description: 'Keeps corruption 5 tiles away on every side. Draws 300 kW of infernal power.',
+      category: 'power',
+      size: 2,
+      placement: 'ground',
+      ports: NO_PORTS,
+      cost: { steel: 20, fettered_core: 2 },
+      ward: { kind: 'infernal', powerKW: 300, reach: 5 },
+    },
     engine: {
       name: 'The Engine',
       description: 'It takes items from conveyors on every side. Nobody knows what it is for.',
@@ -216,6 +261,19 @@ export function generatorOf(type: GeneratorType): NonNullable<BuildingDefinition
   if (!generator) throw new Error(`${type} is not a generator`);
   return generator;
 }
+
+export function feedOf(type: DemonType): NonNullable<BuildingDefinition['feeds']> {
+  const { feeds } = BUILDINGS[type];
+  if (!feeds) throw new Error(`${type} eats nothing`);
+  return feeds;
+}
+
+function wardValues(): NonNullable<BuildingDefinition['ward']> {
+  const { ward } = BUILDINGS.ward;
+  if (!ward) throw new Error('A Ward without values');
+  return ward;
+}
+export const WARD = wardValues();
 
 export function poleKind(type: PoleType): NonNullable<BuildingDefinition['pole']>['kind'] {
   const { pole } = BUILDINGS[type];

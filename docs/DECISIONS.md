@@ -137,6 +137,25 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 83 | The bars at the top take a second line when they are full | With three more items and a second kind of power, texts were squeezed into each other at 1024 pixels with the largest text |
 | 84 | A shortage of power keeps its place in the bar, and its hint stays for ten seconds | Demand changes with every craft, so a small shortage comes and goes within seconds. The bar jumped and the hint could not be read |
 
+## 2026-12-28: Milestone 8
+
+| # | Choice | Reason |
+|---|---|---|
+| 85 | Demon Engines, corruption and Wards as designed, before the exit criterion of Milestone 6 is met (owner) | As in #73 |
+| 86 | A Ward covers 12 x 12 tiles, not 11 x 11 | It is 2 x 2, so 11 x 11 could not lie evenly around it |
+| 87 | A Ward costs 20 steel and 2 Fettered Cores, and holds with any power above zero | The design left it open. Soulsteel goes into Fettered Cores and the Engine, so the Core rarely has any. With a limit, a shortage that comes and goes would make the ground flicker |
+| 88 | The Soul Forge has a third input | Fettered Cores need three items. Two of them on one conveyor can block each other for good |
+| 89 | A Maw makes five items at a time | A craft takes whole ticks. One item at a time could not become 25% faster |
+| 90 | One corrupted tile slows an ordinary machine. A Demon Engine gains only when all its ground is corrupted | The border is easy to understand, and the gain has to be waited for |
+| 91 | Corruption belongs to the ground and is stored as discs, not as tiles | Demolishing and building anew must not clean it. Discs are small in a save and need no second map |
+| 92 | It stays while a Demon Engine waits, and recedes only when it starves or is gone | A full conveyor would otherwise clean the ground, and the player would see it come and go |
+| 93 | Generators and conveyors are not affected | Halved generators could black out a whole factory, which comes close to stopping it. Corruption never stops anything |
+| 94 | The technologies are Containment Order and Rationing. Long Vigil is for generators only | Each has one clear effect |
+| 95 | Save version 4 adds the list of corruption, empty in older saves | Older versions of the game cannot read what a Demon Engine holds |
+| 96 | The browser test of a whole game runs in three parts, the third from `save-v3.json` | As in #82: it is the exit criterion itself |
+| 97 | The stage demands are those of the approved design | The scripted player needs about 14 minutes for each of the three new stages, the test player that only follows the guide 17, 22 and 32 |
+| 98 | A list of technologies too long for the screen scrolls | Ten do not fit at 1024 x 768 with the largest text |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.

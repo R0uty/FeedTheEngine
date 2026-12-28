@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { ENGINE_STAGES } from '../../src/data/engine';
-import { BLOBS, groundLayers } from '../../src/game/ground';
+import { BLOBS, corruptionTiles, groundLayers } from '../../src/game/ground';
 import { ITEM_IDS } from '../../src/shared/items';
 import { generateWorld, type Terrain, type WorldMap } from '../../src/world/generateWorld';
 
@@ -42,6 +42,25 @@ describe('borders of the ground', () => {
   });
 });
 
+describe('corrupted ground', () => {
+  test('covers its tiles, and frays on those around them', () => {
+    const tiles = corruptionTiles([{ x: 5, y: 6 }]);
+    expect(tiles.size).toBe(9);
+    expect(tiles.get('5,6')).toBe(2 * 4 + 1);
+    // The tile to the north borders on it in the south.
+    expect(tiles.get('5,5')).toBe(16 + BLOBS.indexOf(1 << 2));
+    // The one to the north-west, only at its south-east corner.
+    expect(tiles.get('4,5')).toBe(16 + BLOBS.indexOf(32));
+  });
+
+  test('is whole inside, and nothing where there is none', () => {
+    const square = Array.from({ length: 9 }, (_, i) => ({ x: i % 3, y: Math.floor(i / 3) }));
+    const tiles = corruptionTiles(square);
+    expect(square.every(({ x, y }) => (tiles.get(`${x},${y}`) ?? 99) < 16)).toBe(true);
+    expect(corruptionTiles([]).size).toBe(0);
+  });
+});
+
 test('there is a picture for everything the game asks for', () => {
   const { textures } = JSON.parse(readFileSync('public/assets/sprites.json', 'utf8')) as {
     textures: { frames: { filename: string }[] }[];
@@ -58,6 +77,9 @@ test('there is a picture for everything the game asks for', () => {
       deep_extractor: 12,
       generator: 6,
       infernal_generator: 6,
+      maw: 12,
+      demon_forge: 8,
+      ward: 8,
     }).flatMap(([type, frames]) => [`${type}-still`, ...upTo(frames).map((i) => `${type}-${i}`)]),
     ...[1, 2, 3, 4, 5, 6, 7].flatMap((shape) =>
       upTo(4).flatMap((rotation) => upTo(16).map((i) => `belt-${shape}-${rotation}-${i}`)),
@@ -68,7 +90,7 @@ test('there is a picture for everything the game asks for', () => {
     'soul_forge-still',
     ...['normal', 'infernal'].flatMap((kind) => upTo(8).map((i) => `soul_forge-${kind}-${i}`)),
     ...upTo(3).map((i) => `smoke-${i}`),
-    ...['junction', 'power_pole', 'infernal_pole', 'core', 'glow', 'spark', 'no-power'],
+    ...['junction', 'power_pole', 'infernal_pole', 'core', 'glow', 'spark', 'no-power', 'starving'],
   ];
   expect(names.toSorted()).toEqual(wanted.toSorted());
 });

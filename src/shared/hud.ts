@@ -31,6 +31,8 @@ export type MachineStatus =
   /** Runs, but slowly. */
   | 'low_power'
   | 'no_power'
+  /** A Demon Engine without anything to eat. */
+  | 'starving'
   | 'no_recipe'
   | 'no_input'
   | 'output_full'
@@ -66,6 +68,10 @@ export type Inspection =
       powerKW: number;
       /** How well it is supplied, from 0 to 1. */
       power: number;
+      /** The ground slows it down, or speeds up a Demon Engine. */
+      corrupted: boolean;
+      /** What a Demon Engine holds to eat. `null` for other machines. */
+      feed: ItemCount[] | null;
       input: ItemCount[];
       output: ItemCount[];
     }
@@ -80,6 +86,8 @@ export type Inspection =
       network: PowerSummary | null;
     }
   | { kind: 'pole'; id: number; network: PowerSummary | null }
+  /** `holds` while it keeps corruption away. */
+  | { kind: 'ward'; id: number; holds: boolean; powerKW: number; network: PowerSummary | null }
   | { kind: 'core'; id: number; stock: ItemCount[] }
   | { kind: 'engine'; id: number };
 

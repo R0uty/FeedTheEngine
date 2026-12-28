@@ -1,7 +1,8 @@
-import { generatorOf, STORAGE_CAPACITY } from '../data/buildings';
+import { generatorOf, STORAGE_CAPACITY, WARD } from '../data/buildings';
 import type { ConveyorStatus, Inspection, ItemCount } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import { contentsOf } from './contents';
+import type { Ground } from './corruption';
 import { TILE_LENGTH, wants, type LogisticsNetwork } from './logistics';
 import { machineStatus, recipeOf } from './machines';
 import { powerNeed } from '../data/power';
@@ -21,6 +22,7 @@ export function inspectBuilding(
   building: BuildingState,
   links: LogisticsNetwork,
   grid: PowerGrid,
+  ground: Ground,
 ): Inspection {
   const { id } = building;
   switch (building.type) {
@@ -58,6 +60,14 @@ export function inspectBuilding(
     case 'power_pole':
     case 'infernal_pole':
       return { kind: 'pole', id, network: grid.summaryOf(building) };
+    case 'ward':
+      return {
+        kind: 'ward',
+        id,
+        holds: grid.satisfaction(building) > 0,
+        powerKW: WARD.powerKW,
+        network: grid.summaryOf(building),
+      };
     default: {
       const recipe = recipeOf(building);
       const need = powerNeed(building);
@@ -71,6 +81,8 @@ export function inspectBuilding(
         powerKind: need.kind,
         powerKW: need.kW,
         power: satisfaction / FULL,
+        corrupted: ground.affects(building),
+        feed: building.feed ? toList(building.feed.items) : null,
         input: toList(building.input),
         output: toList(building.output),
       };

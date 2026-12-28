@@ -83,6 +83,7 @@ describe('what is open', () => {
       'assemble_resonator',
       'extract_soul_essence',
       'forge_soulsteel',
+      'forge_fettered_core',
       'cast_cogs',
     ]);
     for (const id of recipes) expect(RECIPES).toHaveProperty(id);
@@ -90,7 +91,7 @@ describe('what is open', () => {
 
   test('all Insight together buys all technologies, and nothing is left', () => {
     expect(insightLeft({ stage: LAST, technologies: [...TECHNOLOGY_IDS] })).toBe(0);
-    expect(insightLeft(none(LAST))).toBe(14);
+    expect(insightLeft(none(LAST))).toBe(18);
     expect(insightLeft(none(0))).toBe(0);
   });
 });

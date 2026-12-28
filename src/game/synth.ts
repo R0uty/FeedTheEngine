@@ -13,6 +13,8 @@ export const LOOPS = [
   'bore',
   'press',
   'rotor',
+  'maw',
+  'maul',
   'engine-0',
   'engine-1',
   'engine-2',
@@ -23,6 +25,9 @@ export const LOOPS = [
   'engine-7',
   'engine-8',
   'engine-9',
+  'engine-10',
+  'engine-11',
+  'engine-12',
 ] as const;
 export type LoopName = (typeof LOOPS)[number];
 
@@ -223,8 +228,37 @@ function loop(name: LoopName): Float32Array {
       const drone = together([1, tone(3, 41, [1, 0.6, 0.4, 0.3])], [0.8, tone(3, 43, [1, 0.6])]);
       return scaled(together([1, spin], [0.16, drone]));
     }
+    case 'maw': {
+      // It gapes twice in two seconds, and its teeth meet.
+      const [throat, gravel] = [band(hiss(4, 101), 40, 240), band(hiss(4, 102), 200, 900)];
+      const chew = each(silence(4), (t, i) => {
+        const open = Math.sin(Math.PI * t) ** 2;
+        return (throat[i] ?? 0) * (0.3 + open) + (gravel[i] ?? 0) * (1 - open) ** 3 * 0.7;
+      });
+      const teeth = silence(4);
+      for (let i = 0; i < 4; i++) strike(teeth, i, 88, 0.8, 0.09, [1, 1.42, 3.1]);
+      // The growl trembles.
+      const growl = tone(4, 37, [1, 0.8, 0.5, 0.35, 0.2]);
+      const trembling = each(
+        silence(4),
+        (t, i) => (growl[i] ?? 0) * (0.7 + Math.sin(TAU * 11 * t) * 0.3),
+      );
+      return scaled(together([1, chew], [0.35, teeth], [0.14, trembling]));
+    }
+    case 'maul': {
+      // One blow a second, and chains that settle after it.
+      const blows = silence(4);
+      for (let i = 0; i < 4; i++) {
+        strike(blows, i, 52, 1.4, 0.16, [1, 1.5, 2.2]);
+        strike(blows, i + 0.01, 310, 0.3, 0.09, [1, 1.7, 2.9]);
+        strike(blows, i + 0.22, 940, 0.07, 0.05);
+        strike(blows, i + 0.31, 1130, 0.05, 0.05);
+      }
+      const furnace = band(hiss(4, 111), 50, 380);
+      return scaled(together([1, blows], [0.8, furnace], [0.09, tone(4, 44, [1, 0.6, 0.4])]));
+    }
     default:
-      return engine(Number(name.slice(-1)));
+      return engine(Number(name.replace('engine-', '')));
   }
 }
 

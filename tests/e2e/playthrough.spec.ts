@@ -8,9 +8,9 @@ import {
   type BuildableType,
   type Rotation,
 } from '../../src/shared/building';
-import { AFTER_RESONANCE, TO_RESONANCE, type Action, type Chapter } from '../playthrough';
+import { TO_DOMINION, TO_RESONANCE, TO_SOULSTEEL, type Action, type Chapter } from '../playthrough';
 import { dragWorld, openGame, START, TILE } from './helpers';
-import { prepare, RESONANCE, stage4 } from './savedGame';
+import { prepare, RESONANCE, SOULSTEEL, stage4 } from './savedGame';
 
 interface View {
   width: number;
@@ -115,19 +115,26 @@ async function playWithMouse(
   expect(problems).toEqual([]);
 }
 
-// At 4x speed this takes many minutes, so it only runs with `npm run test:playthrough`. The second
-// half starts from the save that the first one would end with, so that both can run at the same time.
+// At 4x speed this takes many minutes, so it only runs with `npm run test:playthrough`. Each
+// part starts from the save that the one before would end with, so that they can run at the same time.
 test('a game with the mouse, from the start to the end of stage 6 @slow', async ({ page }) => {
   test.setTimeout(30 * 60_000);
   const view = { width: 1600, height: 1000, centre: { x: 128.5, y: 127 } };
   await playWithMouse(page, TO_RESONANCE, view, 'Exhumation');
 });
 
-test('a game with the mouse, from stage 7 to the end of the last stage @slow', async ({
-  context,
-}) => {
+test('a game with the mouse, from stage 7 to the end of stage 9 @slow', async ({ context }) => {
   test.setTimeout(30 * 60_000);
   await prepare(context, [stage4(100, 'auto-1', RESONANCE)]);
   const view = { width: 1600, height: 1400, centre: { x: 145.5, y: 158 } };
-  await playWithMouse(await context.newPage(), AFTER_RESONANCE, view, 'not satisfied');
+  await playWithMouse(await context.newPage(), TO_SOULSTEEL, view, 'The Binding');
+});
+
+test('a game with the mouse, from stage 10 to the end of the last stage @slow', async ({
+  context,
+}) => {
+  test.setTimeout(30 * 60_000);
+  await prepare(context, [stage4(100, 'auto-1', SOULSTEEL)]);
+  const view = { width: 2300, height: 1200, centre: { x: 100, y: 130 } };
+  await playWithMouse(await context.newPage(), TO_DOMINION, view, 'not satisfied');
 });

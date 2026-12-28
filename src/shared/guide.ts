@@ -37,6 +37,8 @@ export type GuideStep =
   /** Link a building to the generators of that kind of power with poles. */
   | { kind: 'connect'; building: BuildingType; power: PowerKind }
   | { kind: 'more_power'; building: GeneratorType }
+  /** Corruption slows down such a building. */
+  | { kind: 'ward'; building: BuildingType }
   /** The stage will take long, and this is what holds it up. */
   | { kind: 'more'; building: BuildingType; item: ItemId }
   /** The Core gets more of the item than it needs, while this building waits for it. */

@@ -175,6 +175,45 @@ export function bordersSheet(): Picture {
   return sheet;
 }
 
+/**
+ * Corruption: the ground splits and something red shows in the cracks. Clear in between, so that ash,
+ * rock and rubble stay visible. Sixteen whole tiles, then the borders.
+ */
+export function corruptionSheet(): Picture {
+  const sheet = picture(GROUND_COLUMNS, 4);
+  const skin = (x: number, y: number) => {
+    const [crack, plate] = plates(x, y, 32, 121);
+    const [vein] = plates(x, y, 16, 131);
+    const flow = layered(x, y, 32, 125);
+    const wide = Math.max(1 - crack / (1 + flow * 4.5), 0);
+    const thin = Math.max(1 - vein / 1.4, 0) * Math.max(flow - 0.42, 0) * 2.2;
+    const red = Math.min(wide * 1.3 + thin, 1);
+    return { red, color: mix([19, 9, 12], [148, 24, 30], red), plate, flow };
+  };
+  for (let i = 0; i < GROUND_PATTERN ** 2; i++) {
+    const [px, py] = [(i % GROUND_PATTERN) * T, Math.floor(i / GROUND_PATTERN) * T];
+    paint(sheet, i, 0, (x, y) => {
+      const { red, color, plate, flow } = skin(px + x, py + y);
+      return [...color, 255 * Math.min(0.42 + plate * 0.1 + flow * 0.18 + red * 0.5, 1)];
+    });
+  }
+  // Repeats every tile, so that neighbouring borders meet.
+  const ragged = (x: number, y: number) =>
+    noise(x / 8, y / 8, 140, 8) * 0.6 + noise(x / 4, y / 4, 143, 16) * 0.4;
+  BLOBS.forEach((mask, i) => {
+    const index = GROUND_PATTERN ** 2 + i;
+    paint(sheet, index % GROUND_COLUMNS, Math.floor(index / GROUND_COLUMNS), (x, y) => {
+      const far = inward(mask, x, y) / (12 + ragged(x, y) * 44);
+      const vein = Math.max(1 - Math.abs(ragged(x + 5, y + 9) - 0.5) * 16, 0);
+      return [
+        ...mix([19, 9, 12], [120, 22, 27], vein * 0.8),
+        255 * Math.max(1 - far, 0) * (0.62 + vein * 0.3),
+      ];
+    });
+  });
+  return sheet;
+}
+
 /** Chunks of ore half sunk into dark ground, four pictures for each kind and four kinds in a row. */
 export function depositsSheet(): Picture {
   const sheet = picture(GROUND_COLUMNS, 2);

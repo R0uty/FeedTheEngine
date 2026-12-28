@@ -62,7 +62,25 @@ export const ENGINE_STAGES: readonly EngineStage[] = z
       opens: { buildings: ['infernal_generator', 'infernal_pole'], recipes: ['forge_soulsteel'] },
       insight: 1,
     },
-    { name: 'Soulsteel', demand: { soulsteel: 150, resonator: 150 }, opens: {}, insight: 2 },
+    {
+      name: 'Soulsteel',
+      demand: { soulsteel: 150, resonator: 150 },
+      opens: { recipes: ['forge_fettered_core'] },
+      insight: 2,
+    },
+    {
+      name: 'The Binding',
+      demand: { fettered_core: 100, steel: 300 },
+      opens: { buildings: ['maw', 'ward'] },
+      insight: 1,
+    },
+    {
+      name: 'Appetite',
+      demand: { iron_plate: 1500, fettered_core: 100 },
+      opens: { buildings: ['demon_forge'] },
+      insight: 1,
+    },
+    { name: 'Dominion', demand: { steel: 1000, fettered_core: 150 }, opens: {}, insight: 2 },
   ]);
 
 /** The ore that the first stage is made from. */

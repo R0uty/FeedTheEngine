@@ -18,6 +18,9 @@ export async function openGame(page: Page): Promise<string[]> {
   await expect
     .poll(async () => Number(await page.getByTestId('tick').textContent()))
     .toBeGreaterThan(0);
+  // A saved game has ticks from the start. The world takes input once its pictures are there.
+  await page.waitForLoadState('networkidle');
+  await nextFrames(page);
   return problems;
 }
 

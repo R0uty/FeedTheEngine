@@ -45,4 +45,5 @@ export const ITEMS: Readonly<Record<ItemId, z.infer<typeof itemSchema>>> = z
     soul_essence: { name: 'Soul Essence', deposit: 'Mass Grave' },
     refined_essence: { name: 'Refined Essence', fuelKJ: 14_400 },
     soulsteel: { name: 'Soulsteel' },
+    fettered_core: { name: 'Fettered Core' },
   });

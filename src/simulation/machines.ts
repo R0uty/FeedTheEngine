@@ -1,13 +1,18 @@
-import { BUILDINGS } from '../data/buildings';
+import { BUILDINGS, feedOf } from '../data/buildings';
 import { powerNeed } from '../data/power';
 import { RECIPES, recipeUsing, type Recipe } from '../data/recipes';
+import { isDemonType } from '../shared/building';
 import type { MachineStatus } from '../shared/hud';
 import { addItems, itemEntries, type ItemId } from '../shared/items';
+import type { Doing } from './corruption';
 import { FULL } from './power';
 import type { MachineState, Statistics } from './state';
 
 /** Buffers hold this many crafts' worth. */
 const BUFFERED_CRAFTS = 2;
+
+/** Pieces that a Demon Engine holds besides the one it eats. */
+const FEED_BUFFER = 2;
 
 type ReadonlyMachine = Readonly<MachineState>;
 
@@ -28,14 +33,23 @@ function recipeFor(machine: ReadonlyMachine, item: ItemId): string | null {
   return free ? recipeUsing(machine.type, item) : null;
 }
 
+const eats = ({ type }: ReadonlyMachine, item: ItemId) =>
+  isDemonType(type) && feedOf(type).item === item;
+
 /** Whether the machine takes the item, now or once it has room or is empty. */
 export function usesItem(machine: ReadonlyMachine, item: ItemId): boolean {
+  if (eats(machine, item)) return true;
   if (picksRecipeByItem(machine)) return recipeUsing(machine.type, item) !== null;
   return recipeFor(machine, item) !== null;
 }
 
 /** Takes an item from a conveyor if there is room for it. */
 export function acceptItem(machine: MachineState, item: ItemId): boolean {
+  if (machine.feed && eats(machine, item)) {
+    if ((machine.feed.items[item] ?? 0) >= FEED_BUFFER) return false;
+    addItems(machine.feed.items, item, 1);
+    return true;
+  }
   const recipeId = recipeFor(machine, item);
   if (recipeId === null) return false;
   const perCraft = RECIPES[recipeId]?.inputs[item] ?? 0;
@@ -75,9 +89,41 @@ export function stepMachine(machine: MachineState, statistics: Statistics, work:
   machine.crafting = true;
 }
 
+const isStarving = ({ feed }: ReadonlyMachine) =>
+  feed !== undefined && feed.left === 0 && itemEntries(feed.items).length === 0;
+
+/**
+ * The same for a Demon Engine, which eats only while it crafts. `percent` is how long a piece lasts;
+ * 100 is normal.
+ */
+export function stepDemon(
+  machine: MachineState,
+  statistics: Statistics,
+  work: number,
+  percent: number,
+): Doing {
+  const { feed, type } = machine;
+  if (!feed || !isDemonType(type)) throw new Error('Not a Demon Engine');
+  let done = 0;
+  if (machine.crafting) {
+    const { item, ticks } = feedOf(type);
+    if (feed.left < work && feed.items[item]) {
+      addItems(feed.items, item, -1);
+      addItems(statistics.consumed, item, 1);
+      feed.left += ticks * 10 * percent;
+    }
+    done = Math.min(work, feed.left);
+    feed.left -= done;
+  }
+  stepMachine(machine, statistics, done);
+  if (done > 0) return 'working';
+  return isStarving(machine) ? 'starving' : 'waiting';
+}
+
 /** Derived rather than stored, so it can never disagree with the facts. */
 export function machineStatus(machine: ReadonlyMachine, power: number): MachineStatus {
   if (!machine.enabled) return 'disabled';
+  if (isStarving(machine)) return 'starving';
   const recipe = recipeOf(machine);
   if (!recipe) return picksRecipeByItem(machine) ? 'no_input' : 'no_recipe';
   if (!machine.crafting) {

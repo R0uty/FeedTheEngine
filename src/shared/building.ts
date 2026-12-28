@@ -1,3 +1,7 @@
+/** Machines that need no power but must be fed, and corrupt the ground. */
+export const DEMON_TYPES = ['maw', 'demon_forge'] as const;
+export type DemonType = (typeof DEMON_TYPES)[number];
+
 /** Buildings that craft by a recipe. */
 export const MACHINE_TYPES = [
   'extractor',
@@ -6,6 +10,7 @@ export const MACHINE_TYPES = [
   'arc_furnace',
   'deep_extractor',
   'soul_forge',
+  ...DEMON_TYPES,
 ] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
 
@@ -39,18 +44,25 @@ export const BUILDABLE_TYPES = [
   'soul_forge',
   'infernal_generator',
   'infernal_pole',
+  'maw',
+  'demon_forge',
+  'ward',
 ] as const;
 export type BuildableType = (typeof BUILDABLE_TYPES)[number];
 
 /** The key that chooses each of the buildable types. */
 // prettier-ignore
-export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E', 'F', 'G', 'T'] as const;
+export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E', 'F', 'G', 'T', 'V', 'B', 'N'] as const;
 
 export const BUILDING_TYPES = [...BUILDABLE_TYPES, 'engine', 'core'] as const;
 export type BuildingType = (typeof BUILDING_TYPES)[number];
 
 export function isMachineType(type: BuildingType): type is MachineType {
   return (MACHINE_TYPES as readonly string[]).includes(type);
+}
+
+export function isDemonType(type: BuildingType): type is DemonType {
+  return (DEMON_TYPES as readonly string[]).includes(type);
 }
 
 export function isGeneratorType(type: BuildingType): type is GeneratorType {

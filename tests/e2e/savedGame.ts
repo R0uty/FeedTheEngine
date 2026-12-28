@@ -6,7 +6,9 @@ import { openGame } from './helpers';
 
 export const STAGE_4 = readFileSync('tests/fixtures/save-v1.json', 'utf8');
 /** Every stage is complete. */
-export const FINISHED = readFileSync('tests/fixtures/save-v3.json', 'utf8');
+export const FINISHED = readFileSync('tests/fixtures/save-v4.json', 'utf8');
+/** What was the end before there were Demon Engines. */
+export const SOULSTEEL = readFileSync('tests/fixtures/save-v3.json', 'utf8');
 /** What was the end before there were graves. */
 export const RESONANCE = readFileSync('tests/fixtures/save-v2.json', 'utf8');
 export const URL = 'http://localhost:4173/';

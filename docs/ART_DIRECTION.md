@@ -19,22 +19,23 @@ Dark, monumental, industrial. Gothic structures, ancient foundries, volcanic gro
 | Dark bronze | Machinery |
 | Oxidised copper | Pipes and infrastructure |
 | Furnace orange | Heat and active production |
-| Blood red | Corruption and infernal energy only: infernal generators, poles, wires and forges at work. Not the Engine |
+| Blood red | Corruption and infernal energy only: infernal generators, poles, wires and forges at work, Demon Engines, Fettered Cores and corrupted ground. Not the Engine |
 | Bone white | Highlights and text |
-| Pale grey-green | Soul Essence and what is made from it, in jars, cartridges and seams, and the Engine from stage 7 |
+| Pale grey-green | Soul Essence and what is made from it, in jars, cartridges and seams, the light of Wards, and the Engine from stage 7 |
 | Cold blue | Advanced technology: Crystal, what is made from it, and the Engine from stage 5 |
 
 Keep saturation low. Red must mean something when it appears. Status must not rely on colour alone: add an icon or shape.
 
 ## Machines
 
-Each has a purpose you can recognise from its silhouette at minimum zoom: extractors drill, furnaces burn, assemblers move, generators turn. Animation follows simulation state, so a stopped machine looks stopped.
+Each has a purpose you can recognise from its silhouette at minimum zoom: extractors drill, furnaces burn, assemblers move, generators turn. Demon Engines look alive and held by force: jaws, ribs, horns and chains, without blood or bodies. Animation follows simulation state, so a stopped machine looks stopped.
 
 ## Production
 
 - **Sprites are described as solid shapes in code** and drawn by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes the sheets to `public/assets`; never edit those by hand. There is no step yet that adds pictures painted by hand.
 - `tools/art/sprites.ts` holds buildings, items and effects, `tools/art/ground.ts` the ground. `src/game/look.ts` and `src/game/ground.ts` choose which picture is shown.
 - The brightest thing on screen is the Engine. Lava, ore and items stay below it.
+- Corruption lies on the ground as dark skin with thin red cracks. Terrain stays visible through it, and deposits lie on top.
 - Ground repeats every four tiles, so nothing in ash or rock may catch the eye.
 - **Sounds are computed in code** by `src/game/synth.ts`: low, heavy and metallic, with a heartbeat for the Engine that is faster and fuller at every stage.
 - AI-generated concept images are reference, not finished sprites.

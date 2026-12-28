@@ -59,6 +59,15 @@ const SMOKE: Partial<Record<BuildingType, Smoke>> = {
     life: 80,
     puffs: 3,
   },
+  demon_forge: {
+    from: [
+      [58, -54],
+      [T * 6 - 58, -54],
+    ],
+    size: 1.1,
+    life: 90,
+    puffs: 4,
+  },
 };
 
 const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
@@ -68,6 +77,9 @@ const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
   engine: [{ x: T * 4, y: T * 4 - 12, radius: 620, strength: 0.5 }],
   soul_forge: [{ x: 96, y: 70, radius: 130, strength: 0.28 }],
   infernal_generator: [{ x: 96, y: 88, radius: 190, strength: 0.36 }],
+  maw: [{ x: T * 2.5, y: T * 2.5, radius: 300, strength: 0.4 }],
+  demon_forge: [{ x: T * 3, y: T * 3 - 20, radius: 360, strength: 0.4 }],
+  ward: [{ x: T, y: T - 30, radius: 80, strength: 0.3 }],
 };
 
 const SPARKS: Partial<
@@ -75,6 +87,7 @@ const SPARKS: Partial<
 > = {
   arc_furnace: { x: 96, y: 88, reach: 60, count: 7 },
   engine: { x: T * 4, y: T * 4 - 10, reach: 190, count: 22 },
+  demon_forge: { x: T * 3, y: T * 5, reach: 90, count: 10 },
 };
 
 const fraction = (value: number) => value - Math.floor(value);

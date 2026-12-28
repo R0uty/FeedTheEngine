@@ -1,4 +1,4 @@
-import { generatorOf, poleKind } from '../data/buildings';
+import { generatorOf, poleKind, WARD } from '../data/buildings';
 import { mayNeed, powerNeed } from '../data/power';
 import { ITEMS } from '../data/resources';
 import {
@@ -24,6 +24,8 @@ interface Network {
   readonly generators: GeneratorState[];
   /** All that might draw this kind of power. What they draw follows from their recipes. */
   readonly machines: MachineState[];
+  /** How many Wards it serves. They always draw the same. */
+  wards: number;
 }
 
 /** For each fuel, what technologies make of its energy; 100 is normal. */
@@ -123,7 +125,7 @@ export class PowerGrid {
 
     for (const start of poles) {
       if (networkOf.has(start.id)) continue;
-      const network: Network = { kind, generators: [], machines: [] };
+      const network: Network = { kind, generators: [], machines: [], wards: 0 };
       this.#networks.push(network);
       networkOf.set(start.id, network);
       const stack = [start];
@@ -136,6 +138,7 @@ export class PowerGrid {
             network.generators.push(served);
           } else if (isMachineType(served.type) && mayNeed(served.type, kind))
             network.machines.push(served as MachineState);
+          else if (served.type === 'ward' && WARD.kind === kind) network.wards += 1;
           else continue;
           networkOf.set(served.id, network);
         }
@@ -222,6 +225,7 @@ export class PowerGrid {
     const { type, id } = building;
     if (isPoleType(type)) return this.#networkOf[poleKind(type)].get(id);
     if (isGeneratorType(type)) return this.#networkOf[generatorOf(type).kind].get(id);
+    if (type === 'ward') return this.#networkOf[WARD.kind].get(id);
     if (!isMachineType(type)) return undefined;
     return this.#networkOf[powerNeed(building as MachineState).kind].get(id);
   }
@@ -245,8 +249,11 @@ interface Measurement {
   satisfied: number;
 }
 
-function measure({ kind, generators, machines }: Network, percent: FuelPercent): Measurement {
-  let demand = 0;
+function measure(
+  { kind, generators, machines, wards }: Network,
+  percent: FuelPercent,
+): Measurement {
+  let demand = wards * WARD.powerKW * JOULES_PER_KW;
   for (const machine of machines)
     if (machine.enabled && machine.crafting) {
       const need = powerNeed(machine);

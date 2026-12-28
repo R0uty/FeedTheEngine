@@ -1,3 +1,4 @@
+import { ENGINE_STAGES } from '../../src/data/engine.ts';
 import type { DepositResource } from '../../src/data/resources.ts';
 import { POWER_KINDS, type PowerKind } from '../../src/shared/building.ts';
 import type { ItemId } from '../../src/shared/items.ts';
@@ -533,6 +534,255 @@ function infernalGenerator(phase: number, working: boolean): Scene {
   };
 }
 
+/** A chain hanging between two points, every other link on its edge. */
+function chain(from: Vec, to: Vec, sag: number, radius = 4): Part[] {
+  const long = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+  const count = Math.max(Math.round(long / (radius * 2.6)), 2);
+  const at = (t: number): Vec => [
+    from[0] + (to[0] - from[0]) * t,
+    from[1] + (to[1] - from[1]) * t,
+    from[2] + (to[2] - from[2]) * t - sag * 4 * t * (1 - t),
+  ];
+  return steps(count).map((i) =>
+    i % 2
+      ? bar(at(i / count), at((i + 1) / count), radius * 0.55, BRONZE)
+      : bar(at((i + 0.1) / count), at((i + 0.9) / count), radius, { ...IRON, shine: 0.9 }),
+  );
+}
+
+/** A tooth that narrows to its tip. */
+const fang = (from: Vec, to: Vec, radius: number): Part[] =>
+  steps(5).map((i) => {
+    const at = (t: number): Vec => [
+      from[0] + (to[0] - from[0]) * t,
+      from[1] + (to[1] - from[1]) * t,
+      // Curved downwards.
+      from[2] + (to[2] - from[2]) * t * t,
+    ];
+    return bar(at(i / 5), at((i + 1) / 5), radius * (1 - i * 0.19), BONE);
+  });
+
+/** Dark crust over something red: `heat` from 0 to 1 at a place says how much of it shows. */
+const cracked =
+  (scale: number, heat: (x: number, y: number) => number, drift = 0) =>
+  (x: number, y: number) => {
+    const line = 1 - Math.min(Math.abs(noise(x / scale, y / scale, 3 + drift) - 0.5) * 9, 1);
+    const cloud = noise(x / (scale * 2.5), y / (scale * 2.5), 8 + drift);
+    return heat(x, y) * (0.16 + cloud * 0.4 + line * 0.75);
+  };
+
+/** A mouth in the ground, held by chains. Its teeth close once in a round, and stay shut at rest. */
+function maw(phase: number, working: boolean): Scene {
+  const s = 5 * T;
+  const c = s / 2;
+  const open = working ? 0.5 + 0.5 * Math.cos(phase * 2 * Math.PI) : 0;
+  const around = (r: number, a: number, z: number): Vec => [
+    c + Math.cos(a) * r,
+    c + Math.sin(a) * r,
+    z,
+  ];
+  const pit = column([c, c, 0], 112, 60, PIT);
+  const throat: Material = working
+    ? {
+        ...blood(0.7),
+        grime: 0,
+        pattern: cracked(14, (x, y) =>
+          Math.max(1.7 - (Math.hypot(x - c, y - c) / 108) * 1.4, 0.15),
+        ),
+      }
+    : { ...PIT, color: [26, 14, 15], grime: 0.8 };
+  const pillars = [
+    [34, 34],
+    [s - 34, 34],
+    [34, s - 34],
+    [s - 34, s - 34],
+  ] as const;
+  return {
+    parts: [
+      ...slab(5).map((part) => without(part, pit)),
+      column([c, c, 0], 112, 2, throat),
+      // Steps down into it.
+      column([c, c, 0], 118, 14, BLACK_STEEL, { hole: 100, round: 3 }),
+      column([c, c, 4], 134, 24, { ...IRON, pattern: seams(37) }, { hole: 114, round: 3 }),
+      ring([c, c, 25], 124, 5, BRONZE),
+      ...steps(20).map((i) => ball(around(129, (i * Math.PI) / 10, 25), 3.2, BRASS)),
+      // Ten jaws of black steel with teeth of bone.
+      ...steps(10).flatMap((i): Part[] => {
+        const a = (i * Math.PI) / 5 + Math.PI / 10;
+        const reach = 30 + (i % 2) * 7 + open * 52;
+        return [
+          plank(around(124, a, 22), around(reach + 26, a, 42), 27, 9, BLACK_STEEL),
+          plank(around(120, a, 30), around(reach + 34, a, 49), 7, 4, BRONZE),
+          ...fang(around(reach + 30, a, 42), around(reach - 6, a, 24), 8),
+        ];
+      }),
+      // The chains that keep it here.
+      ...pillars.flatMap(([x, y]) => {
+        const a = Math.atan2(y - c, x - c);
+        return [
+          box([x - 25, y - 25, 4], [x + 25, y + 25, 20], IRON, 4),
+          column([x, y, 18], 17, 62, IRON, { top: 14, round: 2 }),
+          ring([x, y, 40], 16, 3, BRONZE),
+          column([x, y, 60], 15, 67, BRONZE, { top: 12 }),
+          ball([x, y, 70], 8, working ? blood(1.2) : DARK),
+          ...chain([x, y, 54], around(126, a - 0.16, 28), 7, 5),
+          ...chain([x, y, 54], around(126, a + 0.16, 28), 7, 5),
+        ];
+      }),
+      // Where it is fed, and where it gives.
+      ...[0, s - 34].map((x) => box([x + 2, c - 22, 4], [x + 32, c + 22, 24], IRON, 3)),
+      box([6, c - 13, 22], [30, c + 13, 27], working ? pale(0.8) : DARK, 2),
+      box([s - 30, c - 13, 22], [s - 6, c + 13, 27], BRONZE, 2),
+    ],
+    lamps: working
+      ? [
+          { at: [c, c, 40], color: BLOOD, reach: 95 + 30 * open },
+          ...pillars.map(([x, y]) => ({ at: [x, y, 84] as Vec, color: BLOOD, reach: 26 })),
+        ]
+      : [],
+  };
+}
+
+/** A furnace in a cage of ribs, with a hammer for a heart, and horns for chimneys. */
+function demonForge(phase: number, working: boolean): Scene {
+  const s = 6 * T;
+  const c = s / 2;
+  // Falls fast and rises slowly.
+  const lift = working ? 34 * (phase < 0.2 ? 1 - phase / 0.2 : (phase - 0.2) / 0.8) ** 1.4 : 0;
+  const struck = working ? Math.max(1 - phase * 2.4, 0) : 0;
+  const heart: Material = working
+    ? {
+        ...blood(0.62 + struck * 0.35),
+        grime: 0,
+        pattern: cracked(17, () => 1, Math.sin(phase * 2 * Math.PI) * 0.2),
+      }
+    : { ...PIT, color: [28, 16, 17], grime: 0.8 };
+  const melt: Material = working
+    ? { ...fire(0.95), grime: 0, pattern: (x, y) => 0.55 + 0.8 * noise(x / 8, y / 8 - phase * 3) }
+    : PIT;
+  return {
+    parts: [
+      ...slab(6),
+      // The hull, open at the top.
+      without(
+        box([34, 48, 4], [s - 34, s - 40, 52], { ...BLACK_STEEL, pattern: seams(44) }, 9),
+        box([64, 78, 16], [s - 64, s - 76, 90], PIT, 10),
+      ),
+      box([62, 76, 10], [s - 62, s - 74, 22], heart, 4),
+      box([30, 44, 4], [s - 30, 58, 58], IRON, 4),
+      box([28, 42, 56], [s - 28, 60, 63], BRONZE, 3),
+      box([30, s - 54, 4], [s - 30, s - 34, 44], IRON, 4),
+      box([28, s - 56, 42], [s - 28, s - 32, 48], BRONZE, 3),
+      // Ribs from both sides, which do not quite meet.
+      ...steps(5).flatMap((i) =>
+        [-1, 1].flatMap((d): Part[] => {
+          const y = 92 + i * 47;
+          return [
+            bar([c + d * 164, y, 14], [c + d * 142, y, 62], 9, IRON),
+            bar([c + d * 142, y, 62], [c + d * 92, y, 86], 8, BLACK_STEEL),
+            bar([c + d * 92, y, 86], [c + d * 52, y, 84], 5.5, BLACK_STEEL),
+            ball([c + d * 142, y, 64], 10, BRONZE),
+            ...fang([c + d * 54, y, 84], [c + d * 34, y, 74], 5),
+          ];
+        }),
+      ),
+      // The anvil and the hammer.
+      column([c, c - 6, 10], 46, 32, IRON, { top: 38, round: 3 }),
+      column([c, c - 6, 30], 30, 36, working ? fire(0.6 + struck * 0.8) : DARK),
+      column([c, c - 6, 38 + lift], 34, 74 + lift, { ...BLACK_STEEL, wear: 0.7 }, { round: 4 }),
+      ring([c, c - 6, 50 + lift], 34, 4, BRONZE),
+      column([c, c - 6, 72 + lift], 19, 96 + lift, IRON, { top: 15 }),
+      column([c, c - 6, 94 + lift], 10, 100 + lift, working ? blood(1.4) : DARK),
+      // Horns.
+      ...[-1, 1].flatMap((d): Part[] => {
+        const x = c + d * 126;
+        return [
+          column([x, 62, 4], 32, 74, IRON, { top: 26, round: 4 }),
+          ring([x, 62, 62], 27, 4, BRONZE),
+          bar([x, 62, 70], [x + d * 12, 60, 112], 17, BLACK_STEEL),
+          bar([x + d * 12, 60, 112], [x + d * 8, 58, 142], 12, BLACK_STEEL),
+          bar([x + d * 8, 58, 142], [x - d * 2, 57, 160], 6.5, BONE),
+        ];
+      }),
+      // The mouth where the steel runs out.
+      without(
+        box([c - 58, s - 66, 4], [c + 58, s - 22, 62], { ...IRON, wear: 0.4 }, 6),
+        box([c - 38, s - 50, 8], [c + 38, s, 44], PIT, 12),
+      ),
+      box([c - 38, s - 52, 4], [c + 38, s - 24, 14], melt, 3),
+      ...steps(5).map((i) =>
+        bar([c - 30 + i * 15, s - 27, 46], [c - 30 + i * 15, s - 25, 30], 3.6, BONE),
+      ),
+      // Fetters at every corner.
+      ...(
+        [
+          [24, 104],
+          [s - 24, 104],
+          [30, s - 28],
+          [s - 30, s - 28],
+        ] as const
+      ).flatMap(([x, y], i) => {
+        const inward = x < c ? 1 : -1;
+        return [
+          column([x, y, 4], 18, 40, IRON, { top: 15, round: 2 }),
+          column([x, y, 38], 14, 46, BRONZE, { top: 10 }),
+          ...chain([x, y, 40], [x + inward * 62, y + (i < 2 ? 40 : -52), 74], 8, 5),
+        ];
+      }),
+    ],
+    lamps: working
+      ? [
+          { at: [c, c, 60], color: BLOOD, reach: 130 },
+          { at: [c, s - 14, 22], color: ORANGE, reach: 70 },
+          ...(struck > 0
+            ? [{ at: [c, c + 34, 44] as Vec, color: ORANGE, reach: 60 * struck }]
+            : []),
+        ]
+      : [],
+  };
+}
+
+/** A pale stone in a turning ring. A quarter turn looks like the start again. */
+function ward(phase: number, working: boolean): Scene {
+  const c = T;
+  const turn = (phase * Math.PI) / 2 + 0.35;
+  const stone: Material = { color: [150, 146, 136], shine: 0.1, grime: 0.6, wear: 0.3 };
+  const light = working ? pale(1.2) : DARK;
+  return {
+    parts: [
+      ...slab(2),
+      column([c, c, 4], 52, 13, IRON, { top: 49, round: 2 }),
+      ring([c, c, 13], 45, 3, BRONZE),
+      column([c, c, 12], 25, 24, IRON, { top: 21 }),
+      box([c - 12, c - 9, 22], [c + 12, c + 9, 84], stone, 3),
+      box([c - 8, c - 6, 82], [c + 8, c + 6, 95], stone, 3),
+      box([c - 2.5, c + 7, 32], [c + 2.5, c + 10.5, 78], light, 1),
+      ...[38, 52, 66].map((z) => ball([c, c + 9, z], 4.6, light)),
+      ring([c, c, 44], 36, 3, BRASS),
+      ...steps(4).flatMap((i): Part[] => {
+        const a = turn + (i * Math.PI) / 2;
+        const at = (r: number, z: number): Vec => [c + Math.cos(a) * r, c + Math.sin(a) * r, z];
+        return [
+          column(at(36, 32), 7, 58, BONE, { top: 5 }),
+          bar(at(14, 44), at(34, 44), 2.2, BRONZE),
+        ];
+      }),
+      ...(
+        [
+          [17, 17],
+          [2 * T - 17, 17],
+          [17, 2 * T - 17],
+          [2 * T - 17, 2 * T - 17],
+        ] as const
+      ).flatMap(([x, y]) => [
+        column([x, y, 4], 8, 26, BLACK_STEEL, { top: 6 }),
+        ball([x, y, 28], 4.5, light),
+      ]),
+    ],
+    lamps: working ? [{ at: [c, c + 26, 70], color: PALE, reach: 58 }] : [],
+  };
+}
+
 /** `level` from 0, empty, to 4, full. */
 function storage(level: number): Scene {
   const s = 2 * T;
@@ -665,14 +915,15 @@ function core(): Scene {
 
 /**
  * Every completed stage opens the maw wider. The first four light three of the twelve channels each,
- * two more raise a crown of Crystal around the heart: first half of it, then all. The last three light
- * its valves pale, then the outer ring, and at the end blades of Soulsteel stand between the ribs.
+ * two more raise a crown of Crystal around the heart: first half of it, then all. The next three light
+ * its valves pale, then the outer ring, then blades of Soulsteel stand between the ribs. After that
+ * chains from the towers bind the heart, teeth close around it, and at the end four horns rise.
  * `awake` is how it looks at the height of its breath.
  */
 function engine(stage: number, awake: boolean): Scene {
   const s = 8 * T;
   const c = s / 2;
-  const maw = Math.min(34 + stage * 15, 94 + stage);
+  const maw = Math.min(34 + stage * 15, 94 + stage, 103);
   const crown = steps(12).filter((i) => stage >= 6 || (stage === 5 && i % 2 === 0));
   const heat = awake ? 1 : 0;
   const around = (r: number, a: number, z: number): Vec => [
@@ -792,6 +1043,36 @@ function engine(stage: number, awake: boolean): Scene {
               bar(around(204, a, 24), around(170, a, 104), 1.8, pale(awake ? 1.1 : 0.3)),
             ];
           })
+        : []),
+      ...(stage >= 10
+        ? steps(4).flatMap((i): Part[] => {
+            const a = (i * Math.PI) / 2 + Math.PI / 4;
+            return [
+              ...[-0.05, 0.05].flatMap((d) =>
+                chain(around(272, a + d * 0.6, 92), around(140, a + d * 2, 74), 14, 7),
+              ),
+              column(around(136, a, 60), 17, 82, BLACK_STEEL, { top: 13 }),
+              ball(around(136, a, 84), 8, pale(awake ? 1.1 : 0.3)),
+            ];
+          })
+        : []),
+      ...(stage >= 11
+        ? steps(24).flatMap((i): Part[] => {
+            const a = (i * Math.PI) / 12 + Math.PI / 24;
+            const long = i % 2 ? 40 : 28;
+            return fang(around(114, a, 70), around(112 - long, a, 58), 6.5);
+          })
+        : []),
+      ...(stage >= 12
+        ? steps(4).flatMap((q) =>
+            [
+              bar([64, 64, 76], [78, 78, 150], 17, BLACK_STEEL),
+              bar([78, 78, 150], [112, 112, 196], 12, BLACK_STEEL),
+              bar([112, 112, 196], [146, 146, 208], 7, BRONZE),
+              ball([150, 150, 208], 9, awake ? WHITE_HOT : DARK),
+              ring([70, 70, 108], 18, 4, BRONZE),
+            ].map((part) => turned(part, q, c, c)),
+          )
         : []),
     ],
     lamps: awake
@@ -1045,6 +1326,17 @@ const ITEMS: Record<ItemId, Part[]> = {
     plank([7, 21, 3], [22, 11, 3], 7, 6, BLACK_STEEL),
     bar([4, 18, 10], [20, 7, 10], 1.6, pale(1)),
   ],
+  // Something round and red in a cage.
+  fettered_core: [
+    ball([12, 13, 7], 7.4, blood(1.1)),
+    ...[0, 1].map((i) => {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const [dx, dy] = [Math.cos(a) * 9.6, Math.sin(a) * 9.6];
+      return plank([12 - dx, 13 - dy, 13], [12 + dx, 13 + dy, 13], 2.6, 2.4, BLACK_STEEL);
+    }),
+    ring([12, 13, 5], 9.2, 1.9, BLACK_STEEL),
+    ball([12, 13, 14], 2.2, BRASS),
+  ],
 };
 
 // Effects
@@ -1090,6 +1382,15 @@ const NO_POWER: Part[] = [
   plank([10, 10, 12], [38, 38, 12], 2.6, 1.5, BONE),
 ];
 
+/** An empty cartridge, crossed out: a Demon Engine with nothing to eat. */
+const STARVING: Part[] = [
+  column([24, 24, 0], 21, 6, DARK),
+  ring([24, 24, 6], 20, 2, BONE),
+  box([9, 17, 6], [39, 31, 10], BRASS, 3),
+  box([14, 20, 9], [34, 28, 12], PIT, 1),
+  plank([10, 38, 14], [38, 10, 14], 2.6, 1.5, BONE),
+];
+
 /** Everything there is to draw, except the ground. */
 export function allSprites(): Sprite[] {
   const of = (name: string, size: number, above: number, scene: Scene): Sprite => ({
@@ -1120,11 +1421,14 @@ export function allSprites(): Sprite[] {
       steps(8).map((i) => of(`soul_forge-${kind}-${i}`, 3 * T, 24, soulForge(i / 8, kind))),
     ),
     ...moving('infernal_generator', 3, 24, 6, infernalGenerator),
+    ...moving('maw', 5, 8, 12, maw),
+    ...moving('demon_forge', 6, 48, 8, demonForge),
+    ...moving('ward', 2, 8, 8, ward),
     ...steps(5).map((level) => of(`storage-${level}`, 2 * T, 16, storage(level))),
     of('power_pole', T, 24, powerPole()),
     of('infernal_pole', T, 28, infernalPole()),
     of('core', 4 * T, 32, core()),
-    ...steps(10).flatMap((stage) => [
+    ...steps(ENGINE_STAGES.length + 1).flatMap((stage) => [
       of(`engine-${stage}`, 8 * T, 64, engine(stage, false)),
       of(`engine-${stage}-awake`, 8 * T, 64, engine(stage, true)),
     ]),
@@ -1138,6 +1442,7 @@ export function allSprites(): Sprite[] {
     ...steps(4).map((rotation) => of(`splitter-${rotation}`, T, 14, splitter(rotation))),
     of('junction', T, 14, junction()),
     of('no-power', 48, 4, { parts: NO_POWER }),
+    of('starving', 48, 4, { parts: STARVING }),
     ...EFFECTS,
     ...steps(4).flatMap((rotation) => [
       of(`port-in-${rotation}`, 24, 0, port('in', rotation)),

@@ -59,7 +59,7 @@ The commands are listed in `README.md`.
 
 ## Out of scope unless the owner asks
 
-Multiplayer, accounts, cloud saves, a backend, mobile or touch layouts, combat, advertising, and anything in Milestones 8 to 10.
+Multiplayer, accounts, cloud saves, a backend, mobile or touch layouts, combat, advertising, and anything in Milestones 9 and 10.
 
 It has failed, even if it works, if it plays like an idle game, if the Engine is only a quest panel, or if throughput is decided by anything other than the factory the player built.
 
