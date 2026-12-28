@@ -9,6 +9,8 @@ export interface WorldMap {
   readonly size: number;
   /** North-west tile of the Engine, which stands in the centre. */
   readonly engineSite: Tile;
+  /** Middle of the deposit of each resource that lies near the Engine. */
+  readonly startDeposits: Readonly<Record<DepositResource, Tile>>;
   /** `null` outside the map. */
   terrainAt(x: number, y: number): Terrain | null;
   depositAt(x: number, y: number): DepositResource | null;
@@ -67,9 +69,13 @@ export function generateWorld(seed: number): WorldMap {
   };
 
   const firstSite = hash(seed, Salt.start, 0) % START_SITES.length;
+  const startDeposits = {} as Record<DepositResource, Tile>;
   START_SITES.forEach(([dx, dy], i) => {
     const resource = (firstSite + i) % DEPOSIT_RESOURCES.length;
-    addDeposit(CENTRE + dx, CENTRE + dy, START_DEPOSIT_RADIUS, resource);
+    const site = { x: CENTRE + dx, y: CENTRE + dy };
+    addDeposit(site.x, site.y, START_DEPOSIT_RADIUS, resource);
+    const name = DEPOSIT_RESOURCES[resource];
+    if (name) startDeposits[name] = site;
   });
 
   // At most one deposit per cell, kept clear of the cell's edges, so deposits never touch.
@@ -88,6 +94,7 @@ export function generateWorld(seed: number): WorldMap {
   return {
     size: SIZE,
     engineSite: { x: CENTRE - 4, y: CENTRE - 4 },
+    startDeposits,
     terrainAt: (x, y) => (inside(x, y) ? (TERRAINS[terrain[y * SIZE + x] ?? 0] ?? null) : null),
     depositAt: (x, y) =>
       inside(x, y) ? (DEPOSIT_RESOURCES[(deposits[y * SIZE + x] ?? 0) - 1] ?? null) : null,

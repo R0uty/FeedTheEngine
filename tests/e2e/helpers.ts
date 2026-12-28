@@ -99,11 +99,14 @@ export async function dragWorld(page: Page, dx: number, dy: number): Promise<voi
   await nextFrames(page);
 }
 
+/** What the game shows at first with seed 1: halfway between the Engine and the iron. */
+export const START = { x: 129.5, y: 118, zoom: 0.5 };
+
 /** The tile in the middle of the view after `moveToOpenGround`. */
 export const OPEN_GROUND = 108;
 
-/** Moves from the centre of the map, where the Engine stands, to empty ground 20 tiles away. */
+/** Moves from the starting view, at the given zoom, to empty ground away from the Engine. */
 export async function moveToOpenGround(page: Page, zoom: number): Promise<void> {
-  const distance = (128 - OPEN_GROUND) * TILE * zoom;
-  await dragWorld(page, distance, distance);
+  const pixels = (tiles: number) => tiles * TILE * zoom;
+  await dragWorld(page, pixels(START.x - OPEN_GROUND), pixels(START.y - OPEN_GROUND));
 }

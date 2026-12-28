@@ -80,7 +80,7 @@ Building is free in Milestone 2. Costs begin in Milestone 3 with **the Core**, t
 
 ## The Engine
 
-The Engine stands in the centre of the map and is fed by belts from any side. It cannot be demolished. It accepts items the current stage still needs and refuses others, which creates backpressure. After the last available stage it accepts any item from earlier stages and keeps a lifetime total, so the factory never stalls.
+The Engine stands in the centre of the map and is fed by belts from any side. It cannot be demolished. The game opens on a view of both the Engine and the ore its first stage needs. It accepts items the current stage still needs and refuses others, which creates backpressure. After the last available stage it accepts any item from earlier stages and keeps a lifetime total, so the factory never stalls.
 
 | Stage | Demand | From |
 |---|---|---|

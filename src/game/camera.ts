@@ -1,5 +1,12 @@
 export const ZOOM_LEVELS = [0.25, 0.5, 1, 2] as const;
 
+/** What the screen shows: the world point in its middle, and the zoom. */
+export interface View {
+  readonly x: number;
+  readonly y: number;
+  readonly zoom: (typeof ZOOM_LEVELS)[number];
+}
+
 /** How far the view may go past the world's edge, in screen pixels, so the HUD never hides a tile. */
 const EDGE_MARGIN = 96;
 
@@ -11,12 +18,13 @@ export class WorldCamera {
   /** World point in the middle of the screen. */
   #x: number;
   #y: number;
-  #level = ZOOM_LEVELS.indexOf(1);
+  #level: number;
 
-  constructor(worldSize: number) {
+  constructor(worldSize: number, start: View = { x: worldSize / 2, y: worldSize / 2, zoom: 1 }) {
     this.#worldSize = worldSize;
-    this.#x = worldSize / 2;
-    this.#y = worldSize / 2;
+    this.#x = start.x;
+    this.#y = start.y;
+    this.#level = ZOOM_LEVELS.indexOf(start.zoom);
   }
 
   get x(): number {

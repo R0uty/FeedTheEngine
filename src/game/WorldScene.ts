@@ -9,6 +9,7 @@ import { WorldCamera } from './camera';
 import { WorldInput } from './input';
 import { itemPoint } from './itemPath';
 import { playStageComplete } from './sound';
+import { startView } from './startView';
 import {
   activeTexture,
   buildingTexture,
@@ -69,7 +70,10 @@ export class WorldScene extends Phaser.Scene {
   constructor(options: WorldSceneOptions) {
     super('world');
     this.#options = options;
-    this.#camera = new WorldCamera(options.source.world.size * TILE_SIZE);
+    this.#camera = new WorldCamera(
+      options.source.world.size * TILE_SIZE,
+      startView(options.source.world),
+    );
   }
 
   create(): void {

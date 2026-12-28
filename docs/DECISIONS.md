@@ -62,6 +62,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 35 | Links between buildings are derived, and rebuilt when a building changes | They cannot disagree with the state, and saves stay small |
 | 36 | Item counts are always read in a fixed order | A test showed that key order changes when a save is loaded, which could have changed the outcome |
 | 37 | Stage sound is synthesised in code | A placeholder without asset files until Milestone 5 |
+| 38 | The game opens at 0.5x, halfway between the Engine and the first ore, and a refused extractor names the ore | In the first playtest the owner could not place an extractor: the iron was off-screen |
 
 **Fun gate for Milestone 2:** open. Record here who played and whether they wanted to keep building.
 

@@ -9,11 +9,12 @@ import {
   VIEW,
   moveToOpenGround,
   OPEN_GROUND,
+  START,
 } from './helpers';
 
 async function zoomTo(page: Page, zoom: number): Promise<void> {
   await page.mouse.move(640, 360);
-  const steps = Math.log2(zoom);
+  const steps = Math.log2(zoom / START.zoom);
   for (let i = 0; i < Math.abs(steps); i++) await page.mouse.wheel(0, steps < 0 ? 120 : -120);
   await nextFrames(page);
 }
@@ -194,7 +195,7 @@ test('keys move the camera only while held', async ({ page }) => {
 
 test('build, rotate, refuse, inspect and demolish, also while paused', async ({ page }) => {
   const problems = await openGame(page);
-  await moveToOpenGround(page, 1);
+  await moveToOpenGround(page, START.zoom);
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
 
@@ -207,7 +208,7 @@ test('build, rotate, refuse, inspect and demolish, also while paused', async ({ 
 
   await page.getByRole('button', { name: 'Extractor' }).click();
   await page.mouse.move(400, 300);
-  await expect(status).toContainText('deposit');
+  await expect(status).toContainText('iron ore, the light grey squares');
 
   await page.keyboard.press('Escape');
   await page.mouse.click(700, 400);

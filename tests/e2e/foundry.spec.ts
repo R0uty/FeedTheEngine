@@ -1,17 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { dragWorld, nextFrames, openGame, TILE } from './helpers';
+import { nextFrames, openGame, START, TILE } from './helpers';
 
 test('from an empty map to a completed first stage', async ({ page }) => {
   // Plays through a whole stage, which takes about half a minute even at 4x.
   test.setTimeout(90_000);
   const problems = await openGame(page);
-  const zoom = 0.5;
-  await page.mouse.move(640, 360);
-  await page.mouse.wheel(0, 120);
-  // Show the iron in the north and the Engine's north side: tile 128, 116 to the middle.
-  await dragWorld(page, 0, 12 * TILE * zoom);
+  // Everything needed is in view from the start, so the camera never moves.
+  const size = TILE * START.zoom;
   const tile = (x: number, y: number) =>
-    [640 + (x - 128 + 0.5) * TILE * zoom, 360 + (y - 116 + 0.5) * TILE * zoom] as const;
+    [640 + (x - START.x + 0.5) * size, 360 + (y - START.y + 0.5) * size] as const;
   const click = async (x: number, y: number) => {
     await page.mouse.click(...tile(x, y));
     await nextFrames(page);
