@@ -2,16 +2,22 @@ import { describe, expect, test } from 'vitest';
 import { GameLoop } from '../../src/app/gameLoop';
 import type { HudModel } from '../../src/shared/hud';
 import { Simulation } from '../../src/simulation/simulation';
+import { placed } from './factory';
 
 function setup() {
-  const simulation = new Simulation();
+  const simulation = new Simulation(1);
   const published: HudModel[] = [];
-  const loop = new GameLoop(simulation, (hud) => published.push(hud));
+  const selection: { id: number | null } = { id: null };
+  const loop = new GameLoop(
+    simulation,
+    () => selection.id,
+    (hud) => published.push(hud),
+  );
   /** Runs frames every 10 ms, from `from` up to and including `to`. */
   const run = (from: number, to: number) => {
     for (let now = from; now <= to; now += 10) loop.frame(now);
   };
-  return { simulation, published, loop, run };
+  return { simulation, selection, published, loop, run };
 }
 
 describe('GameLoop', () => {
@@ -38,9 +44,13 @@ describe('GameLoop', () => {
     const { simulation, loop, run } = setup();
     run(0, 1000);
     loop.togglePause();
-    simulation.enqueue({ type: 'rename_factory', name: 'Vault Nine' });
+    simulation.enqueue({
+      type: 'place_buildings',
+      placements: [{ type: 'furnace', x: 108, y: 108, rotation: 0 }],
+    });
     run(1010, 2000);
-    expect(simulation.state).toEqual({ tick: 20, factoryName: 'Vault Nine' });
+    expect(simulation.state.tick).toBe(20);
+    expect(placed(simulation)).toHaveLength(1);
     loop.togglePause();
     run(2010, 3000);
     expect(simulation.state.tick).toBe(40);
@@ -56,6 +66,28 @@ describe('GameLoop', () => {
     const { published, loop } = setup();
     loop.frame(0);
     loop.togglePause();
-    expect(published.at(-1)).toEqual({ tick: 0, paused: true });
+    expect(published.at(-1)).toMatchObject({ tick: 0, paused: true });
+  });
+
+  test('choosing a speed changes the rate, shows at once and resumes', () => {
+    const { simulation, published, loop, run } = setup();
+    loop.frame(0);
+    loop.togglePause();
+    loop.setSpeed(4);
+    expect(published.at(-1)).toMatchObject({ speed: 4, paused: false });
+    run(10, 1000);
+    expect(simulation.state.tick).toBe(80);
+  });
+
+  test('reports the selected building and the Engine', () => {
+    const { published, selection, loop } = setup();
+    loop.frame(0);
+    expect(published.at(-1)).toMatchObject({
+      inspection: null,
+      engine: { stage: 0, demand: [{ item: 'iron_plate', delivered: 0, needed: 100 }] },
+    });
+    selection.id = 1;
+    loop.publishNow();
+    expect(published.at(-1)?.inspection).toEqual({ kind: 'engine', id: 1 });
   });
 });

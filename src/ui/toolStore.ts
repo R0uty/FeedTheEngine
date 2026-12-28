@@ -1,0 +1,9 @@
+import { create } from 'zustand';
+import type { ToolModel } from '../shared/tools';
+
+export const useToolStore = create<ToolModel>()(() => ({
+  mode: 'select',
+  building: null,
+  problem: null,
+  selected: null,
+}));

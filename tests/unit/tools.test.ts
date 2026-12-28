@@ -1,0 +1,296 @@
+import { describe, expect, test } from 'vitest';
+import { Tools } from '../../src/game/tools';
+import type { ToolModel } from '../../src/shared/tools';
+import { Simulation } from '../../src/simulation/simulation';
+import { placed } from './factory';
+
+const arrows = ['>', 'v', '<', '^'];
+
+function setup() {
+  const simulation = new Simulation(1);
+  const published: ToolModel[] = [];
+  const tools = new Tools(simulation, (model) => published.push(structuredClone(model)));
+  const settle = () => {
+    simulation.applyCommands();
+    tools.refresh();
+  };
+  return {
+    simulation,
+    tools,
+    published,
+    settle,
+    model: () => published.at(-1),
+    click: (x: number, y: number) => {
+      tools.hover({ x, y });
+      tools.press();
+      tools.release();
+      settle();
+    },
+    drag: (...points: [number, number][]) => {
+      points.forEach(([x, y], i) => {
+        tools.hover({ x, y });
+        if (i === 0) tools.press();
+      });
+      tools.release();
+      settle();
+    },
+    belts: () =>
+      placed(simulation)
+        .map(({ x, y, rotation }) => `${x},${y}${arrows[rotation]}`)
+        .join(' '),
+  };
+}
+
+describe('building', () => {
+  test('places the chosen building with the chosen rotation, once per click', () => {
+    const { tools, simulation, click } = setup();
+    tools.chooseBuilding('furnace');
+    tools.rotate(1);
+    tools.rotate(1);
+    tools.rotate(-1);
+    click(108, 108);
+    expect(placed(simulation)).toEqual([{ id: 2, type: 'furnace', x: 108, y: 108, rotation: 1 }]);
+  });
+
+  test('rotating backwards from east faces north', () => {
+    const { tools } = setup();
+    tools.chooseBuilding('furnace');
+    tools.hover({ x: 108, y: 108 });
+    tools.rotate(-1);
+    expect(tools.preview?.placements[0]?.rotation).toBe(3);
+  });
+
+  test('previews the placement and explains a problem', () => {
+    const { tools, model, click } = setup();
+    tools.chooseBuilding('furnace');
+    click(108, 108);
+    tools.hover({ x: 109, y: 108 });
+    expect(tools.preview).toMatchObject({ ok: false });
+    expect(model()?.problem).toBe('occupied');
+    tools.hover({ x: 110, y: 108 });
+    expect(tools.preview).toMatchObject({ ok: true });
+    expect(model()?.problem).toBeNull();
+    tools.hover(null);
+    expect(tools.preview).toBeNull();
+  });
+
+  test('an impossible placement sends nothing', () => {
+    const { tools, simulation, click } = setup();
+    tools.chooseBuilding('extractor');
+    click(108, 108);
+    expect(placed(simulation)).toEqual([]);
+  });
+
+  test('choosing the same building again puts it away', () => {
+    const { tools, model } = setup();
+    tools.chooseBuilding('furnace');
+    expect(model()).toMatchObject({ mode: 'build', building: 'furnace' });
+    tools.chooseBuilding('furnace');
+    expect(model()).toMatchObject({ mode: 'select', building: null });
+  });
+});
+
+describe('drawing conveyors', () => {
+  test('a drag draws from press to release, however sparse the pointer samples', () => {
+    const { tools, drag, belts } = setup();
+    tools.chooseBuilding('conveyor');
+    drag([100, 100], [103, 101]);
+    expect(belts()).toBe('100,100> 101,100> 102,100> 103,100v 103,101v');
+  });
+
+  test('rotate during a drag flips the bend and keeps the rotation for later', () => {
+    const { tools, belts, settle } = setup();
+    tools.chooseBuilding('conveyor');
+    tools.hover({ x: 100, y: 100 });
+    tools.press();
+    tools.hover({ x: 102, y: 101 });
+    tools.rotate(1);
+    tools.release();
+    settle();
+    expect(belts()).toBe('100,100v 100,101> 101,101> 102,101>');
+    tools.hover({ x: 110, y: 110 });
+    expect(tools.preview?.placements[0]?.rotation).toBe(0);
+  });
+
+  test('a drag from the end of a line turns that end into a corner', () => {
+    const { tools, drag, belts } = setup();
+    tools.chooseBuilding('conveyor');
+    drag([100, 100], [102, 100]);
+    drag([102, 100], [102, 102]);
+    expect(belts()).toBe('100,100> 101,100> 102,100v 102,101v 102,102v');
+  });
+
+  test('a drag that ends on a conveyor joins it without turning it', () => {
+    const { tools, drag, belts } = setup();
+    tools.chooseBuilding('conveyor');
+    drag([100, 100], [102, 100]);
+    drag([101, 98], [101, 100]);
+    expect(belts()).toBe('100,100> 101,100> 102,100> 101,98v 101,99v');
+  });
+
+  test('a drag across a conveyor is refused and explained', () => {
+    const { tools, drag, belts, model } = setup();
+    tools.chooseBuilding('conveyor');
+    drag([100, 100], [102, 100]);
+    tools.hover({ x: 101, y: 98 });
+    tools.press();
+    tools.hover({ x: 101, y: 102 });
+    expect(model()?.problem).toBe('crosses_conveyor');
+    tools.release();
+    expect(belts()).toBe('100,100> 101,100> 102,100>');
+  });
+
+  test('drawing along an existing line in the same direction extends it', () => {
+    const { tools, drag, belts } = setup();
+    tools.chooseBuilding('conveyor');
+    drag([100, 100], [101, 100]);
+    drag([100, 100], [103, 100]);
+    expect(belts()).toBe('100,100> 101,100> 102,100> 103,100>');
+  });
+
+  test.each(['cancel', 'abortDrag'] as const)('%s during a drag builds nothing', (action) => {
+    const { tools, belts, settle, model } = setup();
+    tools.chooseBuilding('conveyor');
+    tools.hover({ x: 100, y: 100 });
+    tools.press();
+    tools.hover({ x: 105, y: 100 });
+    tools[action]();
+    tools.release();
+    settle();
+    expect(belts()).toBe('');
+    expect(model()).toMatchObject({ mode: 'build', building: 'conveyor' });
+  });
+});
+
+describe('selecting and demolishing', () => {
+  test('a click selects a building, and empty ground clears the selection', () => {
+    const { tools, model, click } = setup();
+    tools.chooseBuilding('furnace');
+    click(108, 108);
+    tools.cancel();
+    click(109, 109);
+    expect(model()?.selected).toMatchObject({ id: 2, type: 'furnace' });
+    click(120, 120);
+    expect(model()?.selected).toBeNull();
+  });
+
+  test('demolishing removes buildings, also by dragging, and clears their selection', () => {
+    const { tools, simulation, model, click, drag } = setup();
+    tools.chooseBuilding('conveyor');
+    drag([100, 100], [103, 100]);
+    tools.cancel();
+    click(100, 100);
+    tools.toggleDemolish();
+    drag([100, 100], [101, 100], [102, 100]);
+    expect(placed(simulation)).toHaveLength(1);
+    expect(model()).toMatchObject({ mode: 'demolish', selected: null });
+  });
+
+  test('a fast demolish drag does not skip tiles', () => {
+    const { tools, simulation, drag } = setup();
+    tools.chooseBuilding('conveyor');
+    drag([100, 100], [106, 100]);
+    tools.toggleDemolish();
+    drag([100, 100], [106, 100]);
+    expect(placed(simulation)).toEqual([]);
+  });
+
+  test('a fast diagonal demolish drag removes only what lies under its path', () => {
+    const { tools, simulation, click, drag } = setup();
+    tools.chooseBuilding('conveyor');
+    for (const [x, y] of [
+      [100, 100],
+      [103, 103],
+      [106, 106],
+      [106, 100],
+      [100, 106],
+    ] as const)
+      click(x, y);
+    tools.toggleDemolish();
+    drag([100, 100], [106, 106]);
+    expect(placed(simulation).map(({ x, y }) => [x, y])).toEqual([
+      [106, 100],
+      [100, 106],
+    ]);
+  });
+
+  test('cancel puts the tool away first, then clears the selection', () => {
+    const { tools, model, click } = setup();
+    tools.chooseBuilding('furnace');
+    click(108, 108);
+    tools.cancel();
+    click(108, 108);
+    tools.toggleDemolish();
+    expect(model()?.selected).not.toBeNull();
+    tools.cancel();
+    expect(model()).toMatchObject({ mode: 'select' });
+    expect(model()?.selected).not.toBeNull();
+    tools.cancel();
+    expect(model()?.selected).toBeNull();
+  });
+
+  test('pick takes the type and rotation of the building under the pointer', () => {
+    const { tools, click } = setup();
+    tools.chooseBuilding('furnace');
+    tools.rotate(1);
+    click(108, 108);
+    tools.rotate(1);
+    tools.cancel();
+    tools.pick();
+    tools.hover({ x: 120, y: 120 });
+    expect(tools.preview?.placements).toEqual([{ type: 'furnace', x: 120, y: 120, rotation: 1 }]);
+  });
+
+  test('publishes only when something changed', () => {
+    const { tools, published } = setup();
+    tools.chooseBuilding('conveyor');
+    const count = published.length;
+    tools.hover({ x: 108, y: 108 });
+    tools.hover({ x: 109, y: 108 });
+    tools.refresh();
+    expect(published).toHaveLength(count);
+  });
+
+  test('the Engine can be selected, but not demolished or picked', () => {
+    const { tools, simulation, model, click } = setup();
+    click(127, 127);
+    expect(model()?.selected).toMatchObject({ id: 1, type: 'engine' });
+    tools.pick();
+    expect(model()?.mode).toBe('select');
+    tools.toggleDemolish();
+    expect(model()?.problem).toBe('not_removable');
+    click(127, 127);
+    expect(simulation.buildingById(1)).toBeDefined();
+    tools.hover({ x: 100, y: 100 });
+    expect(model()?.problem).toBeNull();
+  });
+
+  test('the selected machine can be switched off and on', () => {
+    const { tools, simulation, settle, click } = setup();
+    tools.chooseBuilding('furnace');
+    click(108, 108);
+    tools.cancel();
+    click(108, 108);
+    const enabled = () => {
+      const furnace = simulation.buildingAt(108, 108);
+      return furnace?.type === 'furnace' && furnace.enabled;
+    };
+    tools.toggleSelectedMachine();
+    settle();
+    expect(enabled()).toBe(false);
+    tools.toggleSelectedMachine();
+    settle();
+    expect(enabled()).toBe(true);
+  });
+
+  test('turning a selected conveyor updates the selection', () => {
+    const { tools, model, click, drag } = setup();
+    tools.chooseBuilding('conveyor');
+    click(108, 108);
+    tools.cancel();
+    click(108, 108);
+    tools.chooseBuilding('conveyor');
+    drag([108, 108], [108, 110]);
+    expect(model()?.selected?.rotation).toBe(1);
+  });
+});

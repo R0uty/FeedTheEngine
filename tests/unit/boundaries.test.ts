@@ -46,11 +46,13 @@ test.each([
   ['src/data/example.ts', '../simulation/simulation'],
   ['src/world/example.ts', '../simulation/simulation'],
   ['src/shared/example.ts', '../simulation/simulation'],
+  ['src/saves/example.ts', 'phaser'],
+  ['src/saves/example.ts', '../ui/hudStore'],
 ])('%s may not import %s', async (file, source) => {
   expect(await violations(file, `import * as x from '${source}'; x;`)).not.toEqual([]);
 });
 
-describe.each(['src/ui', 'src/game'])('%s', (layer) => {
+describe.each(['src/ui', 'src/game', 'src/saves'])('%s', (layer) => {
   test('may not use the simulation at runtime', async () => {
     const code = `import { Simulation } from '../simulation/simulation'; new Simulation().tick();`;
     expect(await violations(`${layer}/example.ts`, code)).not.toEqual([]);

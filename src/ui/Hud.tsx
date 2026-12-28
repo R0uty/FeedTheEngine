@@ -1,23 +1,47 @@
-import type { ClockControls } from '../shared/hud';
+import { SPEEDS, type ClockControls } from '../shared/hud';
+import type { ToolControls } from '../shared/tools';
+import { BuildBar } from './BuildBar';
+import { Button } from './Button';
+import { EngineStatus } from './EngineStatus';
 import { useHudStore } from './hudStore';
+import { Inspector } from './Inspector';
 
-export function Hud({ controls }: { controls: ClockControls }) {
+export function Hud({ clock, tools }: { clock: ClockControls; tools: ToolControls }) {
+  return (
+    <div className="flex h-full flex-col text-xs text-bone select-none">
+      <TopBar clock={clock} />
+      <Inspector tools={tools} />
+      <BuildBar tools={tools} />
+    </div>
+  );
+}
+
+function TopBar({ clock }: { clock: ClockControls }) {
   const tick = useHudStore((hud) => hud.tick);
   const paused = useHudStore((hud) => hud.paused);
+  const speed = useHudStore((hud) => hud.speed);
 
   return (
-    <header className="pointer-events-auto flex h-8 items-center gap-4 border-b border-bronze/50 bg-iron/95 px-3 text-xs text-bone">
+    <header className="pointer-events-auto flex h-8 items-center gap-4 border-b border-bronze/50 bg-iron/95 px-3">
       <h1 className="font-semibold tracking-widest uppercase">Feed The Engine</h1>
+      <EngineStatus />
       <span className="ml-auto tabular-nums">
-        Tick <output data-testid="tick">{tick}</output>
+        Tick <span data-testid="tick">{tick}</span>
       </span>
-      <button
-        type="button"
-        className="w-16 cursor-pointer border border-bronze px-2 py-0.5 hover:bg-bronze/40 focus-visible:outline-2 focus-visible:outline-bone"
-        onClick={() => controls.togglePause()}
-      >
+      <Button className="w-16" title="Space" onClick={() => clock.togglePause()}>
         {paused ? 'Resume' : 'Pause'}
-      </button>
+      </Button>
+      <div role="group" aria-label="Speed" className="flex gap-1">
+        {SPEEDS.map((option) => (
+          <Button
+            key={option}
+            aria-pressed={!paused && speed === option}
+            onClick={() => clock.setSpeed(option)}
+          >
+            {option}x
+          </Button>
+        ))}
+      </div>
     </header>
   );
 }

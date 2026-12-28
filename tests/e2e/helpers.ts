@@ -1,0 +1,109 @@
+import { expect, type Page } from '@playwright/test';
+
+export const VIEW = { width: 1280, height: 720 };
+export const TILE = 64;
+
+/** Opens the game and collects errors, which the test should expect to be empty at the end. */
+export async function openGame(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(message.text());
+  });
+  page.on('pageerror', (error) => problems.push(error.message));
+  await page.setViewportSize(VIEW);
+  await page.goto('/');
+  await expect(page.locator('#world canvas')).toBeVisible();
+  await expect
+    .poll(async () => Number(await page.getByTestId('tick').textContent()))
+    .toBeGreaterThan(0);
+  return problems;
+}
+
+/** Waits until the game has drawn what happened so far. */
+export async function nextFrames(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+  });
+}
+
+/** Moves the pointer onto the HUD, where it highlights nothing in the world. */
+export async function leaveWorld(page: Page): Promise<void> {
+  await page.mouse.move(400, 10);
+  await nextFrames(page);
+}
+
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** A picture of the world without the HUD. */
+export async function photo(page: Page): Promise<string> {
+  await nextFrames(page);
+  const { width = 0, height = 0 } = page.viewportSize() ?? {};
+  // Keep the coordinates: the HUD is masked, not cropped.
+  const image = await page.screenshot({
+    mask: [page.locator('header'), page.locator('footer'), page.locator('aside')],
+    clip: { x: 0, y: 0, width, height },
+  });
+  return image.toString('base64');
+}
+
+/** The smallest box around all pixels that differ between two pictures. */
+export async function changedBox(page: Page, before: string, after: string): Promise<Box | null> {
+  return page.evaluate(
+    async ([a, b]) => {
+      const pixels = async (base64: string) => {
+        const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
+        const bitmap = await createImageBitmap(blob);
+        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+        if (!context) throw new Error('No 2D context');
+        context.drawImage(bitmap, 0, 0);
+        return context.getImageData(0, 0, bitmap.width, bitmap.height);
+      };
+      const [one, two] = [await pixels(a), await pixels(b)];
+      const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+      for (let i = 0; i < one.data.length; i += 4) {
+        const difference = [0, 1, 2].reduce(
+          (sum, c) => sum + Math.abs((one.data[i + c] ?? 0) - (two.data[i + c] ?? 0)),
+          0,
+        );
+        if (difference < 24) continue;
+        const x = (i / 4) % one.width;
+        const y = Math.floor(i / 4 / one.width);
+        box.left = Math.min(box.left, x);
+        box.top = Math.min(box.top, y);
+        box.right = Math.max(box.right, x + 1);
+        box.bottom = Math.max(box.bottom, y + 1);
+      }
+      return box.left === Infinity ? null : box;
+    },
+    [before, after] as const,
+  );
+}
+
+/** Drags the world with the middle button, by any number of screen pixels. */
+export async function dragWorld(page: Page, dx: number, dy: number): Promise<void> {
+  const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 400);
+  let [doneX, doneY] = [0, 0];
+  for (let i = 1; i <= steps; i++) {
+    const [toX, toY] = [Math.round((dx * i) / steps), Math.round((dy * i) / steps)];
+    await page.mouse.move(640, dy > 0 ? 100 : 600);
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(640 + toX - doneX, (dy > 0 ? 100 : 600) + toY - doneY);
+    await page.mouse.up({ button: 'middle' });
+    [doneX, doneY] = [toX, toY];
+  }
+  await nextFrames(page);
+}
+
+/** The tile in the middle of the view after `moveToOpenGround`. */
+export const OPEN_GROUND = 108;
+
+/** Moves from the centre of the map, where the Engine stands, to empty ground 20 tiles away. */
+export async function moveToOpenGround(page: Page, zoom: number): Promise<void> {
+  const distance = (128 - OPEN_GROUND) * TILE * zoom;
+  await dragWorld(page, distance, distance);
+}

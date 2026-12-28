@@ -17,7 +17,7 @@ Phaser   <---render view-- +------------+ <---> src/saves (serialized state)
 | `src/world` | Coordinates, occupancy, terrain, deposits, generation | `data`, `shared` |
 | `src/simulation` | Tick, commands, machines, belts, power, Engine | `world`, `data`, `shared` |
 | `src/saves` | Save format, migrations, IndexedDB | `simulation` types, `shared` |
-| `src/game` | Phaser scenes, camera, input, sprites, effects | read models, commands, `data`, `shared` |
+| `src/game` | Phaser scenes, camera, input, tools, sprites, effects | read models, commands, `world`, `data`, `shared` |
 | `src/ui` | React HUD, build bar, inspector, menus | read models, commands, `data`, `shared` |
 | `src/app` | Start-up, the clock driver, wiring | everything |
 
@@ -25,10 +25,11 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 ## Interfaces
 
-- **Commands** are plain typed objects, queued and applied at the next tick boundary, also while paused, so players can build during a pause. After it is applied, each reports success or a typed rejection reason that the UI can show. Placement previews call the same validation function.
-- **Render view** is a read-only view of the current state plus the previous belt positions, so Phaser can interpolate.
-- **HUD model** is a small summary (stock, rates, power, Engine progress, selected building) copied into Zustand at most 5 times per second.
-- Commands and the HUD model are plain data, so the simulation can move to a Web Worker later. The render view would then need its own transfer format. Move only if profiling shows a need.
+- **Commands** are plain typed objects, queued and applied at the next tick boundary, also while paused, so players can build during a pause. After it is applied, each reports success or a typed rejection reason that the UI can show. Placement previews call the same validation function, `checkPlacements` in `src/world`.
+- **Render view** is a read-only view of the current state plus the previous belt positions, so Phaser can interpolate. The previous positions are how far each item moved in the last tick (`itemMovement`), which is derived and not saved.
+- **HUD model** is a small summary (stock, rates, power, Engine progress, details of the selected building) copied into Zustand at most 5 times per second, and at once after an action of the player.
+- **Tool model** says what the player is doing: the chosen tool, why the preview cannot be built, and the selected building. It comes from `src/game/tools.ts`, not from the simulation, and is published only when it changes, so it can follow a click at once.
+- Commands, the HUD model and the tool model are plain data, so the simulation can move to a Web Worker later. The render view would then need its own transfer format. Move only if profiling shows a need.
 
 ## Clock
 
@@ -43,12 +44,14 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 - Square integer grid. X grows east, Y grows south.
 - The view is top-down orthographic. Sprites are drawn at a slight angle, but logic and picking use the plain grid.
-- The first map is 256 x 256 tiles in 32 x 32 chunks. Chunks are for rendering and culling; simulation results do not depend on them.
+- The first map is 256 x 256 tiles. Terrain is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. WebGL is required.
+- Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. Once saves exist (Milestone 4), changing the generator needs a save-version decision.
+- `WorldCamera` is the only place that converts between screen and world. Zoom levels are 0.25x, 0.5x, 1x and 2x.
 
 ## Persistence
 
 - A save is `{ version, savedAt, state }`, validated by Zod on load. `savedAt` is added outside the simulation.
-- Milestone 2 has serialization and a round-trip test. Milestone 4 adds IndexedDB, autosave, migrations and recovery.
+- Milestone 2 has serialization and a round-trip test (`src/saves/saveGame.ts`), but nothing is stored yet. Milestone 4 adds IndexedDB, autosave, migrations and recovery.
 - Autosave rotates three slots, so a corrupt save falls back to the previous one. A save that fails validation is reported and kept, never deleted.
 
 ## Performance targets
@@ -60,3 +63,7 @@ Measured by a benchmark scene and recorded with the machine used. These are targ
 - 4x speed allows 12.5 ms of wall time per tick, rendering included
 
 Profile before optimizing.
+
+| Date | Measurement | Result |
+|---|---|---|
+| 2026-12-28 | 10,000 moving sprites, all in view, over the map. 1920 x 1080, Chromium, Radeon RX 9070 XT | 60 FPS, the display limit; p95 frame 16.7 ms. A fast GPU: weaker ones are not measured |

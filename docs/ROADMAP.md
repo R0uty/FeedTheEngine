@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current: Milestone 0 complete (2026-12-28). Milestone 1 not started.**
+**Current: Milestone 2 built and tested (2026-12-28). Its fun gate is open: three people have to play it before Milestone 3 starts.**
 
 Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun. Meet each exit criterion in the running game before starting the next.
 
@@ -24,7 +24,7 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Exit:** all of the above pass from a fresh clone after `npm ci` and `npx playwright install chromium`.
 
-## Milestone 1: The World
+## Milestone 1: The World (done)
 
 - 256 x 256 map with terrain and placeholder deposits
 - Camera pan, zoom and bounds
@@ -34,7 +34,7 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Exit:** at every zoom level, the highlighted tile is the one under the pointer, and a 50-tile belt line with corners can be drawn without misplacement.
 
-## Milestone 2: The First Foundry
+## Milestone 2: The First Foundry (built, fun gate open)
 
 - Iron deposit, Extractor, Conveyor, Furnace, iron plate recipe
 - The Engine with stage 1, fed by belt
@@ -48,7 +48,7 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 ## Milestone 3: Industrialisation
 
-- Remaining resources, recipes and buildings from `GAME_DESIGN.md`
+- Remaining resources, recipes and buildings from `GAME_DESIGN.md`. Furnaces switch recipe when empty
 - The Core and construction costs
 - Splitters, junctions and power
 - Engine stages 2 to 4

@@ -36,7 +36,7 @@ Reference the canonical file instead of restating it. If two files disagree, the
 
 ## Stack
 
-These versions were confirmed to work together in Milestone 0 (2026-12-28), except that Zod is installed but not used yet and idb is not installed. `package-lock.json` holds the exact ones. If an upgrade is incompatible, use the newest version that works and record it in `docs/DECISIONS.md`.
+These versions were confirmed to work together in Milestone 0 (2026-12-28), except idb, which is not installed yet. `package-lock.json` holds the exact ones. If an upgrade is incompatible, use the newest version that works and record it in `docs/DECISIONS.md`.
 
 | Purpose | Package | Version |
 |---|---|---|

@@ -26,7 +26,7 @@ All numbers are **starting values for playtesting**, chosen for simple ratios. C
 
 Crystal arrives in Milestone 6. Soul Essence, Refined Essence and Soulsteel arrive in Milestone 7. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by the power network.
 
-Each definition has an ID, name, description, icon reference and category. Deposits never run out, so a working factory is never stopped by the map.
+Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava. Nothing can be built on lava; ash and rock differ only in looks. Deposits never run out, so a working factory is never stopped by the map.
 
 ## Recipes
 
@@ -62,7 +62,7 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 | The Core | 4 x 4 | none | pre-placed | M3 |
 | The Engine | 8 x 8 | none | pre-placed | M2 |
 
-- **Extractor:** one building for all basic deposits. All four tiles must cover the same resource, which decides what it extracts.
+- **Extractor:** one building for all basic deposits. All four tiles must cover the same resource, which decides what it extracts. In Milestone 2 only iron has a recipe, and other deposits are refused.
 - **Storage:** holds 200 items of any type, first in, first out. It is a buffer and does not supply construction.
 - **Generator:** one coal holds 3,600 kJ, so full load burns 15 coal per minute. One coal extractor supports two generators.
 - **Power Pole:** connects to poles up to 7 tiles away and serves buildings touching the 5 x 5 area around it.
@@ -74,13 +74,13 @@ Building is free in Milestone 2. Costs begin in Milestone 3 with **the Core**, t
 - Building spends items from the Core. Belts can deliver any item to it. It has no output and no capacity limit.
 - Demolishing refunds the full cost to the Core, plus any contents.
 - The game starts with 100 iron plates and 50 stone in the Core.
-- The starting area always has iron, copper, coal and stone within 30 tiles of the Core.
+- The starting area always has iron, copper, coal and stone within 30 tiles of the map's centre, and no lava. The innermost 12 tiles have no deposits, leaving room for the Core and the Engine.
 
 **This makes a dead end impossible.** Core stock plus the value of standing buildings never falls, and the starting stock pays for an iron line back to the Core: an extractor, a furnace and up to 90 belts. Basic extraction and smelting need no power, so a blackout cannot lock the player out either. Test the invariant, and keep it when changing costs.
 
 ## The Engine
 
-The Engine stands in the world and is fed by belts. It accepts items the current stage still needs and refuses others, which creates backpressure. After the last available stage it accepts any item from earlier stages and keeps a lifetime total, so the factory never stalls.
+The Engine stands in the centre of the map and is fed by belts from any side. It cannot be demolished. It accepts items the current stage still needs and refuses others, which creates backpressure. After the last available stage it accepts any item from earlier stages and keeps a lifetime total, so the factory never stalls.
 
 | Stage | Demand | From |
 |---|---|---|
@@ -117,6 +117,8 @@ It should look like a professional desktop strategy game: dense, compact and qui
 - **Side, only when something is selected:** inspector with contents, recipe, power and the reason it is stopped
 - **Engine progress:** a compact line that expands on click
 
+**Drawing conveyors.** A drag draws a line with at most one corner, along the longer side first; R flips the bend. Starting on a conveyor turns it, which continues a line around a corner. Ending on one joins it without turning it. Crossing one is refused until Junctions exist. A line is built completely or not at all.
+
 Avoid oversized cards, mobile-style buttons, large rounded panels, permanent quest panels and unnecessary popups.
 
 | Input | Action |
@@ -124,9 +126,9 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 | WASD / arrows, middle-drag | Move the camera |
 | Wheel | Zoom towards the pointer |
 | 1 to 9 | Choose a building |
-| R / Shift+R | Rotate |
+| R / Shift+R | Rotate, or flip the bend while drawing |
 | Left click / drag | Place or select / draw a belt line |
-| Right click, Esc | Cancel |
+| Right click, Esc | Step back: stop the drag, put the tool away, clear the selection |
 | X | Demolish mode |
 | Q | Pick the building under the pointer |
 | Space | Pause |

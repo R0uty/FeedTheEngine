@@ -1,0 +1,74 @@
+import { describe, expect, test } from 'vitest';
+import { WorldCamera, ZOOM_LEVELS } from '../../src/game/camera';
+
+const WORLD = 16384;
+
+function setup(width = 1280, height = 720) {
+  const camera = new WorldCamera(WORLD);
+  camera.resize(width, height);
+  return camera;
+}
+
+describe('WorldCamera', () => {
+  test('starts in the middle of the world at 1x', () => {
+    const camera = setup();
+    expect(camera.zoom).toBe(1);
+    expect(camera.toWorld(640, 360)).toEqual({ x: 8192, y: 8192 });
+    expect(camera.toWorld(0, 0)).toEqual({ x: 8192 - 640, y: 8192 - 360 });
+  });
+
+  test('zooming keeps the world point under the pointer', () => {
+    const camera = setup();
+    const before = camera.toWorld(200, 600);
+    for (const steps of [-1, -1, 1, 1, 1]) {
+      camera.zoomBy(steps, 200, 600);
+      const after = camera.toWorld(200, 600);
+      expect(after.x).toBeCloseTo(before.x, 6);
+      expect(after.y).toBeCloseTo(before.y, 6);
+    }
+    expect(camera.zoom).toBe(2);
+  });
+
+  test('zoom stops at the first and last level', () => {
+    const camera = setup();
+    for (let i = 0; i < 10; i++) camera.zoomBy(-1, 0, 0);
+    expect(camera.zoom).toBe(ZOOM_LEVELS[0]);
+    for (let i = 0; i < 10; i++) camera.zoomBy(1, 0, 0);
+    expect(camera.zoom).toBe(ZOOM_LEVELS.at(-1));
+  });
+
+  test('panning moves the world by the same number of screen pixels at any zoom', () => {
+    const camera = setup();
+    camera.zoomBy(-1, 640, 360);
+    const before = camera.toWorld(300, 300);
+    camera.pan(50, -20);
+    const after = camera.toWorld(250, 320);
+    expect(after.x).toBeCloseTo(before.x, 6);
+    expect(after.y).toBeCloseTo(before.y, 6);
+  });
+
+  test.each(ZOOM_LEVELS)('at %dx it stops 96 screen pixels past the edge', (zoom) => {
+    const camera = setup();
+    camera.zoomBy(ZOOM_LEVELS.indexOf(zoom) - ZOOM_LEVELS.indexOf(1), 640, 360);
+    camera.pan(-1e6, -1e6);
+    expect(camera.toWorld(96, 96)).toEqual({ x: 0, y: 0 });
+    camera.pan(1e6, 1e6);
+    expect(camera.toWorld(1280 - 96, 720 - 96)).toEqual({ x: WORLD, y: WORLD });
+  });
+
+  test('a view larger than the world is centred', () => {
+    const camera = setup(8000, 720);
+    camera.zoomBy(-5, 0, 0);
+    camera.pan(500, 0);
+    expect(camera.toWorld(4000, 0).x).toBe(WORLD / 2);
+  });
+
+  test('resizing keeps the centre and stays inside the limits', () => {
+    const camera = setup();
+    camera.resize(800, 600);
+    expect(camera.toWorld(400, 300)).toEqual({ x: 8192, y: 8192 });
+    camera.pan(-1e6, 0);
+    camera.resize(1600, 600);
+    expect(camera.toWorld(96, 0).x).toBe(0);
+  });
+});

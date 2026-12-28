@@ -62,7 +62,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['src/{ui,game}/**'],
+    files: ['src/{ui,game,saves}/**'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -88,6 +88,7 @@ export default defineConfig(
   ),
   restrict(['src/world/**'], phaser, react, layers('simulation', 'saves', 'game', 'ui', 'app')),
   restrict(['src/simulation/**'], phaser, react, layers('saves', 'game', 'ui', 'app')),
+  restrict(['src/saves/**'], phaser, react, layers('game', 'ui', 'app')),
   restrict(['src/game/**'], react, layers('saves', 'ui', 'app')),
   restrict(['src/ui/**'], phaser, layers('saves', 'game', 'app')),
 );

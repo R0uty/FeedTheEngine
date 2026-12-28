@@ -32,4 +32,21 @@ describe('Clock', () => {
     clock.paused = false;
     expect(clock.advance(50)).toBe(1);
   });
+
+  test.each([
+    [2, 40],
+    [4, 80],
+  ] as const)('at %dx gives %i ticks per second', (speed, expected) => {
+    const clock = new Clock();
+    clock.speed = speed;
+    let ticks = 0;
+    for (let i = 0; i < 60; i++) ticks += clock.advance(1000 / 60);
+    expect(ticks + clock.advance(1)).toBe(expected);
+  });
+
+  test('knows how far it is towards the next tick', () => {
+    const clock = new Clock();
+    clock.advance(70);
+    expect(clock.fraction).toBeCloseTo(0.4);
+  });
 });

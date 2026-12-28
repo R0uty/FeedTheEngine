@@ -11,41 +11,51 @@ Values for content (recipes, costs, sizes) are in `GAME_DESIGN.md`. This file de
 5. Engine: check the stage. Update statistics.
 6. Increase the tick counter.
 
-Within a step, process entities by ascending numeric ID unless stated otherwise. IDs come from a counter in the state and are never reused. Never depend on object key order or on render order.
+Within a step, process entities by ascending numeric ID unless stated otherwise. IDs come from a counter in the state and are never reused. Never depend on render order or on object key order, which changes when a save is loaded: read item counts with `itemEntries`.
 
 All quantities are integers. This avoids rounding drift and keeps hashes comparable.
 
 ## State
 
 ```typescript
-type EntityId = number;
 type Rotation = 0 | 1 | 2 | 3; // quarter turns clockwise; 0 = output faces east
+type ItemCounts = Partial<Record<ItemId, number>>;
 
-interface MachineState {
-  id: EntityId;
-  type: string;            // key into building definitions
-  x: number;               // north-west tile of the footprint
-  y: number;
-  rotation: Rotation;
-  enabled: boolean;        // the player's switch
-  recipeId: string | null; // selected or fixed recipe
-  crafting: boolean;       // inputs were consumed, craft in progress
-  progress: number;        // work done, 1000 = one tick at full power
-  input: Record<string, number>;
-  output: Record<string, number>;
+interface State {
+  tick: number;
+  seed: number;              // the map is generated from this, see ARCHITECTURE.md
+  nextId: number;
+  buildings: BuildingState[]; // ascending ID; the Engine is always ID 1
+  statistics: Record<'extracted' | 'crafted' | 'consumed' | 'delivered' | 'voided', ItemCounts>;
 }
 
-interface BeltState {
-  id: EntityId;
-  x: number;
-  y: number;
-  rotation: Rotation;      // direction of travel
-  items: { item: string; pos: number }[]; // front first
-  nextInput: 0 | 1 | 2;    // merge cursor: rear, left, right
+// Every building has these. x and y are the north-west tile of the footprint.
+interface Base { id: number; type: string; x: number; y: number; rotation: Rotation }
+
+interface MachineState extends Base {
+  enabled: boolean;          // the player's switch; off freezes a craft
+  recipeId: string | null;   // null until the first item decides it
+  crafting: boolean;         // inputs were taken, craft in progress
+  progress: number;          // work done, 1000 = one tick at full power
+  input: ItemCounts;
+  output: ItemCounts;
+}
+
+interface ConveyorState extends Base { // rotation = direction of travel
+  items: { item: ItemId; pos: number; from: 0 | 1 | 2 }[]; // front first
+  nextInput: 0 | 1 | 2;      // merge cursor: rear, left, right
+}
+
+interface EngineState extends Base {
+  stage: number;             // equal to the number of stages once all are complete
+  delivered: ItemCounts;     // towards the current stage
+  totals: ItemCounts;        // ever
 }
 ```
 
-These two shapes cover Milestone 2. Buildings that need more get their own state type, added here when built: Storage keeps an ordered item list, a Generator keeps its remaining fuel energy in joules, a splitter keeps its buffer and next-output cursor, a junction keeps its two buffers, and the Engine keeps its stage, deliveries and lifetime totals.
+`from` is the side an item entered by. Only drawing uses it. A conveyor that is turned keeps its ID and items.
+
+The code is in `src/simulation/state.ts`. Later buildings get their own state type, added here when built: Storage keeps an ordered item list, a Generator keeps its remaining fuel energy in joules, a splitter keeps its buffer and next-output cursor, and a junction keeps its two buffers.
 
 Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_power` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
 
@@ -80,7 +90,7 @@ Each belt is one tile with a single lane. Positions are fixed-point:
 
 That gives 1.25 tiles per second and **300 items per minute**.
 
-**Order.** Process belts downstream first: each belt after the one it feeds. This lets a full line move as one. For a closed loop, start at the lowest ID. A loop may run below full throughput, and a completely full loop stops.
+**Order.** Process belts downstream first: each belt after the one it feeds. This lets a full line move as one. Lines are taken by the ascending ID of their last belt. For a closed loop, start at the lowest ID in it. A loop may run below full throughput, and a completely full loop stops.
 
 **Movement.** From front to back, each item moves up to 16 without coming closer than 64 to the item ahead. The front item of a belt may go up to:
 

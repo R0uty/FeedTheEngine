@@ -40,6 +40,31 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 23 | Boundary lint rules have their own unit test | A lint rule that silently stops matching looks the same as clean code |
 | 24 | Speed controls scheduled for Milestone 2 | They were specified but in no milestone, and there is nothing to speed up earlier |
 
+## 2026-12-28: Milestone 1
+
+| # | Choice | Reason |
+|---|---|---|
+| 25 | Conveyor drags draw an L, not the pointer's path | A shaky hand cannot misplace tiles, and fast movement skips none. Several corners take several drags |
+| 26 | `place_buildings` takes a list and is all or nothing | A half-built line is harder to repair than a refused one |
+| 27 | The tool model is separate from the HUD model | Tools must react at once, while simulation data stays limited to 5 updates per second |
+| 28 | `src/game` may import `src/world` | The tools need the belt planner, and the renderer needs the map. Both are pure |
+| 29 | Fixed zoom levels | Every level can be tested for pointer accuracy |
+| 30 | WebGL only | Phaser's Canvas renderer is deprecated and cannot draw the GPU terrain layer |
+| 31 | `rename_factory` removed | It stood in for real commands, which now exist |
+
+## 2026-12-28: Milestone 2
+
+| # | Choice | Reason |
+|---|---|---|
+| 32 | The Engine stands in the exact centre of the map | Everything is built around it. The Core will stand beside it |
+| 33 | Extractors refuse every deposit but iron for now | Ore that nothing can use would only confuse. Milestone 3 adds the recipes |
+| 34 | Belt items remember the side they entered by | They can then be drawn round corners and into merges without jumping |
+| 35 | Links between buildings are derived, and rebuilt when a building changes | They cannot disagree with the state, and saves stay small |
+| 36 | Item counts are always read in a fixed order | A test showed that key order changes when a save is loaded, which could have changed the outcome |
+| 37 | Stage sound is synthesised in code | A placeholder without asset files until Milestone 5 |
+
+**Fun gate for Milestone 2:** open. Record here who played and whether they wanted to keep building.
+
 ## Open questions for the owner
 
 None blocks Milestones 0 to 2.

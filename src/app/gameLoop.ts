@@ -1,4 +1,4 @@
-import type { ClockControls, HudModel } from '../shared/hud';
+import type { ClockControls, HudModel, Speed } from '../shared/hud';
 import type { Simulation } from '../simulation/simulation';
 import { Clock } from './clock';
 
@@ -7,15 +7,26 @@ const HUD_INTERVAL_MS = 200;
 /** Drives the simulation from animation frames and publishes the HUD model. */
 export class GameLoop implements ClockControls {
   readonly #simulation: Simulation;
+  readonly #selectedId: () => number | null;
   readonly #publish: (hud: HudModel) => void;
   readonly #clock = new Clock();
   #hidden = false;
   #lastFrameMs: number | null = null;
   #lastPublishMs = -Infinity;
 
-  constructor(simulation: Simulation, publish: (hud: HudModel) => void) {
+  constructor(
+    simulation: Simulation,
+    selectedId: () => number | null,
+    publish: (hud: HudModel) => void,
+  ) {
     this.#simulation = simulation;
+    this.#selectedId = selectedId;
     this.#publish = publish;
+  }
+
+  /** How far time has come towards the next tick, from 0 to 1. For smooth drawing. */
+  get tickFraction(): number {
+    return this.#clock.fraction;
   }
 
   frame(nowMs: number): void {
@@ -29,7 +40,7 @@ export class GameLoop implements ClockControls {
 
     if (nowMs - this.#lastPublishMs >= HUD_INTERVAL_MS) {
       this.#lastPublishMs = nowMs;
-      this.#publishHud();
+      this.publishNow();
     }
   }
 
@@ -41,10 +52,24 @@ export class GameLoop implements ClockControls {
 
   togglePause(): void {
     this.#clock.paused = !this.#clock.paused;
-    this.#publishHud();
+    this.publishNow();
   }
 
-  #publishHud(): void {
-    this.#publish({ tick: this.#simulation.state.tick, paused: this.#clock.paused });
+  setSpeed(speed: Speed): void {
+    this.#clock.speed = speed;
+    this.#clock.paused = false;
+    this.publishNow();
+  }
+
+  /** For actions of the player, which should show at once. */
+  publishNow(): void {
+    const selectedId = this.#selectedId();
+    this.#publish({
+      tick: this.#simulation.state.tick,
+      paused: this.#clock.paused,
+      speed: this.#clock.speed,
+      engine: this.#simulation.engineProgress,
+      inspection: selectedId === null ? null : this.#simulation.inspect(selectedId),
+    });
   }
 }

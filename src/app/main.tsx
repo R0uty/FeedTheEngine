@@ -1,9 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
+import { Tools } from '../game/tools';
 import { Simulation } from '../simulation/simulation';
 import { Hud } from '../ui/Hud';
 import { useHudStore } from '../ui/hudStore';
+import { useToolStore } from '../ui/toolStore';
 import { GameLoop } from './gameLoop';
 import './styles.css';
 
@@ -13,15 +15,48 @@ function requireElement(id: string): HTMLElement {
   return element;
 }
 
-const simulation = new Simulation();
-const loop = new GameLoop(simulation, (hud) => useHudStore.setState(hud));
+if (!document.createElement('canvas').getContext('webgl')) {
+  const message = document.createElement('p');
+  message.role = 'alert';
+  message.className = 'p-8 text-bone';
+  message.textContent =
+    'Feed The Engine needs WebGL. Turn on hardware acceleration or try another browser.';
+  requireElement('hud').append(message);
+  throw new Error('WebGL is not available');
+}
 
-createWorldView(requireElement('world'), simulation);
+/** One fixed map until there is a menu for starting a new game. */
+const SEED = 1;
+
+const simulation = new Simulation(SEED);
+const loop = new GameLoop(
+  simulation,
+  () => tools.selected?.id ?? null,
+  (hud) => useHudStore.setState(hud),
+);
+const tools: Tools = new Tools(simulation, (model) => {
+  useToolStore.setState(model);
+  loop.publishNow();
+});
+
+const game = createWorldView({
+  element: requireElement('world'),
+  source: simulation,
+  tools,
+  togglePause: () => loop.togglePause(),
+  tickFraction: () => loop.tickFraction,
+});
 createRoot(requireElement('hud')).render(
   <StrictMode>
-    <Hud controls={loop} />
+    <Hud clock={loop} tools={tools} />
   </StrictMode>,
 );
+
+if (import.meta.env.DEV && location.search === '?benchmark') {
+  void import('../game/spriteBenchmark').then(({ startSpriteBenchmark }) =>
+    startSpriteBenchmark(game),
+  );
+}
 
 document.addEventListener('visibilitychange', () => loop.setHidden(document.hidden));
 loop.setHidden(document.hidden);

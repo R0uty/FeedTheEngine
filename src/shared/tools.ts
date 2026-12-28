@@ -1,0 +1,20 @@
+import type { BuildableType, PlacedBuilding, PlacementProblem } from './building';
+
+/** What the player is doing. Kept apart from the HUD model, which carries simulation data. */
+export interface ToolModel {
+  mode: 'select' | 'build' | 'demolish';
+  /** The chosen building in build mode. */
+  building: BuildableType | null;
+  /** Why the current preview cannot be built, or the building under the pointer not demolished. */
+  problem: PlacementProblem | 'crosses_conveyor' | 'not_removable' | null;
+  selected: PlacedBuilding | null;
+}
+
+/** What the build bar may do. */
+export interface ToolControls {
+  /** Choosing the current building again puts it away. */
+  chooseBuilding(type: BuildableType): void;
+  toggleDemolish(): void;
+  /** Switches the selected machine off or on. */
+  toggleSelectedMachine(): void;
+}
