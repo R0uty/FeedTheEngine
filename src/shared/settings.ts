@@ -8,7 +8,7 @@ export interface Settings {
   readonly interfaceSize: (typeof INTERFACE_SIZES)[number];
   /** In percent. */
   readonly cameraSpeed: number;
-  /** Less smoke, no sparks and no flicker. */
+  /** More light, less smoke, and no ash or snow in the air, sparks or flicker. */
   readonly calmEffects: boolean;
   /** Names the next step above the build bar. */
   readonly guide: boolean;

@@ -12,6 +12,12 @@ import {
   START,
 } from './helpers';
 
+/** Ash drifts through the picture, except in a pause. */
+async function holdStill(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+}
+
 async function zoomTo(page: Page, zoom: number): Promise<void> {
   await page.mouse.move(640, 360);
   const steps = Math.log2(zoom / START.zoom);
@@ -46,6 +52,7 @@ async function expectHighlightUnderPointer(
 for (const zoom of [0.25, 0.5, 1, 2]) {
   test(`at ${zoom}x the highlighted tile is the one under the pointer`, async ({ page }) => {
     const problems = await openGame(page);
+    await holdStill(page);
     await zoomTo(page, zoom);
     await moveToOpenGround(page, zoom);
     await leaveWorld(page);
@@ -86,6 +93,7 @@ for (const zoom of [0.25, 0.5, 1, 2]) {
 
 test('the highlight is right at the edges of the map', async ({ page }) => {
   await openGame(page);
+  await holdStill(page);
   await zoomTo(page, 0.25);
   // At this zoom the map is 4096 pixels wide, so a few long drags reach any corner.
   const dragTo = async (from: [number, number], to: [number, number]) => {
@@ -183,6 +191,7 @@ test('explains itself when WebGL is missing', async ({ page }) => {
 
 test('keys move the camera only while held', async ({ page }) => {
   await openGame(page);
+  await holdStill(page);
   await leaveWorld(page);
   const start = await photo(page);
   await page.keyboard.down('d');

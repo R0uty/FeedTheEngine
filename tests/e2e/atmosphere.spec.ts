@@ -35,6 +35,9 @@ const loudness = (page: Page) =>
     return loudest;
   });
 
+/** On a busy computer one reading takes seconds, and the first still hears the sound fade. */
+const expectLoudness = (page: Page) => expect.poll(() => loudness(page), { timeout: 20_000 });
+
 test('the factory can be heard, a pause and the volume silence it', async ({ context }) => {
   await prepare(context, [stage4(100, 'auto-1')]);
   const page = await context.newPage();
@@ -53,15 +56,15 @@ test('the factory can be heard, a pause and the volume silence it', async ({ con
   expect(await loudness(page)).toBe(0);
 
   await page.getByRole('button', { name: 'Settings' }).click();
-  await expect.poll(() => loudness(page)).toBeGreaterThan(0.01);
+  await expectLoudness(page).toBeGreaterThan(0.01);
 
   await page.getByRole('button', { name: 'Pause' }).click();
-  await expect.poll(() => loudness(page)).toBeLessThan(0.001);
+  await expectLoudness(page).toBeLessThan(0.001);
   await page.getByRole('button', { name: 'Resume' }).click();
-  await expect.poll(() => loudness(page)).toBeGreaterThan(0.01);
+  await expectLoudness(page).toBeGreaterThan(0.01);
 
   await page.getByRole('slider', { name: 'Everything' }).fill('0');
-  await expect.poll(() => loudness(page)).toBeLessThan(0.001);
+  await expectLoudness(page).toBeLessThan(0.001);
   expect(problems).toEqual([]);
 });
 

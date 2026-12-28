@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { glowsOf } from '../../src/game/effects';
 import { beltShape, frameOf, isWorking, lightOf, markerOf } from '../../src/game/look';
 import type { BuildableType, Rotation } from '../../src/shared/building';
 import type { Building, Simulation } from '../../src/simulation/simulation';
@@ -242,6 +243,13 @@ describe('what a building shows', () => {
     expect(isWorking(forge(), simulation)).toBe(true);
     expect(frameOf(forge(), simulation, 7)).toMatch(/^demon_forge-\d$/);
     expect(lightOf(forge())).toBe('infernal');
+  });
+
+  test('the Core shines by itself, in a colour that means nothing else', () => {
+    const core = sandbox().state.planets.home.buildings.find(({ type }) => type === 'core');
+    if (!core) throw new Error('No Core');
+    expect(lightOf(core)).toBe('lamp');
+    expect(glowsOf('core', core.id, 0, 1, true)).not.toEqual([]);
   });
 
   test('a Ward is marked and still without infernal power, and turns with it', () => {

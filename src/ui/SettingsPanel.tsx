@@ -57,7 +57,7 @@ export function SettingsPanel({
         onChange={(cameraSpeed) => controls.change({ cameraSpeed })}
       />
       <Switch
-        label="Calmer effects: less smoke, no sparks, no flicker"
+        label="Calmer effects: brighter, less smoke, no ash or flicker"
         on={settings.calmEffects}
         onChange={(calmEffects) => controls.change({ calmEffects })}
       />

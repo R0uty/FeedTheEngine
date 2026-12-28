@@ -60,6 +60,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 ## Pictures, effects and sound
 
 - **What moves follows the simulation.** Every picture, puff of smoke, spark and flicker is computed from the tick and the fraction towards the next one, never from Phaser's clock. A pause therefore freezes everything, which a browser test checks. Extractors and assemblers turn with the progress of their craft.
+- **Darkness is one layer.** `src/game/lightLayer.ts` draws every light into a small picture, which is multiplied over the world below the wires, sparks and markers. `src/game/mood.ts` says how dark it is and what hangs in the air.
 - **Smoke, sparks and light keep no state.** `src/game/effects.ts` computes them for what is in view, and `ImagePool` reuses the images. Only the warmth of a fire, which rises and falls over 1.5 seconds, is remembered by the scene.
 - **The shape of a conveyor** follows from what feeds it and is worked out when a building changes.
 - **Sound** is played by `src/game/sound.ts` through one `AudioContext`, opened at the first click or key, as browsers demand. A worker computes the samples then, because the longest take over 30 ms. There is one loop per kind of machine, as loud as the number of them working in view, not one per machine. A pause and a hidden tab are silent.

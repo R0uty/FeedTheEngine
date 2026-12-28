@@ -101,7 +101,8 @@ export function isWorking(building: Building, source: Source): boolean {
 }
 
 /** What burns or shines in a building decides the colour of its light. */
-export function lightOf(building: Building): 'fire' | 'pale' | 'infernal' {
+export function lightOf(building: Building): 'fire' | 'lamp' | 'pale' | 'infernal' {
+  if (building.type === 'core') return 'lamp';
   if (building.type === 'infernal_generator' || isDemonType(building.type)) return 'infernal';
   if (building.type === 'ward') return 'pale';
   if (building.type !== 'soul_forge') return 'fire';

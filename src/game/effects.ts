@@ -39,19 +39,19 @@ const STACKS = [
 ] as const;
 
 const SMOKE: Partial<Record<BuildingType, Smoke>> = {
-  furnace: { from: [[95, 10]], size: 0.7, life: 70, puffs: 4 },
+  furnace: { from: [[64, -16]], size: 1.05, life: 90, puffs: 5 },
   arc_furnace: {
     from: [
-      [20, -10],
-      [172, -10],
+      [20, -34],
+      [172, -34],
     ],
-    size: 0.6,
-    life: 60,
-    puffs: 3,
+    size: 0.75,
+    life: 80,
+    puffs: 4,
   },
-  generator: { from: [[108, -3]], size: 0.6, life: 60, puffs: 4 },
-  heater: { from: [[64, -2]], size: 0.45, life: 60, puffs: 3 },
-  engine: { from: STACKS, size: 1.9, life: 150, puffs: 6 },
+  generator: { from: [[108, -24]], size: 0.8, life: 80, puffs: 4 },
+  heater: { from: [[64, -14]], size: 0.6, life: 60, puffs: 3 },
+  engine: { from: STACKS, size: 2.6, life: 190, puffs: 7 },
   infernal_generator: {
     from: [
       [24, -26],
@@ -73,10 +73,17 @@ const SMOKE: Partial<Record<BuildingType, Smoke>> = {
 };
 
 const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
-  furnace: [{ x: 58, y: 108, radius: 95, strength: 0.42 }],
+  furnace: [{ x: 64, y: 112, radius: 105, strength: 0.46 }],
+  extractor: [{ x: 64, y: 80, radius: 60, strength: 0.14 }],
   arc_furnace: [{ x: 96, y: 92, radius: 190, strength: 0.42 }],
   generator: [{ x: 102, y: 110, radius: 60, strength: 0.3 }],
-  engine: [{ x: T * 4, y: T * 4 - 12, radius: 620, strength: 0.5 }],
+  engine: [
+    { x: T * 4, y: T * 4 - 12, radius: 620, strength: 0.5 },
+    // The heart itself: nothing in the world is brighter.
+    { x: T * 4, y: T * 4 - 24, radius: 230, strength: 0.6 },
+  ],
+  // The Core never goes out, so a new game does not begin in the dark.
+  core: [{ x: T * 2, y: T * 2 - 40, radius: 400, strength: 0.34 }],
   soul_forge: [{ x: 96, y: 70, radius: 130, strength: 0.28 }],
   infernal_generator: [{ x: 96, y: 88, radius: 190, strength: 0.36 }],
   maw: [{ x: T * 2.5, y: T * 2.5, radius: 300, strength: 0.4 }],

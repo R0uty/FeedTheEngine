@@ -28,6 +28,8 @@ import { corruptionTiles, GROUND_GAP, groundLayers } from './ground';
 import { ImagePool, SPRITES } from './imagePool';
 import { itemPoint } from './itemPath';
 import { beltShape, frameOf, isWorking, lightOf, markerOf, stillFrame } from './look';
+import { LightLayer } from './lightLayer';
+import { ambientColour, flakes, haze, lavaLights, type GroundLight } from './mood';
 import type { LoopLevels, Sound } from './sound';
 import { distance, machineLevel, SOUND_OF } from './soundMix';
 import { startView } from './startView';
@@ -93,10 +95,12 @@ const DEPTH = {
   items: 2,
   machines: 3,
   ports: 4,
+  light: 4.05,
   glow: 4.1,
   wires: 4.2,
   sparks: 4.3,
   smoke: 4.4,
+  flakes: 4.45,
   sky: 4.5,
   preview: 5,
   overlay: 6,
@@ -111,9 +115,22 @@ const WIRE: Readonly<Record<PowerKind, number>> = {
 const IRON = hex(COLORS.iron);
 const LIGHT = {
   fire: hex(COLORS.furnace),
+  lamp: hex(COLORS.bone),
   pale: hex(COLORS.pale),
   infernal: hex(COLORS.blood),
 };
+
+/** What fire does to the colours around it. Paler than the fire itself, or all would turn orange. */
+const SHINE = {
+  fire: 0xff8a45,
+  lamp: 0xffe2c0,
+  pale: 0xb4c4a8,
+  infernal: 0xff3a38,
+};
+const LAVA_LIGHT = 0xff6a28;
+/** Smoke catches what light there is. As part of the light, large banks cost nothing. */
+const HAZE = 0xd8d0d4;
+const FLAKES = { home: 0xffa070, frozen: 0xffffff };
 
 /** Ticks between two looks at the corruption, which spreads slowly. */
 const CORRUPTION_EVERY = 20;
@@ -138,6 +155,9 @@ export class WorldScene extends Phaser.Scene {
   #glows!: ImagePool;
   #markers!: ImagePool;
   #barges!: ImagePool;
+  #flakes!: ImagePool;
+  #light!: LightLayer;
+  readonly #lava = new Map<PlanetId, GroundLight[]>();
   /** The ground of each planet that has been in view. */
   readonly #ground = new Map<PlanetId, Phaser.GameObjects.GameObject[]>();
   #planet: PlanetId;
@@ -194,6 +214,8 @@ export class WorldScene extends Phaser.Scene {
     this.#glows = new ImagePool(this, DEPTH.glow, ADD);
     this.#markers = new ImagePool(this, DEPTH.markers, NORMAL);
     this.#barges = new ImagePool(this, DEPTH.sky, NORMAL);
+    this.#flakes = new ImagePool(this, DEPTH.flakes, ADD);
+    this.#light = new LightLayer(this, DEPTH.light);
     this.#wires = this.add.graphics().setDepth(DEPTH.wires);
     this.#overlay = this.add.graphics().setDepth(DEPTH.overlay);
     this.#input = new WorldInput(
@@ -387,6 +409,15 @@ export class WorldScene extends Phaser.Scene {
     const to = this.#camera.toWorld(this.scale.width, this.scale.height);
     const pools = [this.#glows, this.#smoke, this.#sparks, this.#markers, this.#barges];
     for (const pool of pools) pool.begin();
+    this.#light.begin(
+      from.x,
+      from.y,
+      this.#camera.zoom,
+      this.scale.width,
+      this.scale.height,
+      ambientColour(source.id, calm),
+    );
+    this.#drawAir(from, to, time, calm);
     let smoking = 0;
     let engineInView = false;
     const heard = new Map<LoopName, number>();
@@ -421,7 +452,8 @@ export class WorldScene extends Phaser.Scene {
       if (type === 'conveyor' || !inView(REACH)) continue;
       if (type === 'barge_pad') this.#drawBarge(building);
 
-      const fire = awake ? this.#engineFire(awake, time, calm) : drawn.heat;
+      const lit = type === 'core' ? 1 : drawn.heat;
+      const fire = awake ? this.#engineFire(awake, time, calm) : lit;
       if (fire <= 0) continue;
       const [left, top] = [x * TILE_SIZE, y * TILE_SIZE];
       for (const glow of glowsOf(type, id, time, fire, calm))
@@ -429,7 +461,15 @@ export class WorldScene extends Phaser.Scene {
           .next('glow', left + glow.x, top + glow.y)
           .setTint(LIGHT[lightOf(building)])
           .setScale(glow.radius / 64)
-          .setAlpha(Math.min(glow.strength, 1));
+          .setAlpha(Math.min(glow.strength * 0.6, 1));
+      for (const glow of glowsOf(type, id, time, fire, calm))
+        this.#light.add(
+          left + glow.x,
+          top + glow.y,
+          glow.radius * 2.1,
+          SHINE[lightOf(building)],
+          glow.strength * 1.8,
+        );
       if (smoking < MAX_SMOKE)
         for (const puff of smokeOf(type, id, time, Math.min(fire, 1), calm)) {
           smoking += 1;
@@ -445,7 +485,34 @@ export class WorldScene extends Phaser.Scene {
           .setAlpha(spark.alpha);
     }
     for (const pool of pools) pool.end();
+    this.#light.end();
     this.#hum(passed > 0, heard, engineInView);
+  }
+
+  /** The light of the lava, banks of smoke, and ash or snow. */
+  #drawAir(from: Tile, to: Tile, time: number, calm: boolean): void {
+    const { source } = this.#options;
+    const lava = this.#lava.get(source.id) ?? lavaLights(source.world);
+    this.#lava.set(source.id, lava);
+    const radius = 4.2 * TILE_SIZE;
+    for (const { x, y, strength } of lava)
+      if (x + radius > from.x && y + radius > from.y && x - radius < to.x && y - radius < to.y)
+        this.#light.add(x, y, radius, LAVA_LIGHT, strength * 0.9);
+    const view = { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y };
+    for (const bank of haze(view, time, calm ? 0 : 14))
+      this.#light.add(bank.x, bank.y, bank.radius, HAZE, bank.alpha, bank.frame);
+    this.#flakes.begin();
+    const side = source.world.size * TILE_SIZE;
+    for (const flake of flakes(view, time, this.#camera.zoom, calm ? 0 : 110)) {
+      // None beyond the edge of the world.
+      if (flake.x < 0 || flake.y < 0 || flake.x > side || flake.y > side) continue;
+      this.#flakes
+        .next('spark', flake.x, flake.y)
+        .setTint(FLAKES[source.id])
+        .setScale(flake.scale)
+        .setAlpha(flake.alpha);
+    }
+    this.#flakes.end();
   }
 
   /** The barge on a pad, or on its way up or down, with its shadow. */

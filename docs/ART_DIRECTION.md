@@ -25,17 +25,31 @@ Dark, monumental, industrial. Gothic structures, ancient foundries, volcanic gro
 | Cold blue | Advanced technology: Crystal, what is made from it, and the Engine from stage 5. On Rime, ice |
 | Pale grey-blue | Rime only: snow, and Still Iron, which has no glow |
 
+Structures are black iron with bands of dull rust; brighter bronze and brass are for what moves, and for hubs and rivets.
+
 Keep saturation low. Red must mean something when it appears. Status must not rely on colour alone: add an icon or shape.
+
+## Light and air
+
+- **The world is dark and fire lights it.** Everything that burns or shines lights the ground around it: furnaces, lava, the Engine, infernal machines, Wards and Heaters. The Core has a steady lamp, so a new game does not begin in the dark.
+- It must stay readable. Where nothing burns, more than half of the light remains, and Rime is lighter than Cinder.
+- Ash drifts over Cinder and snow over Rime, with banks of smoke low over the ground. All of it stops in a pause.
+- "Calmer effects" gives more light and less smoke, and takes away ash, snow, sparks and flicker.
+- The numbers are in `src/game/mood.ts` and `src/game/effects.ts`.
 
 ## Machines
 
-Each has a purpose you can recognise from its silhouette at minimum zoom: extractors drill, furnaces burn, assemblers move, generators turn. Demon Engines look alive and held by force: jaws, ribs, horns and chains, without blood or bodies. Animation follows simulation state, so a stopped machine looks stopped.
+Each has a purpose you can recognise from its silhouette at minimum zoom: extractors drill, furnaces burn, assemblers move, generators turn. Demon Engines look alive and held by force: jaws, ribs, horns and chains, without blood or bodies. Tall stacks, thin spires, thick pipes, chains and round arches tie them together, but each keeps its own outline: an Extractor has a rope drum, only what burns has a barred arch.
+
+**Nothing but a Demon Engine may look like a face or a figure.** Two lit windows above an opening are enough to make one, so look at every new machine at half size. No cog as an emblem.
+
+Animation follows simulation state, so a stopped machine looks stopped.
 
 ## Production
 
 - **Sprites are described as solid shapes in code** and drawn by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes the sheets to `public/assets`; never edit those by hand. There is no step yet that adds pictures painted by hand.
 - `tools/art/sprites.ts` holds buildings, items and effects, `tools/art/ground.ts` the ground. `src/game/look.ts` and `src/game/ground.ts` choose which picture is shown.
-- The brightest thing on screen is the Engine. Lava, ore and items stay below it.
+- The brightest thing on screen is the Engine, once it burns. Lava, ore and items stay below it.
 - Corruption lies on the ground as dark skin with thin red cracks. Terrain stays visible through it, and deposits lie on top.
 - Rime is lighter than Cinder and has no warm colour of its own, so everything warm there was brought by the player. The dead Engine has the build of the living one, without any light. Awakened Iron is the same grey with fire in a seam.
 - Ground repeats every four tiles, so nothing in ash or rock may catch the eye.

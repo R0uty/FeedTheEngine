@@ -180,6 +180,16 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 116 | The guide names an item that is stuck for good, and where. Only if the building never takes it and something it needs waits behind | The owner chose this (2026-12-29). One piece of coal on an essence line stopped a whole test game, and the guide spoke of steel. An item that only waits for room is not a jam |
 | 117 | One headless test plays the last chapters with a slow hand | With the mouse, coal ran into a line that was only half drawn. The fast script never saw it |
 
+## 2026-12-29: A darker look
+
+| # | Choice | Reason |
+|---|---|---|
+| 118 | The world is dark and lit by its fires, and every building is redrawn in black iron and rust (owner, after a sample of three) | The mood of the owner's concept images. Only the mood: the hooded figure, the walking giant and cog emblems in them are too close to an existing universe (rule 11) |
+| 119 | The light is a small picture, one pixel for eight of the screen, multiplied over the world. No library and no other engine | Phaser can do it already. With a graphics card, a frame takes about 0.2 ms longer |
+| 120 | Banks of smoke are part of that picture and not images of their own | As images they took 8 ms of a frame without a graphics card. Such computers still draw more slowly than before |
+| 121 | Lights are combined so that they never add up to more than white | Added up, three furnaces side by side turned yellow-green |
+| 122 | Browser tests that compare single pixels pause the game first | Ash moves through the picture |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.
