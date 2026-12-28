@@ -1,17 +1,21 @@
 import type { ReactNode } from 'react';
 import { BUILDINGS } from '../data/buildings';
-import type { Rotation } from '../shared/building';
-import type { ConveyorStatus, Inspection, MachineStatus } from '../shared/hud';
+import { RECIPES, recipesOf } from '../data/recipes';
+import { isMachineType, type PlacedBuilding, type Rotation } from '../shared/building';
+import type { ConveyorStatus, Inspection, MachineStatus, PowerSummary } from '../shared/hud';
 import type { ToolControls } from '../shared/tools';
 import { Button } from './Button';
 import { useHudStore } from './hudStore';
-import { ItemList } from './ItemList';
+import { describeItems, ItemList } from './ItemList';
 import { useToolStore } from './toolStore';
 
 const FACING: Record<Rotation, string> = { 0: 'east', 1: 'south', 2: 'west', 3: 'north' };
 
 const MACHINE_STATUS: Record<MachineStatus, string> = {
   working: 'Working',
+  low_power: 'Slow: not enough power',
+  no_power: 'Stopped: no power. It needs a pole nearby and a fuelled generator.',
+  no_recipe: 'Stopped: choose what it should make',
   no_input: 'Stopped: waiting for items',
   output_full: 'Stopped: output is full. Lead a conveyor away from its output.',
   disabled: 'Switched off',
@@ -34,7 +38,7 @@ export function Inspector({ tools }: { tools: ToolControls }) {
   return (
     <aside
       aria-label="Selected building"
-      className="pointer-events-auto absolute top-10 right-2 w-56 border border-bronze/50 bg-iron/95 p-2"
+      className="pointer-events-auto absolute top-16 right-2 w-56 border border-bronze/50 bg-iron/95 p-2"
     >
       <h2 className="font-semibold">{name}</h2>
       <p className="mt-1 text-bone/70">{description}</p>
@@ -44,13 +48,16 @@ export function Inspector({ tools }: { tools: ToolControls }) {
             {selected.x}, {selected.y}
           </span>
         </Row>
-        {selected.type !== 'engine' && (
+        {BUILDINGS[selected.type].category !== 'landmark' && (
           <Row label="Facing">
             <span data-testid="facing">{FACING[selected.rotation]}</span>
           </Row>
         )}
         {inspection?.id === selected.id && <Details inspection={inspection} />}
       </dl>
+      {inspection?.id === selected.id && inspection.kind === 'machine' && (
+        <RecipeChoice selected={selected} current={inspection.recipeId} tools={tools} />
+      )}
       {inspection?.kind === 'machine' && (
         <Button className="mt-2" onClick={() => tools.toggleSelectedMachine()}>
           {inspection.status === 'disabled' ? 'Switch on' : 'Switch off'}
@@ -64,7 +71,41 @@ function Details({ inspection }: { inspection: Inspection }) {
   switch (inspection.kind) {
     case 'engine':
       return null;
-    case 'conveyor':
+    case 'core':
+      return (
+        <Row label="Stock">
+          <ItemList items={inspection.stock} />
+        </Row>
+      );
+    case 'pole':
+      return <Network network={inspection.network} />;
+    case 'generator':
+      return (
+        <>
+          <Row label="Status">
+            <span data-testid="building-status">
+              {inspection.fuelled ? 'Ready' : 'Stopped: waiting for coal'}
+            </span>
+          </Row>
+          <Row label="Makes">up to {inspection.capacityKW} kW</Row>
+          <Row label="Fuel">
+            <ItemList items={inspection.fuel} />
+          </Row>
+          <Network network={inspection.network} />
+        </>
+      );
+    case 'storage':
+      return (
+        <>
+          <Row label="Filled">
+            {inspection.count} / {inspection.capacity}
+          </Row>
+          <Row label="Contents">
+            <ItemList items={inspection.items} />
+          </Row>
+        </>
+      );
+    case 'transport':
       return (
         <>
           <Row label="Status">
@@ -81,7 +122,14 @@ function Details({ inspection }: { inspection: Inspection }) {
           <Row label="Status">
             <span data-testid="building-status">{MACHINE_STATUS[inspection.status]}</span>
           </Row>
-          <Row label="Recipe">{inspection.recipe ?? 'Set by the first item'}</Row>
+          <Row label="Recipe">
+            {inspection.recipeId ? RECIPES[inspection.recipeId]?.name : 'None yet'}
+          </Row>
+          {inspection.powerKW > 0 && (
+            <Row label="Power">
+              {Math.round(inspection.power * 100)}% of {inspection.powerKW} kW
+            </Row>
+          )}
           <Row label="Progress">
             <ProgressBar value={inspection.progress} />
           </Row>
@@ -94,6 +142,42 @@ function Details({ inspection }: { inspection: Inspection }) {
         </>
       );
   }
+}
+
+function Network({ network }: { network: PowerSummary | null }) {
+  return (
+    <Row label="Network">
+      {network ? `${network.demandKW} of ${network.supplyKW} kW used` : 'No pole nearby'}
+    </Row>
+  );
+}
+
+function RecipeChoice({
+  selected,
+  current,
+  tools,
+}: {
+  selected: PlacedBuilding;
+  current: string | null;
+  tools: ToolControls;
+}) {
+  const { type } = selected;
+  if (!isMachineType(type) || BUILDINGS[type].machine?.recipeFrom !== 'player') return null;
+  return (
+    <div role="group" aria-label="Recipe" className="mt-2 flex flex-col gap-1">
+      {recipesOf(type).map(([id, { name, inputs }]) => (
+        <Button
+          key={id}
+          aria-pressed={current === id}
+          className="text-left"
+          onClick={() => tools.setSelectedRecipe(id)}
+        >
+          {name}
+          <span className="block text-bone/70">{describeItems(inputs)}</span>
+        </Button>
+      ))}
+    </div>
+  );
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {

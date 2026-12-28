@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
+  // The whole game takes minutes: npm run test:playthrough.
+  ...(process.env.SLOW ? {} : { grepInvert: /@slow/ }),
   testDir: 'tests/e2e',
   forbidOnly: true,
   fullyParallel: true,

@@ -45,7 +45,12 @@ export async function photo(page: Page): Promise<string> {
   const { width = 0, height = 0 } = page.viewportSize() ?? {};
   // Keep the coordinates: the HUD is masked, not cropped.
   const image = await page.screenshot({
-    mask: [page.locator('header'), page.locator('footer'), page.locator('aside')],
+    mask: [
+      page.locator('header'),
+      page.locator('footer'),
+      page.locator('aside'),
+      page.locator('[data-hud]'),
+    ],
     clip: { x: 0, y: 0, width, height },
   });
   return image.toString('base64');

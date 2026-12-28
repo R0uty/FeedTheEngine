@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MACHINE_TYPES } from '../shared/building';
 import { ITEM_IDS, type ItemId } from '../shared/items';
 import type { DepositResource } from './resources';
 
@@ -6,7 +7,7 @@ const count = z.number().int().positive();
 
 const recipeSchema = z.strictObject({
   name: z.string().min(1),
-  machine: z.enum(['extractor', 'furnace']),
+  machine: z.enum(MACHINE_TYPES),
   /** Duration at full speed. 20 ticks are one second. */
   ticks: count,
   /** Empty for extraction. */
@@ -25,12 +26,61 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     inputs: {},
     output: { item: 'iron_ore', count: 1 },
   },
+  extract_copper_ore: {
+    name: 'Extract Copper Ore',
+    machine: 'extractor',
+    ticks: 40,
+    inputs: {},
+    output: { item: 'copper_ore', count: 1 },
+  },
+  extract_coal: {
+    name: 'Extract Coal',
+    machine: 'extractor',
+    ticks: 40,
+    inputs: {},
+    output: { item: 'coal', count: 1 },
+  },
+  extract_stone: {
+    name: 'Extract Stone',
+    machine: 'extractor',
+    ticks: 40,
+    inputs: {},
+    output: { item: 'stone', count: 1 },
+  },
   smelt_iron_plate: {
     name: 'Smelt Iron Plate',
     machine: 'furnace',
     ticks: 40,
     inputs: { iron_ore: 1 },
     output: { item: 'iron_plate', count: 1 },
+  },
+  smelt_copper_plate: {
+    name: 'Smelt Copper Plate',
+    machine: 'furnace',
+    ticks: 40,
+    inputs: { copper_ore: 1 },
+    output: { item: 'copper_plate', count: 1 },
+  },
+  assemble_cog: {
+    name: 'Assemble Cog',
+    machine: 'assembler',
+    ticks: 40,
+    inputs: { iron_plate: 2 },
+    output: { item: 'cog', count: 1 },
+  },
+  assemble_relay: {
+    name: 'Assemble Relay',
+    machine: 'assembler',
+    ticks: 40,
+    inputs: { iron_plate: 1, copper_plate: 2 },
+    output: { item: 'relay', count: 1 },
+  },
+  forge_steel: {
+    name: 'Forge Steel',
+    machine: 'arc_furnace',
+    ticks: 80,
+    inputs: { iron_plate: 3, coal: 1 },
+    output: { item: 'steel', count: 1 },
   },
 });
 
@@ -49,4 +99,9 @@ export function recipeUsing(machine: Recipe['machine'], item: ItemId): string | 
     ([, recipe]) => recipe.machine === machine && recipe.inputs[item] !== undefined,
   );
   return found?.[0] ?? null;
+}
+
+/** All recipes of a machine, for the player to choose from. */
+export function recipesOf(machine: Recipe['machine']): [string, Recipe][] {
+  return entries.filter(([, recipe]) => recipe.machine === machine);
 }

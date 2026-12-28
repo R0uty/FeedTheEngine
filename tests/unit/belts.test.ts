@@ -1,14 +1,25 @@
 import { describe, expect, test } from 'vitest';
 import type { Placement } from '../../src/shared/building';
 import { Simulation } from '../../src/simulation/simulation';
-import { beltItems, build, editState, engineOf, fill, line, run, SEED, ticks } from './factory';
+import {
+  sandbox,
+  FED_UP,
+  beltItems,
+  build,
+  editState,
+  engineOf,
+  fill,
+  line,
+  run,
+  ticks,
+} from './factory';
 
 /** Conveyors packed with plates, and an Engine past its last stage, which accepts any number. */
 function packed(...lines: Placement[][]) {
-  const simulation = new Simulation(SEED);
+  const simulation = sandbox();
   for (const placements of lines) build(simulation, ...placements);
   return editState(simulation, (state) => {
-    for (const building of state.buildings) if (building.type === 'engine') building.stage = 1;
+    for (const building of state.buildings) if (building.type === 'engine') building.stage = FED_UP;
     for (const placements of lines) fill(state, placements, 'iron_plate');
   });
 }
@@ -20,7 +31,7 @@ const delivered = (simulation: Simulation) => engineOf(simulation).totals.iron_p
 
 describe('movement', () => {
   test('an item travels 16 per tick and changes tiles without a pause', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     const belt = line([100, 100], [102, 100]);
     build(simulation, ...belt);
     const moving = editState(simulation, (state) => {
@@ -53,7 +64,7 @@ describe('movement', () => {
   });
 
   test('conveyors that face each other pass nothing', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     const [west, east] = [line([100, 100], [101, 100]), line([103, 100], [102, 100])];
     build(simulation, ...west, ...east);
     const facing = editState(simulation, (state) => fill(state, west, 'iron_ore'));
@@ -66,7 +77,7 @@ describe('movement', () => {
 describe('backpressure', () => {
   test('a blocked line keeps its items spaced and loses none, then flows again', () => {
     const belt = line([100, 100], [109, 100]);
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     build(simulation, ...belt);
     const blocked = editState(simulation, (state) => fill(state, belt.slice(0, 5), 'iron_ore'));
     ticks(blocked, 500);
@@ -90,29 +101,29 @@ describe('merging', () => {
     [
       'rear and one side',
       [
-        [128, 100, 128, 119],
-        [100, 119, 127, 119],
+        [128, 100, 128, 121],
+        [100, 121, 127, 121],
       ],
     ],
     [
       'both sides',
       [
-        [100, 119, 127, 119],
-        [156, 119, 129, 119],
+        [100, 121, 127, 121],
+        [156, 121, 129, 121],
       ],
     ],
     [
       'rear and both sides',
       [
-        [128, 100, 128, 119],
-        [100, 119, 127, 119],
-        [156, 119, 129, 119],
+        [128, 100, 128, 121],
+        [100, 121, 127, 121],
+        [156, 121, 129, 121],
       ],
     ],
   ] as const)('%s share a full conveyor evenly', (_name, inputs) => {
-    const trunk = line([128, 119], [128, 123]);
+    const trunk = line([128, 121], [128, 123]);
     const feeds = inputs.map(([x1, y1, x2, y2]) =>
-      line([x1, y1], [x2, y2]).filter(({ x, y }) => !(x === 128 && y === 119)),
+      line([x1, y1], [x2, y2]).filter(({ x, y }) => !(x === 128 && y === 121)),
     );
     // Extractors would be in the way on the iron, conveyors are not.
     const simulation = packed(trunk, ...feeds);
@@ -126,8 +137,8 @@ describe('merging', () => {
   });
 
   test('a lone side input gets the full rate', () => {
-    const trunk = line([128, 119], [128, 123]);
-    const feed = line([90, 119], [127, 119]);
+    const trunk = line([128, 121], [128, 123]);
+    const feed = line([90, 121], [127, 121]);
     const simulation = packed(trunk, feed);
     ticks(simulation, 60);
     const before = delivered(simulation);
@@ -145,7 +156,7 @@ describe('loops', () => {
   ];
 
   test('items keep going round and none are lost', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     build(simulation, ...ring);
     const loop = editState(simulation, (state) => fill(state, ring.slice(0, 6), 'iron_ore'));
     ticks(loop, 1000);
@@ -157,7 +168,7 @@ describe('loops', () => {
 
   test('a very long line does not overflow the stack', () => {
     const rows = Array.from({ length: 20 }, (_, i) => 200 + i * 2);
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     let placed = 0;
     for (const y of rows)
       for (const placement of line([2, y], [250, y]))
@@ -169,7 +180,7 @@ describe('loops', () => {
 
 describe('changing conveyors', () => {
   test('turning one keeps its items', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     const belt = line([100, 100], [100, 100]);
     build(simulation, ...belt);
     const loaded = editState(simulation, (state) => fill(state, belt, 'iron_ore'));

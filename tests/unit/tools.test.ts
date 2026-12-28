@@ -49,7 +49,7 @@ describe('building', () => {
     tools.rotate(1);
     tools.rotate(-1);
     click(108, 108);
-    expect(placed(simulation)).toEqual([{ id: 2, type: 'furnace', x: 108, y: 108, rotation: 1 }]);
+    expect(placed(simulation)).toEqual([{ id: 3, type: 'furnace', x: 108, y: 108, rotation: 1 }]);
   });
 
   test('rotating backwards from east faces north', () => {
@@ -128,16 +128,80 @@ describe('drawing conveyors', () => {
     expect(belts()).toBe('100,100> 101,100> 102,100> 101,98v 101,99v');
   });
 
-  test('a drag across a conveyor is refused and explained', () => {
-    const { tools, drag, belts, model } = setup();
+  test('a drag straight across a conveyor crosses it with a junction', () => {
+    const { tools, simulation, drag, model } = setup();
     tools.chooseBuilding('conveyor');
     drag([100, 100], [102, 100]);
-    tools.hover({ x: 101, y: 98 });
-    tools.press();
-    tools.hover({ x: 101, y: 102 });
-    expect(model()?.problem).toBe('crosses_conveyor');
-    tools.release();
-    expect(belts()).toBe('100,100> 101,100> 102,100>');
+    drag([101, 98], [101, 102]);
+    expect(model()?.problem).toBeNull();
+    expect(simulation.buildingAt(101, 100)?.type).toBe('junction');
+    // Straight through an existing junction, nothing is replaced.
+    const { id } = simulation.buildingAt(101, 100) ?? {};
+    drag([101, 97], [101, 103]);
+    drag([99, 100], [104, 100]);
+    expect(simulation.buildingAt(101, 100)?.id).toBe(id);
+    expect(simulation.buildingAt(104, 100)?.rotation).toBe(0);
+  });
+
+  test('turning on a conveyor, or running against one, is refused and explained', () => {
+    const { tools, drag, belts, model } = setup();
+    tools.chooseBuilding('conveyor');
+    drag([100, 100], [104, 100]);
+    const before = belts();
+    for (const [from, to] of [
+      // The corner of this line would lie on the conveyor.
+      [
+        { x: 102, y: 94 },
+        { x: 97, y: 100 },
+      ],
+      [
+        { x: 106, y: 100 },
+        { x: 99, y: 100 },
+      ],
+    ] as const) {
+      tools.hover(from);
+      tools.press();
+      tools.hover(to);
+      expect(model()?.problem).toBe('crosses_conveyor');
+      tools.release();
+      expect(belts()).toBe(before);
+    }
+  });
+
+  test('a line starts behind a splitter and ends before one', () => {
+    const { tools, simulation, drag } = setup();
+    tools.chooseBuilding('splitter');
+    drag([105, 100]);
+    tools.chooseBuilding('conveyor');
+    drag([100, 100], [105, 100]);
+    drag([105, 100], [110, 100]);
+    expect(simulation.buildingAt(105, 100)?.type).toBe('splitter');
+    expect(simulation.buildingAt(104, 100)?.type).toBe('conveyor');
+    expect(simulation.buildingAt(110, 100)?.type).toBe('conveyor');
+  });
+
+  test('shows the cost, and says when the Core cannot pay', () => {
+    const { tools, model } = setup();
+    tools.chooseBuilding('extractor');
+    tools.hover({ x: 130, y: 108 });
+    expect(model()).toMatchObject({
+      problem: null,
+      cost: [
+        { item: 'stone', count: 5 },
+        { item: 'iron_plate', count: 10 },
+      ],
+    });
+    tools.chooseBuilding('assembler');
+    tools.hover({ x: 105, y: 100 });
+    expect(model()?.problem).toBe('cannot_afford');
+  });
+
+  test('names the deposit under the pointer', () => {
+    const { tools, model } = setup();
+    tools.hover({ x: 148, y: 131 });
+    expect(model()?.deposit).toBe('copper_ore');
+    tools.hover({ x: 100, y: 100 });
+    expect(model()?.deposit).toBeNull();
   });
 
   test('drawing along an existing line in the same direction extends it', () => {
@@ -169,7 +233,7 @@ describe('selecting and demolishing', () => {
     click(108, 108);
     tools.cancel();
     click(109, 109);
-    expect(model()?.selected).toMatchObject({ id: 2, type: 'furnace' });
+    expect(model()?.selected).toMatchObject({ id: 3, type: 'furnace' });
     click(120, 120);
     expect(model()?.selected).toBeNull();
   });
@@ -244,8 +308,8 @@ describe('selecting and demolishing', () => {
   test('publishes only when something changed', () => {
     const { tools, published } = setup();
     tools.chooseBuilding('conveyor');
-    const count = published.length;
     tools.hover({ x: 108, y: 108 });
+    const count = published.length;
     tools.hover({ x: 109, y: 108 });
     tools.refresh();
     expect(published).toHaveLength(count);

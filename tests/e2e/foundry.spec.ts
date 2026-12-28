@@ -24,6 +24,9 @@ test('from an empty map to a completed first stage', async ({ page }) => {
   const engine = page.getByRole('button', { name: 'The Engine' });
   await expect(engine).toHaveText('IgnitionIron Plate 0 / 100');
 
+  const core = page.getByRole('region', { name: "The Core's stock" });
+  await expect(core).toContainText('Iron Plate 100');
+
   // Three extractors facing south, each above a furnace.
   await page.keyboard.press('2');
   await page.keyboard.press('r');
@@ -31,6 +34,8 @@ test('from an empty map to a completed first stage', async ({ page }) => {
   await page.keyboard.press('3');
   for (const x of [128, 130, 132]) await click(x, 113);
   await page.keyboard.press('Escape');
+
+  await expect(core).toContainText('Iron Plate 70');
 
   // Without conveyors the inspector says why nothing happens.
   await page.getByRole('button', { name: '4x' }).click();
@@ -48,7 +53,7 @@ test('from an empty map to a completed first stage', async ({ page }) => {
 
   await click(128, 113);
   await expect(status).toHaveText('Working');
-  await expect(engine).toContainText('The Engine is not satisfied', { timeout: 60_000 });
+  await expect(engine).toContainText('First Hunger', { timeout: 60_000 });
 
   // It keeps taking plates.
   await engine.click();

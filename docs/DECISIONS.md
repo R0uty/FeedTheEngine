@@ -64,11 +64,24 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 37 | Stage sound is synthesised in code | A placeholder without asset files until Milestone 5 |
 | 38 | The game opens at 0.5x, halfway between the Engine and the first ore, and a refused extractor names the ore | In the first playtest the owner could not place an extractor: the iron was off-screen |
 
-**Fun gate for Milestone 2:** open. Record here who played and whether they wanted to keep building.
+**Fun gate for Milestone 2:** open. Record here who played and whether they wanted to keep building. The owner started Milestone 3 on 2026-12-28 without a recorded result.
+
+## 2026-12-28: Milestone 3
+
+| # | Choice | Reason |
+|---|---|---|
+| 39 | The Core stands beside the Engine on the side of the first ore | It is in view from the start, and the first line to it is short, whatever the seed |
+| 40 | Belts move first, then all items are handed over | With splitters, no single order puts everything after what it feeds and also keeps merges fair |
+| 41 | Pole range is measured along each axis | With a straight-line distance, a building could have belonged to two networks |
+| 42 | Drawing across a conveyor builds a junction; conveyors, splitters and junctions replace each other | Otherwise every crossing means demolishing first |
+| 43 | `voided` removed from the statistics | Everything demolished now returns to the Core, so nothing is ever lost |
+| 44 | Splitters and junctions hide the item inside | It crosses the tile in one tick, which would look like a jump |
+| 45 | A scripted game to stage 4 is a test, with and without a browser | It proves the exit criterion, and shows at once if a change of costs or rates breaks the game |
+| 46 | The recipe of a furnace may change by itself, that of an assembler may not | The ore already says what a furnace should do; iron plates do not say cog or relay |
 
 ## Open questions for the owner
 
-None blocks Milestones 0 to 2.
+None blocks Milestone 4.
 
 1. **Price and platform** of the paid version. Decide by the end of Milestone 6.
 2. **Where souls come from.** This sets the game's tone and probably its age rating. Decide before Milestone 7.

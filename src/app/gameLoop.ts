@@ -69,6 +69,9 @@ export class GameLoop implements ClockControls {
       paused: this.#clock.paused,
       speed: this.#clock.speed,
       engine: this.#simulation.engineProgress,
+      stock: this.#simulation.stock,
+      rates: this.#simulation.rates,
+      power: this.#simulation.power,
       inspection: selectedId === null ? null : this.#simulation.inspect(selectedId),
     });
   }

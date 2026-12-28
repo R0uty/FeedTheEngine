@@ -8,7 +8,7 @@ A desktop-first browser factory game in an original grimdark science-fiction set
 extract -> transport -> process -> feed the Engine -> unlock -> expand
 ```
 
-**Status:** Milestone 2, the first foundry. Extractors mine iron, furnaces smelt it, conveyors carry it and the Engine takes it. Feed it 100 iron plates to complete the first stage. The iron lies north of the Engine. Reloading the page starts again. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Milestone 3, industrialisation. Mine iron, copper, coal and stone, build cogs, relays and steel with power, and take the Engine through four stages. Everything you build is paid from the Core, so lead a conveyor with iron plates and one with stone there first. Reloading the page starts again. What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Getting started
 
@@ -28,6 +28,8 @@ npm run dev
 | `npm run format` | Format the code |
 | `npm test` | Unit tests |
 | `npm run test:e2e` | Browser test against a production build |
+| `npm run test:playthrough` | Plays a whole game with the mouse, to the end of stage 4. Takes about 6 minutes |
+| `npm run dev`, then open `/?benchmark=factory` | 1,000 machines and 10,000 moving items, to measure performance |
 | `npm run dev`, then open `/?benchmark` | 10,000 moving sprites, to measure frame rate |
 | `npm run build` | Production build in `dist/` |
 

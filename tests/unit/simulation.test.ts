@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Placement, Rotation } from '../../src/shared/building';
 import { Simulation, type Command, type CommandResult } from '../../src/simulation/simulation';
-import { placed } from './factory';
-
-const SEED = 1;
+import { sandbox, placed } from './factory';
 
 /** Runs a command and returns its result. */
 function run(simulation: Simulation, command: Command): CommandResult {
@@ -37,14 +35,14 @@ function findTile(simulation: Simulation, matches: (x: number, y: number) => boo
 
 describe('time and commands', () => {
   test('counts ticks', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     simulation.tick();
     simulation.tick();
     expect(simulation.state.tick).toBe(2);
   });
 
   test('applies a queued command at the next tick, not before', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     simulation.enqueue(place(furnace(108, 108)));
     expect(placed(simulation)).toEqual([]);
     simulation.tick();
@@ -54,14 +52,14 @@ describe('time and commands', () => {
   });
 
   test('applies commands without advancing time, as needed while paused', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     expect(run(simulation, place(furnace(108, 108)))).toEqual({ ok: true });
     expect(simulation.state.tick).toBe(0);
-    expect(placed(simulation)).toEqual([{ id: 2, ...furnace(108, 108) }]);
+    expect(placed(simulation)).toEqual([{ id: 3, ...furnace(108, 108) }]);
   });
 
   test('the state survives JSON', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     run(simulation, place(furnace(108, 108, 2), belt(110, 108)));
     expect(JSON.parse(JSON.stringify(simulation.state))).toEqual(simulation.state);
   });
@@ -69,7 +67,7 @@ describe('time and commands', () => {
 
 describe('placing buildings', () => {
   test('a building occupies its whole footprint', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     run(simulation, place(furnace(108, 108)));
     for (const [x, y] of [
       [108, 108],
@@ -77,7 +75,7 @@ describe('placing buildings', () => {
       [108, 109],
       [109, 109],
     ] as const) {
-      expect(simulation.buildingAt(x, y)?.id).toBe(2);
+      expect(simulation.buildingAt(x, y)?.id).toBe(3);
       expect(run(simulation, place(belt(x, y)))).toEqual({
         ok: false,
         reason: 'occupied',
@@ -95,13 +93,13 @@ describe('placing buildings', () => {
     [100, 255],
     [108.5, 108],
   ])('rejects a furnace at %d, %d as out of bounds', (x, y) => {
-    expect(run(new Simulation(SEED), place(furnace(x, y)))).toMatchObject({
+    expect(run(sandbox(), place(furnace(x, y)))).toMatchObject({
       reason: 'out_of_bounds',
     });
   });
 
   test('rejects lava under any part of the footprint', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     const { world } = simulation;
     const spot = findTile(
       simulation,
@@ -111,7 +109,7 @@ describe('placing buildings', () => {
   });
 
   test('an extractor needs one resource under all of its tiles', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     const { world } = simulation;
     const covered = (x: number, y: number) => [
       world.depositAt(x, y),
@@ -136,7 +134,7 @@ describe('placing buildings', () => {
   });
 
   test('a list is placed completely or not at all', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     run(simulation, place(furnace(110, 108)));
     const before = structuredClone(simulation.state);
     expect(run(simulation, place(belt(108, 108), belt(109, 108), belt(110, 108)))).toEqual({
@@ -149,7 +147,7 @@ describe('placing buildings', () => {
   });
 
   test('rejects a list that overlaps itself', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     expect(run(simulation, place(furnace(108, 108), furnace(109, 109)))).toMatchObject({
       reason: 'occupied',
       index: 1,
@@ -157,21 +155,21 @@ describe('placing buildings', () => {
   });
 
   test('a conveyor placed on a conveyor turns it', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     run(simulation, place(belt(108, 108, 0)));
     expect(run(simulation, place(belt(108, 108, 1)))).toEqual({ ok: true });
-    expect(placed(simulation)).toEqual([{ id: 2, ...belt(108, 108, 1) }]);
+    expect(placed(simulation)).toEqual([{ id: 3, ...belt(108, 108, 1) }]);
     expect(simulation.buildingAt(108, 108)?.rotation).toBe(1);
   });
 
   test('checking a placement gives the same answer as the command and changes nothing', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     run(simulation, place(furnace(108, 108)));
     const before = structuredClone(simulation.state);
     for (const placement of [furnace(109, 108), furnace(110, 108), furnace(-1, 0)]) {
       const check = simulation.checkPlacements([placement]);
       expect(simulation.state).toEqual(before);
-      const copy = new Simulation(SEED);
+      const copy = sandbox();
       run(copy, place(furnace(108, 108)));
       expect(run(copy, place(placement))).toEqual(check);
     }
@@ -180,31 +178,31 @@ describe('placing buildings', () => {
 
 describe('removing buildings', () => {
   test('frees the footprint and never reuses the ID', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     run(simulation, place(furnace(108, 108)));
-    expect(run(simulation, { type: 'remove_building', id: 2 })).toEqual({ ok: true });
+    expect(run(simulation, { type: 'remove_building', id: 3 })).toEqual({ ok: true });
     expect(placed(simulation)).toEqual([]);
-    expect(simulation.buildingById(2)).toBeUndefined();
+    expect(simulation.buildingById(3)).toBeUndefined();
     expect(run(simulation, place(furnace(109, 109)))).toEqual({ ok: true });
-    expect(placed(simulation)[0]?.id).toBe(3);
+    expect(placed(simulation)[0]?.id).toBe(4);
   });
 
   test('rejects an unknown ID', () => {
-    expect(run(new Simulation(SEED), { type: 'remove_building', id: 9 })).toEqual({
+    expect(run(sandbox(), { type: 'remove_building', id: 9 })).toEqual({
       ok: false,
       reason: 'not_found',
     });
   });
 
   test('every change raises the revision, so the renderer knows when to look', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     const start = simulation.revision;
     run(simulation, place(furnace(-1, 0)));
     expect(simulation.revision).toBe(start);
     run(simulation, place(belt(108, 108)));
     const placed = simulation.revision;
     expect(placed).toBeGreaterThan(start);
-    run(simulation, { type: 'remove_building', id: 2 });
+    run(simulation, { type: 'remove_building', id: 3 });
     expect(simulation.revision).toBeGreaterThan(placed);
   });
 });

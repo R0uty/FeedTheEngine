@@ -1,3 +1,4 @@
+import { firstOre } from '../data/engine';
 import { DEPOSIT_RESOURCES, type DepositResource } from '../data/resources';
 import type { Tile } from '../shared/building';
 import { hash, hashUnit, valueNoise } from './noise';
@@ -9,6 +10,8 @@ export interface WorldMap {
   readonly size: number;
   /** North-west tile of the Engine, which stands in the centre. */
   readonly engineSite: Tile;
+  /** North-west tile of the Core, beside the Engine on the side of the first ore. */
+  readonly coreSite: Tile;
   /** Middle of the deposit of each resource that lies near the Engine. */
   readonly startDeposits: Readonly<Record<DepositResource, Tile>>;
   /** `null` outside the map. */
@@ -34,6 +37,10 @@ const START_SITES = [
   [-20, -3],
   [3, -20],
 ] as const;
+
+/** The Core's north-west corner from the centre, if the first ore is at the last start site. */
+const CORE_OFFSET = { x: -9, y: -12 };
+const CORE_SIZE = 4;
 
 const CELL = 32;
 const DEPOSIT_CHANCE = 0.6;
@@ -78,6 +85,17 @@ export function generateWorld(seed: number): WorldMap {
     if (name) startDeposits[name] = site;
   });
 
+  // The start sites are quarter turns of each other, so the Core's place turns along with the ore.
+  const firstOreSite = START_SITES.findIndex(
+    ([dx, dy]) =>
+      startDeposits[firstOre()].x === CENTRE + dx && startDeposits[firstOre()].y === CENTRE + dy,
+  );
+  let core = CORE_OFFSET;
+  for (let i = -1; i < firstOreSite % START_SITES.length; i++) {
+    if (firstOreSite === START_SITES.length - 1) break;
+    core = { x: -core.y - CORE_SIZE, y: core.x };
+  }
+
   // At most one deposit per cell, kept clear of the cell's edges, so deposits never touch.
   for (let cellY = 0; cellY < SIZE / CELL; cellY++) {
     for (let cellX = 0; cellX < SIZE / CELL; cellX++) {
@@ -94,6 +112,7 @@ export function generateWorld(seed: number): WorldMap {
   return {
     size: SIZE,
     engineSite: { x: CENTRE - 4, y: CENTRE - 4 },
+    coreSite: { x: CENTRE + core.x, y: CENTRE + core.y },
     startDeposits,
     terrainAt: (x, y) => (inside(x, y) ? (TERRAINS[terrain[y * SIZE + x] ?? 0] ?? null) : null),
     depositAt: (x, y) =>

@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import { BUILDINGS } from '../data/buildings';
-import type { Located } from '../shared/building';
+import { ENGINE_STAGES } from '../data/engine';
+import { isMachineType, type Located, type Tile } from '../shared/building';
 import type { EngineProgress } from '../shared/hud';
 import { TILE_SIZE } from '../shared/grid';
 import type { Building, Conveyor, SimulationState } from '../simulation/simulation';
 import type { WorldMap } from '../world/generateWorld';
 import { WorldCamera } from './camera';
 import { WorldInput } from './input';
+import { poleArea, polesConnect } from '../world/power';
 import { itemPoint } from './itemPath';
 import { playStageComplete } from './sound';
 import { startView } from './startView';
@@ -16,6 +18,7 @@ import {
   COLORS,
   createTextures,
   itemTexture,
+  marksTexture,
   portsTexture,
   TERRAIN_TEXTURE,
   terrainTileRows,
@@ -29,6 +32,8 @@ export interface WorldSource {
   readonly revision: number;
   readonly engineProgress: EngineProgress;
   itemMovement(conveyorId: number): readonly number[];
+  powerOf(id: number): number;
+  readonly powerLines: readonly (readonly [Tile, Tile])[];
 }
 
 export interface WorldSceneOptions {
@@ -51,6 +56,7 @@ interface BuildingSprites {
 const DEPTH = { conveyors: 1, items: 2, machines: 3, preview: 4, overlay: 5 };
 const hex = (color: string) => Phaser.Display.Color.HexStringToColor(color).color;
 const BONE = hex(COLORS.bone);
+const COPPER = hex(COLORS.copper);
 const IRON = hex(COLORS.iron);
 
 export class WorldScene extends Phaser.Scene {
@@ -61,6 +67,8 @@ export class WorldScene extends Phaser.Scene {
   /** Reused from frame to frame; those not needed are hidden. */
   readonly #itemImages: Phaser.GameObjects.Image[] = [];
   #engineStage: number | null = null;
+  #marks: Phaser.GameObjects.Image | null = null;
+  #wires!: Phaser.GameObjects.Graphics;
   #ghosts: Phaser.GameObjects.Image[] = [];
   #ghostKey = '';
   #drawnRevision = -1;
@@ -90,6 +98,7 @@ export class WorldScene extends Phaser.Scene {
     // Drawn on the GPU as a single quad, so it needs no chunks or culling.
     map.createLayer(0, tileset, 0, 0, true);
 
+    this.#wires = this.add.graphics().setDepth(DEPTH.machines);
     this.#overlay = this.add.graphics().setDepth(DEPTH.overlay);
     this.#input = new WorldInput(element, this.#camera, tools, togglePause, () =>
       this.#updateHover(),
@@ -147,6 +156,7 @@ export class WorldScene extends Phaser.Scene {
       if (active) images.push(active);
       this.#sprites.set(building.id, { building, rotation: building.rotation, images, active });
     }
+    this.#drawWires();
     this.#conveyors = source.state.buildings.filter((building) => building.type === 'conveyor');
     for (const id of gone) {
       this.#sprites.get(id)?.images.forEach((image) => image.destroy());
@@ -161,15 +171,70 @@ export class WorldScene extends Phaser.Scene {
       if (!active) continue;
       if (building.type === 'engine') {
         const fed = demand.reduce((sum, { delivered, needed }) => sum + delivered / needed, 0);
-        const ember = stage === 0 ? 0 : 0.7;
-        const breath = stage === 0 ? 0 : 0.15 * Math.sin(this.#options.source.state.tick / 12);
-        active.setAlpha(Math.min(1, ember + breath + (0.3 * fed) / Math.max(1, demand.length)));
-      } else if (building.type !== 'conveyor') {
-        active.setVisible(building.enabled && building.crafting);
+        // Brighter with every stage, and a little with every delivery.
+        const reached = (stage + fed / Math.max(1, demand.length)) / ENGINE_STAGES.length;
+        const breath = stage === 0 ? 0 : 0.1 * Math.sin(this.#options.source.state.tick / 12);
+        active.setAlpha(Math.min(1, 0.9 * Math.sqrt(reached) + breath));
+      } else if (building.type === 'generator') {
+        active.setVisible(building.energy > 0);
+      } else if ('crafting' in building) {
+        const powered =
+          BUILDINGS[building.type].machine?.powerKW === 0 ||
+          this.#options.source.powerOf(building.id) > 0;
+        active.setVisible(building.enabled && building.crafting && powered);
       }
     }
-    if (this.#engineStage !== null && stage > this.#engineStage) playStageComplete();
+    if (stage === this.#engineStage) return;
+    if (this.#engineStage !== null) playStageComplete(stage);
     this.#engineStage = stage;
+    const { x, y } = this.#options.source.world.engineSite;
+    this.#marks?.destroy();
+    this.#marks = this.#imageFor(
+      { type: 'engine', x, y, rotation: 0 },
+      marksTexture(stage),
+    ).setDepth(DEPTH.machines);
+  }
+
+  #drawWires(): void {
+    this.#wires.clear().lineStyle(4, COPPER);
+    for (const [a, b] of this.#options.source.powerLines) this.#wire(this.#wires, a, b);
+  }
+
+  #wire(graphics: Phaser.GameObjects.Graphics, a: Tile, b: Tile): void {
+    const middle = (at: number) => (at + 0.5) * TILE_SIZE;
+    graphics.lineBetween(middle(a.x), middle(a.y), middle(b.x), middle(b.y));
+  }
+
+  /** What a pole serves, and which poles it would connect to. */
+  #drawReach(pole: Tile): void {
+    const [first, last] = [poleArea(pole)[0], poleArea(pole).at(-1)];
+    if (!first || !last) return;
+    const side = (last.x - first.x + 1) * TILE_SIZE;
+    this.#overlay
+      .fillStyle(COPPER, 0.2)
+      .fillRect(first.x * TILE_SIZE, first.y * TILE_SIZE, side, side)
+      .lineStyle(4, COPPER);
+    for (const other of this.#options.source.state.buildings)
+      if (other.type === 'power_pole' && polesConnect(pole, other))
+        this.#wire(this.#overlay, pole, other);
+  }
+
+  /** A crossed-out bolt on machines that need power and get none. */
+  #drawUnpowered(): void {
+    const { source } = this.#options;
+    for (const { building } of this.#sprites.values()) {
+      if (!isMachineType(building.type) || !BUILDINGS[building.type].machine?.powerKW) continue;
+      if (source.powerOf(building.id) > 0) continue;
+      const [x, y] = [(building.x + 0.55) * TILE_SIZE, (building.y + 0.6) * TILE_SIZE];
+      this.#overlay
+        .fillStyle(IRON, 1)
+        .fillCircle(x, y, 24)
+        .fillStyle(BONE, 1)
+        .fillTriangle(x + 4, y - 17, x - 11, y + 3, x + 3, y + 3)
+        .fillTriangle(x - 4, y + 17, x + 11, y - 3, x - 3, y - 3)
+        .lineStyle(5, BONE)
+        .lineBetween(x - 16, y - 16, x + 16, y + 16);
+    }
   }
 
   #drawItems(): void {
@@ -225,7 +290,8 @@ export class WorldScene extends Phaser.Scene {
     const { type, rotation } = building;
     const image = (texture: string) => this.#imageFor(building, texture).setDepth(depth);
     // Conveyors turn as a whole. Machines keep one sprite and only their ports turn.
-    if (type === 'conveyor') return [image(buildingTexture(type)).setAngle(rotation * 90)];
+    if (type === 'conveyor' || type === 'splitter')
+      return [image(buildingTexture(type)).setAngle(rotation * 90)];
     return [image(buildingTexture(type)), image(portsTexture(type)).setAngle(rotation * 90)];
   }
 
@@ -233,10 +299,13 @@ export class WorldScene extends Phaser.Scene {
     const { tools } = this.#options;
     this.#overlay.clear();
 
-    if (tools.selected) this.#outline(tools.selected, 3);
-    const { preview, target, hovered, mode } = tools;
+    this.#drawUnpowered();
+    const { preview, target, hovered, mode, selected } = tools;
+    if (selected?.type === 'power_pole') this.#drawReach(selected);
+    if (selected) this.#outline(selected, 3);
     if (preview) {
       for (const placement of preview.placements) {
+        if (placement.type === 'power_pole') this.#drawReach(placement);
         if (!preview.ok) this.#cross(placement);
         this.#outline(placement, 2);
       }

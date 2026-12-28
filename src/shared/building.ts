@@ -1,9 +1,40 @@
-/** What the player can build, in the order of the build bar. */
-export const BUILDABLE_TYPES = ['conveyor', 'extractor', 'furnace'] as const;
+/** Buildings that craft by a recipe. */
+export const MACHINE_TYPES = ['extractor', 'furnace', 'assembler', 'arc_furnace'] as const;
+export type MachineType = (typeof MACHINE_TYPES)[number];
+
+/** Buildings of one tile that carry items. They can replace each other. */
+export const TRANSPORT_TYPES = ['conveyor', 'splitter', 'junction'] as const;
+export type TransportType = (typeof TRANSPORT_TYPES)[number];
+
+/** What the player can build, in the order of the keys 1 to 9 and 0. */
+export const BUILDABLE_TYPES = [
+  'conveyor',
+  'extractor',
+  'furnace',
+  'assembler',
+  'arc_furnace',
+  'splitter',
+  'junction',
+  'storage',
+  'generator',
+  'power_pole',
+] as const;
 export type BuildableType = (typeof BUILDABLE_TYPES)[number];
 
-export const BUILDING_TYPES = [...BUILDABLE_TYPES, 'engine'] as const;
+export const BUILDING_TYPES = [...BUILDABLE_TYPES, 'engine', 'core'] as const;
 export type BuildingType = (typeof BUILDING_TYPES)[number];
+
+export function isMachineType(type: BuildingType): type is MachineType {
+  return (MACHINE_TYPES as readonly string[]).includes(type);
+}
+
+export function isTransportType(type: BuildingType): type is TransportType {
+  return (TRANSPORT_TYPES as readonly string[]).includes(type);
+}
+
+export function isBuildableType(type: BuildingType): type is BuildableType {
+  return (BUILDABLE_TYPES as readonly string[]).includes(type);
+}
 
 /** Quarter turns clockwise. 0 means the output faces east. */
 export type Rotation = 0 | 1 | 2 | 3;
@@ -27,9 +58,4 @@ export interface PlacedBuilding extends Located {
 }
 
 export type PlacementProblem =
-  | 'out_of_bounds'
-  | 'lava'
-  | 'occupied'
-  | 'needs_deposit'
-  /** A deposit that no extractor can work yet. */
-  | 'deposit_unusable';
+  'out_of_bounds' | 'lava' | 'occupied' | 'needs_deposit' | 'cannot_afford';

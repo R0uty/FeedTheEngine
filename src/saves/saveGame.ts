@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MACHINE_TYPES } from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
 import type { SimulationState } from '../simulation/simulation';
 
@@ -7,17 +8,20 @@ const SAVE_VERSION = 1;
 const whole = z.number().int().nonnegative();
 const counts = z.partialRecord(z.enum(ITEM_IDS), whole);
 const side = z.union([z.literal(0), z.literal(1), z.literal(2)]);
+const rotation = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
+const item = z.enum(ITEM_IDS);
+const lane = z.strictObject({ item, direction: rotation }).nullable();
 const located = {
   id: whole,
   x: whole,
   y: whole,
-  rotation: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+  rotation,
 };
 
 const building = z.discriminatedUnion('type', [
   z.strictObject({
     ...located,
-    type: z.enum(['extractor', 'furnace']),
+    type: z.enum(MACHINE_TYPES),
     enabled: z.boolean(),
     recipeId: z.string().nullable(),
     crafting: z.boolean(),
@@ -28,9 +32,20 @@ const building = z.discriminatedUnion('type', [
   z.strictObject({
     ...located,
     type: z.literal('conveyor'),
-    items: z.array(z.strictObject({ item: z.enum(ITEM_IDS), pos: whole.max(256), from: side })),
+    items: z.array(z.strictObject({ item, pos: whole.max(256), from: side })),
     nextInput: side,
   }),
+  z.strictObject({
+    ...located,
+    type: z.literal('splitter'),
+    item: item.nullable(),
+    nextOutput: side,
+  }),
+  z.strictObject({ ...located, type: z.literal('junction'), lanes: z.tuple([lane, lane]) }),
+  z.strictObject({ ...located, type: z.literal('storage'), items: z.array(item) }),
+  z.strictObject({ ...located, type: z.literal('generator'), fuel: counts, energy: whole }),
+  z.strictObject({ ...located, type: z.literal('power_pole') }),
+  z.strictObject({ ...located, type: z.literal('core'), stock: counts }),
   z.strictObject({
     ...located,
     type: z.literal('engine'),
@@ -50,7 +65,6 @@ const stateSchema: z.ZodType<SimulationState> = z.strictObject({
     crafted: counts,
     consumed: counts,
     delivered: counts,
-    voided: counts,
   }),
 });
 

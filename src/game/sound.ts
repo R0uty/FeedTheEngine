@@ -1,5 +1,6 @@
-/** Placeholder until Milestone 5: a low, rising rumble for a completed Engine stage. */
-export function playStageComplete(): void {
+/** Placeholder until Milestone 5: a low, rising rumble, higher with every completed stage. */
+export function playStageComplete(stage: number): void {
+  const pitch = 1 + (stage - 1) * 0.25;
   const context = new AudioContext();
   const end = context.currentTime + 3;
   const volume = context.createGain();
@@ -13,8 +14,8 @@ export function playStageComplete(): void {
   ] as const) {
     const tone = context.createOscillator();
     tone.type = 'sawtooth';
-    tone.frequency.setValueAtTime(from, context.currentTime);
-    tone.frequency.exponentialRampToValueAtTime(to, end);
+    tone.frequency.setValueAtTime(from * pitch, context.currentTime);
+    tone.frequency.exponentialRampToValueAtTime(to * pitch, end);
     tone.connect(volume);
     tone.start();
     tone.stop(end);

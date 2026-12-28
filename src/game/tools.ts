@@ -1,5 +1,15 @@
 import { BUILDINGS } from '../data/buildings';
-import type { BuildableType, PlacedBuilding, Placement, Rotation, Tile } from '../shared/building';
+import {
+  isBuildableType,
+  isMachineType,
+  isTransportType,
+  type BuildableType,
+  type PlacedBuilding,
+  type Placement,
+  type Rotation,
+  type Tile,
+} from '../shared/building';
+import { itemEntries } from '../shared/items';
 import type { ToolControls, ToolModel } from '../shared/tools';
 import type { Building, Simulation } from '../simulation/simulation';
 import { planBeltLine, tilesBetween } from '../world/beltLine';
@@ -7,7 +17,7 @@ import { planBeltLine, tilesBetween } from '../world/beltLine';
 /** The parts of the simulation that tools may use: queries and commands. */
 export type ToolWorld = Pick<
   Simulation,
-  'buildingAt' | 'buildingById' | 'checkPlacements' | 'enqueue'
+  'world' | 'buildingAt' | 'buildingById' | 'checkPlacements' | 'placementCost' | 'enqueue'
 >;
 
 export interface Preview {
@@ -32,7 +42,14 @@ export class Tools implements ToolControls {
   #dragStart: Tile | null = null;
   #flipBend = false;
   #selectedId: number | null = null;
-  #published: ToolModel = { mode: 'select', building: null, problem: null, selected: null };
+  #published: ToolModel = {
+    mode: 'select',
+    building: null,
+    problem: null,
+    selected: null,
+    cost: [],
+    deposit: null,
+  };
 
   constructor(world: ToolWorld, publish: (model: ToolModel) => void) {
     this.#world = world;
@@ -44,10 +61,12 @@ export class Tools implements ToolControls {
     if (this.#tool.mode !== 'build' || !this.#hover) return null;
     const placements = this.#plan(this.#tool.building, this.#hover);
     const check = this.#world.checkPlacements(placements);
-    const crosses = placements.some((placement, i) => {
-      if (i === 0 || placement.type !== 'conveyor') return false;
-      const existing = this.#world.buildingAt(placement.x, placement.y);
-      return existing?.type === 'conveyor' && existing.rotation !== placement.rotation;
+    const start = this.#dragStart ?? this.#hover;
+    const crosses = placements.some(({ type, x, y, rotation }) => {
+      if (type !== 'conveyor' || (x === start.x && y === start.y)) return false;
+      const existing = this.#world.buildingAt(x, y);
+      if (!existing || !isTransportType(existing.type)) return false;
+      return existing.type !== 'conveyor' || existing.rotation !== rotation;
     });
     const problem = !check.ok ? check.reason : crosses ? 'crosses_conveyor' : null;
     return { placements, problem, ok: problem === null };
@@ -84,8 +103,14 @@ export class Tools implements ToolControls {
 
   toggleSelectedMachine(): void {
     const building = this.#selectedId === null ? null : this.#world.buildingById(this.#selectedId);
-    if (building?.type !== 'extractor' && building?.type !== 'furnace') return;
+    if (!building || !('enabled' in building)) return;
     this.#world.enqueue({ type: 'set_enabled', id: building.id, enabled: !building.enabled });
+  }
+
+  setSelectedRecipe(recipeId: string): void {
+    const { selected } = this;
+    if (selected && isMachineType(selected.type))
+      this.#world.enqueue({ type: 'set_recipe', id: selected.id, recipeId });
   }
 
   /** Turns the building to place, or flips the bend while a conveyor line is being drawn. */
@@ -106,7 +131,7 @@ export class Tools implements ToolControls {
   /** Takes the type and rotation of the building under the pointer. */
   pick(): void {
     const building = this.#buildingUnderPointer();
-    if (!building || building.type === 'engine' || this.#dragStart) return;
+    if (!building || !isBuildableType(building.type) || this.#dragStart) return;
     this.#rotation = building.rotation;
     this.#use({ mode: 'build', building: building.type });
   }
@@ -149,11 +174,16 @@ export class Tools implements ToolControls {
 
   /** Publishes the model if it changed. Also called every frame, as commands may change the world. */
   refresh(): void {
+    const { preview } = this;
     const model: ToolModel = {
       mode: this.#tool.mode,
       building: this.#tool.mode === 'build' ? this.#tool.building : null,
-      problem: this.preview?.problem ?? (this.#blockedDemolish ? 'not_removable' : null),
+      problem: preview?.problem ?? (this.#blockedDemolish ? 'not_removable' : null),
       selected: this.selected,
+      cost: itemEntries(this.#world.placementCost(preview?.placements ?? []))
+        .filter(([, count]) => count > 0)
+        .map(([item, count]) => ({ item, count })),
+      deposit: this.#hover && this.#world.world.depositAt(this.#hover.x, this.#hover.y),
     };
     const last = this.#published;
     const same =
@@ -161,14 +191,17 @@ export class Tools implements ToolControls {
       model.building === last.building &&
       model.problem === last.problem &&
       model.selected?.id === last.selected?.id &&
-      model.selected?.rotation === last.selected?.rotation;
+      model.selected?.rotation === last.selected?.rotation &&
+      model.deposit === last.deposit &&
+      JSON.stringify(model.cost) === JSON.stringify(last.cost);
     if (same) return;
     this.#published = model;
     this.#publish(model);
   }
 
   get #blockedDemolish(): boolean {
-    return this.#tool.mode === 'demolish' && this.#buildingUnderPointer()?.type === 'engine';
+    const building = this.#tool.mode === 'demolish' ? this.#buildingUnderPointer() : null;
+    return building !== null && !isBuildableType(building.type);
   }
 
   #use(tool: Tool): void {
@@ -190,18 +223,30 @@ export class Tools implements ToolControls {
         this.#rotation,
         this.#flipBend,
       );
-      // A line that ends on a conveyor feeds into it, so that conveyor keeps its direction.
-      const joins = line.length > 1 && this.#buildingUnderPointer()?.type === 'conveyor';
-      return joins ? line.slice(0, -1) : line;
+      return line.length > 1 ? line.flatMap((tile, i) => this.#fitIn(line, tile, i)) : line;
     }
     const offset = Math.floor((BUILDINGS[type].size - 1) / 2);
     return [{ type, x: pointer.x - offset, y: pointer.y - offset, rotation: this.#rotation }];
   }
 
+  /** What a tile of a conveyor line becomes where something already carries items. */
+  #fitIn(line: readonly Placement[], tile: Placement, i: number): Placement[] {
+    const existing = this.#world.buildingAt(tile.x, tile.y);
+    if (!existing || !isTransportType(existing.type)) return [tile];
+    // A line that ends on something feeds into it, so that keeps its direction.
+    if (i === line.length - 1) return [];
+    // A line that starts on a conveyor turns it, but a splitter or junction stays.
+    if (i === 0) return existing.type === 'conveyor' ? [tile] : [];
+    if (line[i - 1]?.rotation !== tile.rotation) return [tile];
+    if (existing.type === 'junction') return [];
+    const across = existing.type === 'conveyor' && (existing.rotation - tile.rotation) % 2 !== 0;
+    return across ? [{ ...tile, type: 'junction' }] : [tile];
+  }
+
   #demolishBetween(from: Tile, to: Tile): void {
     const ids = tilesBetween(from, to).map(({ x, y }) => {
       const building = this.#world.buildingAt(x, y);
-      return building?.type === 'engine' ? undefined : building?.id;
+      return building && isBuildableType(building.type) ? building.id : undefined;
     });
     for (const id of new Set(ids)) {
       if (id !== undefined) this.#world.enqueue({ type: 'remove_building', id });

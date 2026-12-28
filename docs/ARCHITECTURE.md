@@ -25,8 +25,10 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 ## Interfaces
 
-- **Commands** are plain typed objects, queued and applied at the next tick boundary, also while paused, so players can build during a pause. After it is applied, each reports success or a typed rejection reason that the UI can show. Placement previews call the same validation function, `checkPlacements` in `src/world`.
+- **Commands** are plain typed objects, queued and applied at the next tick boundary, also while paused, so players can build during a pause. After it is applied, each reports success or a typed rejection reason that the UI can show. Placement previews call the same validation function, `checkPlacements` in `src/world`, which also checks that the Core can pay.
 - **Render view** is a read-only view of the current state plus the previous belt positions, so Phaser can interpolate. The previous positions are how far each item moved in the last tick (`itemMovement`), which is derived and not saved.
+- **Links between belts and the power networks** are derived from the state and rebuilt when a building changes.
+- **Production rates** cover the last minute. They are sampled from the lifetime statistics and are neither state nor saved.
 - **HUD model** is a small summary (stock, rates, power, Engine progress, details of the selected building) copied into Zustand at most 5 times per second, and at once after an action of the player.
 - **Tool model** says what the player is doing: the chosen tool, why the preview cannot be built, and the selected building. It comes from `src/game/tools.ts`, not from the simulation, and is published only when it changes, so it can follow a click at once.
 - Commands, the HUD model and the tool model are plain data, so the simulation can move to a Web Worker later. The render view would then need its own transfer format. Move only if profiling shows a need.
@@ -56,7 +58,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 ## Performance targets
 
-Measured by a benchmark scene and recorded with the machine used. These are targets, not claims.
+Measured with `src/app/benchmarkFactory.ts` (`/?benchmark=factory` on the development server) and recorded with the machine used. These are targets, not claims.
 
 - 1,000 active machines and 10,000 belt items: mean tick under 4 ms
 - Same factory at 1920 x 1080: 60 FPS
@@ -67,3 +69,5 @@ Profile before optimizing.
 | Date | Measurement | Result |
 |---|---|---|
 | 2026-12-28 | 10,000 moving sprites, all in view, over the map. 1920 x 1080, Chromium, Radeon RX 9070 XT | 60 FPS, the display limit; p95 frame 16.7 ms. A fast GPU: weaker ones are not measured |
+| 2026-12-28 | Tick of the benchmark factory: 1,000 machines, all working, and 10,384 belt items, all moving. 4,000 ticks timed one by one after 600 to warm up. Node 22, Ryzen 7 9800X3D | Mean 0.36 ms, p95 0.48 ms |
+| 2026-12-28 | The same factory with all belt rings (about 10,000 items) and part of the machines in view, 1920 x 1080, Chromium, Radeon RX 9070 XT | 60 FPS, the display limit, at 1x and 4x; p95 frame 16.8 ms. Fast hardware: slower computers are not measured |

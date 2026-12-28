@@ -1,18 +1,21 @@
 import { BUILDINGS } from '../data/buildings';
-import { extractionRecipe } from '../data/recipes';
-import type {
-  Located,
-  PlacedBuilding,
-  Placement,
-  PlacementProblem,
-  Tile,
+import {
+  isTransportType,
+  type Located,
+  type PlacedBuilding,
+  type Placement,
+  type PlacementProblem,
+  type Tile,
 } from '../shared/building';
+import { addItems, itemEntries, type ItemCounts } from '../shared/items';
 import type { WorldMap } from './generateWorld';
 
 export type PlacementCheck =
   | { ok: true }
   /** `index` is the first placement in the list that is not possible. */
   | { ok: false; reason: PlacementProblem; index: number };
+
+type BuildingAt = (x: number, y: number) => PlacedBuilding | undefined;
 
 /** All tiles a building covers. */
 export function footprint({ type, x, y }: Located): Tile[] {
@@ -23,10 +26,28 @@ export function footprint({ type, x, y }: Located): Tile[] {
   }));
 }
 
+/** What the Core has to pay. Turning is free, and what gets replaced is refunded. */
+export function placementCost(
+  buildingAt: BuildingAt,
+  placements: readonly Placement[],
+): ItemCounts {
+  const cost: ItemCounts = {};
+  for (const { type, x, y } of placements) {
+    const existing = buildingAt(x, y);
+    if (existing?.type === type) continue;
+    for (const [item, count] of itemEntries(BUILDINGS[type].cost)) addItems(cost, item, count);
+    if (!existing) continue;
+    for (const [item, count] of itemEntries(BUILDINGS[existing.type].cost))
+      addItems(cost, item, -count);
+  }
+  return cost;
+}
+
 /** The one place that decides what may be built. Both previews and commands use it. */
 export function checkPlacements(
   world: WorldMap,
-  buildingAt: (x: number, y: number) => PlacedBuilding | undefined,
+  buildingAt: BuildingAt,
+  stock: Readonly<ItemCounts>,
   placements: readonly Placement[],
 ): PlacementCheck {
   const claimed = new Set<number>();
@@ -37,8 +58,9 @@ export function checkPlacements(
     if (tiles.some(({ x, y }) => world.terrainAt(x, y) === 'lava')) return 'lava';
     for (const { x, y } of tiles) {
       const existing = buildingAt(x, y);
-      const turnsConveyor = existing?.type === 'conveyor' && placement.type === 'conveyor';
-      if (existing && !turnsConveyor) return 'occupied';
+      const replaces =
+        existing && isTransportType(existing.type) && isTransportType(placement.type);
+      if (existing && !replaces) return 'occupied';
       const key = y * world.size + x;
       if (claimed.has(key)) return 'occupied';
       claimed.add(key);
@@ -46,7 +68,6 @@ export function checkPlacements(
     if (BUILDINGS[placement.type].placement === 'deposit') {
       const [first, ...rest] = tiles.map(({ x, y }) => world.depositAt(x, y));
       if (!first || rest.some((deposit) => deposit !== first)) return 'needs_deposit';
-      if (!extractionRecipe(first)) return 'deposit_unusable';
     }
     return null;
   };
@@ -55,5 +76,8 @@ export function checkPlacements(
     const reason = problemWith(placement);
     if (reason) return { ok: false, reason, index };
   }
-  return { ok: true };
+  const missing = itemEntries(placementCost(buildingAt, placements)).some(
+    ([item, count]) => count > (stock[item] ?? 0),
+  );
+  return missing ? { ok: false, reason: 'cannot_afford', index: 0 } : { ok: true };
 }

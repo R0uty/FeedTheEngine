@@ -8,7 +8,30 @@ export interface ItemCount {
   count: number;
 }
 
-export type MachineStatus = 'working' | 'no_input' | 'output_full' | 'disabled';
+/** Items per minute over the last minute. */
+export interface ItemRate {
+  item: ItemId;
+  produced: number;
+  consumed: number;
+}
+
+export interface PowerSummary {
+  demandKW: number;
+  /** What the generators can deliver with the fuel they have. */
+  supplyKW: number;
+  /** Some network cannot meet its demand. */
+  shortage: boolean;
+}
+
+export type MachineStatus =
+  | 'working'
+  /** Runs, but slowly. */
+  | 'low_power'
+  | 'no_power'
+  | 'no_recipe'
+  | 'no_input'
+  | 'output_full'
+  | 'disabled';
 
 export type ConveyorStatus =
   | 'empty'
@@ -32,13 +55,28 @@ export type Inspection =
       kind: 'machine';
       id: number;
       status: MachineStatus;
-      recipe: string | null;
+      recipeId: string | null;
       /** From 0 to 1. */
       progress: number;
+      /** 0 for machines that need none. */
+      powerKW: number;
+      /** How well it is supplied, from 0 to 1. */
+      power: number;
       input: ItemCount[];
       output: ItemCount[];
     }
-  | { kind: 'conveyor'; id: number; status: ConveyorStatus; items: ItemCount[] }
+  | { kind: 'transport'; id: number; status: ConveyorStatus; items: ItemCount[] }
+  | { kind: 'storage'; id: number; items: ItemCount[]; count: number; capacity: number }
+  | {
+      kind: 'generator';
+      id: number;
+      fuelled: boolean;
+      capacityKW: number;
+      fuel: ItemCount[];
+      network: PowerSummary | null;
+    }
+  | { kind: 'pole'; id: number; network: PowerSummary | null }
+  | { kind: 'core'; id: number; stock: ItemCount[] }
   | { kind: 'engine'; id: number };
 
 /** Small summary of the game for React. Published at most 5 times per second. */
@@ -47,6 +85,11 @@ export interface HudModel {
   paused: boolean;
   speed: Speed;
   engine: EngineProgress;
+  /** What the Core holds. */
+  stock: ItemCount[];
+  rates: ItemRate[];
+  /** All networks together, or `null` while there is none. */
+  power: PowerSummary | null;
   /** Details of the selected building. */
   inspection: Inspection | null;
 }

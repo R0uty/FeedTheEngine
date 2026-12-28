@@ -1,29 +1,30 @@
-import { extractionRecipe, type Recipe } from '../data/recipes';
-import type { Placement } from '../shared/building';
-import type { EngineProgress, Inspection } from '../shared/hud';
+import { BUILDINGS, STARTING_STOCK } from '../data/buildings';
+import { extractionRecipe, RECIPES } from '../data/recipes';
+import { isMachineType, type Placement, type Tile } from '../shared/building';
+import type { EngineProgress, Inspection, ItemCount, ItemRate, PowerSummary } from '../shared/hud';
+import { addItems, itemEntries, type ItemCounts } from '../shared/items';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
-import { checkPlacements, footprint, type PlacementCheck } from '../world/placement';
+import { checkPlacements, footprint, placementCost, type PlacementCheck } from '../world/placement';
+import { contentsOf } from './contents';
 import { advanceEngine, engineProgress } from './engine';
-import { inspectBuilding } from './inspect';
+import { inspectBuilding, toList } from './inspect';
 import { LogisticsNetwork } from './logistics';
-import { recipeOf, stepMachine } from './machines';
-import {
-  addItems,
-  itemEntries,
-  type BuildingState,
-  type EngineState,
-  type MachineState,
-  type State,
-} from './state';
+import { stepMachine } from './machines';
+import { PowerGrid } from './power';
+import { RateMeter } from './rates';
+import type { BuildingState, CoreState, EngineState, MachineState, State } from './state';
 
 export type Command =
   /** Places all of the list or, if any of it is not possible, nothing. */
   | { type: 'place_buildings'; placements: readonly Placement[] }
   | { type: 'remove_building'; id: number }
-  | { type: 'set_enabled'; id: number; enabled: boolean };
+  | { type: 'set_enabled'; id: number; enabled: boolean }
+  /** Only for machines whose recipe the player chooses. */
+  | { type: 'set_recipe'; id: number; recipeId: string };
 
 export type CommandResult =
-  PlacementCheck | { ok: false; reason: 'not_found' | 'not_removable' | 'not_a_machine' };
+  | PlacementCheck
+  | { ok: false; reason: 'not_found' | 'not_removable' | 'not_a_machine' | 'wrong_recipe' };
 
 type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 
@@ -46,7 +47,10 @@ export class Simulation {
   readonly #byId = new Map<number, BuildingState>();
   readonly #byTile = new Map<number, BuildingState>();
   readonly #engine: EngineState;
+  readonly #core: CoreState;
+  readonly #meter = new RateMeter();
   #network: LogisticsNetwork | null = null;
+  #power: PowerGrid | null = null;
   #revision = 0;
 
   /** Starts a new game from a seed, or continues from a state. */
@@ -57,8 +61,11 @@ export class Simulation {
       typeof from === 'number' ? newState(seed, this.world) : (structuredClone(from) as State);
     for (const building of this.#state.buildings) this.#index(building);
     const engine = this.#state.buildings.find((building) => building.type === 'engine');
-    if (engine?.type !== 'engine') throw new Error('The state has no Engine');
+    const core = this.#state.buildings.find((building) => building.type === 'core');
+    if (!engine || !core) throw new Error('The state has no Engine or no Core');
     this.#engine = engine;
+    this.#core = core;
+    this.#meter.watch(this.#state);
   }
 
   get state(): SimulationState {
@@ -74,6 +81,30 @@ export class Simulation {
     return engineProgress(this.#engine);
   }
 
+  /** What the Core holds. */
+  get stock(): ItemCount[] {
+    return toList(this.#core.stock);
+  }
+
+  get rates(): ItemRate[] {
+    return this.#meter.rates;
+  }
+
+  /** All power networks together, or `null` while there is none. */
+  get power(): PowerSummary | null {
+    return this.#grid.summary;
+  }
+
+  /** How well a building is supplied with power, from 0 to 1000. 0 without a network. */
+  powerOf(id: number): number {
+    return this.#grid.satisfaction(id);
+  }
+
+  /** Pairs of connected poles. */
+  get powerLines(): readonly (readonly [Tile, Tile])[] {
+    return this.#grid.lines;
+  }
+
   buildingAt = (x: number, y: number): Building | undefined => this.#at(x, y);
 
   buildingById(id: number): Building | undefined {
@@ -82,17 +113,22 @@ export class Simulation {
 
   inspect(id: number): Inspection | null {
     const building = this.#byId.get(id);
-    return building ? inspectBuilding(building, this.#links.node(id)) : null;
+    return building ? inspectBuilding(building, this.#links, this.#grid) : null;
   }
 
   /** How far each item on a conveyor moved in the last tick, in order. For smooth drawing. */
   itemMovement(conveyorId: number): readonly number[] {
-    return this.#links.node(conveyorId)?.moved ?? [];
+    return this.#links.belt(conveyorId)?.moved ?? [];
   }
 
   /** What `place_buildings` would answer now, for previews. */
   checkPlacements(placements: readonly Placement[]): PlacementCheck {
-    return checkPlacements(this.world, this.buildingAt, placements);
+    return checkPlacements(this.world, this.buildingAt, this.#core.stock, placements);
+  }
+
+  /** What `place_buildings` would take from the Core. Negative where a refund is higher. */
+  placementCost(placements: readonly Placement[]): ItemCounts {
+    return placementCost(this.buildingAt, placements);
   }
 
   enqueue(command: Command, onResult?: (result: CommandResult) => void): void {
@@ -107,18 +143,22 @@ export class Simulation {
       const result = this.#apply(command);
       onResult?.(result);
     }
+    if (queue.length > 0) this.#grid.forget();
   }
 
   /** The order of steps is part of the rules: docs/SIMULATION.md. */
   tick(): void {
     this.applyCommands();
     const { buildings, statistics } = this.#state;
+    const powerOf = this.#grid.step(statistics);
     for (const building of buildings) {
-      if (isMachine(building)) stepMachine(building, statistics);
+      if (isMachine(building)) stepMachine(building, statistics, powerOf(building));
     }
     this.#links.step(statistics);
     advanceEngine(this.#engine);
     this.#state.tick += 1;
+    this.#grid.forget();
+    this.#meter.watch(this.#state);
   }
 
   get #links(): LogisticsNetwork {
@@ -126,17 +166,28 @@ export class Simulation {
     return this.#network;
   }
 
+  get #grid(): PowerGrid {
+    this.#power ??= new PowerGrid(this.#state.buildings, (x, y) => this.#at(x, y));
+    return this.#power;
+  }
+
   #apply(command: Command): CommandResult {
     switch (command.type) {
       case 'place_buildings': {
         const check = this.checkPlacements(command.placements);
-        if (check.ok) command.placements.forEach((placement) => this.#place(placement));
+        if (!check.ok) return check;
+        for (const [item, count] of itemEntries(this.placementCost(command.placements)))
+          addItems(this.#core.stock, item, -count);
+        command.placements.forEach((placement) => this.#place(placement));
         return check;
       }
       case 'remove_building': {
         const building = this.#byId.get(command.id);
         if (!building) return { ok: false, reason: 'not_found' };
-        if (building.type === 'engine') return { ok: false, reason: 'not_removable' };
+        if (building === this.#engine || building === this.#core)
+          return { ok: false, reason: 'not_removable' };
+        for (const [item, count] of itemEntries(BUILDINGS[building.type].cost))
+          addItems(this.#core.stock, item, count);
         this.#remove(building);
         return { ok: true };
       }
@@ -147,15 +198,35 @@ export class Simulation {
         building.enabled = command.enabled;
         return { ok: true };
       }
+      case 'set_recipe': {
+        const building = this.#byId.get(command.id);
+        if (!building) return { ok: false, reason: 'not_found' };
+        if (!isMachine(building)) return { ok: false, reason: 'not_a_machine' };
+        const { recipeId } = command;
+        const chosenByPlayer = BUILDINGS[building.type].machine?.recipeFrom === 'player';
+        if (!chosenByPlayer || RECIPES[recipeId]?.machine !== building.type)
+          return { ok: false, reason: 'wrong_recipe' };
+        if (building.recipeId === recipeId) return { ok: true };
+        this.#returnContents(building);
+        Object.assign(building, {
+          recipeId,
+          crafting: false,
+          progress: 0,
+          input: {},
+          output: {},
+        } satisfies Partial<MachineState>);
+        return { ok: true };
+      }
     }
   }
 
   #place(placement: Placement): void {
     const existing = this.#at(placement.x, placement.y);
-    if (existing) {
-      // Only a conveyor on a conveyor gets this far with something in the way: it is turned.
+    if (existing?.type === placement.type) {
       existing.rotation = placement.rotation;
     } else {
+      // Only transport on transport gets this far with something in the way.
+      if (existing) this.#remove(existing);
       const building = this.#create(placement);
       this.#state.buildings.push(building);
       this.#index(building);
@@ -164,34 +235,44 @@ export class Simulation {
   }
 
   #create({ type, x, y, rotation }: Placement): BuildingState {
-    const id = this.#state.nextId++;
-    if (type === 'conveyor') return { id, type, x, y, rotation, items: [], nextInput: 0 };
-    const deposit = type === 'extractor' ? this.world.depositAt(x, y) : null;
-    return {
-      id,
-      type,
-      x,
-      y,
-      rotation,
-      enabled: true,
-      recipeId: deposit && extractionRecipe(deposit),
-      crafting: false,
-      progress: 0,
-      input: {},
-      output: {},
-    };
-  }
-
-  #remove(building: Exclude<BuildingState, EngineState>): void {
-    const { voided } = this.#state.statistics;
-    if (building.type === 'conveyor') {
-      for (const { item } of building.items) addItems(voided, item, 1);
-    } else {
-      const recipe: Recipe | null = building.crafting ? recipeOf(building) : null;
-      for (const counts of [building.input, building.output, recipe?.inputs ?? {}]) {
-        for (const [item, count] of itemEntries(counts)) addItems(voided, item, count);
+    const base = { id: this.#state.nextId++, x, y, rotation };
+    switch (type) {
+      case 'conveyor':
+        return { ...base, type, items: [], nextInput: 0 };
+      case 'splitter':
+        return { ...base, type, item: null, nextOutput: 0 };
+      case 'junction':
+        return { ...base, type, lanes: [null, null] };
+      case 'storage':
+        return { ...base, type, items: [] };
+      case 'generator':
+        return { ...base, type, fuel: {}, energy: 0 };
+      case 'power_pole':
+        return { ...base, type };
+      default: {
+        const deposit =
+          BUILDINGS[type].machine?.recipeFrom === 'deposit' ? this.world.depositAt(x, y) : null;
+        return {
+          ...base,
+          type,
+          enabled: true,
+          recipeId: deposit && extractionRecipe(deposit),
+          crafting: false,
+          progress: 0,
+          input: {},
+          output: {},
+        };
       }
     }
+  }
+
+  #returnContents(building: BuildingState): void {
+    for (const [item, count] of contentsOf(building)) addItems(this.#core.stock, item, count);
+  }
+
+  /** Takes a building off the map. Its contents go to the Core; its cost is up to the caller. */
+  #remove(building: BuildingState): void {
+    this.#returnContents(building);
     this.#state.buildings.splice(this.#state.buildings.indexOf(building), 1);
     this.#byId.delete(building.id);
     for (const { x, y } of footprint(building)) this.#byTile.delete(this.#tileKey(x, y));
@@ -201,6 +282,7 @@ export class Simulation {
   #changed(): void {
     this.#revision += 1;
     this.#network = null;
+    this.#power = null;
   }
 
   #at(x: number, y: number): BuildingState | undefined {
@@ -219,7 +301,7 @@ export class Simulation {
 }
 
 function isMachine(building: BuildingState): building is MachineState {
-  return building.type === 'extractor' || building.type === 'furnace';
+  return isMachineType(building.type);
 }
 
 function newState(seed: number, world: WorldMap): State {
@@ -232,11 +314,18 @@ function newState(seed: number, world: WorldMap): State {
     delivered: {},
     totals: {},
   };
+  const core: CoreState = {
+    id: 2,
+    type: 'core',
+    ...world.coreSite,
+    rotation: 0,
+    stock: { ...STARTING_STOCK },
+  };
   return {
     tick: 0,
     seed,
-    nextId: 2,
-    buildings: [engine],
-    statistics: { extracted: {}, crafted: {}, consumed: {}, delivered: {}, voided: {} },
+    nextId: 3,
+    buildings: [engine, core],
+    statistics: { extracted: {}, crafted: {}, consumed: {}, delivered: {} },
   };
 }

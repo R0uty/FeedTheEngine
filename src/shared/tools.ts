@@ -1,3 +1,5 @@
+import type { ItemCount } from './hud';
+import type { ItemId } from './items';
 import type { BuildableType, PlacedBuilding, PlacementProblem } from './building';
 
 /** What the player is doing. Kept apart from the HUD model, which carries simulation data. */
@@ -8,6 +10,10 @@ export interface ToolModel {
   /** Why the current preview cannot be built, or the building under the pointer not demolished. */
   problem: PlacementProblem | 'crosses_conveyor' | 'not_removable' | null;
   selected: PlacedBuilding | null;
+  /** What the current preview takes from the Core. */
+  cost: ItemCount[];
+  /** What lies in the ground under the pointer. */
+  deposit: ItemId | null;
 }
 
 /** What the build bar may do. */
@@ -17,4 +23,6 @@ export interface ToolControls {
   toggleDemolish(): void;
   /** Switches the selected machine off or on. */
   toggleSelectedMachine(): void;
+  /** Chooses what the selected machine makes. */
+  setSelectedRecipe(recipeId: string): void;
 }

@@ -1,9 +1,10 @@
+import { BUILDINGS } from '../data/buildings';
 import { RECIPES, recipeUsing, type Recipe } from '../data/recipes';
 import type { MachineStatus } from '../shared/hud';
-import type { ItemId } from '../shared/items';
-import { addItems, itemEntries, type MachineState, type Statistics } from './state';
+import { addItems, itemEntries, type ItemId } from '../shared/items';
+import { FULL, powerNeed } from './power';
+import type { MachineState, Statistics } from './state';
 
-const WORK_PER_TICK = 1000;
 /** Buffers hold this many crafts' worth. */
 const BUFFERED_CRAFTS = 2;
 
@@ -13,14 +14,22 @@ export function recipeOf(machine: ReadonlyMachine): Recipe | null {
   return machine.recipeId === null ? null : (RECIPES[machine.recipeId] ?? null);
 }
 
-/** The recipe a machine would use for an item: its own, or its first if it has none yet. */
+const picksRecipeByItem = ({ type }: ReadonlyMachine) =>
+  BUILDINGS[type].machine?.recipeFrom === 'first_item';
+
+const isEmpty = ({ crafting, input, output }: ReadonlyMachine) =>
+  !crafting && itemEntries(input).length === 0 && itemEntries(output).length === 0;
+
+/** The recipe a machine would use for an item now: its own, or another if it is free to choose. */
 function recipeFor(machine: ReadonlyMachine, item: ItemId): string | null {
-  const recipeId = machine.recipeId ?? recipeUsing(machine.type, item);
-  return recipeId !== null && RECIPES[recipeId]?.inputs[item] ? recipeId : null;
+  if (recipeOf(machine)?.inputs[item]) return machine.recipeId;
+  const free = picksRecipeByItem(machine) && (machine.recipeId === null || isEmpty(machine));
+  return free ? recipeUsing(machine.type, item) : null;
 }
 
-/** Whether the machine could ever use the item. */
+/** Whether the machine takes the item, now or once it has room or is empty. */
 export function usesItem(machine: ReadonlyMachine, item: ItemId): boolean {
+  if (picksRecipeByItem(machine)) return recipeUsing(machine.type, item) !== null;
   return recipeFor(machine, item) !== null;
 }
 
@@ -43,13 +52,14 @@ function hasRoomForOutput(machine: ReadonlyMachine, { output }: Recipe): boolean
   return (machine.output[output.item] ?? 0) + output.count <= output.count * BUFFERED_CRAFTS;
 }
 
-export function stepMachine(machine: MachineState, statistics: Statistics): void {
+/** `power` is how well the machine is supplied, from 0 to 1000. */
+export function stepMachine(machine: MachineState, statistics: Statistics, power: number): void {
   const recipe = recipeOf(machine);
   if (!machine.enabled || !recipe) return;
 
   if (machine.crafting) {
-    machine.progress += WORK_PER_TICK;
-    if (machine.progress < recipe.ticks * WORK_PER_TICK) return;
+    machine.progress += power;
+    if (machine.progress < recipe.ticks * FULL) return;
     machine.crafting = false;
     machine.progress = 0;
     const { item, count } = recipe.output;
@@ -65,11 +75,14 @@ export function stepMachine(machine: MachineState, statistics: Statistics): void
 }
 
 /** Derived rather than stored, so it can never disagree with the facts. */
-export function machineStatus(machine: ReadonlyMachine): MachineStatus {
+export function machineStatus(machine: ReadonlyMachine, power: number): MachineStatus {
   if (!machine.enabled) return 'disabled';
-  if (machine.crafting) return 'working';
   const recipe = recipeOf(machine);
-  if (recipe && !hasRoomForOutput(machine, recipe)) return 'output_full';
-  if (!recipe || missesInput(machine, recipe)) return 'no_input';
-  return 'working';
+  if (!recipe) return picksRecipeByItem(machine) ? 'no_input' : 'no_recipe';
+  if (!machine.crafting) {
+    if (!hasRoomForOutput(machine, recipe)) return 'output_full';
+    if (missesInput(machine, recipe)) return 'no_input';
+  }
+  if (powerNeed(machine) === 0 || power === FULL) return 'working';
+  return power === 0 ? 'no_power' : 'low_power';
 }

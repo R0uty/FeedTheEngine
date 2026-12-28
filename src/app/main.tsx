@@ -28,7 +28,12 @@ if (!document.createElement('canvas').getContext('webgl')) {
 /** One fixed map until there is a menu for starting a new game. */
 const SEED = 1;
 
-const simulation = new Simulation(SEED);
+/** `?benchmark=factory` opens the large factory of the benchmark, during development only. */
+const simulation = new Simulation(
+  import.meta.env.DEV && location.search === '?benchmark=factory'
+    ? (await import('./benchmarkFactory')).benchmarkFactory()
+    : SEED,
+);
 const loop = new GameLoop(
   simulation,
   () => tools.selected?.id ?? null,

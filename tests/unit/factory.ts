@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import type { Placement, Rotation } from '../../src/shared/building';
+import { BUILDINGS, STARTING_STOCK } from '../../src/data/buildings';
+import { ENGINE_STAGES } from '../../src/data/engine';
+import { RECIPES } from '../../src/data/recipes';
+import type { MachineType, Placement, Rotation } from '../../src/shared/building';
+import { ITEM_IDS, type ItemCounts, type ItemId } from '../../src/shared/items';
 import {
   Simulation,
   type Command,
@@ -10,6 +14,16 @@ import { planBeltLine } from '../../src/world/beltLine';
 
 export const SEED = 1;
 type Point = readonly [number, number];
+
+export const PLENTY: ItemCounts = Object.fromEntries(ITEM_IDS.map((item) => [item, 1_000_000]));
+
+/** A new game whose Core can pay for anything, for tests that are not about costs. */
+export function sandbox(): Simulation {
+  return editState(new Simulation(SEED), (state) => {
+    for (const building of state.buildings)
+      if (building.type === 'core') building.stock = { ...PLENTY };
+  });
+}
 
 /** Runs a command and returns its result. */
 export function run(simulation: Simulation, command: Command): CommandResult {
@@ -31,7 +45,7 @@ export const line = (from: Point, to: Point, flipBend = false): Placement[] =>
   planBeltLine({ x: from[0], y: from[1] }, { x: to[0], y: to[1] }, 0, flipBend);
 
 export const machine = (
-  type: 'extractor' | 'furnace',
+  type: MachineType,
   x: number,
   y: number,
   rotation: Rotation = 1,
@@ -57,7 +71,7 @@ export function at(simulation: Simulation, x: number, y: number) {
 
 export function machineAt(simulation: Simulation, x: number, y: number) {
   const building = at(simulation, x, y);
-  if (building.type === 'conveyor' || building.type === 'engine') throw new Error('Not a machine');
+  if (!('recipeId' in building)) throw new Error('Not a machine');
   return building;
 }
 
@@ -87,7 +101,7 @@ export function hash(simulation: Simulation): string {
 }
 
 /** Fills conveyors with tightly packed items. */
-export function fill(state: EditableState, tiles: Placement[], item: 'iron_ore' | 'iron_plate') {
+export function fill(state: EditableState, tiles: Placement[], item: ItemId) {
   const wanted = new Set(tiles.map(({ x, y }) => `${x},${y}`));
   for (const building of state.buildings) {
     if (building.type !== 'conveyor' || !wanted.has(`${building.x},${building.y}`)) continue;
@@ -101,15 +115,58 @@ export function engineOf(simulation: Simulation) {
   return engine;
 }
 
-/** What the player placed: everything but the Engine, without its contents. */
+/** What the player placed: everything but the Engine and the Core, without its contents. */
 export const placed = (simulation: Simulation) =>
   simulation.state.buildings
-    .filter((building) => building.type !== 'engine')
+    .filter(({ type }) => type !== 'engine' && type !== 'core')
     .map(({ id, type, x, y, rotation }) => ({ id, type, x, y, rotation }));
 
 export function tickUntil(simulation: Simulation, done: () => boolean, limit = 1000): void {
   for (let i = 0; !done(); i++) {
     if (i === limit) throw new Error(`Still not done after ${limit} ticks`);
     simulation.tick();
+  }
+}
+
+export function coreOf(simulation: Simulation) {
+  const core = simulation.state.buildings.find((building) => building.type === 'core');
+  if (!core) throw new Error('No Core');
+  return core;
+}
+
+/** An Engine past its last stage takes any number of what it ever asked for. */
+export const FED_UP = ENGINE_STAGES.length;
+
+/** Every item that ever existed is somewhere. Works that out without help from the simulation. */
+export function expectAccountsToBalance(
+  simulation: Simulation,
+  start: ItemCounts = STARTING_STOCK,
+): void {
+  const { statistics, buildings } = simulation.state;
+  const present: ItemCounts = {};
+  const add = (item: ItemId, n = 1) => (present[item] = (present[item] ?? 0) + n);
+  const addAll = (counts: ItemCounts) => {
+    for (const item of ITEM_IDS) add(item, counts[item] ?? 0);
+  };
+  for (const building of buildings) {
+    addAll(BUILDINGS[building.type].cost);
+    if (building.type === 'conveyor') building.items.forEach(({ item }) => add(item));
+    else if (building.type === 'storage') building.items.forEach((item) => add(item));
+    else if (building.type === 'splitter' && building.item) add(building.item);
+    else if (building.type === 'junction') building.lanes.forEach((lane) => lane && add(lane.item));
+    else if (building.type === 'generator') addAll(building.fuel);
+    else if (building.type === 'core') addAll(building.stock);
+    else if ('recipeId' in building) {
+      addAll(building.input);
+      addAll(building.output);
+      if (building.crafting) addAll(RECIPES[building.recipeId ?? '']?.inputs ?? {});
+    }
+  }
+  const { extracted, crafted, consumed, delivered } = statistics;
+  for (const item of ITEM_IDS) {
+    const made = (start[item] ?? 0) + (extracted[item] ?? 0) + (crafted[item] ?? 0);
+    const gone = (consumed[item] ?? 0) + (delivered[item] ?? 0);
+    if (made !== gone + (present[item] ?? 0))
+      throw new Error(`${item}: made ${made}, used ${gone}, present ${present[item]}`);
   }
 }

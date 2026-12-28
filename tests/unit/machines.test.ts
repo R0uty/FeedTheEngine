@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Simulation } from '../../src/simulation/simulation';
 import {
+  sandbox,
   beltItems,
   build,
   editState,
@@ -8,7 +9,6 @@ import {
   machine,
   machineAt,
   run,
-  SEED,
   ticks,
   tickUntil,
 } from './factory';
@@ -20,7 +20,7 @@ const status = (simulation: Simulation, x: number, y: number) => {
 
 describe('extractor', () => {
   test('makes one ore every 40 ticks and stops when its output is full', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     build(simulation, machine('extractor', 128, 109));
     ticks(simulation, 40);
     expect(machineAt(simulation, 128, 109).output).toEqual({});
@@ -36,28 +36,19 @@ describe('extractor', () => {
   });
 
   test('puts its ore on the conveyor at its port, 30 per minute', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     build(simulation, machine('extractor', 128, 109), ...line([129, 111], [100, 111]));
     ticks(simulation, 1200 + 40);
     const items = simulation.state.buildings.flatMap((b) => (b.type === 'conveyor' ? b.items : []));
     expect(items).toHaveLength(30);
     expect(simulation.state.statistics.extracted).toEqual({ iron_ore: 30 });
   });
-
-  test('cannot work a deposit that has no recipe yet', () => {
-    const simulation = new Simulation(SEED);
-    const placements = [machine('extractor', 147, 130)];
-    expect(simulation.world.depositAt(147, 130)).toBe('copper_ore');
-    expect(run(simulation, { type: 'place_buildings', placements })).toMatchObject({
-      reason: 'deposit_unusable',
-    });
-  });
 });
 
 describe('furnace', () => {
   /** A furnace at 110, 110 facing south, with ore waiting on the conveyors to the north. */
   function withOre(conveyors: number) {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     const belt = line([111, 110 - conveyors], [111, 109]);
     build(simulation, machine('furnace', 110, 110), ...belt);
     return editState(simulation, (state) => {
@@ -68,7 +59,7 @@ describe('furnace', () => {
   }
 
   test('waits for ore', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     build(simulation, machine('furnace', 110, 110));
     ticks(simulation, 100);
     expect(status(simulation, 110, 110)).toBe('no_input');
@@ -100,7 +91,7 @@ describe('furnace', () => {
   });
 
   test('refuses what it cannot smelt, and the conveyor says so', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     build(simulation, machine('furnace', 110, 110), ...line([111, 108], [111, 109]));
     const jammed = editState(simulation, (state) => {
       for (const building of state.buildings)
@@ -110,7 +101,7 @@ describe('furnace', () => {
     ticks(jammed, 100);
     expect(beltItems(jammed, 111, 109)).toMatchObject([{ item: 'iron_plate', pos: 256 }]);
     const belt = jammed.buildingAt(111, 109);
-    expect(jammed.inspect(belt?.id ?? 0)).toMatchObject({ kind: 'conveyor', status: 'refused' });
+    expect(jammed.inspect(belt?.id ?? 0)).toMatchObject({ kind: 'transport', status: 'refused' });
   });
 
   test('switching it off freezes the craft, and on resumes it', () => {
@@ -127,7 +118,7 @@ describe('furnace', () => {
   });
 
   test('only machines can be switched', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     build(simulation, ...line([100, 100], [100, 100]));
     const id = simulation.buildingAt(100, 100)?.id ?? 0;
     expect(run(simulation, { type: 'set_enabled', id, enabled: false })).toEqual({
@@ -137,7 +128,7 @@ describe('furnace', () => {
   });
 
   test('machines side by side do not pass items directly', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = sandbox();
     build(simulation, machine('extractor', 128, 109), machine('furnace', 128, 111));
     ticks(simulation, 300);
     expect(machineAt(simulation, 128, 111).input).toEqual({});

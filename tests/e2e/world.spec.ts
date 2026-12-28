@@ -200,7 +200,7 @@ test('build, rotate, refuse, inspect and demolish, also while paused', async ({ 
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
 
   const status = page.getByRole('status');
-  await page.getByRole('button', { name: 'Furnace' }).click();
+  await page.getByRole('button', { name: /^3 ?Furnace/ }).click();
   await page.mouse.move(700, 400);
   await page.keyboard.press('r');
   await page.mouse.click(700, 400);
@@ -208,7 +208,7 @@ test('build, rotate, refuse, inspect and demolish, also while paused', async ({ 
 
   await page.getByRole('button', { name: 'Extractor' }).click();
   await page.mouse.move(400, 300);
-  await expect(status).toContainText('iron ore, the light grey squares');
+  await expect(status).toContainText('such as iron ore, the light grey squares');
 
   await page.keyboard.press('Escape');
   await page.mouse.click(700, 400);

@@ -1,5 +1,5 @@
-import type { BuildingType, Rotation } from '../shared/building';
-import { ITEM_IDS, type ItemCounts, type ItemId } from '../shared/items';
+import type { BuildingType, MachineType, Rotation } from '../shared/building';
+import type { ItemCounts, ItemId } from '../shared/items';
 
 // The state is plain JSON-serializable data. Its shape is documented in docs/SIMULATION.md.
 // Changing it requires a new save version once saves are stored (Milestone 4).
@@ -12,7 +12,7 @@ interface Base<T extends BuildingType> {
   rotation: Rotation;
 }
 
-export interface MachineState extends Base<'extractor' | 'furnace'> {
+export interface MachineState extends Base<MachineType> {
   /** The player's switch. */
   enabled: boolean;
   recipeId: string | null;
@@ -41,6 +41,32 @@ export interface ConveyorState extends Base<'conveyor'> {
   nextInput: Side;
 }
 
+export interface SplitterState extends Base<'splitter'> {
+  item: ItemId | null;
+  /** The output whose turn it is: 0 front, 1 left, 2 right. */
+  nextOutput: Side;
+}
+
+export interface JunctionState extends Base<'junction'> {
+  /** What crosses from west to east or back, and from north to south or back. */
+  lanes: [JunctionLane, JunctionLane];
+}
+/** `direction` is where the item is going. */
+export type JunctionLane = { item: ItemId; direction: Rotation } | null;
+
+export interface StorageState extends Base<'storage'> {
+  /** Oldest first. */
+  items: ItemId[];
+}
+
+export interface GeneratorState extends Base<'generator'> {
+  fuel: ItemCounts;
+  /** What is left of the fuel being burnt, in joules. */
+  energy: number;
+}
+
+export type PoleState = Base<'power_pole'>;
+
 export interface EngineState extends Base<'engine'> {
   /** Index into the stages; equal to their number once all are complete. */
   stage: number;
@@ -50,18 +76,29 @@ export interface EngineState extends Base<'engine'> {
   totals: ItemCounts;
 }
 
-export type BuildingState = MachineState | ConveyorState | EngineState;
+export interface CoreState extends Base<'core'> {
+  stock: ItemCounts;
+}
+
+export type BuildingState =
+  | MachineState
+  | ConveyorState
+  | SplitterState
+  | JunctionState
+  | StorageState
+  | GeneratorState
+  | PoleState
+  | EngineState
+  | CoreState;
 
 /** Lifetime counts. Every item that ever existed can be accounted for with them. */
 export interface Statistics {
   extracted: ItemCounts;
   crafted: ItemCounts;
-  /** Used up by completed crafts. */
+  /** Used up by completed crafts, or burnt. */
   consumed: ItemCounts;
   /** Taken by the Engine. */
   delivered: ItemCounts;
-  /** Lost with demolished buildings. */
-  voided: ItemCounts;
 }
 
 export interface State {
@@ -72,21 +109,4 @@ export interface State {
   /** In ascending ID order. */
   buildings: BuildingState[];
   statistics: Statistics;
-}
-
-export function addItems(counts: ItemCounts, item: ItemId, amount: number): void {
-  counts[item] = (counts[item] ?? 0) + amount;
-}
-
-/**
- * The kinds present and how many of each, always in the same order. Never use `Object.entries` for
- * this: key order depends on history and changes when a save is loaded.
- */
-export function itemEntries(counts: Readonly<ItemCounts>): [ItemId, number][] {
-  const entries: [ItemId, number][] = [];
-  for (const item of ITEM_IDS) {
-    const count = counts[item];
-    if (count) entries.push([item, count]);
-  }
-  return entries;
 }

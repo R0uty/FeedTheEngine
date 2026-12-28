@@ -1,7 +1,7 @@
 import { ENGINE_STAGES } from '../data/engine';
 import type { EngineProgress } from '../shared/hud';
-import type { ItemId } from '../shared/items';
-import { addItems, itemEntries, type EngineState, type Statistics } from './state';
+import { addItems, itemEntries, type ItemId } from '../shared/items';
+import type { EngineState, Statistics } from './state';
 
 /**
  * How many more of an item the Engine takes. After the last stage it takes any number of

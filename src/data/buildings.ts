@@ -1,19 +1,35 @@
 import { z } from 'zod';
 import { BUILDING_TYPES, type BuildingType } from '../shared/building';
+import { ITEM_IDS, type ItemCounts } from '../shared/items';
 
 const row = z.number().int().nonnegative();
+const itemCounts = z.partialRecord(z.enum(ITEM_IDS), z.number().int().positive());
 
 const buildingSchema = z.strictObject({
   name: z.string().min(1),
   description: z.string().min(1),
+  category: z.enum(['logistics', 'production', 'power', 'landmark']),
   /** Side length of the square footprint, in tiles. */
   size: z.number().int().positive(),
   placement: z.enum(['ground', 'deposit']),
   /** Rows of the west (input) and east (output) sides that have a port, at rotation 0. */
   ports: z.strictObject({ inputs: z.array(row), output: row.nullable() }),
+  /** Paid from the Core, and refunded in full. */
+  cost: itemCounts,
+  /** For machines, which craft by a recipe. */
+  machine: z
+    .strictObject({
+      /** What decides the recipe. */
+      recipeFrom: z.enum(['deposit', 'first_item', 'player']),
+      /** Drawn while crafting. */
+      powerKW: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 
 export type BuildingDefinition = z.infer<typeof buildingSchema>;
+
+const NO_PORTS = { inputs: [], output: null };
 
 /** Canonical values: docs/GAME_DESIGN.md and docs/SIMULATION.md. */
 export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
@@ -22,29 +38,123 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
     conveyor: {
       name: 'Conveyor',
       description: 'Carries items one way.',
+      category: 'logistics',
       size: 1,
       placement: 'ground',
-      ports: { inputs: [], output: null },
+      ports: NO_PORTS,
+      cost: { iron_plate: 1 },
+    },
+    splitter: {
+      name: 'Splitter',
+      description: 'Shares what comes from behind between the front, left and right.',
+      category: 'logistics',
+      size: 1,
+      placement: 'ground',
+      ports: NO_PORTS,
+      cost: { iron_plate: 5 },
+    },
+    junction: {
+      name: 'Junction',
+      description: 'Lets two conveyors cross without mixing.',
+      category: 'logistics',
+      size: 1,
+      placement: 'ground',
+      ports: NO_PORTS,
+      cost: { iron_plate: 5 },
+    },
+    storage: {
+      name: 'Storage',
+      description: 'A buffer for 200 items. First in, first out.',
+      category: 'logistics',
+      size: 2,
+      placement: 'ground',
+      ports: { inputs: [0], output: 0 },
+      cost: { iron_plate: 20 },
     },
     extractor: {
       name: 'Extractor',
       description: 'Drills the deposit below it. All four tiles must cover the same resource.',
+      category: 'production',
       size: 2,
       placement: 'deposit',
       ports: { inputs: [], output: 0 },
+      cost: { iron_plate: 10, stone: 5 },
+      machine: { recipeFrom: 'deposit', powerKW: 0 },
     },
     furnace: {
       name: 'Furnace',
       description: 'Smelts ore into plates.',
+      category: 'production',
       size: 2,
       placement: 'ground',
       ports: { inputs: [0], output: 0 },
+      cost: { stone: 10 },
+      machine: { recipeFrom: 'first_item', powerKW: 0 },
+    },
+    assembler: {
+      name: 'Assembler',
+      description: 'Builds parts from plates. Needs power and a recipe.',
+      category: 'production',
+      size: 3,
+      placement: 'ground',
+      ports: { inputs: [0, 2], output: 1 },
+      cost: { iron_plate: 20, copper_plate: 10 },
+      machine: { recipeFrom: 'player', powerKW: 150 },
+    },
+    arc_furnace: {
+      name: 'Arc Furnace',
+      description: 'Forges steel from iron plates and coal. Needs power.',
+      category: 'production',
+      size: 3,
+      placement: 'ground',
+      ports: { inputs: [0, 2], output: 1 },
+      cost: { stone: 20, cog: 10, relay: 10 },
+      machine: { recipeFrom: 'first_item', powerKW: 300 },
+    },
+    generator: {
+      name: 'Generator',
+      description: 'Burns coal for up to 900 kW, only as much as is used.',
+      category: 'power',
+      size: 2,
+      placement: 'ground',
+      ports: { inputs: [0], output: null },
+      cost: { iron_plate: 20, copper_plate: 10 },
+    },
+    power_pole: {
+      name: 'Power Pole',
+      description:
+        'Links to poles up to 7 tiles away. Serves all that touches the 5 x 5 around it.',
+      category: 'power',
+      size: 1,
+      placement: 'ground',
+      ports: NO_PORTS,
+      cost: { iron_plate: 1, copper_plate: 1 },
     },
     engine: {
       name: 'The Engine',
       description: 'It takes items from conveyors on every side. Nobody knows what it is for.',
+      category: 'landmark',
       size: 8,
       placement: 'ground',
-      ports: { inputs: [], output: null },
+      ports: NO_PORTS,
+      cost: {},
+    },
+    core: {
+      name: 'The Core',
+      description: 'All construction is paid from here. Conveyors can bring it anything.',
+      category: 'landmark',
+      size: 4,
+      placement: 'ground',
+      ports: NO_PORTS,
+      cost: {},
     },
   });
+
+/** What the Core holds in a new game. */
+export const STARTING_STOCK: Readonly<ItemCounts> = { iron_plate: 100, stone: 50 };
+export const STORAGE_CAPACITY = 200;
+export const GENERATOR_KW = 900;
+/** Along each axis, in tiles. */
+export const POLE_RANGE = 7;
+/** A pole serves what touches the tiles up to this far away: 2 makes 5 x 5. */
+export const POLE_REACH = 2;

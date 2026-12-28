@@ -1,14 +1,22 @@
+import { STORAGE_CAPACITY } from '../data/buildings';
+import { isMachineType, type Rotation, type Tile } from '../shared/building';
+import { addItems, itemEntries, type ItemId } from '../shared/items';
 import { ahead, inputPorts, outputPort } from '../world/ports';
-import { feedEngine } from './engine';
-import { acceptItem } from './machines';
-import {
-  itemEntries,
-  type BuildingState,
-  type ConveyorState,
-  type EngineState,
-  type MachineState,
-  type Side,
-  type Statistics,
+import { engineRoomFor, feedEngine } from './engine';
+import { acceptItem, usesItem } from './machines';
+import { acceptFuel, burns } from './power';
+import type {
+  BuildingState,
+  ConveyorState,
+  CoreState,
+  EngineState,
+  GeneratorState,
+  JunctionState,
+  MachineState,
+  Side,
+  SplitterState,
+  Statistics,
+  StorageState,
 } from './state';
 
 // Belt rules and constants: docs/SIMULATION.md.
@@ -16,145 +24,300 @@ export const TILE_LENGTH = 256;
 const SPACING = 64;
 const SPEED = 16;
 
-type Receiver = MachineState | EngineState;
+type Receiver = MachineState | StorageState | GeneratorState | EngineState | CoreState;
 
-export interface BeltNode {
+/** Where an item can go next. */
+type Target =
+  | { readonly kind: 'belt'; readonly node: BeltNode; readonly side: Side }
+  | { readonly kind: 'buffer'; readonly buffer: Buffer }
+  | { readonly kind: 'receiver'; readonly receiver: Receiver };
+
+/** Something that can hand over an item. */
+interface Source {
+  /** The item it could hand over now. */
+  ready(): ItemId | null;
+}
+
+export interface BeltNode extends Source {
   readonly belt: ConveyorState;
-  next: BeltNode | null;
-  /** The side of `next` this belt feeds. */
-  side: Side;
-  receiver: Receiver | null;
+  out: Target | null;
   /** What feeds the rear, left and right. */
-  readonly feeders: [Feeder, Feeder, Feeder];
+  readonly feeders: [Source | null, Source | null, Source | null];
   /** How far each item moved in the last tick, in the order of `belt.items`. For smooth drawing. */
   readonly moved: number[];
-  processedAt: number;
 }
 
-interface MachineOutput {
-  readonly machine: MachineState;
-  readonly into: BeltNode;
-  readonly side: Side;
+/** Holds one item: a splitter, or one direction through a junction. */
+interface Buffer extends Source {
+  readonly outs: (Target | null)[];
+  /** The output whose turn it is. */
+  turn: number;
+  isFree(): boolean;
+  put(item: ItemId): void;
+  clear(): void;
 }
 
-type Feeder = BeltNode | MachineOutput | null;
+/** The output of a machine or storage. */
+interface Outlet extends Source {
+  readonly into: Target;
+  remove(): void;
+}
 
-/** How belts and machines connect. Derived from the state whenever a building changes. */
+/** How everything that moves items connects. Derived from the state whenever a building changes. */
 export class LogisticsNetwork {
-  readonly #nodes = new Map<number, BeltNode>();
-  /** Where processing starts: the last belt of each line, and one belt of each loop. */
-  readonly #starts: BeltNode[] = [];
-  #pass = 0;
+  readonly #belts = new Map<number, BeltNode>();
+  /** Each belt after the one it feeds. */
+  readonly #beltOrder: BeltNode[] = [];
+  readonly #splitters = new Map<number, Buffer>();
+  /** For each junction, one buffer per direction of travel. */
+  readonly #junctions = new Map<number, Buffer[]>();
+  /** Each buffer after those it feeds. */
+  readonly #bufferOrder: Buffer[] = [];
+  readonly #outlets: Outlet[] = [];
 
   constructor(
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
   ) {
-    for (const belt of buildings) {
-      if (belt.type !== 'conveyor') continue;
-      this.#nodes.set(belt.id, {
-        belt,
-        next: null,
-        side: 0,
-        receiver: null,
-        feeders: [null, null, null],
-        moved: belt.items.map(() => 0),
-        processedAt: 0,
-      });
-    }
-
-    for (const node of this.#nodes.values()) {
-      const { rotation } = node.belt;
-      const tile = ahead(node.belt, rotation);
-      const target = buildingAt(tile.x, tile.y);
-      if (target?.type === 'conveyor') {
-        const side = sideEntered(target, rotation);
-        const next = this.#nodes.get(target.id);
-        if (side === null || !next) continue;
-        node.next = next;
-        node.side = side;
-        next.feeders[side] = node;
-      } else if (target?.type === 'engine') {
-        node.receiver = target;
-      } else if (target) {
-        const { x, y } = node.belt;
-        const meetsPort = inputPorts(target).some(
-          (port) => port.x === x && port.y === y && port.direction === rotation,
-        );
-        if (meetsPort) node.receiver = target;
+    for (const building of buildings) {
+      if (building.type === 'conveyor') this.#belts.set(building.id, beltNode(building));
+      else if (building.type === 'splitter') this.#splitters.set(building.id, splitter(building));
+      else if (building.type === 'junction') {
+        const directions = ([0, 1, 2, 3] as const).map((d) => junctionLane(building, d));
+        this.#junctions.set(building.id, directions);
       }
     }
 
-    for (const machine of buildings) {
-      if (machine.type !== 'extractor' && machine.type !== 'furnace') continue;
-      const port = outputPort(machine);
-      if (!port) continue;
-      const target = buildingAt(port.x, port.y);
-      if (target?.type !== 'conveyor') continue;
-      const side = sideEntered(target, port.direction);
-      const into = this.#nodes.get(target.id);
-      if (side !== null && into) into.feeders[side] = { machine, into, side };
+    /** What an item meets that leaves a tile in a direction. */
+    const targetFrom = (tile: Tile, direction: Rotation, source: Source): Target | null => {
+      const { x, y } = ahead(tile, direction);
+      const building = buildingAt(x, y);
+      if (!building) return null;
+      switch (building.type) {
+        case 'power_pole':
+          return null;
+        case 'conveyor': {
+          const node = this.#belts.get(building.id);
+          const side = sideEntered(building, direction);
+          if (!node || side === null) return null;
+          node.feeders[side] = source;
+          return { kind: 'belt', node, side };
+        }
+        case 'splitter': {
+          const buffer = this.#splitters.get(building.id);
+          return buffer && building.rotation === direction ? { kind: 'buffer', buffer } : null;
+        }
+        case 'junction': {
+          const buffer = this.#junctions.get(building.id)?.[direction];
+          return buffer ? { kind: 'buffer', buffer } : null;
+        }
+        case 'engine':
+        case 'core':
+          return { kind: 'receiver', receiver: building };
+        default: {
+          const meetsPort = inputPorts(building).some(
+            (port) => port.x === tile.x && port.y === tile.y && port.direction === direction,
+          );
+          return meetsPort ? { kind: 'receiver', receiver: building } : null;
+        }
+      }
+    };
+
+    for (const building of buildings) {
+      if (building.type === 'conveyor') {
+        const node = this.#belts.get(building.id);
+        if (node) node.out = targetFrom(building, building.rotation, node);
+      } else if (building.type === 'splitter') {
+        const buffer = this.#splitters.get(building.id);
+        for (const turn of [0, 3, 1])
+          buffer?.outs.push(
+            targetFrom(building, ((building.rotation + turn) % 4) as Rotation, buffer),
+          );
+      } else if (building.type === 'junction') {
+        this.#junctions.get(building.id)?.forEach((buffer, direction) => {
+          buffer.outs.push(targetFrom(building, direction as Rotation, buffer));
+        });
+      } else {
+        const port = outputPort(building);
+        const outlet = port && outletOf(building);
+        if (!outlet) continue;
+        const back = ahead(port, ((port.direction + 2) % 4) as Rotation);
+        const into = targetFrom(back, port.direction, outlet);
+        // Machines side by side do not hand items to each other.
+        if (into && into.kind !== 'receiver') this.#outlets.push({ ...outlet, into });
+      }
     }
 
-    this.#findStarts();
+    this.#sortBelts();
+    this.#sortBuffers();
   }
 
-  node(id: number): BeltNode | undefined {
-    return this.#nodes.get(id);
+  belt(id: number): BeltNode | undefined {
+    return this.#belts.get(id);
   }
 
-  /** Moves everything by one tick, downstream first, so that a full line moves as one. */
+  /** The buffers of a splitter or junction. */
+  buffers(id: number): readonly Buffer[] {
+    const buffer = this.#splitters.get(id);
+    return buffer ? [buffer] : (this.#junctions.get(id) ?? []);
+  }
+
+  /**
+   * One tick. First all belts move, downstream first, so that a full line moves as one. Then items
+   * are handed over. As nothing moves any more, it is certain who is ready, and merges are fair.
+   */
   step(statistics: Statistics): void {
-    this.#pass += 1;
-    const stack: NonNullable<Feeder>[] = [];
-    for (const start of this.#starts) {
-      stack.push(start);
-      for (let node = stack.pop(); node; node = stack.pop()) {
-        if ('machine' in node) {
-          unload(node);
-          continue;
-        }
-        if (node.processedAt === this.#pass) continue;
-        node.processedAt = this.#pass;
-        moveBelt(node, statistics);
-        // Pushed in reverse: the side whose turn it is must come off the stack first.
-        for (let i = 2; i >= 0; i--) {
-          const feeder = node.feeders[((node.belt.nextInput + i) % 3) as Side];
-          if (feeder) stack.push(feeder);
-        }
+    for (const node of this.#beltOrder) moveBelt(node);
+
+    // Buffers first: they make room for the conveyors behind them.
+    for (const buffer of this.#bufferOrder) {
+      const item = buffer.ready();
+      if (item === null) continue;
+      for (let i = 0; i < buffer.outs.length; i++) {
+        const turn = (buffer.turn + i) % buffer.outs.length;
+        const out = buffer.outs[turn];
+        if (!out || !handOver(out, item, 0, statistics)) continue;
+        buffer.clear();
+        buffer.turn = (turn + 1) % buffer.outs.length;
+        break;
       }
+    }
+    for (const node of this.#beltOrder) {
+      const item = node.ready();
+      if (item === null || !node.out) continue;
+      if (!handOver(node.out, item, node.moved[0] ?? 0, statistics)) continue;
+      node.belt.items.shift();
+      node.moved.shift();
+    }
+    for (const outlet of this.#outlets) {
+      const item = outlet.ready();
+      if (item !== null && handOver(outlet.into, item, 0, statistics)) outlet.remove();
     }
   }
 
-  #findStarts(): void {
+  #sortBelts(): void {
+    const upstream = new Map<BeltNode, BeltNode[]>();
+    for (const node of this.#belts.values()) {
+      if (node.out?.kind !== 'belt') continue;
+      const list = upstream.get(node.out.node) ?? [];
+      list.push(node);
+      upstream.set(node.out.node, list);
+    }
     const reached = new Set<BeltNode>();
     const reachFrom = (start: BeltNode) => {
-      this.#starts.push(start);
       const stack = [start];
       for (let node = stack.pop(); node; node = stack.pop()) {
         if (reached.has(node)) continue;
         reached.add(node);
-        for (const feeder of node.feeders) if (feeder && 'belt' in feeder) stack.push(feeder);
+        this.#beltOrder.push(node);
+        stack.push(...(upstream.get(node) ?? []));
       }
     };
 
-    for (const node of this.#nodes.values()) if (!node.next) reachFrom(node);
+    for (const node of this.#belts.values()) if (node.out?.kind !== 'belt') reachFrom(node);
     // What is left runs into a loop. Start each loop at its lowest ID.
-    for (const node of this.#nodes.values()) {
+    for (const node of this.#belts.values()) {
       if (reached.has(node)) continue;
       const seen = new Set<BeltNode>();
       let inLoop = node;
       while (!seen.has(inLoop)) {
         seen.add(inLoop);
-        inLoop = inLoop.next ?? inLoop;
+        inLoop = following(inLoop) ?? inLoop;
       }
       let lowest = inLoop;
-      for (let n = inLoop.next; n && n !== inLoop; n = n.next) {
+      for (let n = following(inLoop); n && n !== inLoop; n = following(n)) {
         if (n.belt.id < lowest.belt.id) lowest = n;
       }
       reachFrom(lowest);
     }
   }
+
+  #sortBuffers(): void {
+    const reached = new Set<Buffer>();
+    const all = [...this.#splitters.entries(), ...this.#junctions.entries()]
+      .sort(([a], [b]) => a - b)
+      .flatMap(([, buffers]) => buffers);
+    for (const start of all) {
+      // Depth first without recursion: a buffer is listed once everything it feeds has been.
+      const stack: { buffer: Buffer; next: number }[] = [];
+      const enter = (buffer: Buffer) => {
+        if (reached.has(buffer)) return;
+        reached.add(buffer);
+        stack.push({ buffer, next: 0 });
+      };
+      enter(start);
+      for (let top = stack.at(-1); top; top = stack.at(-1)) {
+        const out = top.buffer.outs[top.next++];
+        if (out?.kind === 'buffer') enter(out.buffer);
+        else if (top.next > top.buffer.outs.length) {
+          this.#bufferOrder.push(top.buffer);
+          stack.pop();
+        }
+      }
+    }
+  }
+}
+
+const following = (node: BeltNode) => (node.out?.kind === 'belt' ? node.out.node : null);
+
+function beltNode(belt: ConveyorState): BeltNode {
+  return {
+    belt,
+    out: null,
+    feeders: [null, null, null],
+    moved: belt.items.map(() => 0),
+    ready() {
+      const [front] = belt.items;
+      return front?.pos === TILE_LENGTH ? front.item : null;
+    },
+  };
+}
+
+function splitter(state: SplitterState): Buffer {
+  return {
+    outs: [],
+    get turn() {
+      return state.nextOutput;
+    },
+    set turn(turn) {
+      state.nextOutput = turn as Side;
+    },
+    ready: () => state.item,
+    isFree: () => state.item === null,
+    put: (item) => (state.item = item),
+    clear: () => (state.item = null),
+  };
+}
+
+function junctionLane(state: JunctionState, direction: Rotation): Buffer {
+  const lane = (direction % 2) as 0 | 1;
+  return {
+    outs: [],
+    turn: 0,
+    ready() {
+      const held = state.lanes[lane];
+      return held?.direction === direction ? held.item : null;
+    },
+    isFree: () => state.lanes[lane] === null,
+    put: (item) => (state.lanes[lane] = { item, direction }),
+    clear: () => (state.lanes[lane] = null),
+  };
+}
+
+function outletOf(building: BuildingState): Omit<Outlet, 'into'> | null {
+  if (building.type === 'storage') {
+    return { ready: () => building.items[0] ?? null, remove: () => void building.items.shift() };
+  }
+  if (!isMachineType(building.type)) return null;
+  const machine = building as MachineState;
+  const ready = () => itemEntries(machine.output)[0]?.[0] ?? null;
+  return {
+    ready,
+    remove() {
+      const item = ready();
+      if (item) addItems(machine.output, item, -1);
+    },
+  };
 }
 
 /** The side by which items moving in a direction enter a conveyor, or `null` if head-on. */
@@ -170,49 +333,72 @@ function hasRoomAtEntry({ belt }: BeltNode): boolean {
   return !last || last.pos >= SPACING;
 }
 
-function moveBelt(node: BeltNode, statistics: Statistics): void {
-  const { belt, next, moved } = node;
-  const { items } = belt;
-  const lastAhead = next?.belt.items.at(-1);
+function moveBelt(node: BeltNode): void {
+  const { belt, moved } = node;
+  const lastAhead = following(node)?.belt.items.at(-1);
   let limit = lastAhead
     ? Math.min(TILE_LENGTH, lastAhead.pos + TILE_LENGTH - SPACING)
     : TILE_LENGTH;
-  items.forEach((item, i) => {
+  belt.items.forEach((item, i) => {
     // Never backwards, even if a merge has just put an item close ahead.
     const pos = Math.max(item.pos, Math.min(item.pos + SPEED, limit));
     moved[i] = pos - item.pos;
     item.pos = pos;
     limit = pos - SPACING;
   });
-
-  const front = items[0];
-  if (front?.pos !== TILE_LENGTH) return;
-  if (next) {
-    if (!hasRoomAtEntry(next)) return;
-    front.pos = 0;
-    front.from = node.side;
-    next.belt.items.push(front);
-    next.moved.push(moved[0] ?? 0);
-    next.belt.nextInput = ((node.side + 1) % 3) as Side;
-  } else {
-    const { receiver } = node;
-    if (!receiver) return;
-    const taken =
-      receiver.type === 'engine'
-        ? feedEngine(receiver, front.item, statistics)
-        : acceptItem(receiver, front.item);
-    if (!taken) return;
-  }
-  items.shift();
-  moved.shift();
 }
 
-function unload({ machine, into, side }: MachineOutput): void {
-  const [ready] = itemEntries(machine.output);
-  if (!ready || !hasRoomAtEntry(into)) return;
-  const [item, count] = ready;
-  machine.output[item] = count - 1;
-  into.belt.items.push({ item, pos: 0, from: side });
-  into.moved.push(0);
-  into.belt.nextInput = ((side + 1) % 3) as Side;
+/** Tries to hand an item to a target. `moved` is how far it moved in this tick. */
+function handOver(target: Target, item: ItemId, moved: number, statistics: Statistics): boolean {
+  if (target.kind === 'receiver') return receive(target.receiver, item, statistics);
+  if (target.kind === 'buffer') {
+    if (!target.buffer.isFree()) return false;
+    target.buffer.put(item);
+    return true;
+  }
+  const { node, side } = target;
+  if (!hasRoomAtEntry(node)) return false;
+  // Whoever's turn comes earlier goes first, if ready.
+  for (let i = node.belt.nextInput; i !== side; i = ((i + 1) % 3) as Side) {
+    if (node.feeders[i]?.ready()) return false;
+  }
+  node.belt.items.push({ item, pos: 0, from: side });
+  node.moved.push(moved);
+  node.belt.nextInput = ((side + 1) % 3) as Side;
+  return true;
+}
+
+function receive(receiver: Receiver, item: ItemId, statistics: Statistics): boolean {
+  switch (receiver.type) {
+    case 'engine':
+      return feedEngine(receiver, item, statistics);
+    case 'core':
+      addItems(receiver.stock, item, 1);
+      return true;
+    case 'storage':
+      if (receiver.items.length >= STORAGE_CAPACITY) return false;
+      receiver.items.push(item);
+      return true;
+    case 'generator':
+      return acceptFuel(receiver, item);
+    default:
+      return acceptItem(receiver, item);
+  }
+}
+
+/** Whether a target takes the item, now or later. */
+export function wants(target: Target, item: ItemId): boolean {
+  if (target.kind !== 'receiver') return true;
+  const { receiver } = target;
+  switch (receiver.type) {
+    case 'engine':
+      return engineRoomFor(receiver, item) > 0;
+    case 'core':
+    case 'storage':
+      return true;
+    case 'generator':
+      return burns(item);
+    default:
+      return usesItem(receiver, item);
+  }
 }

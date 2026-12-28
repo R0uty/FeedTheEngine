@@ -62,14 +62,15 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 | The Core | 4 x 4 | none | pre-placed | M3 |
 | The Engine | 8 x 8 | none | pre-placed | M2 |
 
-- **Extractor:** one building for all basic deposits. All four tiles must cover the same resource, which decides what it extracts. In Milestone 2 only iron has a recipe, and other deposits are refused.
+- **Extractor:** one building for all basic deposits. All four tiles must cover the same resource, which decides what it extracts.
 - **Storage:** holds 200 items of any type, first in, first out. It is a buffer and does not supply construction.
 - **Generator:** one coal holds 3,600 kJ, so full load burns 15 coal per minute. One coal extractor supports two generators.
-- **Power Pole:** connects to poles up to 7 tiles away and serves buildings touching the 5 x 5 area around it.
+- **Power Pole:** connects to poles up to 7 tiles away along each axis and serves buildings touching the 5 x 5 area around it. All poles that could serve the same building are therefore connected, so a building never belongs to two networks.
+- **Conveyor, splitter and junction** can replace each other in place. The Core pays the difference.
 
 ## Construction and the Core
 
-Building is free in Milestone 2. Costs begin in Milestone 3 with **the Core**, the manufactorum's surviving heart.
+Everything is built from **the Core**, the manufactorum's surviving heart. It stands beside the Engine, on the side of the ore that the first stage needs.
 
 - Building spends items from the Core. Belts can deliver any item to it. It has no output and no capacity limit.
 - Demolishing refunds the full cost to the Core, plus any contents.
@@ -80,7 +81,7 @@ Building is free in Milestone 2. Costs begin in Milestone 3 with **the Core**, t
 
 ## The Engine
 
-The Engine stands in the centre of the map and is fed by belts from any side. It cannot be demolished. The game opens on a view of both the Engine and the ore its first stage needs. It accepts items the current stage still needs and refuses others, which creates backpressure. After the last available stage it accepts any item from earlier stages and keeps a lifetime total, so the factory never stalls.
+The Engine stands in the centre of the map and is fed by belts from any side. It cannot be demolished. The game opens on a view of the Engine, the Core and the ore the first stage needs. It accepts items the current stage still needs and refuses others, which creates backpressure. After the last available stage it accepts any item from earlier stages and keeps a lifetime total, so the factory never stalls.
 
 | Stage | Demand | From |
 |---|---|---|
@@ -117,7 +118,7 @@ It should look like a professional desktop strategy game: dense, compact and qui
 - **Side, only when something is selected:** inspector with contents, recipe, power and the reason it is stopped
 - **Engine progress:** a compact line that expands on click
 
-**Drawing conveyors.** A drag draws a line with at most one corner, along the longer side first; R flips the bend. Starting on a conveyor turns it, which continues a line around a corner. Ending on one joins it without turning it. Crossing one is refused until Junctions exist. A line is built completely or not at all.
+**Drawing conveyors.** A drag draws a line with at most one corner, along the longer side first; R flips the bend. Starting on a conveyor turns it, which continues a line around a corner. Ending on one joins it without turning it. Crossing one at a right angle builds a junction there; a line passes straight through a junction that exists. A line may also start behind or end before a splitter or junction. Any other overlap is refused. A line is built completely or not at all.
 
 Avoid oversized cards, mobile-style buttons, large rounded panels, permanent quest panels and unnecessary popups.
 
@@ -125,7 +126,7 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 |---|---|
 | WASD / arrows, middle-drag | Move the camera |
 | Wheel | Zoom towards the pointer |
-| 1 to 9 | Choose a building |
+| 1 to 9, 0 | Choose a building |
 | R / Shift+R | Rotate, or flip the bend while drawing |
 | Left click / drag | Place or select / draw a belt line |
 | Right click, Esc | Step back: stop the drag, put the tool away, clear the selection |

@@ -145,8 +145,9 @@ export class WorldInput {
     }
     if (event.repeat) return;
 
-    const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
-    const building = digit && BUILDABLE_TYPES[Number(digit) - 1];
+    const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
+    // 0 comes after 9, as on the keyboard.
+    const building = digit && BUILDABLE_TYPES[(Number(digit) + 9) % 10];
     if (building) this.#tools.chooseBuilding(building);
     else if (event.code === 'KeyR') this.#tools.rotate(event.shiftKey ? -1 : 1);
     else if (event.code === 'KeyX') this.#tools.toggleDemolish();

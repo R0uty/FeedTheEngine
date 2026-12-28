@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { BUILDINGS } from '../data/buildings';
+import { ENGINE_STAGES } from '../data/engine';
 import { DEPOSIT_RESOURCES, type DepositResource } from '../data/resources';
 import { BUILDING_TYPES, type BuildingType } from '../shared/building';
 import { TILE_SIZE } from '../shared/grid';
@@ -167,6 +168,90 @@ const BUILDING_BODIES: Record<BuildingType, Draw> = {
     ctx.arc(T, T * 1.3, T * 0.45, Math.PI, 0);
     ctx.fill();
   },
+  splitter: (ctx) => {
+    ctx.fillStyle = COLORS.bronze;
+    ctx.fillRect(2, 2, T - 4, T - 4);
+    ctx.fillStyle = COLORS.iron;
+    ctx.fillRect(8, 8, T - 16, T - 16);
+    // One way in, three ways out.
+    ctx.fillStyle = COLORS.bone;
+    triangle(ctx, [44, 22, 56, 32, 44, 42]);
+    triangle(ctx, [22, 20, 32, 8, 42, 20]);
+    triangle(ctx, [22, 44, 32, 56, 42, 44]);
+    ctx.fillRect(8, 29, 36, 6);
+    ctx.fillRect(29, 18, 6, 28);
+  },
+  junction: (ctx) => {
+    ctx.fillStyle = COLORS.bronze;
+    ctx.fillRect(2, 2, T - 4, T - 4);
+    ctx.fillStyle = COLORS.iron;
+    ctx.fillRect(2, 18, T - 4, 28);
+    ctx.fillRect(18, 2, 28, T - 4);
+    // The way across runs over the other.
+    ctx.fillStyle = COLORS.bronze;
+    ctx.fillRect(14, 16, 36, 4);
+    ctx.fillRect(14, 44, 36, 4);
+  },
+  storage: (ctx) => {
+    machineBody(ctx);
+    ctx.strokeStyle = COLORS.iron;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(24, 24, T * 2 - 48, T * 2 - 48);
+    ctx.beginPath();
+    ctx.moveTo(24, 24);
+    ctx.lineTo(T * 2 - 24, T * 2 - 24);
+    ctx.moveTo(T * 2 - 24, 24);
+    ctx.lineTo(24, T * 2 - 24);
+    ctx.stroke();
+  },
+  assembler: (ctx) => {
+    machineBody(ctx, 3);
+    ctx.fillStyle = COLORS.iron;
+    wheel(ctx, T * 1.25, T * 1.3, 38);
+    wheel(ctx, T * 1.95, T * 1.85, 24);
+    ctx.fillStyle = COLORS.bronze;
+    disc(ctx, T * 1.25, T * 1.3, 10);
+  },
+  arc_furnace: (ctx) => {
+    machineBody(ctx, 3);
+    ctx.fillStyle = COLORS.iron;
+    ctx.fillRect(T * 0.6, T * 1.5, T * 1.8, T * 0.9);
+    // Three electrodes.
+    for (const x of [0.85, 1.4, 1.95]) ctx.fillRect(T * x, T * 0.5, T * 0.2, T * 0.85);
+  },
+  generator: (ctx) => {
+    machineBody(ctx);
+    ctx.fillStyle = COLORS.iron;
+    disc(ctx, T, T, 42);
+    ctx.fillStyle = COLORS.bronze;
+    disc(ctx, T, T, 32);
+    ctx.fillStyle = COLORS.iron;
+    triangle(ctx, [70, 34, 46, 70, 62, 70, 56, 96, 84, 58, 66, 58]);
+  },
+  power_pole: (ctx) => {
+    ctx.fillStyle = COLORS.iron;
+    disc(ctx, T / 2, T / 2, 20);
+    ctx.fillStyle = COLORS.bronze;
+    ctx.fillRect(10, 27, 44, 10);
+    ctx.fillRect(27, 10, 10, 44);
+    ctx.fillStyle = COLORS.bone;
+    disc(ctx, T / 2, T / 2, 6);
+  },
+  core: (ctx) => {
+    machineBody(ctx, 4);
+    ctx.fillStyle = COLORS.iron;
+    ctx.fillRect(28, 28, T * 4 - 56, T * 4 - 56);
+    ctx.fillStyle = COLORS.bronze;
+    ctx.save();
+    ctx.translate(T * 2, T * 2);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillRect(-58, -58, 116, 116);
+    ctx.fillStyle = COLORS.iron;
+    ctx.fillRect(-44, -44, 88, 88);
+    ctx.fillStyle = COLORS.bone;
+    ctx.fillRect(-12, -12, 24, 24);
+    ctx.restore();
+  },
   engine: (ctx) => {
     const side = T * 8;
     ctx.fillStyle = COLORS.iron;
@@ -209,6 +294,21 @@ const ACTIVE_OVERLAYS: Partial<Record<BuildingType, Draw>> = {
     ctx.arc(T, T * 1.3, T * 0.38, Math.PI, 0);
     ctx.fill();
   },
+  assembler: (ctx) => {
+    ctx.fillStyle = COLORS.bone;
+    wheel(ctx, T * 1.25, T * 1.3, 20);
+    disc(ctx, T * 1.95, T * 1.85, 10);
+  },
+  arc_furnace: (ctx) => {
+    ctx.fillStyle = COLORS.furnace;
+    ctx.fillRect(T * 0.7, T * 1.75, T * 1.6, T * 0.55);
+    ctx.fillStyle = COLORS.bone;
+    for (const x of [0.92, 1.47, 2.02]) ctx.fillRect(T * x, T * 1.35, 4, T * 0.4);
+  },
+  generator: (ctx) => {
+    ctx.fillStyle = COLORS.furnace;
+    triangle(ctx, [70, 34, 46, 70, 62, 70, 56, 96, 84, 58, 66, 58]);
+  },
   engine: (ctx) => {
     const middle = T * 4;
     const glow = ctx.createRadialGradient(middle, middle, 10, middle, middle, 96);
@@ -219,56 +319,115 @@ const ACTIVE_OVERLAYS: Partial<Record<BuildingType, Draw>> = {
     ctx.beginPath();
     ctx.arc(middle, middle, 96, 0, 7);
     ctx.fill();
-    ctx.fillStyle = COLORS.furnace;
-    for (let i = 0; i < 12; i++) {
-      ctx.save();
-      ctx.translate(middle, middle);
-      ctx.rotate((i * Math.PI) / 6);
-      ctx.fillRect(118, -5, 20, 10);
-      ctx.restore();
-    }
   },
 };
 
+const MARKS_PER_STAGE = 3;
+export const marksTexture = (stage: number) => `engine-marks-${stage}`;
+
+/** The lights around the Engine: more of them with every completed stage. */
+function drawMarks(ctx: CanvasRenderingContext2D, stage: number): void {
+  const all = ENGINE_STAGES.length * MARKS_PER_STAGE;
+  ctx.fillStyle = COLORS.furnace;
+  for (let i = 0; i < stage * MARKS_PER_STAGE; i++) {
+    ctx.save();
+    ctx.translate(T * 4, T * 4);
+    ctx.rotate((i * 2 * Math.PI) / all - Math.PI / 2);
+    ctx.fillRect(118, -6, 22, 12);
+    ctx.restore();
+  }
+}
+
 const ITEM_SIZE = 22;
-const ORE_COLORS: Record<Exclude<ItemId, 'iron_plate'>, string> = {
+type Lump = DepositResource;
+const ORE_COLORS: Record<Lump, string> = {
   iron_ore: '#8c8f98',
   copper_ore: COLORS.copper,
   coal: '#050506',
   stone: '#a39a88',
 };
 
-/** Ore is a rough lump, a plate a flat bar. */
-function drawItem(ctx: CanvasRenderingContext2D, item: ItemId): void {
-  ctx.strokeStyle = COLORS.iron;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  if (item === 'iron_plate') {
+const LUMP = [4, 8, 11, 2, 19, 7, 18, 16, 9, 20, 3, 15];
+
+/** Every kind has its own shape: lumps from the ground, bars, a wheel, a relay and a beam. */
+const ITEM_SHAPES: Record<Exclude<ItemId, Lump>, Draw> = {
+  iron_plate: (ctx) => {
     ctx.fillStyle = COLORS.bone;
-    ctx.rect(2, 6, 18, 10);
-  } else {
-    ctx.fillStyle = ORE_COLORS[item];
-    for (const [x, y] of [
-      [4, 8],
-      [11, 2],
-      [19, 7],
-      [18, 16],
-      [9, 20],
-      [3, 15],
-    ] as const)
-      ctx.lineTo(x, y);
-    ctx.closePath();
+    ctx.fillRect(2, 6, 18, 10);
+  },
+  copper_plate: (ctx) => {
+    ctx.fillStyle = COLORS.copper;
+    ctx.fillRect(2, 6, 18, 10);
+    ctx.fillStyle = COLORS.bone;
+    ctx.fillRect(2, 10, 18, 2);
+  },
+  cog: (ctx) => {
+    ctx.fillStyle = '#b08a55';
+    wheel(ctx, 11, 11, 7);
+    ctx.fillStyle = COLORS.iron;
+    disc(ctx, 11, 11, 3);
+  },
+  relay: (ctx) => {
+    ctx.fillStyle = COLORS.copper;
+    ctx.fillRect(4, 3, 14, 10);
+    ctx.fillStyle = COLORS.bone;
+    for (const x of [5, 10, 15]) ctx.fillRect(x, 13, 2, 7);
+  },
+  steel: (ctx) => {
+    ctx.fillStyle = '#aab4c0';
+    ctx.fillRect(3, 3, 16, 4);
+    ctx.fillRect(9, 7, 4, 8);
+    ctx.fillRect(3, 15, 16, 4);
+  },
+};
+
+const isLump = (item: ItemId): item is Lump =>
+  (DEPOSIT_RESOURCES as readonly string[]).includes(item);
+
+function drawItem(ctx: CanvasRenderingContext2D, item: ItemId): void {
+  if (!isLump(item)) {
+    ITEM_SHAPES[item](ctx);
+    return;
   }
-  ctx.fill();
+  ctx.fillStyle = ORE_COLORS[item];
+  triangle(ctx, LUMP);
+  ctx.closePath();
+  // Coal is as dark as the conveyor and needs a rim.
+  ctx.strokeStyle = item === 'coal' ? '#77716a' : COLORS.iron;
+  ctx.lineWidth = 2;
   ctx.stroke();
 }
 
-function machineBody(ctx: CanvasRenderingContext2D): void {
+function machineBody(ctx: CanvasRenderingContext2D, size = 2): void {
   ctx.fillStyle = COLORS.bronze;
-  ctx.fillRect(4, 4, T * 2 - 8, T * 2 - 8);
+  ctx.fillRect(4, 4, T * size - 8, T * size - 8);
   ctx.strokeStyle = COLORS.iron;
   ctx.lineWidth = 4;
-  ctx.strokeRect(6, 6, T * 2 - 12, T * 2 - 12);
+  ctx.strokeRect(6, 6, T * size - 12, T * size - 12);
+}
+
+function disc(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, 7);
+  ctx.fill();
+}
+
+/** A toothed wheel. */
+function wheel(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
+  disc(ctx, x, y, radius);
+  for (let i = 0; i < 8; i++) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((i * Math.PI) / 4);
+    ctx.fillRect(radius - 3, -radius / 6, radius * 0.35, radius / 3);
+    ctx.restore();
+  }
+}
+
+function triangle(ctx: CanvasRenderingContext2D, points: readonly number[]): void {
+  ctx.beginPath();
+  for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i] ?? 0, points[i + 1] ?? 0);
+  ctx.fill();
 }
 
 /** Port arrows for rotation 0: into the west side, out of the east side. */
@@ -305,6 +464,9 @@ export function createTextures(textures: Phaser.Textures.TextureManager): void {
   });
   for (const item of ITEM_IDS) {
     canvas(itemTexture(item), ITEM_SIZE, ITEM_SIZE, (ctx) => drawItem(ctx, item));
+  }
+  for (let stage = 0; stage <= ENGINE_STAGES.length; stage++) {
+    canvas(marksTexture(stage), T * 8, T * 8, (ctx) => drawMarks(ctx, stage));
   }
   for (const type of BUILDING_TYPES) {
     const pixels = BUILDINGS[type].size * T;

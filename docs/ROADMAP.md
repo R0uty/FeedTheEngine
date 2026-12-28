@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current: Milestone 2 built and tested (2026-12-28). Its fun gate is open: three people have to play it before Milestone 3 starts.**
+**Current: Milestone 3 built and tested (2026-12-28). The fun gate of Milestone 2 is still open; the owner started Milestone 3 regardless.**
 
 Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun. Meet each exit criterion in the running game before starting the next.
 
@@ -46,7 +46,7 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 **Fun gate:** the owner and at least two other people play it. Record in `DECISIONS.md` whether they wanted to keep building. If not, fix that before adding content.
 
-## Milestone 3: Industrialisation
+## Milestone 3: Industrialisation (built)
 
 - Remaining resources, recipes and buildings from `GAME_DESIGN.md`. Furnaces switch recipe when empty
 - The Core and construction costs
