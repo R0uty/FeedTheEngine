@@ -1,6 +1,7 @@
 node_modules
 dist
 archive
+.claude/worktrees
 package-lock.json
 test-results
 playwright-report
