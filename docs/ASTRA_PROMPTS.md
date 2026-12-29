@@ -10,6 +10,7 @@ All of these pictures but those of the Demon Gate were made and are in the game 
 | 4 | Ground of the ice planet, Rime | 3 |
 | 5 | Corrupted ground | 1 |
 | 6 | The Demon Gate. **Still to be made** | 2 |
+| 7 | Menu, panels and buttons | 6 |
 
 Warning signs, port arrows, smoke and sparks stay in code: they have to be simple and readable.
 
@@ -102,3 +103,18 @@ Then, for the lit one:
 > The same picture, unchanged in every outline. Now the inside of the shaft glows dark blood red with thin brighter cracks, brightest at the rim and black in the centre, and thin red seams glow in the ring. A faint red light falls on the horns and the ring. No fire, no orange.
 
 `npm run art:painted` takes them once `PAINTINGS` in `tools/art/paintedSprites.ts` has an entry `gate`, 6 tiles wide, with the measured bounds of the picture, and `paintedSprites()` makes its eight frames from both states. Until then the game shows the one drawn in code.
+
+## 7. Menu, panels and buttons
+
+Transparent background, seen straight from the front, perfectly level. Attach a screenshot of the menu, and ask for a preview of all parts together at the end. The three large buttons must have exactly the same outline, so the second and third are made from the first in the same conversation. `tools/art/painted.ts` cuts them at fixed places: if a new picture lies elsewhere, measure it again.
+
+> No skulls, faces, figures or symbols, no red, no shadow outside the object. The part: ...
+
+| File | Size | The part |
+|---|---|---|
+| `interface/button.png` | 1536 x 1024 | one wide button, 1440 x 180: a plate of black iron with a worn dark bronze edge, a forged cap with one rivet and a short spike at each end, and between the caps one plain, dark, even band with straight edges and no text |
+| `interface/button_hover.png` | 1536 x 1024 | the same, unchanged in every outline, with a thin line of furnace orange along the inside of the edge |
+| `interface/button_pressed.png` | 1536 x 1024 | the same as the first, unchanged in every outline, pushed in and darker, with a dim glow in the rivets |
+| `interface/button_small.png` | 1536 x 1024 | a simpler button, 1200 x 400, for 24 pixels of height: a bold bronze edge with cut corners, no spikes or rivets, plain dark middle |
+| `interface/panel.png` | 1024 x 1024 | a square frame up to 25 pixels from each side: four riveted corner pieces of at most 160 x 160, straight narrow rails that are the same all along, and an almost black, even plate inside |
+| `interface/title.png` | 1536 x 1024 | the words FEED THE ENGINE in one line, 1440 wide, heavy capital letters of worn bronze and black iron, with a faint orange glow in the cracks of ENGINE |

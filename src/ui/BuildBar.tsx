@@ -121,6 +121,7 @@ export function BuildBar({ tools }: { tools: ToolControls }) {
                   title={`${BUILDINGS[type].description} Costs ${describeCost(type)}.${
                     isBuildingOpen(type, progress) ? '' : ` ${opensWhen(buildingOpenedBy(type))}.`
                   }`}
+                  look={isBuildingOpen(type, progress) ? 'plate' : 'line'}
                   className={isBuildingOpen(type, progress) ? '' : 'border-dashed text-bone/50'}
                   aria-pressed={model.building === type}
                   onClick={() => tools.chooseBuilding(type)}

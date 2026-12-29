@@ -79,6 +79,7 @@ export function Manual({
   const entry = (target: ManualPage, name: string, key?: string, closed?: string | null) => (
     <li key={target}>
       <Button
+        look="line"
         className={`flex w-full gap-2 border-transparent text-left aria-[current=page]:border-bronze aria-[current=page]:bg-bronze/60 ${closed ? 'text-bone/50 aria-[current=page]:text-bone' : ''}`}
         aria-current={page === target ? 'page' : undefined}
         title={closed ?? undefined}

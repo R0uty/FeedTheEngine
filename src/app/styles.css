@@ -26,15 +26,50 @@ body {
 }
 
 /*
- * An iron plate in a bronze frame with a rivet in each corner. The frame reaches a little inwards over
- * the border, so what is inside needs some padding. Nothing that scrolls comes near it.
+ * Painted frames. The corners or ends keep their shape and what lies between is stretched. A frame
+ * reaches a little inwards over the border, so what is inside needs some padding.
  */
+
+/* An iron plate in a bronze frame with a riveted piece in each corner. Nothing that scrolls comes near. */
 @utility panel {
-  border: 0.5rem solid transparent;
-  border-image: url('/assets/panel.webp') 42 fill / 1rem;
+  border: var(--panel-rail, 0.75rem) solid transparent;
+  border-image: url('/assets/panel.webp') 84 fill / var(--panel-corner, 1.25rem);
 }
 
-/* The painted Engine is on the right of the picture. The menu stands on the dark left of it. */
+/* Beside `panel`: the menu has the room for a heavy frame. */
+@utility panel-large {
+  --panel-corner: 3rem;
+  --panel-rail: 1.75rem;
+}
+
+/* A small button. Its colour shows inside the frame, so it can tell the state. */
+@utility plate {
+  border: 3px solid transparent;
+  border-image: url('/assets/button-small.webp') 26 / 7px;
+  background-clip: padding-box;
+}
+
+/* An entry of the menu, with a forged cap at each end. The height is the one it was painted for. */
+@utility entry {
+  height: 3.25rem;
+  border: 0 solid transparent;
+  border-image: url('/assets/button.webp') 0 142 fill / 0 4.4375rem;
+  &:hover:enabled,
+  &:focus-visible {
+    border-image-source: url('/assets/button-hover.webp');
+  }
+  &:active:enabled {
+    border-image-source: url('/assets/button-pressed.webp');
+  }
+}
+
+/*
+ * The painted Engine is on the right of the picture. The menu stands on the dark left of it. The other
+ * two are not seen: they are loaded here, so that a button does not vanish when it is first pointed at.
+ */
 .menu {
-  background: var(--color-iron) url('/assets/menu.webp') no-repeat right / cover;
+  background:
+    url('/assets/button-hover.webp') no-repeat 0 0 / 0 0,
+    url('/assets/button-pressed.webp') no-repeat 0 0 / 0 0,
+    var(--color-iron) url('/assets/menu.webp') no-repeat right / cover;
 }

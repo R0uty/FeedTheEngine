@@ -31,17 +31,56 @@ import type { Picture } from './solid.ts';
 
 const OUT = 'public/assets';
 
+const cut = (area: string, size: string) =>
+  ['-crop', area, '+repage', '-resize', `${size}!`].concat(['-quality', '92']);
+const BUTTON = cut('1440x180+48+422', '832x104');
+
 /** Where each picture is in a pack, what the game calls it, and what happens to it on the way. */
-const PICTURES: readonly { from: string; to: string; change: readonly string[] }[] = [
+const PICTURES: readonly {
+  from: string;
+  to: string;
+  change: readonly string[];
+  /** The picture it was made from. Its rim is taken from there, as the painter left stray dots on it. */
+  rim?: string;
+}[] = [
   { from: 'menu/background.png', to: 'menu.webp', change: ['-quality', '86'] },
   {
     from: 'interface/panel.png',
     to: 'panel.webp',
-    // Without the empty border, and so small that a corner is 40 pixels wide: see `panel` in
-    // src/app/styles.css.
-    change: ['-crop', '974x971+25+26', '+repage', '-resize', '512x512!', '-quality', '92'],
+    // Without the empty border. A corner is 84 pixels wide then: see `panel` in src/app/styles.css.
+    change: cut('974x974+25+25', '512x512'),
+  },
+  // The same cut for all three, so that nothing moves when a button lights up.
+  { from: 'interface/button.png', to: 'button.webp', change: BUTTON },
+  {
+    from: 'interface/button_hover.png',
+    to: 'button-hover.webp',
+    change: BUTTON,
+    rim: 'interface/button.png',
+  },
+  {
+    from: 'interface/button_pressed.png',
+    to: 'button-pressed.webp',
+    change: BUTTON,
+    rim: 'interface/button.png',
+  },
+  {
+    from: 'interface/button_small.png',
+    to: 'button-small.webp',
+    change: cut('1172x328+186+348', '352x98'),
+  },
+  {
+    from: 'interface/title.png',
+    to: 'title.webp',
+    change: cut('1440x210+48+407', '960x140'),
   },
 ];
+
+/** What is inside the rim of the first picture comes from the second. */
+const withRimOf = (rim: string, source: string) =>
+  [rim, source, '(', rim, '-alpha', 'extract', '-morphology', 'Erode', 'Disk:6', ')'].concat([
+    '-composite',
+  ]);
 
 const lighter = (factor: number) => ['-evaluate', 'multiply', `${factor}`];
 /**
@@ -78,14 +117,15 @@ const GROUNDS: readonly { from: string; to: string; change: Record<string, strin
 
 const [pack] = process.argv.slice(2);
 if (!pack) throw new Error('Which folder? npm run art:painted <folder of the pack>');
-for (const { from, to, change } of PICTURES) {
+for (const { from, to, change, rim } of PICTURES) {
   const source = join(pack, from);
   if (!existsSync(source)) {
     console.log(`${from} is not in this pack, so ${to} stays as it is`);
     continue;
   }
   const target = join(OUT, to);
-  execFileSync('magick', [source, '-strip', ...change, '-define', 'webp:method=6', target]);
+  const input = rim ? withRimOf(join(pack, rim), source) : [source];
+  execFileSync('magick', [...input, '-strip', ...change, '-define', 'webp:method=6', target]);
   console.log(`${target}: ${Math.round(statSync(target).size / 1024)} KB`);
 }
 
