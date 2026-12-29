@@ -274,7 +274,32 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 170 | During the farewell there are no controls, and it cannot be skipped | Nothing would do anything any more. It lasts 9 seconds, once for each planet |
 | 171 | A question on a button takes no answer for half a second | The second click of a double click answered it, unread |
 
+## 2026-12-29: The first departure
+
+What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in the approved design, `superpowers/specs/2026-12-29-planet-journey-design.md`.
+
+| # | Decision | Reason |
+|---|---|---|
+| 172 | The game becomes a journey: strip a planet, corrupt it, feed the Engine, leave through a Demon Gate, and the Engine explodes the planet (owner) | It gives the game a rhythm: arrive, grow, use up, leave. Before, nothing was ever used up or left behind |
+| 173 | Knowledge and cargo travel along, everything else is lost with the planet (owner) | The next planet starts faster than the last, and packing becomes a task |
+| 174 | The present game is spread over several planets, instead of getting a new ending or a mode of its own (owner) | The idea is seen after 6 stages, not after 15 |
+| 175 | It is built in slices. New games end with stage 12 on the second planet until Rime is the third | Each slice is played before the next is designed in detail |
+| 176 | Ore runs out in a journey. This replaces 15 there | It drives the player outwards, and in the end off the planet |
+| 177 | An empty field still gives a tenth, rounded up. In a journey, this and the starter kit take the place of the invariant behind 10 and 103, that Core stock plus buildings never falls | Leaving writes off a whole factory, so that sum has to fall. What has to hold is that there is no dead end: slow is always possible, stuck never |
+| 178 | The Engine corrupts its planet, and the Gate stands only on corrupted ground | Corruption was only a nuisance. Now the player also wants it, once |
+| 179 | The Gate is paid by conveyor, not from the Core | It is the last thing asked of the factory on a planet, like a stage of the Engine |
+| 180 | The next planet takes the place of the last one in the state. This keeps the two fixed places of 109, but no longer its reason, and a planet is no longer there for the whole game, as 19 and 109 assumed | There is still one Engine that is fed, so the renderer, the tools and the guide did not have to learn about a journey |
+| 181 | Saves from before keep their old rules, all 15 stages and Rime | Nobody loses a game. The price is two sets of rules in the code and in the tests, until the owner ends the old one |
+| 182 | Barge Pad, Heater, Deeper Holds and Banked Embers are not offered in a journey | They would do nothing there, see rule 9. The technologies cost 4 Insight and the missing stages give 4, so everything can still be bought |
+| 183 | At the end of the countdown every command is refused, also research | There are two ways to the next planet, the tick and the new page. They must give the same state |
+| 184 | No value was changed after the scripted player needed 55 to 68 minutes for Cinder, at the lower edge of the 60 to 100 that were aimed at | The script knows the map and makes no mistakes. The range was a first guess, and the owner's own game should decide |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.
 2. **Licence.** The GitHub repository is public. Without a licence file, others may read the code but have no permission to reuse it. Decide whether that is intended, and whether it should be public if the game will be sold.
+3. **The first departure, to be judged by playing.** Measured with the scripted player, on one map each and with one way to play. Stages 8 to 12 of a journey have not been played by it.
+   - **Is cargo worth it?** Loading 1,000 items took about 10 minutes and saved 1 to 2 on stage 7. It may pay later. Half of it was crystal, which pays for no building, because the Gate takes whatever arrives.
+   - **Is it fair that the Core's stock beyond the starter kit is lost?** When the Gate was built up, the Core held 1,936 iron plates, 3,084 copper plates, 763 cogs, 622 relays and 299 steel. The Core has no output, so none of it can become cargo.
+   - **Is the Gate too expensive?** Building it up took 11.5 minutes, longer than stage 5 (7.5) or stage 6 (6.3).
+   - **Is a planet without any ore bearable?** The test player gets through a wholly empty Cinder (#161), but carries its items for free. No test shows it for a person who also pays for conveyors.

@@ -1,12 +1,12 @@
 # The journey: strip a planet, leave through the Gate, blow it up
 
-**Status: approved by the owner on 2026-12-29. Nothing of it is built yet.** The canonical docs still describe the game as it is. They change together with the code, slice by slice.
+**Status: approved by the owner on 2026-12-29. Slice 1 is built (2026-12-29). Slices 2 and 3 are not, and wait until the owner has played slice 1.** What is built is described in the canonical docs, which win over this text. The choices made on the way are in `docs/DECISIONS.md`.
 
 ## Intent
 
 The owner's idea, 2026-12-29: land on a planet, strip it of resources, corrupt it, feed the Engine and move on to the next one. At the end the Engine explodes the planet. Before that, a new Demon Gate has to be built, which allows the move. The star system will have several planets.
 
-It gives the game a rhythm: arrive, grow, use up, leave. Today all 15 stages are played at one Engine, and nothing is ever used up or left behind.
+It gives the game a rhythm: arrive, grow, use up, leave. Before, all 15 stages were played at one Engine, and nothing was ever used up or left behind.
 
 **Decided by the owner**
 - Knowledge and cargo travel along. Everything else is lost with the planet.
@@ -51,7 +51,7 @@ Stages, Insight and technologies stay as they are, 22 Insight in all once slice 
 
 Each is planned, built and played before the next one is designed in detail.
 
-1. **The first departure.** Everything in the next section. A new game goes from Cinder to planet 2 and plays stages 7 to 12 there. After stage 12 the Engine goes on accepting items, as it does today after the last stage. **Until slice 2, new games do not reach Rime.** They still can in saves from before.
+1. **The first departure (built).** Everything in the next section. A new game goes from Cinder to planet 2 and plays stages 7 to 12 there. After stage 12 the Engine goes on accepting items, as it does today after the last stage. **Until slice 2, new games do not reach Rime.** They still can in saves from before.
 2. **Rime as the third planet,** with coal, crystal and mass graves of its own, since nothing can be sent there any more. Its own design has to settle which Engine is fed there, given that Still Iron comes from the dead one, and how the story ends.
 3. **The star system:** a map, a choice between planets, and what makes each worth choosing. Whether there are several stars is open.
 

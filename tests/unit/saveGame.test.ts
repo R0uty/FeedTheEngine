@@ -5,7 +5,7 @@ import { openSave } from '../../src/app/openSave';
 import { migrate, parseSave, serializeSave } from '../../src/saves/saveGame';
 import { Simulation } from '../../src/simulation/simulation';
 import { generateWorld, type WorldMap } from '../../src/world/generateWorld';
-import { engineOf, SEED, ticks, type EditableState } from './factory';
+import { coreOf, engineOf, SEED, ticks, type EditableState } from './factory';
 
 const V1 = readFileSync('tests/fixtures/save-v1.json', 'utf8');
 const V2 = readFileSync('tests/fixtures/save-v2.json', 'utf8');
@@ -15,6 +15,8 @@ const V5 = readFileSync('tests/fixtures/save-v5.json', 'utf8');
 const V6 = readFileSync('tests/fixtures/save-v6.json', 'utf8');
 const V7 = readFileSync('tests/fixtures/save-v7.json', 'utf8');
 const V8 = readFileSync('tests/fixtures/save-v8.json', 'utf8');
+/** A factory on a Cinder whose first fields are empty, 400 ticks before the planet is left. */
+const V9 = readFileSync('tests/fixtures/save-v9.json', 'utf8');
 /** A factory on both planets, and the same one 2,400 ticks later, both from version 8. */
 const V8_FACTORY = readFileSync('tests/fixtures/save-v8-factory.json', 'utf8');
 const V8_FACTORY_LATER = readFileSync('tests/fixtures/save-v8-factory-later.json', 'utf8');
@@ -126,6 +128,18 @@ describe('saves of earlier versions', () => {
     const simulation = openSave(V8);
     expect(simulation.state).toMatchObject({ seed: 7, map: 'round', look: 'green' });
     expect(simulation.state.statistics.extracted.iron_ore ?? 0).toBeGreaterThan(0);
+  });
+
+  test('a journey saved by version 9 opens during the countdown and gets to the next planet', () => {
+    const simulation = openSave(V9);
+    expect(simulation.state).toMatchObject({ seed: SEED, map: 'square' });
+    expect(simulation.state.journey).toMatchObject({ place: 0, countdown: 400 });
+    expect(simulation.state.planets.home.taken.length).toBeGreaterThan(0);
+    expect(simulation.state.planets.home.corruption).toHaveLength(1);
+    ticks(simulation, 401);
+    expect(simulation.state.journey).toMatchObject({ place: 1, countdown: null });
+    expect(coreOf(simulation).stock).toMatchObject({ iron_plate: 500, resonator: 151 });
+    expect(engineOf(simulation)).toMatchObject({ from: 6, stage: 6 });
   });
 
   test('a factory saved by version 8 plays on as it did then', () => {

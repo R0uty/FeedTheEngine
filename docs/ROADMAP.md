@@ -1,6 +1,8 @@
 # Roadmap
 
-**Current: Milestone 9 built (2026-12-28). The exit criteria of Milestones 7 to 9 are met by scripted games with the mouse. Nobody has played any of the three by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
+**Current: [The first departure](#the-first-departure-after-milestone-9-asked-for-by-the-owner) is built (2026-12-29). Its exit criterion is open: the owner has not yet played it to the first explosion. Nothing further is started before that.**
+
+**Milestone 9 was built on 2026-12-28. The exit criteria of Milestones 7 to 9 are met by scripted games with the mouse. Nobody has played any of the three by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
 
 Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only if the owner decides the core is fun, as for Milestones 7 to 9. Meet each exit criterion in the running game before starting the next.
 
@@ -215,6 +217,30 @@ One new planet with a complete loop, instead of several with less.
 - It is easy to read at 1024 x 640 with the largest interface, and at every larger size. The index stays in reach while a page scrolls.
 - In a game, Esc closes it and leaves the tool in hand. The arrow keys scroll it. All other keys go on working.
 - It loads only the pictures of the page that is open. There is no new library, and the simulation is unchanged.
+
+## The first departure (after Milestone 9, asked for by the owner)
+
+Slice 1 of three. The approved design is in [superpowers/specs/2026-12-29-planet-journey-design.md](superpowers/specs/2026-12-29-planet-journey-design.md).
+
+- A new game is a journey over two planets, with stages 1 to 6 on the first and 7 to 12 on the second
+- Ore runs out, and the Engine corrupts its planet
+- The Demon Gate, its cargo, the overload, the countdown and the end of a planet
+
+**Status: built 2026-12-29, exit criterion open.** A scripted game with the mouse and the test player that follows the hints have played it, not yet a person.
+
+**Acceptance criteria**
+- A scripted game with the mouse plays from a new Cinder until its fields run out, through the Gate, to the end of stage 7 on the second planet.
+- With every field empty and no more than the starting stock, a player can still finish stage 6, build the Gate and leave. A test proves it for the test player, which pays for no conveyors.
+- Everything is accounted for through an explosion. Determinism, and saving and loading, hold at every moment of the countdown.
+- The departure can be undone by loading, or the game says beforehand that it cannot.
+- A save from before plays on unchanged, by its old rules.
+- The guide leads through the Gate and the departure, and the manual explains both.
+- With calmer effects, a planet ends without flash or shaking.
+- The benchmark still meets its targets.
+
+**Exit:** the owner has played from the landing to the first explosion, and says whether they wanted to go on.
+
+**Waiting for that:** slice 2, Rime as the third planet, and slice 3, the star system.
 
 ## Expansions
 
