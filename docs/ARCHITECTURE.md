@@ -101,3 +101,5 @@ Profile before optimizing.
 | 2026-12-28 | The same with 20 Demon Forges, 20 Wards and 40 patches of corruption added | Tick mean 0.60 ms, p95 0.69 ms. Frame mean 4.2 ms, p95 5.0 ms, longest 21.3 ms: a single frame is late when so much corruption is drawn anew, which happens at most once in 20 ticks |
 | 2026-12-28 | The benchmark factory after Milestone 9, same computer and method. It has one planet | Tick mean 0.42 ms, p95 0.58 ms. Frame mean 4.4 ms, p95 5.0 ms, longest 8.2 ms |
 | 2026-12-28 | The finished scripted game on both planets (`save-v5.json`), same method for the tick | Mean 0.10 ms, p95 0.11 ms |
+| 2026-12-29 | The benchmark factory with round planets and the start menu, same computer and method for the frames. The tick was not timed on its own | Frame mean 4.5 ms, p95 5.1 ms, longest 8.3 ms |
+| 2026-12-29 | A new game at 1920 x 1080 without a graphics card, on the planet with the most lava of 900 (398559) and on an ordinary one (2) | Frame mean 56 and 60 ms, so the lava is not what costs time |
