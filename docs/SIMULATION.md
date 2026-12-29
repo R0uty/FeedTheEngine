@@ -149,7 +149,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - A building with `single` is refused with `only_one` if one stands on the planet or comes earlier in the same list.
 - It takes items on every edge tile. While `built` lacks anything of `GATE.cost`, it accepts only that, into `built`. The item after the last part is cargo, and may arrive in the same tick. It accepts any item into `cargo` until that holds `GATE.cargo`.
 - A conveyor before a full Gate is `waiting`. One with an item that it does not take while it is being built up is `refused`, but the guide does not call it a jam, because the Gate takes that item once it is built up. If the missing parts are behind that item on the only conveyor that brings them, it stays stuck until the player clears it, and the guide does not say so yet.
-- Whether it is built follows from `built` and is not stored. Its parts, cargo and kit count as `present`, and demolishing returns all three to the Core.
+- Whether it is built follows from `built` and is not stored. Its parts, cargo and kit count as `present`. Demolishing returns the parts and the cargo to the Core; once it holds the kit, it cannot be demolished.
 
 ## Leaving a planet
 
