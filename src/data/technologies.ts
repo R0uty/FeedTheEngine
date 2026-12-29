@@ -85,7 +85,7 @@ export const TECHNOLOGIES: Readonly<Record<TechnologyId, Technology>> = z
     },
     containment_order: {
       name: 'Containment Order',
-      description: 'Corruption spreads 12 tiles instead of 16.',
+      description: 'Corruption around Demon Engines spreads 12 tiles instead of 16.',
       insight: 2,
       lessCorruption: 25,
     },

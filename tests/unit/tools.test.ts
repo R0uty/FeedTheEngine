@@ -406,11 +406,16 @@ describe('leaving a planet', () => {
   };
 
   test('overload sends the command, whatever is selected', () => {
-    const { simulation, tools } = ready();
+    const { simulation, tools, refusals } = ready();
     expect(simulation.departure).toEqual({ problem: null, countdown: null });
     tools.overload();
     simulation.applyCommands();
     expect(simulation.departure).toEqual({ problem: 'already_leaving', countdown: 1200 });
+    expect(refusals).toHaveLength(0);
+    // Nothing happens without a word.
+    tools.overload();
+    simulation.applyCommands();
+    expect(refusals).toHaveLength(1);
   });
 
   test('the Gate stays during the countdown, and the player is told why', () => {

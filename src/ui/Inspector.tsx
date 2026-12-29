@@ -61,6 +61,10 @@ export function Inspector({ tools }: { tools: ToolControls }) {
       >
         <h2 className="font-semibold">{name}</h2>
         <p className="mt-1 text-bone/70">{description}</p>
+        {/* Above the cargo, which may be a long list. */}
+        {selected.type === 'gate' && (
+          <p className="mt-1">Cargo arrives in the Core. It pays for construction.</p>
+        )}
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
           <Row label="Position">
             <span data-testid="position">
@@ -78,9 +82,6 @@ export function Inspector({ tools }: { tools: ToolControls }) {
         </dl>
         {inspection?.id === selected.id && inspection.kind === 'machine' && (
           <RecipeChoice selected={selected} current={inspection.recipeId} tools={tools} />
-        )}
-        {inspection?.kind === 'gate' && (
-          <p className="mt-2">Cargo arrives in the Core. It pays for construction.</p>
         )}
         {inspection?.kind === 'engine' && <Overload tools={tools} />}
         {inspection?.kind === 'pad' && inspection.landing && (

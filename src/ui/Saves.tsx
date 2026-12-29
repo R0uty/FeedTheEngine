@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ENGINE_STAGES, stageBefore } from '../data/engine';
 import { PLACES } from '../data/journey';
 import {
@@ -198,7 +198,13 @@ function Row({
   );
 }
 
-/** Asks on the button itself, and acts on the second click. */
+/** The second click of a double click comes sooner than this. Nobody has read the question by then. */
+const READING_MS = 500;
+
+/**
+ * Asks on the button itself, and acts on the second click. One that follows too soon is no answer, and
+ * the question stays.
+ */
 export function Confirm({
   label,
   question,
@@ -212,17 +218,28 @@ export function Confirm({
   act: () => void | Promise<void>;
   className?: string;
 }) {
-  const [asking, setAsking] = useState(false);
+  const [step, setStep] = useState<'idle' | 'asked' | 'ready'>('idle');
+  const asking = step !== 'idle';
+  // What was asked is over when it is no longer possible.
+  if (disabled && asking) setStep('idle');
+  useEffect(() => {
+    if (step !== 'asked') return;
+    const timer = setTimeout(() => setStep('ready'), READING_MS);
+    return () => clearTimeout(timer);
+  }, [step]);
   return (
     <Button
       className={className}
       disabled={disabled}
       aria-pressed={asking}
-      onPointerLeave={() => setAsking(false)}
-      onBlur={() => setAsking(false)}
+      aria-disabled={step === 'asked' || undefined}
+      onPointerLeave={() => setStep('idle')}
+      onBlur={() => setStep('idle')}
       onClick={() => {
-        setAsking(!asking);
-        if (asking) void act();
+        if (step === 'idle') setStep('asked');
+        if (step !== 'ready') return;
+        setStep('idle');
+        void act();
       }}
     >
       {asking ? question : label}

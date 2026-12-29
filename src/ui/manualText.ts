@@ -71,7 +71,7 @@ export const buildingsIn = (rules: RuleSet): BuildableType[] =>
 const offeredRecipesOf = (type: MachineType, rules: RuleSet) =>
   recipesOf(type).filter(([, recipe]) => isOffered(rules, recipe.rules));
 
-const FIELD_TEXT = `All tiles of one resource that touch are a field. It holds ${FIELD.perTile} items for each tile, and all machines on it share them. Once it is exhausted, they go on at ${FIELD.emptyPercent}% of the speed, without end.`;
+const FIELD_TEXT = `All tiles of one resource that touch by a side are a field. It holds ${FIELD.perTile} items for each tile, and all machines on it share them. Once it is exhausted, they go on at ${FIELD.emptyPercent}% of the speed, without end.`;
 
 const DEMON_TEXT = [
   `Lead Refined Essence to any of its inputs. It eats only for work it does. It cannot be switched off, only starved or demolished.`,
@@ -398,7 +398,7 @@ export function leavingSections(): Section[] {
       title: '1. Finish what the Engine asks for',
       text: [
         `An Engine is fed ${stagesByPlace()}. Stage ${stage + 1}, ${ENGINE_STAGES[stage]?.name}, opens the ${nameOf('gate')}. The last planet has none.`,
-        'After its last stage, the Engine goes on taking what its stages asked for. That includes what the Gate and the Core need now, so lead that past it.',
+        'After its last stage, the Engine goes on taking what its stages asked for. That includes much of what the Gate and the Core need now, so lead that past it.',
       ],
     },
     {
@@ -446,7 +446,7 @@ export function loopSections(rules: RuleSet): Section[] {
       title: '1. Take ore from the ground',
       text: [
         `Place an ${nameOf('extractor')} on a deposit. ${isLinked ? 'Deposits never run out.' : FIELD_TEXT}`,
-        `${isLinked ? 'All you build is paid from the Core. It' : 'All you build is paid from the Core, except the parts of the Demon Gate. On the first planet it'} begins with ${describeItems(STARTING_STOCK)}, so lead a conveyor with each of them there early.`,
+        `${isLinked ? 'All you build is paid from the Core. It' : 'All you build is paid from the Core, except the parts of the Demon Gate. On the first planet the Core'} begins with ${describeItems(STARTING_STOCK)}, so lead a conveyor with each of them there early.`,
       ],
     },
     {

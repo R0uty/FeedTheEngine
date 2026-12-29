@@ -65,7 +65,7 @@ export class Tools implements ToolControls {
     deposit: null,
   };
 
-  /** `refused` is called when a click can neither build nor demolish what it should. */
+  /** `refused` is called when a click can neither build, demolish nor overload what it should. */
   constructor(
     world: ToolWorld,
     publish: (model: ToolModel) => void,
@@ -151,7 +151,9 @@ export class Tools implements ToolControls {
   }
 
   overload(): void {
-    this.#world.enqueue({ type: 'overload' });
+    this.#world.enqueue({ type: 'overload' }, ({ ok }) => {
+      if (!ok) this.#refused();
+    });
   }
 
   /** Another planet came into view. The tool stays in hand, but what it was doing is over. */
