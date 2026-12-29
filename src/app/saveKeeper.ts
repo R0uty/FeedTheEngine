@@ -1,9 +1,12 @@
 import { SaveError, serializeSave } from '../saves/saveGame';
 import type { SaveRecord, SaveStore } from '../saves/saveStore';
 import type { Carried, Choice } from '../shared/menu';
+import { itemEntries } from '../shared/items';
 import type { Ground } from '../shared/planet';
 import {
+  arrivalSlot,
   departureSlots,
+  isArrival,
   isDeparture,
   LEFT_SLOTS,
   type ManualSlot,
@@ -15,6 +18,7 @@ import {
 } from '../shared/savesModel';
 import { depart } from '../simulation/departure';
 import { Simulation, type SimulationState } from '../simulation/simulation';
+import type { Journey } from '../simulation/state';
 import { openSave } from './openSave';
 
 const AUTO_SLOTS = ['auto-1', 'auto-2', 'auto-3'];
@@ -60,6 +64,9 @@ export class SaveKeeper implements SaveControls {
   #newestBefore = 0;
   /** The highest order given to a save, stored or not. The next start may recover one that failed. */
   #highestTried = 0;
+  /** Slots with a later planet that could not be moved out of them. Nothing may be saved there. */
+  readonly #blocked = new Set<string>();
+  #isKeeping = false;
 
   constructor(options: Options) {
     this.#options = options;
@@ -123,7 +130,7 @@ export class SaveKeeper implements SaveControls {
       this.#game = this.#options.newId();
     }
     this.#simulation = simulation;
-    await this.#keepOthers(records);
+    await this.#keepOthers(await this.#keepPlanets(records, this.#game, simulation.state.journey));
     if (this.#hasCarriedOn && !records.some(({ text }) => stateIn(text) === this.#savedState)) {
       // The page before could not save it. If this one cannot either, the player has to know.
       this.#savedState = '';
@@ -165,13 +172,15 @@ export class SaveKeeper implements SaveControls {
    * The autosaves of this game will replace those of others, so the last one of each other game moves
    * to a place of its own.
    */
-  async #keepOthers(records: readonly SaveRecord[]): Promise<void> {
+  async #keepOthers(found: readonly SaveRecord[]): Promise<void> {
     const done = new Set([this.#game]);
-    for (const record of inOrder(records)) {
+    let records = found;
+    for (const record of inOrder(found)) {
       const game = gameOf(record);
       if (!AUTO_SLOTS.includes(record.key) || !this.#isUsable(record.key) || done.has(game))
         continue;
       done.add(game);
+      records = await this.#keepPlanets(records, game, journeyIn(record.text));
       const left = LEFT_SLOTS.map((key) => this.#find(key));
       const same = left.find((save) => save && gameOf(save) === game);
       if (NOTHING_BUILT.test(record.text) || (same && same.order > record.order)) continue;
@@ -181,7 +190,7 @@ export class SaveKeeper implements SaveControls {
       // An old autosave of a game that has lost its place must not take that of a newer one.
       if (!place && oldest && oldest.order > record.order) continue;
       const key = place ?? oldest?.key;
-      if (!key) continue;
+      if (!key || this.#blocked.has(key)) continue;
       // If the game that is played now loses its place, that may be its only save. So they swap.
       const lost = records.find((entry) => entry.key === key && gameOf(entry) === this.#game);
       const instead = lost && { ...lost, key: record.key };
@@ -197,13 +206,82 @@ export class SaveKeeper implements SaveControls {
     }
   }
 
+  /**
+   * Whoever goes back to an earlier save plays the same game, so its autosaves would replace the planets
+   * reached since. The last save of each of them moves to a place of its own. `journey` is where the
+   * game goes on. Returns the records as they are then.
+   */
+  async #keepPlanets(
+    records: readonly SaveRecord[],
+    game: string | undefined,
+    journey: Journey | null,
+  ): Promise<readonly SaveRecord[]> {
+    if (!this.#store || !game || !journey) return records;
+    let now = records;
+    const done = new Set([planetOf(journey)]);
+    for (const record of inOrder(records)) {
+      const isReplaced = [...AUTO_SLOTS, ...LEFT_SLOTS].includes(record.key);
+      if (!isReplaced || gameOf(record) !== game || !this.#isUsable(record.key)) continue;
+      if (record.place === undefined || record.place < journey.place) continue;
+      const there = journeyIn(record.text);
+      if (!there || done.has(planetOf(there))) continue;
+      const kept = records.find((entry) => {
+        if (!isArrival(entry) || gameOf(entry) !== game) return false;
+        const last = journeyIn(entry.text);
+        return last !== null && planetOf(last) === planetOf(there);
+      });
+      const isNewer = !kept || kept.order < record.order;
+      if (isNewer && !canOpen(record)) continue;
+      done.add(planetOf(there));
+      if (!isNewer) continue;
+      const key = kept?.key ?? arrivalSlot(game, record.order);
+      const moved = { ...record, key };
+      try {
+        await this.#store.move(record.key, moved);
+        this.#blocked.delete(record.key);
+        const others = ({ key: other }: SaveInfo) => other !== record.key && other !== key;
+        now = [...now.filter(others), moved];
+        this.#saves = [
+          ...this.#saves.filter(others),
+          { ...infoOf(moved), ground: groundOf(moved.text) },
+        ];
+      } catch (error) {
+        console.warn('Could not keep a later planet', error);
+        if (this.#blocked.has(record.key)) continue;
+        this.#blocked.add(record.key);
+        this.#notice ??= { kind: 'cannot_keep' };
+      }
+    }
+    if (this.#blocked.size === 0 && this.#notice?.kind === 'cannot_keep') this.#notice = null;
+    return now;
+  }
+
+  /** Once more, if that failed when the game was opened. */
+  async #keepAgain(): Promise<void> {
+    const journey = this.#simulation?.state.journey;
+    if (this.#blocked.size === 0 || this.#isKeeping || this.#left || !this.#store || !journey)
+      return;
+    this.#isKeeping = true;
+    try {
+      await this.#keepPlanets(await this.#store.list(), this.#game, journey);
+      this.#publish();
+    } catch (error) {
+      console.warn('Could not look for later planets', error);
+    } finally {
+      this.#isKeeping = false;
+    }
+  }
+
   #isUsable(key: string): boolean {
     const save = this.#find(key);
     return save !== undefined && !save.problem;
   }
 
-  autosave(): Promise<boolean> {
-    return this.#autosave(null, true);
+  async autosave(): Promise<boolean> {
+    // First, as a page that is being closed waits for nothing.
+    const isSaved = await this.#autosave(null, true);
+    await this.#keepAgain();
+    return isSaved;
   }
 
   #autosave(keep: string | null, onlyIfChanged: boolean): Promise<boolean> {
@@ -211,7 +289,9 @@ export class SaveKeeper implements SaveControls {
   }
 
   #oldestAutosave(keep: string | null): string | undefined {
-    const slots = AUTO_SLOTS.filter((key) => key !== keep && !this.#find(key)?.problem);
+    const slots = AUTO_SLOTS.filter(
+      (key) => key !== keep && !this.#find(key)?.problem && !this.#blocked.has(key),
+    );
     const age = (key: string) => this.#find(key)?.order ?? 0;
     return slots.sort((a, b) => age(a) - age(b))[0];
   }
@@ -423,6 +503,26 @@ function infoOf(save: SaveInfo): SaveInfo {
 
 /** Older saves do not say which game they belong to, so each may be one of its own. */
 const gameOf = ({ game, key, order }: SaveInfo): string => game ?? `before-${key}-${order}`;
+
+/** The journey in a save, without opening it. `null` if there is none that can be read. */
+function journeyIn(text: string): Journey | null {
+  try {
+    const { state } = JSON.parse(text) as { state?: { journey?: Journey | null } };
+    const journey = state?.journey ?? null;
+    if (journey) planetOf(journey);
+    return journey;
+  } catch {
+    return null;
+  }
+}
+
+/** Tells planets of a game apart, also if two departures led to the same place. */
+const planetOf = ({ place, arrived, before }: Journey): string =>
+  JSON.stringify([
+    place,
+    arrived,
+    ...[before.extracted, before.crafted, before.consumed, before.delivered].map(itemEntries),
+  ]);
 
 function canOpen({ text, problem }: SaveRecord): boolean {
   try {

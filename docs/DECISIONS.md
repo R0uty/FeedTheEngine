@@ -293,6 +293,7 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
 | 182 | Barge Pad, Heater, Deeper Holds and Banked Embers are not offered in a journey | They would do nothing there, see rule 9. The technologies cost 4 Insight and the missing stages give 4, so everything can still be bought |
 | 183 | At the end of the countdown every command is refused, also research | There are two ways to the next planet, the tick and the new page. They must give the same state |
 | 184 | No value was changed after the scripted player needed 55 to 68 minutes for Cinder, at the lower edge of the 60 to 100 that were aimed at | The script knows the map and makes no mistakes. The range was a first guess, and the owner's own game should decide |
+| 185 | Whoever goes back to an earlier save keeps the last save of every planet reached since, under "After the departure". The game stays the same one. There is no limit on their number | Three autosaves of the old planet would otherwise erase the next one. A place among the five for other games would cost one of those. As with 167, each takes a whole departure |
 
 ## Open questions for the owner
 

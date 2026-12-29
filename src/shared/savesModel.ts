@@ -11,6 +11,13 @@ export const departureSlots = (game: string | undefined) => [
   `${DEPARTURE_SLOT}-${game}`,
 ];
 export const isDeparture = ({ key }: SaveInfo): boolean => key.startsWith(DEPARTURE_SLOT);
+/**
+ * A later planet of a game in which the player went back to an earlier save. There is no limit on their
+ * number, as each takes a departure.
+ */
+export const arrivalSlot = (game: string, order: number) => `left-${game}-${order}`;
+export const isArrival = ({ key }: Pick<SaveInfo, 'key'>): boolean =>
+  key.startsWith('left-') && !LEFT_SLOTS.some((slot) => slot === key);
 export type ManualSlot = (typeof MANUAL_SLOTS)[number];
 
 /** Why a save cannot be opened. */
@@ -19,8 +26,8 @@ export type SaveProblem = 'damaged' | 'newer_version';
 /** What the player sees of a save. */
 export interface SaveInfo {
   /**
-   * A manual slot, an autosave slot, one of a game that was left, one from before a departure, or its
-   * own key if set aside.
+   * A manual slot, an autosave slot, one of a game that was left, one from before or after a
+   * departure, or its own key if set aside.
    */
   key: string;
   /** Higher is newer. The clock of the computer may jump, so it does not decide this. */
@@ -52,6 +59,8 @@ export type SaveNotice =
   /** The chosen save could not be opened. The current game goes on. */
   | { kind: 'unreadable'; problem: SaveProblem }
   | { kind: 'save_failed' }
+  /** A later planet could not be moved out of the way of the autosaves, which now go around it. */
+  | { kind: 'cannot_keep' }
   /** The next planet could neither be saved nor handed to the page that starts again. */
   | { kind: 'cannot_carry_on' }
   /** The browser offers no storage at all. */

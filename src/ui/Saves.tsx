@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ENGINE_STAGES, stageBefore } from '../data/engine';
 import { PLACES } from '../data/journey';
 import {
+  isArrival,
   isDeparture,
   LEFT_SLOTS,
   MANUAL_SLOTS,
@@ -47,6 +48,8 @@ export function describeNotice(notice: SaveNotice): string {
       return `This save is ${PROBLEMS[notice.problem]} and cannot be opened. It was kept.`;
     case 'save_failed':
       return 'The game could not be saved. The storage of the browser may be full.';
+    case 'cannot_keep':
+      return 'The save after the departure has no place of its own yet, as the storage of the browser may be full. It is not overwritten.';
     case 'cannot_carry_on':
       return 'This browser does not open the next planet. Nothing that was saved is lost. Try again, or reload the page and load a save.';
     case 'unavailable':
@@ -123,8 +126,10 @@ export function SaveList({
   const usable = saves.filter(({ problem }) => !problem);
   const left = usable.filter((save) => isIn(LEFT_SLOTS, save));
   const departures = usable.filter(isDeparture);
+  const arrivals = usable.filter(isArrival);
   const automatic = usable.filter(
-    (save) => !isIn([...MANUAL_SLOTS, ...LEFT_SLOTS], save) && !isDeparture(save),
+    (save) =>
+      !isIn([...MANUAL_SLOTS, ...LEFT_SLOTS], save) && !isDeparture(save) && !isArrival(save),
   );
   const unreadable = saves.filter(({ problem }) => problem);
   return (
@@ -155,6 +160,18 @@ export function SaveList({
           <ul>
             {departures.map((save) => (
               <Row key={save.key} name="Before the departure" save={save}>
+                {action(save)}
+              </Row>
+            ))}
+          </ul>
+        </>
+      )}
+      {arrivals.length > 0 && (
+        <>
+          <Heading>Planets you had reached when you went back to an earlier save</Heading>
+          <ul>
+            {arrivals.map((save) => (
+              <Row key={save.key} name="After the departure" save={save}>
                 {action(save)}
               </Row>
             ))}

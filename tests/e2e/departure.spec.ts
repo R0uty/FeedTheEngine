@@ -9,7 +9,7 @@ import { generateWorld } from '../../src/world/generateWorld';
 import { editState, PLENTY, run } from '../unit/factory';
 import { corrupted, editGate, withGate } from '../unit/gateSite';
 import { continueGame, nextFrames, openGame, openMenu, TILE, untilRunning } from './helpers';
-import { database, openQuietPage, prepare } from './savedGame';
+import { database, openQuietPage, prepare, tickOf } from './savedGame';
 
 const SEED = 5;
 
@@ -70,6 +70,12 @@ async function selectEngine(page: Page): Promise<void> {
   );
   await nextFrames(page);
 }
+
+const hide = (page: Page, hidden: boolean) =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, 'hidden', { value, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
 
 const overload = (page: Page) => page.getByRole('button', { name: 'Overload the Engine' });
 const question = (page: Page) => page.getByRole('button', { name: /The planet will not remain/ });
@@ -132,13 +138,20 @@ test('the Engine is overloaded, Cinder is gone, and loading brings it back', asy
   await selectEngine(page);
   await expect(overload(page)).toBeEnabled();
 
+  // Each time the tab is hidden, the old planet is saved. There are three places for that.
+  for (let i = 0; i < 4; i++) {
+    const tick = await tickOf(page);
+    await expect.poll(() => tickOf(page)).toBeGreaterThan(tick);
+    await hide(page, true);
+    await hide(page, false);
+  }
+
   // The report is for whoever has just arrived, not for whoever loads.
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page
     .getByRole('listitem')
-    .filter({ hasText: 'Exhumation' })
-    .first()
+    .filter({ hasText: 'After the departure' })
     .getByRole('button', { name: 'Load' })
     .click();
   await expect(place(page)).toHaveText('Barrow');
@@ -219,13 +232,8 @@ test('a page closed or hidden while the planet breaks up gets there later', asyn
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(farewell()).toBeVisible();
   // A tab in the background draws nothing. Time must not run on without anyone to see it.
-  const hide = (hidden: boolean) =>
-    page.evaluate((value) => {
-      Object.defineProperty(document, 'hidden', { value, configurable: true });
-      document.dispatchEvent(new Event('visibilitychange'));
-    }, hidden);
-  await hide(true);
-  await hide(false);
+  await hide(page, true);
+  await hide(page, false);
   await expectBarrow(page);
   await expect(report(page)).toBeVisible();
   expect(problems).toEqual([]);

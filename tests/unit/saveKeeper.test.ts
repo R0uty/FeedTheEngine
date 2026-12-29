@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { SaveKeeper } from '../../src/app/saveKeeper';
 import type { SaveRecord, SaveStore } from '../../src/saves/saveStore';
 import type { Carried, Choice } from '../../src/shared/menu';
-import type { SavesModel } from '../../src/shared/savesModel';
+import { isArrival, type SavesModel } from '../../src/shared/savesModel';
 import { GATE } from '../../src/data/journey';
 import { parseSave, serializeSave } from '../../src/saves/saveGame';
 import { Simulation } from '../../src/simulation/simulation';
@@ -472,6 +472,9 @@ describe('leaving a planet', () => {
     text: serializeSave(simulation.state, 0),
     game,
   });
+  const recordOf = ({ state }: Simulation) => ({
+    ...{ text: serializeSave(state, 0), tick: state.tick, place: state.journey?.place },
+  });
   const keys = (store: MemoryStore) => [...store.records.keys()].sort();
   const isLanded = (text: string | undefined) => {
     expect(hash(new Simulation(parseSave(text ?? '').state))).toBe(hash(landed));
@@ -786,6 +789,176 @@ describe('leaving a planet', () => {
       const later = await leaveIt(second.keeper, second.carried);
       store.damage(store.newest.key, (was) => was.replace(/"tick":\d+/, '"tick":7'));
       expect(await ask(store, later)).toBe('new');
+    });
+  });
+
+  describe('going back before a departure', () => {
+    /** Leaves the planet that is open, and plays on for so many autosaves on the next. */
+    const leaveFor = async (
+      store: MemoryStore,
+      from: Awaited<ReturnType<typeof start>>,
+      saves = 3,
+    ) => {
+      const { keeper, simulation, carried } = from;
+      await keeper.saveBeforeLeaving();
+      expect(run(simulation, { type: 'overload' })).toEqual({ ok: true });
+      while (!simulation.isLeaving) simulation.tick();
+      await keeper.carryOn();
+      const next = await start(store, { kind: 'carry_on', ...(carried[0] as Carried) });
+      await playOn(next.keeper, next.simulation, saves);
+      return next.simulation.state.tick;
+    };
+    const goBack = (store: MemoryStore, key = 'departure') => start(store, { kind: 'load', key });
+    const barrows = (store: MemoryStore) =>
+      [...store.records.values()].filter(({ place }) => place === 1).map(({ tick }) => tick);
+
+    test('keeps the next planet, however long the old one is played again', async () => {
+      const store = new MemoryStore();
+      const reached = await leaveFor(store, await start(store, carry(built)));
+      const back = await goBack(store);
+      const kept = back.read().saves.find(isArrival);
+      expect(kept).toMatchObject({ tick: reached, place: 1, game: 'mine' });
+      await playOn(back.keeper, back.simulation, 5);
+      expect(barrows(store)).toEqual([reached]);
+      expect(back.read().saves.filter(isArrival)).toHaveLength(1);
+      // The newest is the game that is played.
+      expect((await start(store)).simulation.state.journey?.place).toBe(0);
+      const again = await goBack(store, kept?.key);
+      expect(again.simulation.state).toMatchObject({ tick: reached, journey: { place: 1 } });
+    });
+
+    test('from any earlier save, not only that before the departure', async () => {
+      const store = new MemoryStore();
+      const first = await start(store, carry(built));
+      await first.keeper.save('slot-1');
+      const reached = await leaveFor(store, first);
+      const back = await goBack(store, 'slot-1');
+      await playOn(back.keeper, back.simulation, 4);
+      expect(barrows(store)).toEqual([reached]);
+    });
+
+    test('again and again makes no copies and costs other games nothing', async () => {
+      const store = new MemoryStore();
+      for (let i = 0; i < 6; i++) {
+        const other = await start(store, { kind: 'new', ground: { seed: i + 1, map: 'square' } });
+        build(other.simulation, { type: 'conveyor', x: 108, y: 108, rotation: 0 });
+        await playOn(other.keeper, other.simulation, 1);
+      }
+      const reached = await leaveFor(store, await start(store, carry(built)));
+      const others = () => keys(store).filter((key) => /^left-\d$/.test(key));
+      expect(others()).toHaveLength(5);
+      const before = others().map((key) => store.records.get(key));
+      for (let i = 0; i < 4; i++) {
+        const back = await goBack(store);
+        await playOn(back.keeper, back.simulation, 4);
+      }
+      expect(others().map((key) => store.records.get(key))).toEqual(before);
+      expect(barrows(store)).toEqual([reached]);
+    });
+
+    test('a kept planet that was played on replaces itself', async () => {
+      const store = new MemoryStore();
+      await leaveFor(store, await start(store, carry(built)));
+      const back = await goBack(store);
+      const kept = back.read().saves.find(isArrival);
+      const next = await goBack(store, kept?.key);
+      await playOn(next.keeper, next.simulation, 4);
+      const last = await goBack(store);
+      expect(last.read().saves.filter(isArrival)).toMatchObject([
+        { key: kept?.key, tick: next.simulation.state.tick },
+      ]);
+    });
+
+    test('a second departure has a planet of its own, and both can be returned to', async () => {
+      const store = new MemoryStore();
+      const one = await leaveFor(store, await start(store, carry(built)));
+      const back = await goBack(store);
+      ticks(back.simulation, 50);
+      const two = await leaveFor(store, back, 4);
+      // The last departure counts.
+      expect(store.records.get('departure')?.tick).toBe(built.state.tick + 50);
+      expect(barrows(store)).toContain(one);
+      // Going to the first planet must not cost the second, and the other way round.
+      const kept = [...store.records.values()].find((save) => isArrival(save));
+      const first = await goBack(store, kept?.key);
+      await playOn(first.keeper, first.simulation, 4);
+      expect(barrows(store)).toContain(two);
+      const last = await goBack(store);
+      await playOn(last.keeper, last.simulation, 4);
+      expect(barrows(store).sort()).toEqual([first.simulation.state.tick, two].sort());
+    });
+
+    test('another game played in between does not cost the planet either', async () => {
+      const store = new MemoryStore();
+      const reached = await leaveFor(store, await start(store, carry(built)));
+      const other = await start(store, { kind: 'new', ground: { seed: 1, map: 'square' } });
+      build(other.simulation, { type: 'conveyor', x: 108, y: 108, rotation: 0 });
+      await playOn(other.keeper, other.simulation, 4);
+      // It lies among the games that were left now.
+      const back = await goBack(store);
+      await playOn(back.keeper, back.simulation, 4);
+      const again = await start(store, { kind: 'new', ground: { seed: 2, map: 'square' } });
+      build(again.simulation, { type: 'conveyor', x: 108, y: 108, rotation: 0 });
+      await playOn(again.keeper, again.simulation, 4);
+      expect(barrows(store)).toEqual([reached]);
+    });
+
+    test('a damaged last save does not take the place of one that opens', async () => {
+      const store = new MemoryStore();
+      const reached = await leaveFor(store, await start(store, carry(built)));
+      store.damage(store.newest.key);
+      const back = await goBack(store);
+      expect(back.read().saves.filter(isArrival)).toMatchObject([{ tick: reached - 10 }]);
+    });
+
+    test('a save with a journey that makes no sense does not stop the start', async () => {
+      const store = new MemoryStore();
+      const reached = await leaveFor(store, await start(store, carry(built)));
+      store.damage(store.newest.key, (text) => text.replace('"before":', '"after":'));
+      const back = await goBack(store);
+      expect(back.simulation.state.journey?.place).toBe(0);
+      expect(back.read().saves.filter(isArrival)).toMatchObject([{ tick: reached - 10 }]);
+    });
+
+    test('nothing is replaced if it cannot be kept, which is told and tried again', async () => {
+      const store = new MemoryStore();
+      const reached = await leaveFor(store, await start(store, carry(built)));
+      const { move } = store;
+      store.move = () => Promise.reject(new Error('Full'));
+      const back = await goBack(store);
+      expect(back.read().notice).toEqual({ kind: 'cannot_keep' });
+      await playOn(back.keeper, back.simulation, 5);
+      expect(barrows(store)).toContain(reached);
+      expect(back.simulation.state.tick).toBe(store.newest.tick);
+      expect(back.read().notice).toEqual({ kind: 'cannot_keep' });
+      // Another game must not replace it either.
+      const other = await start(store, { kind: 'new', ground: { seed: 1, map: 'square' } });
+      await playOn(other.keeper, other.simulation, 5);
+      expect(barrows(store)).toContain(reached);
+      const again = await start(store, { kind: 'load', key: 'departure' });
+      store.move = move;
+      await playOn(again.keeper, again.simulation, 1);
+      expect(again.read().notice).toBeNull();
+      expect(again.read().saves.filter(isArrival)).toMatchObject([{ tick: reached }]);
+      await playOn(again.keeper, again.simulation, 5);
+      expect(barrows(store)).toEqual([reached]);
+    });
+
+    test('an arrival that is brought back is still over, and a new one still wins', async () => {
+      const store = new MemoryStore();
+      const one = await start(store, carry(over));
+      await one.keeper.saveBeforeLeaving();
+      store.records.set('slot-1', { ...store.newest, ...recordOf(built), key: 'slot-1' });
+      await one.keeper.carryOn();
+      const text = one.carried[0] as Carried;
+      const back = await goBack(store, 'slot-1');
+      expect(await keeperOf(store).keeper.lookUp(text)).toBe('stored');
+      await playOn(back.keeper, back.simulation, 1);
+      expect(await keeperOf(store).keeper.lookUp(text)).toBe('over');
+      run(back.simulation, { type: 'overload' });
+      while (!back.simulation.isLeaving) back.simulation.tick();
+      await back.keeper.carryOn();
+      expect(await keeperOf(store).keeper.lookUp(back.carried[0] as Carried)).toBe('stored');
     });
   });
 
