@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
+import { DEPOSIT_RESOURCES } from '../../src/data/resources';
+import { DEPOSIT_PATTERN, GROUND_COLUMNS, GROUND_GAP } from '../../src/game/ground';
 import { TILE_SIZE } from '../../src/shared/grid';
+import { ITEM_IDS } from '../../src/shared/items';
 import { fromCache } from '../../tools/art/png';
 
 interface Sheet {
@@ -168,5 +171,56 @@ describe('conveyors', () => {
   test('splitters show where they lead', () => {
     for (let i = 1; i < 4; i++)
       expect(difference('splitter-0', `splitter-${i}`), `${i}`).toBeGreaterThan(0.02);
+  });
+});
+
+test('no two items look alike, and all can be seen on a conveyor', () => {
+  const belt = pixelsOf('belt-1-0-0');
+  const middle = ((TILE_SIZE / 2) * TILE_SIZE + TILE_SIZE / 2) * 4;
+  ITEM_IDS.forEach((item, i) => {
+    const pixels = pixelsOf(`item-${item}`);
+    let [covered, apart] = [0, 0];
+    for (let at = 0; at < pixels.length; at += 4) {
+      if ((pixels[at + 3] ?? 0) < 128) continue;
+      covered++;
+      const far = [0, 1, 2].reduce(
+        (sum, c) => sum + Math.abs((pixels[at + c] ?? 0) - (belt[middle + c] ?? 0)),
+        0,
+      );
+      if (far > 60) apart++;
+    }
+    expect(covered, item).toBeGreaterThan(80);
+    expect(apart / covered, item).toBeGreaterThan(0.4);
+    for (const other of ITEM_IDS.slice(i + 1))
+      expect(difference(`item-${item}`, `item-${other}`), `${item}, ${other}`).toBeGreaterThan(0.2);
+  });
+});
+
+test('ore lies on every tile of a deposit, and goes on across the tiles', () => {
+  const sheet = fromCache(readFileSync('public/assets/deposits.png'));
+  const [T, P] = [TILE_SIZE, DEPOSIT_PATTERN];
+  /** Brightness at a place in the endless field of one kind. */
+  const at = (kind: number, x: number, y: number) => {
+    const [px, py] = [(x + P * T) % (P * T), (y + P * T) % (P * T)];
+    const tile = kind * P ** 2 + Math.floor(py / T) * P + Math.floor(px / T);
+    const cell = T + 2 * GROUND_GAP;
+    const u = (tile % GROUND_COLUMNS) * cell + GROUND_GAP + (px % T);
+    const v = Math.floor(tile / GROUND_COLUMNS) * cell + GROUND_GAP + (py % T);
+    const i = (v * sheet.width + u) * 4;
+    return [0, 1, 2].reduce((sum, c) => sum + (sheet.pixels[i + c] ?? 0), 0);
+  };
+  DEPOSIT_RESOURCES.forEach((resource, kind) => {
+    let [across, within] = [0, 0];
+    for (let tile = 0; tile < P ** 2; tile++) {
+      const [left, top] = [(tile % P) * T, Math.floor(tile / P) * T];
+      let ore = 0;
+      for (let y = 0; y < T; y++) {
+        for (let x = 0; x < T; x++) if (at(kind, left + x, top + y) > 40) ore++;
+        across += Math.abs(at(kind, left - 1, top + y) - at(kind, left, top + y));
+        within += Math.abs(at(kind, left + 20, top + y) - at(kind, left + 21, top + y));
+      }
+      expect(ore / T ** 2, `${resource} ${tile}`).toBeGreaterThan(0.7);
+    }
+    expect(across, resource).toBeLessThan(within * 1.5);
   });
 });

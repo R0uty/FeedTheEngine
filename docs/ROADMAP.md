@@ -182,13 +182,14 @@ One new planet with a complete loop, instead of several with less.
 - Pictures made by ChatGPT Astra for the start menu and the panels of the interface
 - A green look for about half of all new games, chosen by the planet number (owner)
 - Painted buildings from the pack "Infernal Foundry", with frames made from one to three pictures each, and conveyors laid from parts of them
+- Painted items, ore, corruption, and ground for Cinder and Rime, from the second pack
 
 **Status: built 2026-12-29.**
 
 **Acceptance criteria**
 - The menu shows the painted Engine at every size of the window, without the globe (owner). What a planet is like stays there in words. The globe in the game stays.
 - All text in the menu and in the panels stays easy to read, also at the largest interface size, in a small window and with calmer effects. Nothing lies on the corners of a frame.
-- One command turns a delivered pack into the files of the game, and for buildings `npm run art` after it. Another picture needs one more line.
+- One command turns a delivered pack into the files of the game, and for all but ground, menu and panels `npm run art` after it. Another picture needs one more line.
 - No picture of the menu, the panels or the ground weighs more than 400 KB. The sheets with the buildings weigh 18 MB together, 4 MB more than before. And no file holds data about who made it where.
 - Frames take no longer than before, with and without a graphics card.
 - The same number gives a new game the same look every time, about half of them green. The menu says so in words. Rime looks as before.
@@ -196,7 +197,8 @@ One new planet with a complete loop, instead of several with less.
 - Games saved before keep the look they had, also if a new game with their number would be green.
 - Painted buildings stand exactly on their tiles. A stopped machine looks stopped, every level of a Storage and every stage of the Engine can be told apart, and smoke, light and wires start where the picture has them.
 - Conveyors join without a gap in every shape and direction, and show which way they lead, also where nothing lies on them.
-- `npm run art` draws all sheets again without the pack.
+- No two items look alike on a conveyor at half size. Ore covers every tile of its deposit and shows no grid.
+- `npm run art` draws all sheets again without the packs.
 - Water, shore, moss and rock can be told apart at every zoom and with calmer effects, and from ground that was never in sight.
 
 ## Expansions

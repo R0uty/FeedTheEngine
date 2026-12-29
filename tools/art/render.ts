@@ -4,13 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
-import {
-  bordersSheet,
-  corruptionSheet,
-  depositsSheet,
-  greenBordersSheet,
-  groundSheet,
-} from './ground.ts';
+import { bordersSheet, corruptionSheet, depositsSheet, greenBordersSheet } from './ground.ts';
 import { fromCache, toPng } from './png.ts';
 import { render, type Picture } from './solid.ts';
 import { allSprites } from './sprites.ts';
@@ -78,7 +72,6 @@ async function main(): Promise<void> {
     ),
   );
 
-  writeFileSync(`${OUT}/ground.png`, toPng(groundSheet()));
   writeFileSync(`${OUT}/borders.png`, toPng(bordersSheet()));
   writeFileSync(`${OUT}/borders-green.png`, toPng(greenBordersSheet()));
   writeFileSync(`${OUT}/deposits.png`, toPng(depositsSheet()));

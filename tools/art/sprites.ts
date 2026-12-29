@@ -1,8 +1,8 @@
 import { ENGINE_STAGES } from '../../src/data/engine.ts';
-import type { DepositResource } from '../../src/data/resources.ts';
 import { POWER_KINDS, type PowerKind } from '../../src/shared/building.ts';
 import type { ItemId } from '../../src/shared/items.ts';
 import { hasPaintedBelts, paintedBelt, paintedJunction, paintedSplitter } from './paintedBelts.ts';
+import { ITEM_HEIGHT, ITEM_WIDTH, paintedItem } from './paintedItems.ts';
 import { paintedSprites } from './paintedSprites.ts';
 import {
   ball,
@@ -1612,8 +1612,6 @@ const port = (kind: 'in' | 'out' | 'fuel', rotation: number): Scene => {
 
 // Items. Each kind has its own shape, not only its own colour.
 
-export const ITEM_SIZE = 24;
-
 function lumps(material: Material, square: number): Part[] {
   const place = [
     [8, 9, 5, 6],
@@ -1660,7 +1658,7 @@ function splinters(material: Material): Part[] {
   );
 }
 
-/** What comes out of the ground: the same on a conveyor as in its deposit. */
+/** What comes out of the ground. */
 const ORES = {
   iron_ore: lumps({ color: [164, 169, 186], shine: 0.7, grime: 0.5, wear: 0.5 }, 0.8),
   copper_ore: lumps({ color: [82, 158, 128], shine: 0.3, grime: 0.7 }, 0.1),
@@ -1673,16 +1671,6 @@ const ORES = {
     plank([9, 21, 3], [21, 13, 4], 8, 6, STILL_IRON),
     plank([6, 12, 9], [13, 7, 9.5], 5, 1.4, { ...SNOW, color: [176, 190, 204] }),
     ball([17, 17, 6], 2.4, SNOW),
-  ],
-};
-
-/** What lies in the ground. The dead lie under numbered markers. */
-export const DEPOSITS: Record<DepositResource, Part[]> = {
-  ...ORES,
-  soul_essence: [
-    box([3, 8, 0], [21, 21, 3.5], { color: [96, 92, 86], shine: 0.05, grime: 0.8 }, 2),
-    box([6, 6, 0], [18, 10, 15], { color: [150, 146, 136], shine: 0.1, grime: 0.6 }, 2),
-    box([9, 9, 8], [15, 11, 12], BRASS, 0.5),
   ],
 };
 
@@ -1909,9 +1897,10 @@ export function allSprites(): Sprite[] {
       of(`port-out-${rotation}`, 24, 0, port('out', rotation)),
       of(`port-fuel-${rotation}`, 24, 0, port('fuel', rotation)),
     ]),
-    ...(Object.keys(ITEMS) as ItemId[]).map((item) =>
-      of(`item-${item}`, ITEM_SIZE, 4, { parts: ITEMS[item] }),
-    ),
+    ...(Object.keys(ITEMS) as ItemId[]).map((item) => ({
+      ...of(`item-${item}`, ITEM_WIDTH, ITEM_HEIGHT - ITEM_WIDTH, { parts: ITEMS[item] }),
+      ...(paintedItem(item) && { draw: paintedItem(item) as () => Picture }),
+    })),
   ];
   // What is painted takes the place of what is drawn from shapes.
   return drawn.map((sprite) => ({ ...sprite, ...painted.get(sprite.name) }));

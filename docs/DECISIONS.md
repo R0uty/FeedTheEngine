@@ -238,6 +238,9 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 149 | Small copies of the painted buildings are in the repository, 8 MB. This changes 140 for them | Otherwise nobody without the pack could draw the sheets again |
 | 150 | The Infernal Generator has no smoke any more | The painted one has no chimney. Its red core shows that it works |
 | 151 | Conveyors are laid in code from parts of the paintings: tread, rail and grain (owner). This adds to 147 | They match the painted machines, join on every side, and need no new pictures |
+| 152 | Items, ore, corruption and the ground of Cinder and Rime are painted too. This replaces 56 for them, and adds to 146 | The owner made a second pack. Next to painted machines, the drawn ones looked like another game |
+| 153 | Ore is one field across all tiles of a deposit, cut off exactly at its border | Whole clusters on each tile showed the grid. A softer edge would hide where an Extractor finds ore |
+| 154 | Colours of some items are changed on the way: iron paler, steel bluer, the light of Refined Essence pale green. Snow is darker and rock lighter than painted | At 24 pixels, coal, iron and steel were alike. Snow as bright as painted would outshine every fire |
 
 ## Open questions for the owner
 

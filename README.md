@@ -32,7 +32,7 @@ npm run dev
 | `npm run dev`, then open `/?benchmark=factory` | 1,000 machines and 10,000 moving items, to measure performance |
 | `npm run dev`, then open `/?benchmark` | 10,000 moving sprites, to measure frame rate |
 | `npm run art` | Draws all pictures of the game again, in about 90 seconds. `npm run art furnace core` draws only those |
-| `npm run art:painted <folder>` | Turns a pack of painted pictures into the files of the game. If there are buildings in it, `npm run art` has to follow. Needs ImageMagick |
+| `npm run art:painted <folder>` | Turns a pack of painted pictures into the files of the game. If there are buildings, items, ore or corruption in it, `npm run art` has to follow. Needs ImageMagick |
 | `npm run build` | Production build in `dist/` |
 
 ## Reading order

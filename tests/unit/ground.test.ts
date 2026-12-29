@@ -66,7 +66,7 @@ describe('borders of the ground', () => {
     expect(middle('sss', 'sss', 'sss')).toBe(-1);
   });
 
-  test('painted ground repeats later, and every number is on its sheet', () => {
+  test('ground repeats, and every number is on its sheet', () => {
     const { ground, borders } = groundLayers(generateWorld(4, 'home', 'round'), 'green');
     const kinds = new Set(ground.flat().map((tile) => (tile < 0 ? -1 : Math.floor(tile / 64))));
     expect([...kinds].sort()).toEqual([-1, 0, 1, 2]);
@@ -85,17 +85,17 @@ describe('corrupted ground', () => {
   test('covers its tiles, and frays on those around them', () => {
     const tiles = corruptionTiles([{ x: 5, y: 6 }]);
     expect(tiles.size).toBe(9);
-    expect(tiles.get('5,6')).toBe(2 * 4 + 1);
+    expect(tiles.get('5,6')).toBe(6 * 8 + 5);
     // The tile to the north borders on it in the south.
-    expect(tiles.get('5,5')).toBe(16 + BLOBS.indexOf(1 << 2));
+    expect(tiles.get('5,5')).toBe(64 + BLOBS.indexOf(1 << 2));
     // The one to the north-west, only at its south-east corner.
-    expect(tiles.get('4,5')).toBe(16 + BLOBS.indexOf(32));
+    expect(tiles.get('4,5')).toBe(64 + BLOBS.indexOf(32));
   });
 
   test('is whole inside, and nothing where there is none', () => {
     const square = Array.from({ length: 9 }, (_, i) => ({ x: i % 3, y: Math.floor(i / 3) }));
     const tiles = corruptionTiles(square);
-    expect(square.every(({ x, y }) => (tiles.get(`${x},${y}`) ?? 99) < 16)).toBe(true);
+    expect(square.every(({ x, y }) => (tiles.get(`${x},${y}`) ?? 99) < 64)).toBe(true);
     expect(corruptionTiles([]).size).toBe(0);
   });
 });
