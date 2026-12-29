@@ -28,7 +28,7 @@ npm run dev
 | `npm run format` | Format the code |
 | `npm test` | Unit tests |
 | `npm run test:e2e` | Browser test against a production build |
-| `npm run test:playthrough` | Plays a whole game with the mouse, to the end of stage 15, in four parts, and a journey to the end of stage 7 on the second planet, in two. Takes about 40 minutes |
+| `npm run test:playthrough` | Plays a whole game with the mouse, to the end of stage 15, in four parts, and a journey to the end of stage 7 on the second planet, in two. Takes about 45 minutes |
 | `npm run dev`, then open `/?benchmark=factory` | 1,000 machines and 10,000 moving items, to measure performance |
 | `npm run dev`, then open `/?benchmark` | 10,000 moving sprites, to measure frame rate |
 | `npm run art` | Draws all pictures of the game again, in about 90 seconds. `npm run art furnace core` draws only those |
