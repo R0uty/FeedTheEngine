@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { parseSave, serializeSave } from '../../src/saves/saveGame';
 import { Simulation } from '../../src/simulation/simulation';
-import { play, TICKS_PER_MINUTE } from '../play';
+import { play, TICKS_PER_MINUTE, whatIsStuck } from '../play';
 import { engineOf, expectAccountsToBalance, hash, SEED, ticks } from './factory';
 
 test('a player gets from the starting stock to the end of the last stage', () => {
@@ -10,19 +10,9 @@ test('a player gets from the starting stock to the end of the last stage', () =>
   try {
     play(simulation, (text) => log.push(text));
   } catch (error) {
-    const stuck = simulation.state.planets.home.buildings
-      .map(({ id, type, x, y }) => ({ type, x, y, ...(simulation.inspect(id) ?? {}) }))
-      .filter(
-        (b) =>
-          'status' in b && !['working', 'moving', 'empty', 'waiting'].includes(String(b.status)),
-      )
-      .map((b) => `${b.type} ${b.x},${b.y} ${'status' in b ? b.status : ''}`);
-    throw new Error(
-      [...log, String(error), ...stuck, JSON.stringify(simulation.stock)].join('\n'),
-      {
-        cause: error,
-      },
-    );
+    throw new Error([...log, String(error), ...whatIsStuck(simulation)].join('\n'), {
+      cause: error,
+    });
   }
   expectAccountsToBalance(simulation);
   // Someone who knows what to do and never builds more than needed takes about two and a half hours.

@@ -16,12 +16,16 @@ export type Action =
   | { do: 'research'; technology: TechnologyId }
   /** The first landing, from the pad at `at`. The view follows the barge. */
   | { do: 'land'; at: Point }
-  | { do: 'look'; planet: PlanetId };
+  | { do: 'look'; planet: PlanetId }
+  /** Loads the Gate at `gate` with so much cargo, overloads the Engine and arrives on the next planet. */
+  | { do: 'depart'; gate: Point; cargo: number };
 
 export interface Chapter {
   name: string;
   /** The Engine stage to wait for before starting. */
   stage: number;
+  /** A tile of an ore field that has to run low first: below a fifth, when the game says so. */
+  low?: Point;
   actions: Action[];
 }
 
@@ -50,6 +54,20 @@ const pair = (extractor: Point, furnace: Point, rotation: Rotation, ...between: 
   place('extractor', ...extractor, rotation),
   place('furnace', ...furnace, rotation),
   draw(...between),
+];
+
+/** Two more in the west, beside the three of the chapter Steel. */
+const MORE_ARC_FURNACES: Action[] = [
+  ...[101, 97].flatMap((x) => [
+    place('arc_furnace', x, 138, SOUTH),
+    // Iron plates and coal, each on from where it ended.
+    place('splitter', x + 6, 136, WEST),
+    draw([x + 5, 136], [x + 2, 136], [x + 2, 137]),
+    place('splitter', x + 4, 134, WEST),
+    draw([x + 3, 134], [x, 134], [x, 137]),
+    place('power_pole', x + 3, 142),
+  ]),
+  draw([98, 141], [105, 141]),
 ];
 
 export const PLAYTHROUGH: Chapter[] = [
@@ -374,16 +392,7 @@ export const PLAYTHROUGH: Chapter[] = [
     name: 'More steel',
     stage: 9,
     actions: [
-      ...[101, 97].flatMap((x) => [
-        place('arc_furnace', x, 138, SOUTH),
-        // Iron plates and coal, each on from where it ended.
-        place('splitter', x + 6, 136, WEST),
-        draw([x + 5, 136], [x + 2, 136], [x + 2, 137]),
-        place('splitter', x + 4, 134, WEST),
-        draw([x + 3, 134], [x, 134], [x, 137]),
-        place('power_pole', x + 3, 142),
-      ]),
-      draw([98, 141], [105, 141]),
+      ...MORE_ARC_FURNACES,
       // No more steel for the Core.
       place('conveyor', 125, 135, NORTH),
       // The plates of two furnaces that no cog needs any more.
@@ -539,3 +548,210 @@ export const [TO_RESONANCE, TO_SOULSTEEL, TO_DOMINION, TO_THE_SECOND_MOUTH] = [
   PLAYTHROUGH.slice(cores, barge),
   PLAYTHROUGH.slice(barge),
 ];
+
+/** Poles or conveyors on their own, far enough into the dark to uncover the ground for the next. */
+const poles = (...points: Point[]): Action[] => points.map(([x, y]) => place('power_pole', x, y));
+const steps = (rotation: Rotation, ...points: Point[]): Action[] =>
+  points.map(([x, y]) => place('conveyor', x, y, rotation));
+const recipe = (x: number, y: number, recipeId: string, name: string): Action => ({
+  do: 'recipe',
+  at: [x, y],
+  recipeId,
+  name,
+});
+
+const steel = PLAYTHROUGH.findIndex(({ name }) => name === 'Steel');
+
+/** The first planet of a journey on seed 1, square, and the second one until stage 7 is complete. */
+export const JOURNEY: Chapter[] = [
+  ...PLAYTHROUGH.slice(0, steel + 1),
+  {
+    name: 'Iron in the north',
+    stage: 3,
+    low: [130, 108],
+    actions: [
+      // The field in the south lies in the lava.
+      ...steps(SOUTH, [128, 92], [128, 84], [128, 76], [128, 68], [128, 60], [128, 52]),
+      ...steps(WEST, [136, 52], [144, 52]),
+      draw([149, 52], [128, 52], [128, 98]),
+      // For cogs and relays, for steel, and for the Core.
+      place('splitter', 128, 98, SOUTH),
+      draw([129, 98], [142, 98], [142, 100]),
+      draw([127, 98], [117, 98], [117, 115]),
+      draw([128, 99], [121, 99], [121, 114]),
+      place('junction', 121, 115),
+      ...[142, 144, 146, 148].flatMap((x) =>
+        pair([x, 46], [x, 50], SOUTH, [x + 1, 48], [x + 1, 49]),
+      ),
+      draw([136, 42], [136, 52]),
+      ...pair([141, 43], [137, 43], WEST, [140, 44], [139, 44]),
+      ...pair([142, 41], [137, 41], WEST, [141, 42], [139, 42]),
+    ],
+  },
+  {
+    name: 'Crystal in the east',
+    stage: 4,
+    actions: [
+      research('tighter_gears'),
+      // Steel for the Core, which pays for the Deep Extractors.
+      place('splitter', 125, 135, NORTH),
+      draw([124, 135], [120, 135], [120, 120]),
+      place('extractor', 126, 147, EAST),
+      draw([128, 147], [129, 147]),
+      place('splitter', 129, 147, EAST),
+      place('generator', 130, 147, EAST),
+      draw([129, 148], [129, 149]),
+      place('generator', 128, 150, SOUTH),
+      ...poles([128, 145], [131, 150], [135, 145], [138, 140], [145, 140], [152, 140]),
+      ...poles([159, 140], [166, 140], [173, 140], [173, 133], [177, 126]),
+      // One line for all that comes from there. It passes the Engine and ends in the Core, so nothing
+      // on it can block it.
+      draw([174, 132], [174, 141], [132, 141], [132, 123]),
+      ...[130, 129].map((y) => place('splitter', 132, y, NORTH)),
+      place('deep_extractor', 175, 131, WEST),
+      place('deep_extractor', 175, 128, WEST),
+      place('deep_extractor', 178, 128, NORTH),
+      draw([179, 127], [174, 127], [174, 132]),
+    ],
+  },
+  {
+    name: 'Resonators beyond the corruption',
+    stage: 4,
+    actions: [
+      place('splitter', 124, 141, EAST),
+      draw([124, 142], [124, 143], [170, 143], [170, 141]),
+      ...[160, 154].flatMap((x) => [
+        place('assembler', x, 138, NORTH),
+        recipe(x, 138, 'assemble_resonator', 'Assemble Resonator'),
+        ...[x + 2, x].map((port) => place('splitter', port, 141, WEST)),
+      ]),
+      draw([161, 137], [151, 137], [151, 141]),
+    ],
+  },
+  {
+    name: 'Copper in the south',
+    stage: 4,
+    low: [148, 131],
+    actions: [
+      ...steps(NORTH, [144, 157], [144, 164]),
+      ...steps(WEST, [150, 167]),
+      draw([151, 167], [144, 167], [144, 139]),
+      ...pair([147, 172], [147, 168], NORTH, [147, 171], [147, 170]),
+      ...pair([149, 172], [149, 168], NORTH, [149, 171], [149, 170]),
+      ...pair([151, 172], [151, 168], NORTH, [151, 171], [151, 170]),
+    ],
+  },
+  {
+    name: 'More steel beyond the corruption',
+    stage: 5,
+    actions: [
+      research('slow_burning'),
+      ...MORE_ARC_FURNACES,
+      // The Core has enough iron plates: its share goes to the Arc Furnaces too.
+      draw([121, 99], [117, 99]),
+      // They also need coal, which comes at half the speed by now.
+      draw([127, 151], [121, 151], [121, 144]),
+      ...[122, 124, 126].map((x) => place('extractor', x, 149, SOUTH)),
+    ],
+  },
+  {
+    name: 'The Demon Gate',
+    stage: 6,
+    actions: [
+      research('swifter_rites'),
+      place('gate', 126, 135),
+      place('splitter', 125, 137, NORTH),
+      ...[139, 137, 135].map((y) => place('splitter', 132, y, NORTH)),
+      // Relays and cogs pass it too.
+      draw([134, 122], [135, 122], [135, 141]),
+    ],
+  },
+  {
+    name: 'The departure',
+    stage: 6,
+    actions: [{ do: 'depart', gate: [126, 135], cargo: 1000 }],
+  },
+  {
+    name: 'Stone and iron for the new Core',
+    stage: 6,
+    actions: [
+      // The starter kit has little stone.
+      place('extractor', 127, 104, EAST),
+      draw([129, 104], [138, 104], [138, 118]),
+      draw([146, 124], [138, 124], [138, 123]),
+      ...[142, 144, 146].flatMap((x) => pair([x, 129], [x, 125], NORTH, [x, 128], [x, 127])),
+      place('extractor', 126, 106, SOUTH),
+      draw([127, 108], [138, 108]),
+    ],
+  },
+  {
+    name: 'Steel for the new Engine',
+    stage: 6,
+    actions: [
+      // Coal for two Arc Furnaces and three Generators.
+      draw([108, 133], [108, 136], [116, 136], [116, 139]),
+      place('extractor', 106, 133, EAST),
+      place('conveyor', 107, 135, EAST),
+      place('extractor', 105, 135, EAST),
+      ...[111, 113, 115].flatMap((x) => [
+        place('splitter', x, 136, EAST),
+        place('conveyor', x, 135, NORTH),
+        place('generator', x, 133, NORTH),
+      ]),
+      place('splitter', 110, 136, EAST),
+      draw([110, 137], [110, 139]),
+      // Iron plates.
+      draw([147, 138], [112, 138], [112, 139]),
+      place('splitter', 118, 138, WEST),
+      place('conveyor', 118, 139, SOUTH),
+      ...[142, 144, 146].flatMap((x) =>
+        pair([x, 132], [x, 136], SOUTH, [x + 1, 134], [x + 1, 135]),
+      ),
+      // As on Cinder, one line passes the Engine and ends in the Core.
+      draw([96, 145], [132, 145], [132, 121], [135, 121]),
+      ...[110, 116].flatMap((x) => [
+        place('arc_furnace', x, 140, SOUTH),
+        draw([x + 1, 143], [x + 1, 145]),
+      ]),
+      ...poles([113, 132], [114, 139]),
+    ],
+  },
+  {
+    name: 'Crystal in the west',
+    stage: 6,
+    actions: [
+      ...poles([109, 139], [102, 139], [95, 139], [94, 132], [94, 125], [94, 118]),
+      ...poles([94, 111], [94, 104], [91, 101], [87, 105]),
+      draw([91, 99], [92, 99], [92, 141], [96, 141], [96, 145]),
+      place('deep_extractor', 88, 98, EAST),
+      place('conveyor', 91, 102, EAST),
+      place('deep_extractor', 88, 101, EAST),
+      draw([85, 105], [85, 106], [92, 106]),
+      place('deep_extractor', 84, 102, SOUTH),
+      ...poles([119, 139], [123, 140]),
+      ...[120, 125].flatMap((x) => [
+        place('assembler', x, 142, NORTH),
+        recipe(x, 142, 'assemble_resonator', 'Assemble Resonator'),
+        ...[x, x + 2].map((port) => place('splitter', port, 145, EAST)),
+      ]),
+      draw([121, 141], [130, 141], [130, 145]),
+      ...[130, 128, 126].map((y) => place('splitter', 132, y, NORTH)),
+    ],
+  },
+  {
+    name: 'The dead in the west',
+    stage: 6,
+    actions: [
+      ...poles([88, 139], [81, 139], [74, 139], [69, 139], [68, 143]),
+      draw([69, 138], [70, 138], [70, 141], [92, 141]),
+      place('deep_extractor', 66, 137, EAST),
+      place('deep_extractor', 67, 140, EAST),
+      draw([67, 144], [70, 144], [70, 141]),
+      place('deep_extractor', 64, 143, EAST),
+    ],
+  },
+];
+
+const gate = JOURNEY.findIndex(({ name }) => name === 'The Demon Gate');
+/** The browser plays the two at the same time. */
+export const [TO_THE_GATE, TO_BARROW] = [JOURNEY.slice(0, gate), JOURNEY.slice(gate)];

@@ -9,15 +9,28 @@ import { PLAYTHROUGH, type Action, type Chapter } from './playthrough';
 
 export const TICKS_PER_MINUTE = 1200;
 
+/** What stands still, and what the Core holds: for whoever asks why a game does not go on. */
+export function whatIsStuck(simulation: Simulation): string[] {
+  const stuck = simulation.state.planets.home.buildings
+    .map(({ id, type, x, y }) => ({ type, x, y, ...(simulation.inspect(id) ?? {}) }))
+    .filter(
+      (b) => 'status' in b && !['working', 'moving', 'empty', 'waiting'].includes(String(b.status)),
+    )
+    .map((b) => `${b.type} ${b.x},${b.y} ${'status' in b ? b.status : ''}`);
+  return [...stuck, JSON.stringify(simulation.stock)];
+}
+
 /**
  * Uses the same tools as the mouse, and waits like a player until the Core can pay. `pause` is how
- * many ticks each press of the mouse takes: a slow hand leaves half-built lines running.
+ * many ticks each press of the mouse takes: a slow hand leaves half-built lines running. Ends when
+ * `last` stages are complete.
  */
 export function play(
   simulation: Simulation,
   report: (text: string) => void,
   chapters: readonly Chapter[] = PLAYTHROUGH,
   pause = 0,
+  last = ENGINE_STAGES.length,
 ) {
   let model: Pick<ToolModel, 'mode' | 'building' | 'problem' | 'cost'> = {
     mode: 'select',
@@ -113,6 +126,31 @@ export function play(
       );
       tools.land();
       simulation.applyCommands();
+    } else if (action.do === 'depart') {
+      select(action.gate);
+      const gate = tools.selected?.id ?? -1;
+      const cargo = () => {
+        const inspection = simulation.inspect(gate);
+        return inspection?.kind === 'gate' ? inspection.count : 0;
+      };
+      waitUntil(
+        () => cargo() >= action.cargo,
+        () => `the cargo: ${JSON.stringify(simulation.inspect(gate))}`,
+      );
+      const { x, y } = simulation.world.engineSite;
+      select([x, y]);
+      const problem = () => simulation.departure.problem;
+      waitUntil(
+        () => !problem(),
+        () => `the way out: ${problem()} ${JSON.stringify(simulation.stock)}`,
+      );
+      tools.overload();
+      const { place } = simulation.progress;
+      waitUntil(
+        () => simulation.progress.place !== place,
+        () => 'the departure',
+      );
+      tools.leave();
     } else {
       select(action.at);
       tools.setSelectedRecipe(action.recipeId);
@@ -120,21 +158,29 @@ export function play(
     }
   };
 
-  for (const { name, stage, actions } of chapters) {
+  for (const { name, stage, low, actions } of chapters) {
     waitUntil(
       () => simulation.engineProgress.stage >= stage,
       () => `stage ${stage}: ${JSON.stringify(simulation.engineProgress)}`,
     );
+    if (low)
+      waitUntil(
+        () => {
+          tools.hover({ x: low[0], y: low[1] });
+          const field = tools.pointedField;
+          return field !== null && 5 * field.left < field.holds;
+        },
+        () => `the field at ${low.join(', ')} to run low`,
+      );
     actions.forEach(act);
     const minutes = (simulation.state.tick / TICKS_PER_MINUTE).toFixed(1);
     report(`${name}: built after ${minutes} minutes`);
   }
-  const last = ENGINE_STAGES.length;
   waitUntil(
     () => simulation.engineProgress.stage === last,
-    () => `the last stage: ${JSON.stringify(simulation.engineProgress)}`,
+    () => `the end of stage ${last}: ${JSON.stringify(simulation.engineProgress)}`,
   );
   report(
-    `The last stage is complete after ${(simulation.state.tick / TICKS_PER_MINUTE).toFixed(1)} minutes`,
+    `Stage ${last} is complete after ${(simulation.state.tick / TICKS_PER_MINUTE).toFixed(1)} minutes`,
   );
 }

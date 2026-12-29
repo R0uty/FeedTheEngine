@@ -3,22 +3,32 @@ import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { PLANETS } from '../../src/data/planets';
 import { TECHNOLOGIES } from '../../src/data/technologies';
+import { startView } from '../../src/game/startView';
+import { serializeSave } from '../../src/saves/saveGame';
 import {
   BUILD_KEYS,
   BUILDABLE_TYPES,
   type BuildableType,
   type Rotation,
 } from '../../src/shared/building';
+import { nextNumber } from '../../src/simulation/departure';
+import { Simulation } from '../../src/simulation/simulation';
+import { generateWorld } from '../../src/world/generateWorld';
+import { play } from '../play';
 import {
+  TO_BARROW,
   TO_DOMINION,
   TO_RESONANCE,
   TO_SOULSTEEL,
+  TO_THE_GATE,
   TO_THE_SECOND_MOUTH,
   type Action,
   type Chapter,
 } from '../playthrough';
-import { dragWorld, nextFrames, openGame, RIME_START, START, TILE } from './helpers';
+import { dragWorld, nextFrames, openGame, RIME_START, START, TILE, untilRunning } from './helpers';
 import { DOMINION, prepare, RESONANCE, SOULSTEEL, stage4 } from './savedGame';
+
+const SEED = 1;
 
 interface View {
   width: number;
@@ -26,7 +36,11 @@ interface View {
   centre: { x: number; y: number };
   /** The middle of the view on Rime. */
   rime?: { x: number; y: number };
+  /** Moves the view to wherever something is to be done, for factories that do not fit into it. */
+  follows?: true;
 }
+
+const toNumber = (text: string) => Number(text.replaceAll(',', ''));
 
 /** Plays chapters at 4x speed. Afterwards `finished` stands on the Engine's panel. */
 async function playWithMouse(
@@ -55,6 +69,34 @@ async function playWithMouse(
     );
   };
 
+  const [header, footer] = [
+    await page.locator('header').boundingBox(),
+    await page.locator('footer').boundingBox(),
+  ];
+  // Between the bars, and beside the inspector.
+  const free = {
+    left: TILE,
+    right: view.width - 5 * TILE,
+    top: (header?.height ?? 0) + TILE,
+    bottom: (footer?.y ?? view.height) - TILE,
+  };
+  /** Moves the view if one of the tiles is out of reach. */
+  const follow = async (...tiles: (readonly [number, number])[]) => {
+    if (!view.follows || tiles.length === 0) return;
+    const [xs, ys] = [tiles.map(([x]) => x), tiles.map(([, y]) => y)];
+    const side = (all: number[], centre: number, length: number, from: number, to: number) => {
+      const at = (tile: number) => length / 2 + (tile + 0.5 - centre) * size;
+      const [first, last] = [at(Math.min(...all)), at(Math.max(...all))];
+      if (first >= from && last <= to) return 0;
+      return Math.round(((first + last) / 2 - (from + to) / 2) / size);
+    };
+    const dx = side(xs, centre.x, view.width, free.left, free.right);
+    const dy = side(ys, centre.y, view.height, free.top, free.bottom);
+    if (dx === 0 && dy === 0) return;
+    await dragWorld(page, -dx * size, -dy * size);
+    centre = { x: centre.x + dx, y: centre.y + dy };
+  };
+
   const status = page.getByRole('status');
   let tool: BuildableType | null = null;
   let rotation: Rotation = 0;
@@ -81,14 +123,37 @@ async function playWithMouse(
     await page.waitForTimeout(60);
   };
 
+  const putAway = async () => {
+    await page.keyboard.press('Escape');
+    tool = null;
+  };
+  const select = async (tile: readonly [number, number]) => {
+    await putAway();
+    await follow(tile);
+    await drag(tile, tile);
+  };
+  const untilLow = async (tile: readonly [number, number]) => {
+    await putAway();
+    await follow(tile);
+    await moveTo(...tile);
+    const share = async () => {
+      const [, left, holds] =
+        /: ([\d,]+) of ([\d,]+)/.exec((await status.textContent()) ?? '') ?? [];
+      return left && holds ? toNumber(left) / toNumber(holds) : 1;
+    };
+    await expect.poll(share, { timeout: 900_000, intervals: [500] }).toBeLessThan(0.2);
+  };
+
   const act = async (action: Action) => {
     if (action.do === 'draw') {
+      await follow(...action.points);
       await choose('conveyor');
       for (const [i, to] of action.points.entries()) {
         const from = action.points[i - 1];
         if (from) await drag(from, to);
       }
     } else if (action.do === 'place') {
+      await follow(action.at);
       await choose(action.what);
       for (; rotation !== action.rotation; rotation = ((rotation + 1) % 4) as Rotation)
         await page.keyboard.press('r');
@@ -110,6 +175,39 @@ async function playWithMouse(
       if (action.planet === 'home') ({ centre } = view);
       else centre = view.rime ?? centre;
       await nextFrames(page);
+    } else if (action.do === 'depart') {
+      await select(action.gate);
+      const inspector = page.getByLabel('Selected building');
+      const cargo = async () => {
+        const text = (await inspector.textContent()) ?? '';
+        return toNumber(/Cargo([\d,]+) \/ 1,000/.exec(text)?.[1] ?? '0');
+      };
+      await expect
+        .poll(cargo, { timeout: 900_000, intervals: [1000] })
+        .toBeGreaterThanOrEqual(action.cargo);
+      // The Engine is in the middle of every planet.
+      await select([128, 128]);
+      await page.getByRole('button', { name: 'Overload the Engine' }).click({ timeout: 300_000 });
+      const question = page.getByRole('button', { name: /The planet will not remain/ });
+      await expect(question).not.toHaveAttribute('aria-disabled');
+      await question.click();
+      await expect(page.getByTestId('countdown')).toBeVisible();
+      log('the Engine is overloaded');
+
+      // The planet breaks up, and the next one opens on a new page: at normal speed, nothing in hand.
+      await expect(page.getByTestId('place')).toHaveText('Barrow', { timeout: 120_000 });
+      await untilRunning(page);
+      await page.screenshot({ path: 'test-results/playthrough-Barrow.png' });
+      await page
+        .getByRole('region', { name: 'Departure report' })
+        .getByRole('button', { name: 'Close' })
+        .click();
+      await page.getByRole('button', { name: '4x' }).click();
+      rotation = 0;
+      tool = null;
+      const start = startView(generateWorld(nextNumber(SEED), 'home', 'round'));
+      centre = { x: 128, y: 128 };
+      await showAll({ x: start.x / TILE, y: start.y / TILE });
     } else if (action.do === 'land') {
       await page.keyboard.press('Escape');
       tool = null;
@@ -122,9 +220,7 @@ async function playWithMouse(
       centre = view.rime ?? centre;
       await showAll(RIME_START);
     } else {
-      await page.keyboard.press('Escape');
-      tool = null;
-      await drag(action.at, action.at);
+      await select(action.at);
       await page.getByRole('button', { name: action.name }).click();
     }
   };
@@ -134,10 +230,11 @@ async function playWithMouse(
   const log = (text: string) => {
     console.log(`${((Date.now() - started) / 1000).toFixed(0)} s: ${text}`);
   };
-  for (const { name, stage, actions } of chapters) {
+  for (const { name, stage, low, actions } of chapters) {
     // Chapters start at a stage or later.
     const later = [...ENGINE_STAGES.slice(stage).map((entry) => entry.name), 'not satisfied'];
     await expect(engine).toContainText(new RegExp(later.join('|')), { timeout: 900_000 });
+    if (low) await untilLow(low);
     for (const action of actions) await act(action);
     log(`${name}: built`);
     await page.screenshot({ path: `test-results/playthrough-${name.replaceAll(' ', '-')}.png` });
@@ -182,4 +279,34 @@ test('a game with the mouse, on two planets to the end of the last stage @slow',
     rime: { x: 120, y: 147 },
   };
   await playWithMouse(await context.newPage(), TO_THE_SECOND_MOUTH, view, 'not satisfied');
+});
+
+const JOURNEY_VIEW: View = {
+  width: 1600,
+  height: 1000,
+  centre: { x: 128.5, y: 127 },
+  follows: true,
+};
+const newJourney = () => new Simulation({ seed: SEED, map: 'square', rules: 'journey' });
+const journeyRecord = (simulation: Simulation) => ({
+  ...stage4(100, 'auto-1', serializeSave(simulation.state, 0)),
+  ...{ tick: simulation.state.tick, stage: simulation.engineProgress.stage, place: 0 },
+});
+
+test('a journey with the mouse, from the start until Cinder has nothing more to ask @slow', async ({
+  context,
+}) => {
+  test.setTimeout(45 * 60_000);
+  await prepare(context, [journeyRecord(newJourney())]);
+  await playWithMouse(await context.newPage(), TO_THE_GATE, JOURNEY_VIEW, 'not satisfied');
+});
+
+test('a journey with the mouse, through the Gate to the end of stage 7 @slow', async ({
+  context,
+}) => {
+  test.setTimeout(45 * 60_000);
+  const simulation = newJourney();
+  play(simulation, () => undefined, TO_THE_GATE, 100, 6);
+  await prepare(context, [journeyRecord(simulation)]);
+  await playWithMouse(await context.newPage(), TO_BARROW, JOURNEY_VIEW, 'Refinement');
 });
