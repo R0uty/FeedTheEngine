@@ -8,11 +8,11 @@ An ancient industrial entity of unknown origin. Nobody knows who built it, why i
 
 ## The Overseer
 
-The player has been sent to an abandoned manufactorum on a hostile, volcanic planet to restore production and feed the Engine. The Core, the last working part of the old facility, still answers.
+The player has been sent to an abandoned foundry on a hostile, volcanic planet to restore production and feed the Engine. The Core, the last working part of the old facility, still answers.
 
 ## The descent
 
-Ore, energy, souls, worlds. Production begins as ordinary industry. Each step is a reasonable answer to the Engine's next demand, and each is worse than the last. The first souls are those of the manufactorum's former workers, who lie in mass graves around it. Nobody recorded why. Souls become fuel, demonic entities become machinery, planets become factories.
+Ore, energy, souls, worlds. Production begins as ordinary industry. Each step is a reasonable answer to the Engine's next demand, and each is worse than the last. The first souls are those of the foundry's former workers, who lie in mass graves around it. Nobody recorded why. Souls become fuel, demonic entities become machinery, planets become factories.
 
 ## The Demon Engines
 
@@ -22,7 +22,7 @@ A Ward does not calm them. It only marks where they stop.
 
 ## The Demon Gate
 
-Where the ground is corrupted deeply enough, a Gate can stand. The manufactorum has drawings for it. They are older than the manufactorum. It is fed like the Engine and loaded like a barge, and what enters it is not seen again on that planet. **Never say what carries it across.**
+Where the ground is corrupted deeply enough, a Gate can stand. The foundry has drawings for it. They are older than the foundry. It is fed like the Engine and loaded like a barge, and what enters it is not seen again on that planet. **Never say what carries it across.**
 
 A Gate lets nothing through until its planet ends. So the Engine is given more than it asked for. The form for this has one line, and no field for a reason. The planet will not remain. It is written off.
 
@@ -32,7 +32,7 @@ The planet after Cinder. An Engine stands there too, unlit, beside a Core that a
 
 ## Rime
 
-A journey does not reach Rime yet, see `ROADMAP.md`. In games from before there were journeys, the Engine's demands lead from Cinder to this second planet, frozen and unlit. Another Engine lies there in the ice. It is complete, and it has not moved in a long time. Someone fed it once. The records of the manufactorum have a page for it, and the page is blank. **Never say who, or why they stopped.**
+A journey does not reach Rime yet, see `ROADMAP.md`. In games from before there were journeys, the Engine's demands lead from Cinder to this second planet, frozen and unlit. Another Engine lies there in the ice. It is complete, and it has not moved in a long time. Someone fed it once. The records of the foundry have a page for it, and the page is blank. **Never say who, or why they stopped.**
 
 Its iron can be broken off and carried home. With a Fettered Core beside it, the iron remembers. The Engine on Cinder asks for it by name.
 

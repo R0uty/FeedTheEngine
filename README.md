@@ -2,7 +2,7 @@
 
 **THE ENGINE MUST BE FED.**
 
-A desktop-first browser factory game in an original grimdark science-fiction setting. You are the Overseer of an abandoned manufactorum. You extract, transport and process resources to feed an enormous machine whose purpose nobody knows.
+A desktop-first browser factory game in an original grimdark science-fiction setting. You are the Overseer of an abandoned foundry. You extract, transport and process resources to feed an enormous machine whose purpose nobody knows.
 
 ```text
 extract -> transport -> process -> feed the Engine -> unlock -> expand

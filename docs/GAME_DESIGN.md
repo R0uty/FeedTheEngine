@@ -47,7 +47,7 @@ Every new game is a journey: strip a planet, leave it through a Gate, blow it up
 | `still_iron` | Still Iron | Deep Extractor on the body of the dead Engine, on Rime only |
 | `awakened_iron` | Awakened Iron | Soul Forge |
 
-**Souls are those of the buried dead:** the former workers of the manufactorum, in mass graves around it. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by a network of its own.
+**Souls are those of the buried dead:** the former workers of the foundry, in mass graves around it. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by a network of its own.
 
 Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava, and on Rime snow, ice or chasms. Nothing can be built on lava or over a chasm; the others differ only in looks. In a linked game, deposits never run out, so a working factory is never stopped by the map.
 
@@ -189,7 +189,7 @@ Buildings, power, corruption and the Core belong to one planet each. Stages, Ins
 
 ## Construction and the Core
 
-Everything is built from **the Core**, the manufactorum's surviving heart. It stands beside the Engine, on the side of the ore that the first stage needs.
+Everything is built from **the Core**, the foundry's surviving heart. It stands beside the Engine, on the side of the ore that the first stage needs.
 
 - Building spends items from the Core. Belts can deliver any item to it. It has no output and no capacity limit.
 - Demolishing refunds the full cost to the Core, plus any contents.
