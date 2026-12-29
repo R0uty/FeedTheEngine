@@ -59,7 +59,7 @@ export function Inspector({ tools }: { tools: ToolControls }) {
         aria-label="Selected building"
         className="pointer-events-auto absolute top-2 right-2 max-h-[calc(100%-1rem)] w-60 overflow-y-auto panel p-1 [scrollbar-color:var(--color-bronze)_transparent]"
       >
-        <h2 className="font-semibold">{name}</h2>
+        <h2 className="font-title text-[1.15em]">{name}</h2>
         <p className="mt-1 text-bone/70">{description}</p>
         {/* Above the cargo, which may be a long list. */}
         {selected.type === 'gate' && (

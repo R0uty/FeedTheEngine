@@ -94,7 +94,7 @@ export function Manual({
   return (
     <section aria-label="Manual" className={`panel flex flex-col ${className}`} data-hud>
       <div className="flex items-center border-b border-bronze/50 px-2 pb-1.5">
-        <h2 className="mr-auto font-semibold tracking-widest uppercase">Manual</h2>
+        <h2 className="mr-auto font-title text-[1.2em] tracking-wide">Manual</h2>
         <Button title="Esc" onClick={onClose}>
           {closeLabel}
         </Button>
@@ -159,11 +159,11 @@ export function Manual({
 }
 
 const Title = ({ children }: { children: ReactNode }) => (
-  <h3 className="text-[1.35em] font-semibold">{children}</h3>
+  <h3 className="font-title text-[1.5em]">{children}</h3>
 );
 
 const Heading = ({ children }: { children: ReactNode }) => (
-  <h4 className="mt-4 mb-1 border-b border-bronze/30 font-semibold">{children}</h4>
+  <h4 className="mt-4 mb-1 border-b border-bronze/30 font-title text-[1.1em]">{children}</h4>
 );
 
 const Paragraphs = ({ text }: { text: readonly string[] }) =>

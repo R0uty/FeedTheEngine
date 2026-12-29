@@ -6,6 +6,15 @@
   --color-charcoal: #1d1c1e;
   --color-bronze: #7a5a36;
   --color-bone: #e4dccb;
+  /* Cut corners like the painted title. For names and short headings: it has no small letters. */
+  --font-title: 'Graduate', serif;
+}
+
+/* `block`: short, as the file comes with the game. A name must not change its width while it is read. */
+@font-face {
+  font-family: 'Graduate';
+  src: url('/assets/fonts/Graduate-Regular.ttf') format('truetype');
+  font-display: block;
 }
 
 body {

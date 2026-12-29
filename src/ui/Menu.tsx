@@ -165,10 +165,12 @@ function Entry({
   autoFocus?: boolean;
 }) {
   return (
-    <Button look="entry" className="flex items-center gap-4 text-left" {...props}>
+    <Button look="entry" className="flex items-center gap-2 text-left" {...props}>
       {children}
       {note && (
-        <span className="ml-auto text-right text-xs whitespace-normal text-bone/70">{note}</span>
+        <span className="ml-auto text-right font-sans text-xs text-balance whitespace-normal text-bone/70">
+          {note}
+        </span>
       )}
     </Button>
   );

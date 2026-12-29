@@ -89,7 +89,7 @@ function TopBar({
 
   return (
     <header className="pointer-events-auto relative flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 border-b border-bronze/50 bg-iron/95 px-3 py-0.5 whitespace-nowrap">
-      <h1 className="font-semibold tracking-widest uppercase">Feed The Engine</h1>
+      <h1 className="font-title tracking-wider">Feed The Engine</h1>
       <PlanetSwitch view={view} />
       <PlaceName />
       <Countdown />

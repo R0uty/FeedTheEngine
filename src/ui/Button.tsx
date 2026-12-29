@@ -7,7 +7,7 @@ const STYLES = {
   /** A thin line, for what is locked or stands in a long list. */
   line: 'border border-bronze px-2 py-0.5 hover:bg-bronze/40 aria-pressed:bg-bronze',
   /** A large one in the menu. */
-  entry: 'entry px-20 text-base',
+  entry: 'entry px-19 font-title text-lg',
 };
 
 /** A button that does not take keyboard focus when clicked, so hotkeys keep working. */

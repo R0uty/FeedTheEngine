@@ -149,7 +149,7 @@ export function Summary({ summary }: { summary: DepartureSummary }) {
       className="pointer-events-auto mt-2 w-96 self-center panel p-2"
       data-hud
     >
-      <h2 className="font-semibold">{summary.left} is written off</h2>
+      <h2 className="font-title text-[1.15em]">{summary.left} is written off</h2>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
         {summaryLines(summary).map(([label, value]) => (
           <div key={label} className="contents">

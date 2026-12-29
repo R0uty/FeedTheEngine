@@ -71,7 +71,7 @@ export function SettingsPanel({
 }
 
 const Heading = ({ children }: { children: ReactNode }) => (
-  <h3 className="mt-2 border-b border-bronze/30 font-semibold first:mt-0">{children}</h3>
+  <h3 className="mt-2 border-b border-bronze/30 font-title text-[1.1em] first:mt-0">{children}</h3>
 );
 
 // The keys of the game do nothing while a control has the focus, so these give it up again.
