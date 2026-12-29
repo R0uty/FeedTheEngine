@@ -23,6 +23,7 @@ import {
   ticks,
   tickUntil,
   type EditableState,
+  sandbox,
 } from './factory';
 import { beside, corrupted, gateAt, gateOf, place, withGate } from './gateSite';
 
@@ -487,6 +488,16 @@ describe('a save that no game can have made counts as damaged', () => {
     if (state.journey) state.journey.countdown = countdown;
   };
   const problem = expect.objectContaining({ problem: 'damaged' }) as Error;
+  const engine = (state: EditableState) => {
+    const found = state.planets.home.buildings.find(({ type }) => type === 'engine');
+    if (found?.type !== 'engine') throw new Error('No Engine');
+    return found;
+  };
+  const setBefore =
+    (kind: 'extracted' | 'crafted' | 'lost') =>
+    ({ journey, statistics }: EditableState) => {
+      if (journey) journey.before[kind] = { cog: (statistics[kind].cog ?? 0) + 1 };
+    };
 
   test('but not one of a full Gate', () => {
     expect(
@@ -533,8 +544,29 @@ describe('a save that no game can have made counts as damaged', () => {
         if (state.journey) state.journey.place = PLACES.length - 1;
       },
     ],
+    ['a stage after those of the place', (state) => (engine(state).stage = 7)],
+    ['stages of another place', (state) => Object.assign(engine(state), { until: 12 })],
+    ['stages of no place', (state) => Object.assign(engine(state), { from: 6 })],
+    ['an arrival still to come', ({ journey, tick }) => journey && (journey.arrived = tick + 1)],
+    ['more extracted before the arrival than ever', setBefore('extracted')],
+    ['more crafted before the arrival than ever', setBefore('crafted')],
+    ['more lost before the arrival than ever', setBefore('lost')],
   ])('%s', (_name, edit) => {
     expect(damaged(edit)).toThrow(problem);
+  });
+
+  test('a stage before those of the place', () => {
+    const there = new Simulation(depart(leavingIn(600).state));
+    expect(() => openSave(serializeSave(there.state, 0))).not.toThrow();
+    const odd = editState(there, (state) => (engine(state).stage = 5));
+    expect(() => openSave(serializeSave(odd.state, 0))).toThrow(problem);
+  });
+
+  test('stages of a journey in a linked game', () => {
+    const linked = editState(sandbox(), (state) => (engine(state).stage = 15));
+    expect(() => openSave(serializeSave(linked.state, 0))).not.toThrow();
+    const odd = editState(linked, (state) => Object.assign(engine(state), { stage: 6, until: 6 }));
+    expect(() => openSave(serializeSave(odd.state, 0))).toThrow(problem);
   });
 
   test('two Gates', () => {

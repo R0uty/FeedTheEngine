@@ -1,3 +1,4 @@
+import { ENGINE_STAGES } from '../data/engine';
 import { COUNTDOWN_TICKS, GATE, PLACES, STARTER_KIT } from '../data/journey';
 import { RECIPES } from '../data/recipes';
 import { isMachineType } from '../shared/building';
@@ -26,8 +27,8 @@ export function openSave(text: string): Simulation {
 
 function checkFactory(simulation: Simulation): void {
   const { state, insight } = simulation;
-  const { technologies, journey } = state;
-  if (journey && !PLACES[journey.place]) throw new Error('No journey leads there');
+  const { technologies } = state;
+  checkJourney(state);
   if (insight < 0 || new Set(technologies).size < technologies.length)
     throw new Error('The technologies cost more Insight than there was');
   checkGate(state);
@@ -35,6 +36,24 @@ function checkFactory(simulation: Simulation): void {
     const planet = simulation.planet(id);
     if (planet) checkPlanet(planet);
   }
+}
+
+/** Otherwise it would play, and fail only after the next departure. */
+function checkJourney({ tick, journey, planets, statistics }: Simulation['state']): void {
+  const place = journey ? PLACES[journey.place] : { from: 0, until: ENGINE_STAGES.length };
+  if (!place) throw new Error('No journey leads there');
+  const engine = planets.home.buildings.find((entry) => entry.type === 'engine');
+  if (engine?.from !== place.from || engine.until !== place.until)
+    throw new Error('The Engine is fed the stages of another place');
+  if (engine.stage < place.from || engine.stage > place.until)
+    throw new Error('The Engine is at a stage that it is not fed');
+  if (!journey) return;
+  const { arrived, before } = journey;
+  const isBefore = (['extracted', 'crafted', 'consumed', 'delivered', 'lost'] as const).every(
+    (kind) =>
+      itemEntries(before[kind]).every(([item, count]) => count <= (statistics[kind][item] ?? 0)),
+  );
+  if (arrived > tick || !isBefore) throw new Error('The planet was reached later than now');
 }
 
 /** The countdown needs a Gate to end well, and only then does the Gate hold the kit. */
