@@ -16,6 +16,7 @@ import { isBuildableType, isDemonType, type Placement, type PowerKind } from '..
 import type { EngineProgress, Inspection, ItemCount, ItemRate, PowerSummary } from '../shared/hud';
 import type { GuideStep } from '../shared/guide';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
+import type { RuleSet } from '../shared/journey';
 import type { Ground as PlanetGround, PlanetId } from '../shared/planet';
 import { isTechnologyId } from '../shared/technology';
 import { lookOf } from '../world/character';
@@ -26,6 +27,7 @@ import { burnTrip, isFuelled, isPad, stepBarge } from './barges';
 import type { Ground } from './corruption';
 import { advanceEngine, engineProgress } from './engine';
 import type { Abroad } from './expedition';
+import type { FieldsView } from './fields';
 import { nextStep } from './guide';
 import { isMachine, Planet } from './planet';
 import type { PowerLine } from './power';
@@ -100,6 +102,8 @@ export interface PlanetView extends Pick<
   | 'placementCost'
 > {
   readonly state: DeepReadonly<PlanetState>;
+  /** What is left of the ore. `null` under linked rules, where it never runs out. */
+  readonly fields: FieldsView | null;
   readonly powerLines: readonly DeepReadonly<PowerLine>[];
   buildingAt(x: number, y: number): Building | undefined;
   buildingById(id: number): Building | undefined;
@@ -131,13 +135,24 @@ export class Simulation {
       typeof from === 'number' ? { seed: from, map: 'square' } : from;
     const world = generateWorld(start.seed, 'home', start.map);
     this.#state = 'planets' in start ? (structuredClone(start) as State) : newState(start, world);
-    this.#home = new Planet('home', world, this.#state.planets.home, () => this.progress);
+    this.#home = new Planet(
+      'home',
+      world,
+      this.#state.planets.home,
+      () => this.progress,
+      this.#rules,
+    );
     this.#planets.set('home', this.#home);
     if (this.#state.planets.frozen) this.#open(this.#state.planets.frozen);
     const { engine } = this.#home;
     if (!engine) throw new Error('The state has no Engine');
     this.#engine = engine;
     this.#meter.watch(this.#state, this.#home.core.stock);
+  }
+
+  /** From the state alone, as the planets need it before there is an Engine to ask for progress. */
+  get #rules(): RuleSet {
+    return this.#state.journey ? 'journey' : 'linked';
   }
 
   get state(): SimulationState {
@@ -171,6 +186,10 @@ export class Simulation {
 
   get ground(): Ground {
     return this.#home.ground;
+  }
+
+  get fields(): FieldsView | null {
+    return this.#home.fields;
   }
 
   buildingAt = (x: number, y: number): Building | undefined => this.#home.buildingAt(x, y);
@@ -299,7 +318,7 @@ export class Simulation {
 
   #open(state: PlanetState): Planet {
     const world = generateWorld(this.#state.seed, 'frozen', this.#state.map);
-    const planet = new Planet('frozen', world, state, () => this.progress);
+    const planet = new Planet('frozen', world, state, () => this.progress, this.#rules);
     this.#planets.set('frozen', planet);
     return planet;
   }

@@ -27,8 +27,17 @@ export interface PowerSummary {
   shortage: boolean;
 }
 
+/** What an ore field holds, and how much of that is still in the ground. */
+export interface FieldLevel {
+  item: ItemId;
+  left: number;
+  holds: number;
+}
+
 export type MachineStatus =
   | 'working'
+  /** Extracts from an empty field, which still gives a little. */
+  | 'exhausted'
   /** Runs, but slowly. */
   | 'low_power'
   | 'no_power'
@@ -80,6 +89,8 @@ export type Inspection =
       corrupted: boolean;
       /** What a Demon Engine holds to eat. `null` for other machines. */
       feed: ItemCount[] | null;
+      /** The field it extracts from. `null` for other machines, and where ore never runs out. */
+      field: FieldLevel | null;
       input: ItemCount[];
       output: ItemCount[];
     }
@@ -144,6 +155,8 @@ export interface HudModel {
   guide: GuideStep | null;
   /** Details of the selected building. */
   inspection: Inspection | null;
+  /** The ore field under the pointer, if it was seen. `null` where ore never runs out. */
+  pointedField: FieldLevel | null;
 }
 
 /** What the UI may ask of the clock. Gameplay changes go through simulation commands instead. */

@@ -34,7 +34,9 @@ All numbers are **starting values for playtesting**, chosen for simple ratios. C
 
 **Souls are those of the buried dead:** the former workers of the manufactorum, in mass graves around it. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by a network of its own.
 
-Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava, and on Rime snow, ice or chasms. Nothing can be built on lava or over a chasm; the others differ only in looks. Deposits never run out, so a working factory is never stopped by the map.
+Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava, and on Rime snow, ice or chasms. Nothing can be built on lava or over a chasm; the others differ only in looks. In a linked game, deposits never run out, so a working factory is never stopped by the map.
+
+In a journey, they do. All tiles of one resource that touch are a **field**, mass graves included. It holds 100 items for each tile, and all machines on it share them. An empty field goes on giving a tenth of the speed, without end: slow is always possible, stuck never. Faster machines empty a field sooner, but do not get more out of it. Demolishing brings nothing back. The values are in `src/data/journey.ts`.
 
 ## Recipes
 

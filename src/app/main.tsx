@@ -147,6 +147,7 @@ const loop = new GameLoop(
   () => tools.selected?.id ?? null,
   (hud) => useHudStore.setState(hud),
   () => viewed.id,
+  () => tools.pointedField,
 );
 const research: ResearchControls = {
   research(technologyId) {

@@ -16,7 +16,7 @@ import {
 import type { ConveyorStatus, Inspection, MachineStatus, PowerSummary } from '../shared/hud';
 import type { ToolControls } from '../shared/tools';
 import { Button } from './Button';
-import { opensWhen } from './guideText';
+import { fieldText, opensWhen } from './guideText';
 import { useHudStore } from './hudStore';
 import { describeItems, ItemList } from './ItemList';
 import { useToolStore } from './toolStore';
@@ -26,6 +26,7 @@ const FACING: Record<Rotation, string> = { 0: 'east', 1: 'south', 2: 'west', 3: 
 
 const MACHINE_STATUS: Record<MachineStatus, string> = {
   working: 'Working',
+  exhausted: 'Field exhausted: it still gives a tenth',
   low_power: 'Slow: not enough power',
   no_power: 'Stopped: no power. It needs a pole nearby and a fuelled generator.',
   frozen: 'Stopped by the cold. It needs a lit Heater nearby, and has to lie in its warmth whole.',
@@ -187,6 +188,11 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
           <Row label="Recipe">
             {inspection.recipeId ? RECIPES[inspection.recipeId]?.name : 'None yet'}
           </Row>
+          {inspection.field && (
+            <Row label="Field">
+              <span data-testid="field">{fieldText(inspection.field)}</span>
+            </Row>
+          )}
           {inspection.powerKW > 0 && (
             <Row label="Power">
               {Math.round(inspection.power * 100)}% of {inspection.powerKW} kW

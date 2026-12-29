@@ -3,6 +3,7 @@ import type { BuildingType, Tile } from '../shared/building';
 import { directionTo, type Clue } from '../shared/guide';
 import type { ItemId } from '../shared/items';
 import type { WorldMap } from '../world/generateWorld';
+import type { Fields } from './fields';
 import type { BuildingState } from './state';
 
 /** Where a building has room on a deposit, as far as the player can know. */
@@ -19,6 +20,8 @@ interface Surroundings {
   buildings: readonly BuildingState[];
   isSeen(x: number, y: number): boolean;
   buildingAt(x: number, y: number): BuildingState | undefined;
+  /** `null` where ore never runs out. */
+  fields: Fields | null;
 }
 
 /** In tiles, counted along the way. */
@@ -39,7 +42,7 @@ const SAME_DEPOSIT = 8;
 /** So many conveyors should be at hand to go and look for something. */
 export const EXPLORING = 5;
 
-/** Looks for room on deposits. To be made anew whenever something was built. */
+/** Looks for room on deposits. To be made anew whenever something was built or a field ran out. */
 export class Search {
   readonly #around: Surroundings;
   readonly #known = new Map<string, Finding>();
@@ -52,13 +55,16 @@ export class Search {
     const key = `${item} ${type}`;
     const known = this.#known.get(key);
     if (known) return known;
-    const finding = this.#find(item, type);
+    let finding = this.#find(item, type, false);
+    // A little is better than nothing.
+    if (finding.kind === 'none' && this.#around.fields?.revision)
+      finding = this.#find(item, type, true);
     this.#known.set(key, finding);
     return finding;
   }
 
-  #find(item: ItemId, type: BuildingType): Finding {
-    const { world, isSeen, buildingAt } = this.#around;
+  #find(item: ItemId, type: BuildingType, evenEmpty: boolean): Finding {
+    const { world, isSeen, buildingAt, fields } = this.#around;
     const { size } = BUILDINGS[type];
     const middle = { x: world.size / 2, y: world.size / 2 };
     const distance = (a: Tile, b: Tile) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
@@ -69,6 +75,7 @@ export class Search {
       for (let x = 0; x < world.size; x++) {
         if (world.depositAt(x, y) !== item) continue;
         glimpsed ||= isSeen(x, y);
+        if (!evenEmpty && fields?.isEmpty(x, y)) continue;
         let isFree = true;
         let isKnown = true;
         for (let i = 0; i < size * size && isFree; i++) {
@@ -86,7 +93,10 @@ export class Search {
       const sites = [world.startDeposits, world.distantDeposits].flatMap((deposits) =>
         Object.entries(deposits).flatMap(([name, tiles]) => (name === item ? tiles : [])),
       );
-      const site = sites.find((tile) => distance(tile, place) <= SAME_DEPOSIT ** 2);
+      const site = sites.find(
+        (tile) =>
+          distance(tile, place) <= SAME_DEPOSIT ** 2 && (fields?.isSame(tile, place) ?? true),
+      );
       return { kind: 'here', at: site ?? place };
     }
 

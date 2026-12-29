@@ -59,6 +59,10 @@ export function acceptItem(machine: MachineState, item: ItemId): boolean {
   return true;
 }
 
+/** Whether it gets its items out of the ground. */
+export const isDrill = ({ type }: ReadonlyMachine) =>
+  BUILDINGS[type].machine?.recipeFrom === 'deposit';
+
 function missesInput(machine: ReadonlyMachine, recipe: Recipe): boolean {
   return itemEntries(recipe.inputs).some(([item, needed]) => (machine.input[item] ?? 0) < needed);
 }
@@ -67,26 +71,32 @@ function hasRoomForOutput(machine: ReadonlyMachine, { output }: Recipe): boolean
   return (machine.output[output.item] ?? 0) + output.count <= output.count * BUFFERED_CRAFTS;
 }
 
-/** `work` is what the machine gets done in this tick: 1000 at full power and normal speed. */
-export function stepMachine(machine: MachineState, statistics: Statistics, work: number): void {
+/**
+ * `work` is what the machine gets done in this tick: 1000 at full power and normal speed. Returns how
+ * many items it extracted.
+ */
+export function stepMachine(machine: MachineState, statistics: Statistics, work: number): number {
   const recipe = recipeOf(machine);
-  if (!machine.enabled || !recipe) return;
+  if (!machine.enabled || !recipe) return 0;
+  let extracted = 0;
 
   if (machine.crafting) {
     machine.progress += work;
-    if (machine.progress < recipe.ticks * FULL) return;
+    if (machine.progress < recipe.ticks * FULL) return 0;
     machine.crafting = false;
     machine.progress = 0;
     const { item, count } = recipe.output;
     const inputs = itemEntries(recipe.inputs);
     addItems(machine.output, item, count);
+    if (inputs.length === 0) extracted = count;
     addItems(inputs.length === 0 ? statistics.extracted : statistics.crafted, item, count);
     for (const [input, used] of inputs) addItems(statistics.consumed, input, used);
   }
 
-  if (missesInput(machine, recipe) || !hasRoomForOutput(machine, recipe)) return;
+  if (missesInput(machine, recipe) || !hasRoomForOutput(machine, recipe)) return extracted;
   for (const [item, needed] of itemEntries(recipe.inputs)) addItems(machine.input, item, -needed);
   machine.crafting = true;
+  return extracted;
 }
 
 const isStarving = ({ feed }: ReadonlyMachine) =>
@@ -101,7 +111,7 @@ export function stepDemon(
   statistics: Statistics,
   work: number,
   percent: number,
-): Doing {
+): { doing: Doing; extracted: number } {
   const { feed, type } = machine;
   if (!feed || !isDemonType(type)) throw new Error('Not a Demon Engine');
   let done = 0;
@@ -115,9 +125,9 @@ export function stepDemon(
     done = Math.min(work, feed.left);
     feed.left -= done;
   }
-  stepMachine(machine, statistics, done);
-  if (done > 0) return 'working';
-  return isStarving(machine) ? 'starving' : 'waiting';
+  const extracted = stepMachine(machine, statistics, done);
+  if (done > 0) return { doing: 'working', extracted };
+  return { doing: isStarving(machine) ? 'starving' : 'waiting', extracted };
 }
 
 /** Derived rather than stored, so it can never disagree with the facts. */
@@ -125,6 +135,7 @@ export function machineStatus(
   machine: ReadonlyMachine,
   power: number,
   frozen = false,
+  exhausted = false,
 ): MachineStatus {
   if (!machine.enabled) return 'disabled';
   if (frozen) return 'frozen';
@@ -135,6 +146,8 @@ export function machineStatus(
     if (!hasRoomForOutput(machine, recipe)) return 'output_full';
     if (missesInput(machine, recipe)) return 'no_input';
   }
-  if (powerNeed(machine).kW === 0 || power === FULL) return 'working';
-  return power === 0 ? 'no_power' : 'low_power';
+  const isPowered = powerNeed(machine).kW === 0 || power === FULL;
+  if (!isPowered && power === 0) return 'no_power';
+  if (exhausted) return 'exhausted';
+  return isPowered ? 'working' : 'low_power';
 }

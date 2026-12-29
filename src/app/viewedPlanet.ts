@@ -74,6 +74,10 @@ export class ViewedPlanet implements ToolWorld, WorldSource, ViewControls {
     return this.#planet.ground;
   }
 
+  get fields() {
+    return this.#planet.fields;
+  }
+
   get powerLines() {
     return this.#planet.powerLines;
   }

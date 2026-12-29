@@ -24,4 +24,5 @@ export const useHudStore = create<HudModel>()(() => ({
   technologies: [],
   guide: null,
   inspection: null,
+  pointedField: null,
 }));

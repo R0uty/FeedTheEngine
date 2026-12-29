@@ -6,7 +6,7 @@ Values for content (recipes, costs, sizes) are in `GAME_DESIGN.md`. This file de
 
 1. Apply queued commands in the order received. While paused, only this step runs, once per frame, and the tick counter does not advance.
 2. Power: compute supply, demand and satisfaction for each network.
-3. Machines: advance crafts, finish into output buffers, start new crafts. Demon Engines eat. The ground is as it was at the start of the tick. Then corruption spreads or recedes.
+3. Machines: advance crafts, finish into output buffers, start new crafts. Demon Engines eat. The ground and the ore fields are as they were at the start of the tick. Then corruption spreads or recedes.
 4. Logistics: move belts, splitters and junctions; hand items to and from machines.
 5. Engine: check the stage. Update statistics.
 6. Increase the tick counter.
@@ -103,15 +103,16 @@ interface PadState extends Base {
 
 The code is in `src/simulation/state.ts`.
 
-Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_recipe`, `low_power`, `no_power`, `starving`, `frozen` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
+Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_recipe`, `low_power`, `no_power`, `exhausted`, `starving`, `frozen` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
 
-`countdown`, `left`, `taken` and `lost` are created and saved, but nothing fills them yet.
+`countdown`, `left` and `lost` are created and saved, but nothing fills them yet.
 
 ## Two sets of rules
 
 - A game is **linked** (`journey` is `null`) or a **journey**. A new game takes its rules from `Ground.rules`, linked if it names none. The app still starts only linked games. Saves from before version 9 are linked.
 - In a linked game, one Engine is fed all 15 stages. In a journey, the Engine of each planet is fed the stages of its place, from `from` to before `until`. After its last one, an Engine takes any number of what these stages asked for, and nothing else.
 - Buildings, recipes and technologies with a value for `rules` are offered only under these rules. Elsewhere they are refused with `locked`. The Barge Pad, the Heater, Deeper Holds, Banked Embers and the three recipes with Still Iron are for linked games. Without them, the first 12 stages give 18 Insight and the technologies cost 18.
+- Ore runs out in a journey only, see [Ore fields](#ore-fields).
 - The picture and the sound of an Engine go through all levels on each planet, by its share of `from` to `until`.
 
 ## Progression
@@ -128,6 +129,15 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - An input buffer accepts an item only if the recipe uses it, up to two crafts' worth. The output buffer holds up to two crafts' worth, and at least one craft.
 - Changing the recipe or demolishing returns all contents, including the inputs of an unfinished craft, to the Core. A furnace switches recipe by itself, but only when it is completely empty.
 - Extractors are machines with a recipe that has no inputs.
+
+## Ore fields
+
+- Only in a journey. A field is all tiles of one resource that touch by a side. Its key in `taken` is its first tile, the lowest `y * 256 + x`. It holds `FIELD.perTile` items for each tile (`src/data/journey.ts`).
+- A machine extracts from the field below it. What it extracts is booked in `taken` once all machines had their turn, never past what the field holds. So the last ore is shared: every machine that completes a craft in that tick gets its items, and all of them count as `extracted`.
+- On a field that was empty at the start of the tick, the work per tick is `ceil(work * emptyPercent / 100)`, after technologies, power and corruption. It is rounded up so that little power is never none. What comes then is extracted like any other item, but `taken` stays.
+- The status `exhausted` comes after everything that stops a machine and before `low_power`.
+- `Search` leaves out empty fields, unless there is no other place left for the machine.
+- A save that took from a field that does not exist, or more than one holds, is damaged.
 
 ## Demon Engines
 
@@ -233,6 +243,7 @@ A splitter or junction releases its item before the belt feeding it is processed
 ## Required tests
 
 - Extraction, each recipe, missing input, full output
+- Ore fields: taking, sharing the last ore, an empty field, demolishing, saving in between, and linked games that never run out
 - Rotation of footprints and ports; placement rejection reasons
 - Belt throughput of 300 per minute over a long line, backpressure and release, even merging and splitting
 - Item accounting: `extracted + crafted + starting stock = consumed + delivered + spent on standing buildings + present`, where `present` includes the Core's stock and the inputs of unfinished crafts. Fuel counts as `consumed` when a generator converts it to stored energy

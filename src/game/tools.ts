@@ -10,6 +10,7 @@ import {
   type Tile,
 } from '../shared/building';
 import { itemEntries } from '../shared/items';
+import type { FieldLevel } from '../shared/hud';
 import type { ToolControls, ToolModel } from '../shared/tools';
 import type { Building, Simulation } from '../simulation/simulation';
 import { planBeltLine, tilesBetween } from '../world/beltLine';
@@ -18,6 +19,7 @@ import { planBeltLine, tilesBetween } from '../world/beltLine';
 export type ToolWorld = Pick<
   Simulation,
   | 'world'
+  | 'fields'
   | 'isSeen'
   | 'buildingAt'
   | 'buildingById'
@@ -94,6 +96,15 @@ export class Tools implements ToolControls {
 
   get hovered(): Tile | null {
     return this.#hover;
+  }
+
+  /**
+   * What is left of the ore under the pointer, as far as the player may know. Not in the model, which
+   * is published at once: this changes with every piece that a machine extracts.
+   */
+  get pointedField(): FieldLevel | null {
+    if (!this.#hover || !this.#isInSight) return null;
+    return this.#world.fields?.level(this.#hover.x, this.#hover.y) ?? null;
   }
 
   /** The building that a click would select or demolish. */

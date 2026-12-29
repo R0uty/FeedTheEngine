@@ -1,4 +1,4 @@
-import type { ClockControls, HudModel, Speed } from '../shared/hud';
+import type { ClockControls, FieldLevel, HudModel, Speed } from '../shared/hud';
 import type { PlanetId } from '../shared/planet';
 import type { Simulation } from '../simulation/simulation';
 import { Clock } from './clock';
@@ -12,6 +12,7 @@ export class GameLoop implements ClockControls {
   readonly #selectedId: () => number | null;
   readonly #publish: (hud: HudModel) => void;
   readonly #viewed: () => PlanetId;
+  readonly #pointedField: () => FieldLevel | null;
   readonly #clock = new Clock();
   readonly #guide = new SteadyGuide();
   #hidden = false;
@@ -23,7 +24,9 @@ export class GameLoop implements ClockControls {
     selectedId: () => number | null,
     publish: (hud: HudModel) => void,
     viewed: () => PlanetId = () => 'home',
+    pointedField: () => FieldLevel | null = () => null,
   ) {
+    this.#pointedField = pointedField;
     this.#viewed = viewed;
     this.#simulation = simulation;
     this.#selectedId = selectedId;
@@ -88,6 +91,7 @@ export class GameLoop implements ClockControls {
       technologies: [...this.#simulation.state.technologies],
       guide: this.#guide.show(this.#simulation.guide, this.#lastFrameMs ?? 0),
       inspection: selectedId === null ? null : this.#simulation.inspect(selectedId),
+      pointedField: this.#pointedField(),
     });
   }
 }

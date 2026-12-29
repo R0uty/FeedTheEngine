@@ -1,4 +1,5 @@
 import { BUILDINGS } from '../data/buildings';
+import { FIELD } from '../data/journey';
 import { PLANETS } from '../data/planets';
 import {
   bargeLoad,
@@ -23,16 +24,19 @@ import {
 } from '../shared/building';
 import type { Inspection, ItemCount, PowerSummary } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/items';
+import type { RuleSet } from '../shared/journey';
 import type { PlanetId } from '../shared/planet';
+import { FieldMap } from '../world/fields';
 import type { WorldMap } from '../world/generateWorld';
 import { checkPlacements, footprint, placementCost, type PlacementCheck } from '../world/placement';
 import { Sight } from '../world/sight';
 import { stepHeater, Warmth } from './cold';
 import { contentsOf } from './contents';
 import { Ground, stepCorruption, type Doing } from './corruption';
+import { Fields } from './fields';
 import { inspectBuilding, toList } from './inspect';
 import { LogisticsNetwork, type Destination, type Jam } from './logistics';
-import { stepDemon, stepMachine } from './machines';
+import { isDrill, stepDemon, stepMachine } from './machines';
 import { PowerGrid, type PowerLine } from './power';
 import { Search, type Finding } from './search';
 import type {
@@ -54,6 +58,8 @@ export class Planet {
   readonly world: WorldMap;
   readonly state: PlanetState;
   readonly core: CoreState;
+  /** What is left of the ore. `null` under linked rules, where it never runs out. */
+  readonly fields: Fields | null;
   readonly #progress: () => Progress;
   readonly #sight: Sight;
   readonly #byId = new Map<number, BuildingState>();
@@ -62,13 +68,22 @@ export class Planet {
   #power: PowerGrid | null = null;
   #revision = 0;
   #search: Search | null = null;
+  /** The revision of the fields that the search knows. */
+  #searched = 0;
   /** For the power, which asks often. Known anew whenever `forget` is called. */
   #warmth: Warmth | null = null;
 
-  constructor(id: PlanetId, world: WorldMap, state: PlanetState, progress: () => Progress) {
+  constructor(
+    id: PlanetId,
+    world: WorldMap,
+    state: PlanetState,
+    progress: () => Progress,
+    rules: RuleSet,
+  ) {
     this.id = id;
     this.world = world;
     this.state = state;
+    this.fields = rules === 'journey' ? new Fields(new FieldMap(world), state.taken) : null;
     this.#progress = progress;
     this.#sight = new Sight(state.seen);
     for (const building of state.buildings) this.#index(building);
@@ -98,11 +113,15 @@ export class Planet {
 
   /** Where such a building has room on a deposit of the item, as far as the player can know. */
   search = (item: ItemId, type: BuildingType): Finding => {
+    const { revision = 0 } = this.fields ?? {};
+    if (revision !== this.#searched) this.#search = null;
+    this.#searched = revision;
     this.#search ??= new Search({
       world: this.world,
       buildings: this.state.buildings,
       isSeen: this.isSeen,
       buildingAt: this.buildingAt,
+      fields: this.fields,
     });
     return this.#search.find(item, type);
   };
@@ -151,6 +170,7 @@ export class Planet {
           this.#grid,
           this.ground,
           this.warmth,
+          this.fields,
           bargeLoad(this.#progress()),
         )
       : null;
@@ -251,16 +271,27 @@ export class Planet {
       for (const building of buildings)
         if (building.type === 'heater') stepHeater(building, statistics, heatTicks(progress));
     const lasts = feedPercent(progress);
+    const { fields } = this;
     const demons: [MachineState, Doing][] = [];
+    const mined: [MachineState, number][] = [];
     const speed = new Map(MACHINE_TYPES.map((type) => [type, speedPercent(type, progress)]));
     for (const building of buildings) {
       if (!isMachine(building) || warmth?.stops(building)) continue;
       const percent = (speed.get(building.type) ?? 100) * ground.percentFor(building);
-      const work = Math.floor((powerOf(building) * percent) / 10_000);
-      if (isDemonType(building.type))
-        demons.push([building, stepDemon(building, statistics, work, lasts)]);
-      else stepMachine(building, statistics, work);
+      let work = Math.floor((powerOf(building) * percent) / 10_000);
+      let extracted: number;
+      // Rounded up, so that a little is never nothing.
+      if (fields?.isEmpty(building.x, building.y) && isDrill(building))
+        work = Math.ceil((work * FIELD.emptyPercent) / 100);
+      if (isDemonType(building.type)) {
+        const done = stepDemon(building, statistics, work, lasts);
+        demons.push([building, done.doing]);
+        ({ extracted } = done);
+      } else extracted = stepMachine(building, statistics, work);
+      if (fields && extracted > 0) mined.push([building, extracted]);
     }
+    // Only now, so that all machines on a field find it as it was at the start of the tick.
+    for (const [{ x, y }, count] of mined) fields?.take(x, y, count);
     stepCorruption(corruption, demons, corruptionReach(progress));
     this.#links.step(statistics);
   }

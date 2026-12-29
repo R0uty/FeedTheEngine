@@ -7,6 +7,7 @@ import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import { TECHNOLOGIES } from '../data/technologies';
 import { isPoleType, type BuildingType } from '../shared/building';
+import type { FieldLevel } from '../shared/hud';
 import type { ItemId } from '../shared/items';
 import type { GuideStep, Purpose } from '../shared/guide';
 import type { PlanetId } from '../shared/planet';
@@ -16,6 +17,10 @@ const named = (type: BuildingType): string => {
   if (category === 'landmark') return name.replace(/^The/, 'the');
   return `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 };
+
+/** What is left of a field. */
+export const fieldText = ({ left, holds }: FieldLevel): string =>
+  `${left.toLocaleString('en')} of ${holds.toLocaleString('en')}`;
 
 const inGround = (item: ItemId): string => {
   const { name, deposit } = ITEMS[item];

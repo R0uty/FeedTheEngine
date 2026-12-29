@@ -62,6 +62,8 @@ export interface WorldSource {
   readonly revision: number;
   readonly engineProgress: EngineProgress;
   readonly progress: Progress;
+  /** What is left of the ore. `null` where it never runs out. */
+  readonly fields: { readonly revision: number; isEmpty(x: number, y: number): boolean } | null;
   /** Which tiles are corrupted now. */
   readonly ground: { readonly key: string; tiles(): Tile[] };
   buildingAt(x: number, y: number): Building | undefined;
@@ -92,9 +94,10 @@ export interface WorldSceneOptions {
   settings: () => Pick<Settings, 'cameraSpeed' | 'calmEffects'>;
 }
 
-interface HiddenOre {
+interface Ore {
   layer: Phaser.Tilemaps.TilemapLayer;
-  tiles: { x: number; y: number; picture: number }[];
+  /** Those that nobody has found yet, with their pictures. The layer does not know of them. */
+  hidden: { x: number; y: number; picture: number }[];
 }
 
 interface Drawn {
@@ -161,6 +164,8 @@ const FLAKES: Readonly<Record<Scenery, number>> = {
   rime: 0xffffff,
 };
 
+/** Ore of a field that is empty. */
+const SPENT = 0x6a6460;
 /** Ticks between two looks at the corruption, which spreads slowly. */
 const CORRUPTION_EVERY = 20;
 /** Ticks until a fire burns or is out. */
@@ -208,8 +213,8 @@ export class WorldScene extends Phaser.Scene {
   #input!: WorldInput;
   #far!: FarView;
   #fog!: Fog;
-  /** Ore that nobody has found yet, with its picture. Its layer does not know of it. */
-  readonly #hidden = new Map<PlanetId, HiddenOre>();
+  readonly #ore = new Map<PlanetId, Ore>();
+  #spentKey = '';
 
   constructor(options: WorldSceneOptions) {
     super('world');
@@ -282,17 +287,17 @@ export class WorldScene extends Phaser.Scene {
       // for empty tiles, so the others, which are mostly empty, draw only what is in view.
       const { ground, borders, deposits } = groundLayers(world, scenery);
       const { isSeen } = this.#options.source;
-      const tiles: HiddenOre['tiles'] = [];
+      const hidden: Ore['hidden'] = [];
       const found = deposits.map((row, y) =>
         row.map((picture, x) => {
           if (picture < 0 || isSeen(x, y)) return picture;
-          tiles.push({ x, y, picture });
+          hidden.push({ x, y, picture });
           return -1;
         }),
       );
       // Corruption must not hide what lies in the ground.
       const layer = this.#createLayer('deposits', found, false).setDepth(DEPTH.deposits);
-      this.#hidden.set(id, { layer: layer as Phaser.Tilemaps.TilemapLayer, tiles });
+      this.#ore.set(id, { layer: layer as Phaser.Tilemaps.TilemapLayer, hidden });
       const layers = [
         this.#createLayer(SHEETS[scenery].ground, ground, true).setDepth(DEPTH.ground),
         this.#createLayer(SHEETS[scenery].borders, borders, false).setDepth(DEPTH.ground),
@@ -374,6 +379,7 @@ export class WorldScene extends Phaser.Scene {
       .setScroll(this.#camera.x - this.scale.width / 2, this.#camera.y - this.scale.height / 2);
 
     this.#syncFog();
+    this.#syncSpentFields();
     this.#syncBuildings();
     this.#syncCorruption();
     this.#noticeStage();
@@ -392,12 +398,24 @@ export class WorldScene extends Phaser.Scene {
   #syncFog(): void {
     const { source } = this.#options;
     if (!this.#fog.show(source.world, source.isSeen, this.#sight)) return;
-    const ore = this.#hidden.get(source.id);
+    const ore = this.#ore.get(source.id);
     if (!ore) return;
-    ore.tiles = ore.tiles.filter(({ x, y, picture }) => {
+    ore.hidden = ore.hidden.filter(({ x, y, picture }) => {
       if (!source.isSeen(x, y)) return true;
       ore.layer.putTileAt(picture, x, y);
       return false;
+    });
+  }
+
+  /** Darkens the ore of empty fields, as far as it was found. */
+  #syncSpentFields(): void {
+    const { fields } = this.#options.source;
+    if (!fields?.revision) return;
+    const key = `${this.#sight} ${fields.revision}`;
+    if (key === this.#spentKey) return;
+    this.#spentKey = key;
+    this.#ore.get(this.#options.source.id)?.layer.forEachTile((tile) => {
+      if (tile.index >= 0 && fields.isEmpty(tile.x, tile.y)) tile.tint = SPENT;
     });
   }
 

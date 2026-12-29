@@ -3,11 +3,12 @@ import type { ConveyorStatus, Inspection, ItemCount } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import { contentsOf } from './contents';
 import type { Ground } from './corruption';
+import type { Fields } from './fields';
 import { isFuelled } from './barges';
 import { isLit, type Warmth } from './cold';
 import { BARGE } from '../data/barges';
 import { TILE_LENGTH, wants, type LogisticsNetwork } from './logistics';
-import { machineStatus, recipeOf } from './machines';
+import { isDrill, machineStatus, recipeOf } from './machines';
 import { powerNeed } from '../data/power';
 import { FULL, type PowerGrid } from './power';
 import type { BuildingState, PadState } from './state';
@@ -27,6 +28,7 @@ export function inspectBuilding(
   grid: PowerGrid,
   ground: Ground,
   warmth: Warmth | null,
+  fields: Fields | null,
   load: number,
 ): Inspection {
   const { id } = building;
@@ -83,10 +85,11 @@ export function inspectBuilding(
       const recipe = recipeOf(building);
       const need = powerNeed(building);
       const satisfaction = grid.satisfaction(building);
+      const field = (isDrill(building) && fields?.level(building.x, building.y)) || null;
       return {
         kind: 'machine',
         id,
-        status: machineStatus(building, satisfaction, warmth?.stops(building)),
+        status: machineStatus(building, satisfaction, warmth?.stops(building), field?.left === 0),
         recipeId: building.recipeId,
         progress: recipe ? Math.min(1, building.progress / (recipe.ticks * FULL)) : 0,
         powerKind: need.kind,
@@ -94,6 +97,7 @@ export function inspectBuilding(
         power: satisfaction / FULL,
         corrupted: ground.affects(building),
         feed: building.feed ? toList(building.feed.items) : null,
+        field,
         input: toList(building.input),
         output: toList(building.output),
       };
