@@ -10,10 +10,10 @@ import {
 } from '../data/buildings';
 import { CORRUPTION, GROWTH_PER_TICK, PARTS_PER_TILE } from '../data/corruption';
 import { ENGINE_STAGES, firstOre } from '../data/engine';
-import { GATE } from '../data/journey';
+import { COUNTDOWN_TICKS, engineReach, FIELD, GATE, PLACES, STARTER_KIT } from '../data/journey';
 import { LANDING_STOCK, PLANETS } from '../data/planets';
 import { mayNeed, powerNeed } from '../data/power';
-import { buildingOpenedBy, isBuildingOffered, recipeOpenedBy } from '../data/progression';
+import { buildingOpenedBy, isOffered, recipeOpenedBy } from '../data/progression';
 import { RECIPES, recipesOf, recipeUsing, type Recipe } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import { sightOf } from '../data/sight';
@@ -23,20 +23,24 @@ import {
   BUILDABLE_TYPES,
   isDemonType,
   isMachineType,
+  type MachineType,
   type BuildableType,
   type PowerKind,
 } from '../shared/building';
 import { itemEntries, type ItemId } from '../shared/items';
+import type { RuleSet } from '../shared/journey';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import { opensWhen } from './guideText';
 import { describeCost, describeItems } from './ItemList';
 
 // The words of the manual. Whatever `src/data` knows is read from there and never typed here.
+// It tells only of what the rules of the game offer.
 
 const TICKS_PER_SECOND = 20;
 const TICKS_PER_MINUTE = 60 * TICKS_PER_SECOND;
 
-export type ManualPage = 'loop' | 'stages' | BuildableType | 'demolish';
+/** `leaving` is there in a journey only. */
+export type ManualPage = 'loop' | 'stages' | 'leaving' | BuildableType | 'demolish';
 
 export interface Section {
   readonly title: string;
@@ -56,9 +60,22 @@ const nameOf = (type: BuildableType): string => BUILDINGS[type].name;
 const FUEL = ITEMS[BARGE.fuel].name;
 const COAL = ITEMS[HEATER.fuel].name;
 
+const LAST_PLACE = PLACES.at(-1);
+const CARGO = GATE.cargo.toLocaleString('en');
+const SECONDS_PER_TILE = PARTS_PER_TILE / GROWTH_PER_TICK / TICKS_PER_SECOND;
+
+/** The buildings that have a page, in the order of the build bar. */
+export const buildingsIn = (rules: RuleSet): BuildableType[] =>
+  BUILDABLE_TYPES.filter((type) => isOffered(rules, BUILDINGS[type].rules));
+
+const offeredRecipesOf = (type: MachineType, rules: RuleSet) =>
+  recipesOf(type).filter(([, recipe]) => isOffered(rules, recipe.rules));
+
+const FIELD_TEXT = `All tiles of one resource that touch are a field. It holds ${FIELD.perTile} items for each tile, and all machines on it share them. Once it is exhausted, they go on at ${FIELD.emptyPercent}% of the speed, without end.`;
+
 const DEMON_TEXT = [
   `Lead Refined Essence to any of its inputs. It eats only for work it does. It cannot be switched off, only starved or demolished.`,
-  `While it works, corruption spreads around it, one tile in ${PARTS_PER_TILE / GROWTH_PER_TICK / TICKS_PER_SECOND} seconds, up to ${CORRUPTION.reach} tiles from its middle. Ordinary machines on corrupted ground work at ${CORRUPTION.machinePercent}% speed. A Demon Engine works ${CORRUPTION.demonPercent - 100}% faster once all of its own ground is corrupted.`,
+  `While it works, corruption spreads around it, one tile in ${SECONDS_PER_TILE} seconds, up to ${CORRUPTION.reach} tiles from its middle. Ordinary machines on corrupted ground work at ${CORRUPTION.machinePercent}% speed. A Demon Engine works ${CORRUPTION.demonPercent - 100}% faster once all of its own ground is corrupted.`,
   `Build it far away and lead long conveyors to it, or hold the ground around it with Wards.`,
 ] as const;
 
@@ -68,14 +85,24 @@ const poleText = (generator: BuildableType, other: BuildableType) => [
   `It never links to ${nameOf(other)}s, but both may serve the same building.`,
 ];
 
+type Text = readonly string[];
+
 /** How to use each building. A building without an entry does not compile. */
-export const HOW_TO_USE: Readonly<Record<BuildableType, readonly string[]>> = {
-  conveyor: [
-    'Drag to draw a line with at most one corner. R flips the bend. A line is built completely or not at all.',
-    'Lead it from the output of one building to an input of the next. The Engine and the Core take items on every side.',
-    'Start on a conveyor to turn it, and end on one to join it.',
-    'An item that the building ahead does not take blocks the line. Give each item its own conveyor.',
-  ],
+const HOW_TO_USE: Readonly<Record<BuildableType, Text | Readonly<Record<RuleSet, Text>>>> = {
+  conveyor: {
+    linked: [
+      'Drag to draw a line with at most one corner. R flips the bend. A line is built completely or not at all.',
+      'Lead it from the output of one building to an input of the next. The Engine and the Core take items on every side.',
+      'Start on a conveyor to turn it, and end on one to join it.',
+      'An item that the building ahead does not take blocks the line. Give each item its own conveyor.',
+    ],
+    journey: [
+      'Drag to draw a line with at most one corner. R flips the bend. A line is built completely or not at all.',
+      'Lead it from the output of one building to an input of the next. The Engine, the Core and the Demon Gate take items on every side.',
+      'Start on a conveyor to turn it, and end on one to join it.',
+      'An item that the building ahead does not take blocks the line. Give each item its own conveyor.',
+    ],
+  },
   splitter: [
     'Place it in a line, or on a conveyor that is already there, and lead conveyors away from its front and sides.',
     'It serves its exits in turn. One that is blocked, or does not take the item, is skipped.',
@@ -95,10 +122,17 @@ export const HOW_TO_USE: Readonly<Record<BuildableType, readonly string[]>> = {
     `On ${PLANETS.home.name}, the port with the flame takes ${FUEL} for the barge and nothing else. The other port takes cargo.`,
     'Lead away what arrives. While the pad is full, the barge waits.',
   ],
-  extractor: [
-    'Place it fully on one deposit. The deposit decides what it extracts. Deposits never run out.',
-    'Draw a conveyor away from its output, or it stops when it is full.',
-  ],
+  extractor: {
+    linked: [
+      'Place it fully on one deposit. The deposit decides what it extracts. Deposits never run out.',
+      'Draw a conveyor away from its output, or it stops when it is full.',
+    ],
+    journey: [
+      'Place it fully on one deposit. The deposit decides what it extracts.',
+      'Draw a conveyor away from its output, or it stops when it is full.',
+      `${FIELD_TEXT} Point at a deposit to see what is left.`,
+    ],
+  },
   furnace: [
     'Lead ore to its input. The first ore that arrives decides what it makes. It may change when it is empty.',
     'One conveyor with two kinds of ore will block it.',
@@ -112,16 +146,30 @@ export const HOW_TO_USE: Readonly<Record<BuildableType, readonly string[]>> = {
     'Lead one item to each of its inputs. Which one goes where does not matter.',
     `Link it to a ${nameOf('generator')} with ${nameOf('power_pole')}s.`,
   ],
-  deep_extractor: [
-    `Place it fully on one deposit of what an ${nameOf('extractor')} cannot reach. These lie far from the Engine.`,
-    'It needs power, so lead a line of poles there, and a conveyor back.',
-    `${ITEMS.still_iron.name} lies on ${PLANETS.frozen.name} only.`,
-  ],
+  deep_extractor: {
+    linked: [
+      `Place it fully on one deposit of what an ${nameOf('extractor')} cannot reach. These lie far from the Engine.`,
+      'It needs power, so lead a line of poles there, and a conveyor back.',
+      `${ITEMS.still_iron.name} lies on ${PLANETS.frozen.name} only.`,
+    ],
+    journey: [
+      `Place it fully on one deposit of what an ${nameOf('extractor')} cannot reach. These lie far from the Engine.`,
+      'It needs power, so lead a line of poles there, and a conveyor back.',
+      FIELD_TEXT,
+    ],
+  },
   soul_forge: [
     'Click it and choose what it should make. The recipe decides which kind of power it needs.',
     'Lead each item to one of its inputs. Any input takes any item of the recipe.',
   ],
-  maw: ['Place it fully on one deposit of any kind.', ...DEMON_TEXT],
+  maw: {
+    linked: ['Place it fully on one deposit of any kind.', ...DEMON_TEXT],
+    journey: [
+      'Place it fully on one deposit of any kind.',
+      `${FIELD_TEXT} It empties a field sooner than any other machine, but gets no more out of it.`,
+      ...DEMON_TEXT,
+    ],
+  },
   demon_forge: [
     `Lead ${both(itemEntries(RECIPES.smelt_steel_from_ore?.inputs ?? {}).map(([item]) => ITEMS[item].name))} straight to it. No furnaces are needed in between.`,
     ...DEMON_TEXT,
@@ -136,10 +184,16 @@ export const HOW_TO_USE: Readonly<Record<BuildableType, readonly string[]>> = {
     `Link it with ${nameOf('infernal_pole')}s. Infernal power has a network of its own.`,
   ],
   infernal_pole: poleText('infernal_generator', 'power_pole'),
-  ward: [
-    `It keeps corruption away from ${square(covered('ward', WARD.reach))}, with itself in the middle, while it has any infernal power.`,
-    'Place it so that the machines to protect lie inside. The preview shows how far it reaches.',
-  ],
+  ward: {
+    linked: [
+      `It keeps corruption away from ${square(covered('ward', WARD.reach))}, with itself in the middle, while it has any infernal power.`,
+      'Place it so that the machines to protect lie inside. The preview shows how far it reaches.',
+    ],
+    journey: [
+      `It keeps corruption away from ${square(covered('ward', WARD.reach))}, with itself in the middle, while it has any infernal power. It holds back that of the Engine as well.`,
+      'Place it so that the machines to protect lie inside. The preview shows how far it reaches.',
+    ],
+  },
   heater: [
     `It warms ${square(covered('heater', HEATER.reach))}, with itself in the middle, as long as it has ${COAL}.`,
     'The cold stops ordinary machines completely. One works only if it lies in the warmth of one Heater as a whole.',
@@ -147,31 +201,47 @@ export const HOW_TO_USE: Readonly<Record<BuildableType, readonly string[]>> = {
     'Conveyors, generators, poles, Barge Pads and Demon Engines do not feel the cold.',
   ],
   gate: [
-    'Place it where all of its ground is corrupted. Placing it costs nothing, and there can be one on each planet.',
-    `Lead ${describeItems(GATE.cost)} to it by conveyor, on any side. Until it has them all, it takes nothing else.`,
-    `Then it takes up to ${GATE.cargo.toLocaleString('en')} items of any kind as cargo. When it is full, the conveyors wait.`,
-    'Demolish it, and the Core gets back all that was brought to it.',
+    'It is the way to the next planet, so there can be one on every planet but the last. Place it where all of its ground is corrupted. Placing it costs nothing.',
+    `First it is built up. Lead ${describeItems(GATE.cost)} to it by conveyor, on any side. Until it has them all, it takes nothing else.`,
+    'An item that it does not take yet blocks its conveyor, and with it the parts behind. Do not mix items on one conveyor before the Gate is built up.',
+    'The Engine goes on taking what its stages asked for, and the parts of the Gate are among that. What a conveyor brings to the Engine does not reach the Gate.',
+    `Then it takes up to ${CARGO} items of any kind as cargo. When it is full, the conveyors wait. Cargo arrives in the Core of the next planet. It pays for construction.`,
+    'Demolish it, and the Core gets back all that was brought to it. Once the Engine is overloaded, it can no longer be demolished.',
   ],
 };
+
+export function howToUse(type: BuildableType, rules: RuleSet): Text {
+  const text = HOW_TO_USE[type];
+  return 'linked' in text ? text[rules] : text;
+}
 
 export const DEMOLISH = {
   name: 'Demolish',
   key: 'X',
   description: 'Takes buildings away.',
-  howToUse: [
-    'Click a building, or drag over several.',
-    'The Core gets back all that the building cost, and all that was in it. A mistake costs nothing.',
-    `The Engine and the Core cannot be demolished, nor the Barge Pad that the landing leaves on ${PLANETS.frozen.name}.`,
-    'Ground that was uncovered stays so, and corruption stays where it is for a while.',
-  ],
 } as const;
+
+export const demolishText = (rules: RuleSet): Text => [
+  'Click a building, or drag over several.',
+  'The Core gets back all that the building cost, and all that was in it. A mistake costs nothing.',
+  ...(rules === 'linked'
+    ? [
+        `The Engine and the Core cannot be demolished, nor the Barge Pad that the landing leaves on ${PLANETS.frozen.name}.`,
+        'Ground that was uncovered stays so, and corruption stays where it is for a while.',
+      ]
+    : [
+        'The Engine and the Core cannot be demolished, nor the Demon Gate once the Engine is overloaded.',
+        'Ground that was uncovered stays so. The corruption of a Demon Engine stays where it is for a while. That of the Engine never goes away.',
+        'What was taken from a field does not come back.',
+      ]),
+];
 
 const powerWord = (kind: PowerKind): string => (kind === 'infernal' ? ' infernal' : '');
 /** Whole numbers stay whole. */
 const perMinute = (count: number, ticks: number): number =>
   Math.round((count * TICKS_PER_MINUTE * 10) / ticks) / 10;
 
-function powerFact(type: BuildableType): string {
+function powerFact(type: BuildableType, rules: RuleSet): string {
   const { generator, pole, ward, feeds } = BUILDINGS[type];
   if (generator) return `Makes up to ${generator.powerKW} kW${powerWord(generator.kind)}`;
   if (pole) return `Carries${powerWord(pole.kind)} power, uses none`;
@@ -180,7 +250,7 @@ function powerFact(type: BuildableType): string {
   if (!isMachineType(type) || !(mayNeed(type, 'normal') || mayNeed(type, 'infernal')))
     return 'None';
   const needs = new Set(
-    recipesOf(type).map(([recipeId]) => {
+    offeredRecipesOf(type, rules).map(([recipeId]) => {
       const { kind, kW } = powerNeed({ type, recipeId });
       return `${kW} kW${powerWord(kind)}`;
     }),
@@ -227,13 +297,13 @@ function portFact(type: BuildableType): Fact | null {
 }
 
 /** What `src/data` says about a building, apart from its recipes. */
-export function factsOf(type: BuildableType): Fact[] {
-  const { size, onlyOn, rules } = BUILDINGS[type];
+export function factsOf(type: BuildableType, rules: RuleSet): Fact[] {
+  const { size, onlyOn } = BUILDINGS[type];
   const facts: (Fact | null)[] = [
     { label: 'Key', text: BUILD_KEYS[BUILDABLE_TYPES.indexOf(type)] ?? '' },
     { label: 'Cost', text: describeCost(type) },
     { label: 'Size', text: size === 1 ? '1 tile' : square(size) },
-    { label: 'Power', text: powerFact(type) },
+    { label: 'Power', text: powerFact(type, rules) },
     fuelFact(type),
     type === 'barge_pad'
       ? {
@@ -244,7 +314,6 @@ export function factsOf(type: BuildableType): Fact[] {
     portFact(type),
     { label: 'Uncovers', text: `The ground ${sightOf(type)} tiles around it` },
     onlyOn ? { label: 'Planet', text: `Only on ${PLANETS[onlyOn].name}` } : null,
-    rules === 'journey' ? { label: 'Game', text: 'Only in a journey' } : null,
     { label: 'Opens', text: opensWhen(buildingOpenedBy(type)).replace(/^Opens? /, '') },
   ];
   return facts.filter((fact) => fact !== null);
@@ -264,9 +333,9 @@ export interface ManualRecipe {
   readonly opens: string | null;
 }
 
-export function recipesFor(type: BuildableType): ManualRecipe[] {
+export function recipesFor(type: BuildableType, rules: RuleSet): ManualRecipe[] {
   if (!isMachineType(type)) return [];
-  return recipesOf(type).map(([id, { inputs, output, ticks, power }]) => {
+  return offeredRecipesOf(type, rules).map(([id, { inputs, output, ticks, power }]) => {
     const { name, deposit } = ITEMS[output.item];
     const opened = recipeOpenedBy(id);
     return {
@@ -282,20 +351,88 @@ export function recipesFor(type: BuildableType): ManualRecipe[] {
 }
 
 /** The technologies that change what a building does. */
-export function improvementsOf(type: BuildableType): Technology[] {
+export function improvementsOf(type: BuildableType, rules: RuleSet): Technology[] {
   const { generator, heater } = BUILDINGS[type];
-  return TECHNOLOGY_IDS.map((id) => TECHNOLOGIES[id]).filter(
-    ({ faster, moreEnergy, longerFed, lessCorruption, largerLoad, longerHeat }) =>
-      (isMachineType(type) && faster?.machines.includes(type)) ||
-      generator?.fuels.some((item) => moreEnergy?.fuels.includes(item)) ||
-      (isDemonType(type) && (longerFed ?? lessCorruption) !== undefined) ||
-      (type === 'barge_pad' && largerLoad !== undefined) ||
-      (heater !== undefined && longerHeat !== undefined),
-  );
+  return TECHNOLOGY_IDS.map((id) => TECHNOLOGIES[id])
+    .filter((technology) => isOffered(rules, technology.rules))
+    .filter(
+      ({ faster, moreEnergy, longerFed, lessCorruption, largerLoad, longerHeat }) =>
+        (isMachineType(type) && faster?.machines.includes(type)) ||
+        generator?.fuels.some((item) => moreEnergy?.fuels.includes(item)) ||
+        (isDemonType(type) && (longerFed ?? lessCorruption) !== undefined) ||
+        (type === 'barge_pad' && largerLoad !== undefined) ||
+        (heater !== undefined && longerHeat !== undefined),
+    );
 }
 
+const endText = (stages: number) =>
+  `After stage ${stages} the Engine asks for nothing new. It still accepts more. Nobody knows what for.`;
+
+const corruptionSection = (): Section => ({
+  title: '6. Stay ahead of the corruption',
+  text: [
+    `Once the Engine has completed a stage on a planet, it corrupts the ground: up to ${engineReach(1)} tiles from its middle, and ${engineReach(2) - engineReach(1)} more with every further stage. This spreads one tile in ${SECONDS_PER_TILE} seconds and never recedes. No technology holds it back.`,
+    `Ordinary machines on corrupted ground work at ${CORRUPTION.machinePercent}% speed. Conveyors, generators and the Core do not mind it. Build further out. Much later, ${nameOf('ward')}s keep it away.`,
+  ],
+});
+
+/** Such as "stages 1 to 6 on Cinder, 7 to 12 on Barrow". */
+const stagesByPlace = (): string =>
+  `stages ${PLACES.map(({ name, from, until }) => `${from + 1} to ${until} on ${name}`).join(', ')}`;
+
+const planetsSection = (): Section => ({
+  title: '7. Use the planet up and leave it',
+  text: [
+    `Each planet has an Engine of its own, which is fed some of the stages: ${stagesByPlace()}.`,
+    `Once these are complete, a ${nameOf('gate')} leads on from every planet but the last. You load it, overload the Engine, and the planet is gone. The page Leaving a planet says what that costs and brings.`,
+    endText(LAST_PLACE?.until ?? 0),
+  ],
+});
+
+/** What a journey does between two planets. */
+export function leavingSections(): Section[] {
+  const opened = buildingOpenedBy('gate');
+  const stage = opened.by === 'stage' ? opened.stage : 0;
+  return [
+    {
+      title: '1. Finish what the Engine asks for',
+      text: [
+        `An Engine is fed ${stagesByPlace()}. Stage ${stage + 1}, ${ENGINE_STAGES[stage]?.name}, opens the ${nameOf('gate')}. The last planet has none.`,
+        'After its last stage, the Engine goes on taking what its stages asked for. That includes what the Gate and the Core need now, so lead that past it.',
+      ],
+    },
+    {
+      title: '2. Build the Gate and load it',
+      text: [
+        `Place the ${nameOf('gate')} on corrupted ground, and bring it ${describeItems(GATE.cost)} by conveyor.`,
+        `Then lead cargo to it, up to ${CARGO} items of any kind. You may leave with less.`,
+      ],
+    },
+    {
+      title: '3. Overload the Engine',
+      text: [
+        `Click the Engine and choose to overload it. That takes a starter kit from the Core: ${describeItems(STARTER_KIT)}. While the Core holds less, the Engine cannot be overloaded.`,
+        `${COUNTDOWN_TICKS / TICKS_PER_SECOND} seconds of game time later, the planet is gone. The countdown cannot be stopped. A pause only holds it. Until the end the factory works, and the Gate takes cargo.`,
+      ],
+    },
+    {
+      title: '4. Begin again with more',
+      text: [
+        'The starter kit and the cargo arrive in the Core of the next planet, where they pay for construction. What the stages opened, your technologies and your Insight come along too.',
+        'All else is written off: every building, what it holds, what is left in the Core, and the parts of the Gate.',
+        'The next planet has full fields and clean ground. Its Engine begins with the stage that follows.',
+      ],
+    },
+  ];
+}
+
+const stagesIn = (rules: RuleSet) =>
+  rules === 'linked' ? ENGINE_STAGES : ENGINE_STAGES.slice(0, LAST_PLACE?.until);
+
 /** The whole game in a few paragraphs. */
-export function loopSections(): Section[] {
+export function loopSections(rules: RuleSet): Section[] {
+  const isLinked = rules === 'linked';
+  const stages = stagesIn(rules);
   const [first] = ENGINE_STAGES;
   if (!first) throw new Error('The Engine has no stages');
   const ore = firstOre();
@@ -303,13 +440,13 @@ export function loopSections(): Section[] {
   if (!smelting) throw new Error('No furnace takes the first ore');
   const opened = first.opens.buildings.map(nameOf);
   const pad = buildingOpenedBy('barge_pad');
-  const insight = ENGINE_STAGES.reduce((sum, stage) => sum + stage.insight, 0);
+  const insight = stages.reduce((sum, stage) => sum + stage.insight, 0);
   return [
     {
       title: '1. Take ore from the ground',
       text: [
-        `Place an ${nameOf('extractor')} on a deposit. Deposits never run out.`,
-        `All you build is paid from the Core. It begins with ${describeItems(STARTING_STOCK)}, so lead a conveyor with each of them there early.`,
+        `Place an ${nameOf('extractor')} on a deposit. ${isLinked ? 'Deposits never run out.' : FIELD_TEXT}`,
+        `${isLinked ? 'All you build is paid from the Core. It' : 'All you build is paid from the Core, except the parts of the Demon Gate. On the first planet it'} begins with ${describeItems(STARTING_STOCK)}, so lead a conveyor with each of them there early.`,
       ],
     },
     {
@@ -336,14 +473,17 @@ export function loopSections(): Section[] {
       title: '5. Build larger',
       text: [
         'Each stage asks for more, and for things that take more steps to make. Add machines, bring power, and build at the edge of the dark to uncover new ground and what lies in it.',
-        ...(pad.by === 'stage'
+        ...(isLinked && pad.by === 'stage'
           ? [
               `When stage ${pad.stage + 1}, ${ENGINE_STAGES[pad.stage]?.name}, is complete, the way to a second planet is open: ${PLANETS.frozen.name}. Both planets then work at the same time.`,
             ]
           : []),
-        `After stage ${ENGINE_STAGES.length} the Engine asks for nothing new. It still accepts more. Nobody knows what for.`,
+        isLinked
+          ? endText(stages.length)
+          : 'Go on to the next field before the last one is exhausted.',
       ],
     },
+    ...(isLinked ? [] : [corruptionSection(), planetsSection()]),
     {
       title: 'Tools in hand',
       text: [
@@ -363,12 +503,13 @@ export interface ManualStage {
   readonly insight: number;
 }
 
-/** The manual tells of linked planets only. */
-export const stageRows = (): ManualStage[] =>
-  ENGINE_STAGES.map(({ name, demand, opens, insight }) => ({
+export const stageRows = (rules: RuleSet): ManualStage[] =>
+  stagesIn(rules).map(({ name, demand, opens, insight }) => ({
     name,
     demand: describeItems(demand),
-    buildings: opens.buildings.filter((type) => isBuildingOffered(type, { place: null })),
-    recipes: opens.recipes.map((id) => RECIPES[id]?.name ?? id),
+    buildings: opens.buildings.filter((type) => isOffered(rules, BUILDINGS[type].rules)),
+    recipes: opens.recipes
+      .filter((id) => isOffered(rules, RECIPES[id]?.rules))
+      .map((id) => RECIPES[id]?.name ?? id),
     insight,
   }));

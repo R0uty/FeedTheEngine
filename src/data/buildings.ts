@@ -279,7 +279,7 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
     gate: {
       name: 'Demon Gate',
       description:
-        'Built up by conveyor, then loaded with cargo. Stands only on corrupted ground. One for each planet.',
+        'Built up by conveyor, then loaded with cargo. Stands only on corrupted ground. No planet has two.',
       category: 'logistics',
       size: 6,
       placement: 'corrupted',

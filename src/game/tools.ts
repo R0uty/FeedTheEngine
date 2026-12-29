@@ -21,6 +21,7 @@ export type ToolWorld = Pick<
   Simulation,
   | 'world'
   | 'progress'
+  | 'departure'
   | 'fields'
   | 'isSeen'
   | 'buildingAt'
@@ -111,7 +112,7 @@ export class Tools implements ToolControls {
 
   /** The building that a click would select or demolish. */
   get target(): PlacedBuilding | null {
-    if (this.#tool.mode === 'build' || this.#blockedDemolish) return null;
+    if (this.#tool.mode === 'build' || this.#demolishProblem) return null;
     return this.#buildingUnderPointer();
   }
 
@@ -147,6 +148,10 @@ export class Tools implements ToolControls {
   land(): void {
     const { selected } = this;
     if (selected?.type === 'barge_pad') this.#world.enqueue({ type: 'land', id: selected.id });
+  }
+
+  overload(): void {
+    this.#world.enqueue({ type: 'overload' });
   }
 
   /** Another planet came into view. The tool stays in hand, but what it was doing is over. */
@@ -195,7 +200,7 @@ export class Tools implements ToolControls {
     this.#dragStart = this.#hover;
     this.#flipBend = false;
     if (this.#tool.mode === 'select') this.#selectedId = this.#buildingUnderPointer()?.id ?? null;
-    if (this.#blockedDemolish) this.#refused();
+    if (this.#demolishProblem) this.#refused();
     if (this.#tool.mode === 'demolish') this.#demolishBetween(this.#hover, this.#hover);
     this.refresh();
   }
@@ -223,7 +228,7 @@ export class Tools implements ToolControls {
     const model: ToolModel = {
       mode: this.#tool.mode,
       building: this.#tool.mode === 'build' ? this.#tool.building : null,
-      problem: preview?.problem ?? (this.#blockedDemolish ? 'not_removable' : null),
+      problem: preview?.problem ?? this.#demolishProblem,
       locked: preview?.locked ?? null,
       selected: this.selected,
       cost: itemEntries(this.#world.placementCost(preview?.placements ?? []))
@@ -246,9 +251,16 @@ export class Tools implements ToolControls {
     this.#publish(model);
   }
 
-  get #blockedDemolish(): boolean {
+  /** Why the building under the pointer cannot be demolished. */
+  get #demolishProblem(): 'not_removable' | 'way_out' | null {
     const building = this.#tool.mode === 'demolish' ? this.#buildingUnderPointer() : null;
-    return building !== null && !isBuildableType(building.type);
+    return building && this.#keeps(building);
+  }
+
+  /** Why a building has to stay, or `null` if it can go. */
+  #keeps({ type }: Building): 'not_removable' | 'way_out' | null {
+    if (!isBuildableType(type)) return 'not_removable';
+    return type === 'gate' && this.#world.departure.countdown !== null ? 'way_out' : null;
   }
 
   /** Whether the pointer is over ground that the player may know about. */
@@ -298,7 +310,7 @@ export class Tools implements ToolControls {
   #demolishBetween(from: Tile, to: Tile): void {
     const ids = tilesBetween(from, to).map(({ x, y }) => {
       const building = this.#world.buildingAt(x, y);
-      return building && isBuildableType(building.type) ? building.id : undefined;
+      return building && !this.#keeps(building) ? building.id : undefined;
     });
     for (const id of new Set(ids)) {
       if (id !== undefined) this.#world.enqueue({ type: 'remove_building', id });

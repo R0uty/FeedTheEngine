@@ -11,6 +11,7 @@ import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { BuildBar } from './BuildBar';
 import { Button } from './Button';
+import { Countdown } from './Departure';
 import { EngineStatus } from './EngineStatus';
 import { useHudStore } from './hudStore';
 import { Confirm, SaveNoticeBar, SavesPanel } from './Saves';
@@ -82,6 +83,8 @@ function TopBar({
     <header className="pointer-events-auto relative flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 border-b border-bronze/50 bg-iron/95 px-3 py-0.5 whitespace-nowrap">
       <h1 className="font-semibold tracking-widest uppercase">Feed The Engine</h1>
       <PlanetSwitch view={view} />
+      <PlaceName />
+      <Countdown />
       <EngineStatus />
       <PowerStatus kind="normal" name="Power" />
       <PowerStatus kind="infernal" name="Infernal" />
@@ -151,7 +154,13 @@ function MenuButton({ saves }: { saves: SaveControls }) {
   );
 }
 
-/** Only once there is a second planet to look at. */
+/** The planet of a journey. There is never another one to look at. */
+function PlaceName() {
+  const name = useHudStore((hud) => hud.journey?.name);
+  return name ? <span data-testid="place">{name}</span> : null;
+}
+
+/** Only once there is a second planet to look at, as linked games have. */
 function PlanetSwitch({ view }: { view: ViewControls }) {
   const landed = useHudStore((hud) => hud.landed);
   const planet = useHudStore((hud) => hud.planet);

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BUILDINGS } from '../../src/data/buildings';
-import { BUILDABLE_TYPES } from '../../src/shared/building';
+import { buildingsIn } from '../../src/ui/manualText';
 import { continueGame, openGame, openMenu } from './helpers';
 import { prepare, stage4 } from './savedGame';
 
@@ -15,7 +15,7 @@ test('the menu opens the manual, which has a page with a picture for every tool'
   const problems = await openMenu(page);
   await page.getByRole('button', { name: /^Manual/ }).click();
   await expect(article(page)).toContainText('Feed the Engine');
-  for (const type of BUILDABLE_TYPES) {
+  for (const type of buildingsIn('journey')) {
     const { name } = BUILDINGS[type];
     // The key follows the name.
     await contents(page)
@@ -28,6 +28,8 @@ test('the menu opens the manual, which has a page with a picture for every tool'
     .getByRole('button', { name: /^Demolish/ })
     .click();
   await expect(article(page)).toContainText('The Core gets back');
+  await contents(page).getByRole('button', { name: 'Leaving a planet' }).click();
+  await expect(article(page)).toContainText('starter kit');
   await contents(page).getByRole('button', { name: 'Stages of the Engine' }).click();
   // Names in the text lead to their pages.
   await article(page).getByRole('button', { name: 'Assembler' }).click();

@@ -1,26 +1,39 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BUILDINGS } from '../data/buildings';
-import { isBuildingOpen, type Progress } from '../data/progression';
+import { isBuildingOffered, isBuildingOpen, rulesOf, type Progress } from '../data/progression';
 import { ITEMS } from '../data/resources';
 import { BUILD_KEYS, BUILDABLE_TYPES, type BuildableType } from '../shared/building';
 import type { ItemId } from '../shared/items';
+import type { RuleSet } from '../shared/journey';
 import { Button } from './Button';
 import {
+  buildingsIn,
   DEMOLISH,
+  demolishText,
   factsOf,
-  HOW_TO_USE,
+  howToUse,
   improvementsOf,
+  leavingSections,
   loopSections,
   recipesFor,
   stageRows,
   type ManualPage,
+  type Section,
 } from './manualText';
 import { Sprite, type PictureOf } from './Sprite';
+
+const LEAVING = 'Leaving a planet';
 
 const CATEGORIES = ['logistics', 'production', 'power'] as const;
 
 /** These scroll the page that is open, instead of moving the camera. */
 const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+/** Why a building cannot be built yet, or `null` if it is open. */
+function closedText(type: BuildableType, progress: Progress | undefined): string | null {
+  if (!progress || isBuildingOpen(type, progress)) return null;
+  return isBuildingOffered(type, progress) ? 'Not open yet' : 'Not on this planet';
+}
 
 /** Explains the game: an index on the left, and the page chosen there on the right. */
 export function Manual({
@@ -38,6 +51,8 @@ export function Manual({
   closeLabel: string;
   onClose: () => void;
 }) {
+  // The menu has no game to ask, and tells of what a new one will be.
+  const rules = progress ? rulesOf(progress) : 'journey';
   const [page, setPage] = useState<ManualPage>('loop');
   const article = useRef<HTMLElement>(null);
   const close = useRef(onClose);
@@ -61,12 +76,12 @@ export function Manual({
     article.current?.scrollTo(0, 0);
   }, [page]);
 
-  const entry = (target: ManualPage, name: string, key?: string, locked = false) => (
+  const entry = (target: ManualPage, name: string, key?: string, closed?: string | null) => (
     <li key={target}>
       <Button
-        className={`flex w-full gap-2 border-transparent text-left aria-[current=page]:border-bronze aria-[current=page]:bg-bronze/60 ${locked ? 'text-bone/50 aria-[current=page]:text-bone' : ''}`}
+        className={`flex w-full gap-2 border-transparent text-left aria-[current=page]:border-bronze aria-[current=page]:bg-bronze/60 ${closed ? 'text-bone/50 aria-[current=page]:text-bone' : ''}`}
         aria-current={page === target ? 'page' : undefined}
-        title={locked ? 'Not open yet' : undefined}
+        title={closed ?? undefined}
         onClick={() => setPage(target)}
       >
         {name}
@@ -91,21 +106,22 @@ export function Manual({
           <ul>
             {entry('loop', 'How it works')}
             {entry('stages', 'Stages of the Engine')}
+            {rules === 'journey' && entry('leaving', LEAVING)}
           </ul>
           {CATEGORIES.map((category) => (
             <section key={category}>
               <h3 className="mt-2 px-2 text-bone/70 capitalize">{category}</h3>
               <ul>
-                {BUILDABLE_TYPES.map((type, i) =>
-                  BUILDINGS[type].category === category
-                    ? entry(
-                        type,
-                        BUILDINGS[type].name,
-                        BUILD_KEYS[i],
-                        progress && !isBuildingOpen(type, progress),
-                      )
-                    : null,
-                )}
+                {buildingsIn(rules)
+                  .filter((type) => BUILDINGS[type].category === category)
+                  .map((type) =>
+                    entry(
+                      type,
+                      BUILDINGS[type].name,
+                      BUILD_KEYS[BUILDABLE_TYPES.indexOf(type)],
+                      closedText(type, progress),
+                    ),
+                  )}
               </ul>
             </section>
           ))}
@@ -119,9 +135,11 @@ export function Manual({
           aria-label="Page"
           className="min-w-0 flex-1 overflow-y-auto px-4 py-2 leading-relaxed [scrollbar-color:var(--color-bronze)_transparent] focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-bronze"
         >
-          {page === 'loop' && <LoopPage />}
+          {page === 'loop' && <LoopPage rules={rules} />}
+          {page === 'leaving' && <LeavingPage />}
           {page === 'stages' && (
             <StagesPage
+              rules={rules}
               open={(target) => {
                 setPage(target);
                 // The button goes away with its page and must not take the focus with it.
@@ -129,9 +147,9 @@ export function Manual({
               }}
             />
           )}
-          {page === 'demolish' && <DemolishPage />}
-          {page !== 'loop' && page !== 'stages' && page !== 'demolish' && (
-            <BuildingPage type={page} pictureOf={pictureOf} progress={progress} />
+          {page === 'demolish' && <DemolishPage rules={rules} />}
+          {page !== 'loop' && page !== 'stages' && page !== 'leaving' && page !== 'demolish' && (
+            <BuildingPage type={page} rules={rules} pictureOf={pictureOf} progress={progress} />
           )}
         </article>
       </div>
@@ -154,24 +172,39 @@ const Paragraphs = ({ text }: { text: readonly string[] }) =>
     </p>
   ));
 
-function LoopPage() {
+const Sections = ({ sections }: { sections: readonly Section[] }) =>
+  sections.map(({ title, text }) => (
+    <section key={title}>
+      <Heading>{title}</Heading>
+      <Paragraphs text={text} />
+    </section>
+  ));
+
+function LoopPage({ rules }: { rules: RuleSet }) {
   return (
     <>
       <Title>How it works</Title>
       <p className="mt-1 text-bone/70">
         Extract, transport, process, feed the Engine. What it opens makes the next round larger.
       </p>
-      {loopSections().map(({ title, text }) => (
-        <section key={title}>
-          <Heading>{title}</Heading>
-          <Paragraphs text={text} />
-        </section>
-      ))}
+      <Sections sections={loopSections(rules)} />
     </>
   );
 }
 
-function StagesPage({ open }: { open: (page: ManualPage) => void }) {
+function LeavingPage() {
+  return (
+    <>
+      <Title>{LEAVING}</Title>
+      <p className="mt-1 text-bone/70">
+        A planet is used up and left for good. This is how, and what it costs and brings.
+      </p>
+      <Sections sections={leavingSections()} />
+    </>
+  );
+}
+
+function StagesPage({ rules, open }: { rules: RuleSet; open: (page: ManualPage) => void }) {
   return (
     <>
       <Title>Stages of the Engine</Title>
@@ -179,7 +212,7 @@ function StagesPage({ open }: { open: (page: ManualPage) => void }) {
         What each stage asks for, and what the Engine gives when it is complete.
       </p>
       <ol className="mt-2">
-        {stageRows().map(({ name, demand, buildings, recipes, insight }, i) => (
+        {stageRows(rules).map(({ name, demand, buildings, recipes, insight }, i) => (
           <li key={name} className="border-t border-bronze/30 py-1.5">
             <p className="flex gap-4">
               <strong className="mr-auto">
@@ -208,14 +241,14 @@ function StagesPage({ open }: { open: (page: ManualPage) => void }) {
   );
 }
 
-function DemolishPage() {
+function DemolishPage({ rules }: { rules: RuleSet }) {
   return (
     <>
       <Title>{DEMOLISH.name}</Title>
       <p className="mt-1 text-bone/70">{DEMOLISH.description}</p>
       <Facts facts={[{ label: 'Key', text: DEMOLISH.key }]} />
       <Heading>How to use it</Heading>
-      <Paragraphs text={DEMOLISH.howToUse} />
+      <Paragraphs text={demolishText(rules)} />
     </>
   );
 }
@@ -233,29 +266,32 @@ const Facts = ({ facts }: { facts: readonly { label: string; text: string }[] })
 
 function BuildingPage({
   type,
+  rules,
   pictureOf,
   progress,
 }: {
   type: BuildableType;
+  rules: RuleSet;
   pictureOf: PictureOf;
   progress: Progress | undefined;
 }) {
   const { name, description } = BUILDINGS[type];
-  const recipes = recipesFor(type);
-  const improvements = improvementsOf(type);
+  const closed = closedText(type, progress);
+  const recipes = recipesFor(type, rules);
+  const improvements = improvementsOf(type, rules);
   return (
     <>
       <div className="flex gap-4">
         <div className="min-w-0 flex-1">
           <Title>{name}</Title>
           <p className="mt-1 text-bone/70">{description}</p>
-          {progress && !isBuildingOpen(type, progress) && <p className="mt-1">✕ Not open yet</p>}
-          <Facts facts={factsOf(type)} />
+          {closed && <p className="mt-1">✕ {closed}</p>}
+          <Facts facts={factsOf(type, rules)} />
         </div>
         <Sprite name={pictureOf(type)} size={9} />
       </div>
       <Heading>How to use it</Heading>
-      <Paragraphs text={HOW_TO_USE[type]} />
+      <Paragraphs text={howToUse(type, rules)} />
       {recipes.length > 0 && (
         <>
           <Heading>What it makes, at normal speed</Heading>

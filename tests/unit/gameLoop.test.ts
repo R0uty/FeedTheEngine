@@ -2,10 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { GameLoop } from '../../src/app/gameLoop';
 import type { HudModel } from '../../src/shared/hud';
 import { Simulation } from '../../src/simulation/simulation';
+import { COUNTDOWN_TICKS, GATE } from '../../src/data/journey';
 import { placed } from './factory';
+import { corrupted, editGate, withGate } from './gateSite';
 
-function setup() {
-  const simulation = new Simulation(1);
+function setup(simulation = new Simulation(1)) {
   const published: HudModel[] = [];
   const selection: { id: number | null } = { id: null };
   const loop = new GameLoop(
@@ -89,5 +90,41 @@ describe('GameLoop', () => {
     selection.id = 1;
     loop.publishNow();
     expect(published.at(-1)?.inspection).toEqual({ kind: 'engine', id: 1 });
+  });
+
+  test('says nothing of a journey in a linked game', () => {
+    const { published, loop } = setup();
+    loop.frame(0);
+    expect(published.at(-1)?.journey).toBeNull();
+  });
+
+  test('says where the journey is, what the Gate holds, and what is left of the countdown', () => {
+    const none = setup(corrupted());
+    none.loop.frame(0);
+    expect(none.published.at(-1)?.journey).toEqual({
+      ...{ place: 0, name: 'Cinder', countdown: null, problem: 'no_gate', cargo: [] },
+    });
+    const built = editGate(withGate().simulation, (gate) => {
+      gate.built = { ...GATE.cost };
+      gate.cargo = { relay: 3, steel: 340 };
+    });
+    const { simulation, published, loop, run } = setup(built);
+    loop.frame(0);
+    const cargo = [
+      { item: 'relay', count: 3 },
+      { item: 'steel', count: 340 },
+    ];
+    const here = { place: 0, name: 'Cinder', cargo };
+    expect(published.at(-1)?.journey).toEqual({ ...here, countdown: null, problem: null });
+    loop.togglePause();
+    simulation.enqueue({ type: 'overload' });
+    // It stands still while paused.
+    run(10, 2000);
+    const leaving = { ...here, problem: 'already_leaving' };
+    expect(published.at(-1)?.journey).toEqual({ ...leaving, countdown: COUNTDOWN_TICKS });
+    loop.togglePause();
+    run(2010, 3000);
+    loop.publishNow();
+    expect(published.at(-1)?.journey).toEqual({ ...leaving, countdown: COUNTDOWN_TICKS - 20 });
   });
 });

@@ -14,6 +14,7 @@ export const useHudStore = create<HudModel>()(() => ({
     demand: [],
     totals: [],
   },
+  journey: null,
   planet: 'home',
   look: 'cinder',
   landed: false,

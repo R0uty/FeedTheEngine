@@ -8,7 +8,13 @@ export interface ToolModel {
   /** The chosen building in build mode. */
   building: BuildableType | null;
   /** Why the current preview cannot be built, or the building under the pointer not demolished. */
-  problem: PlacementProblem | 'crosses_conveyor' | 'not_removable' | null;
+  problem:
+    | PlacementProblem
+    | 'crosses_conveyor'
+    | 'not_removable'
+    /** The Gate, once the Engine is overloaded. */
+    | 'way_out'
+    | null;
   /** What the preview needs that is not open yet, if that is the problem. */
   locked: BuildableType | null;
   selected: PlacedBuilding | null;
@@ -29,4 +35,6 @@ export interface ToolControls {
   setSelectedRecipe(recipeId: string): void;
   /** Starts the second planet from the selected Barge Pad. */
   land(): void;
+  /** Starts the countdown after which the planet is left. It cannot be stopped. */
+  overload(): void;
 }

@@ -2,22 +2,46 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
+import { isOffered } from '../../src/data/progression';
 import { RECIPES } from '../../src/data/recipes';
 import { pictureOf } from '../../src/game/look';
 import { BUILDABLE_TYPES, type BuildableType } from '../../src/shared/building';
 import { ITEM_IDS } from '../../src/shared/items';
+import { RULE_SETS, type RuleSet } from '../../src/shared/journey';
 import {
+  buildingsIn,
   DEMOLISH,
+  demolishText,
   factsOf,
-  HOW_TO_USE,
+  howToUse,
   improvementsOf,
+  leavingSections,
   loopSections,
   recipesFor,
   stageRows,
 } from '../../src/ui/manualText';
 
-const fact = (type: BuildableType, label: string) =>
-  factsOf(type).find((entry) => entry.label === label)?.text;
+const fact = (type: BuildableType, label: string, rules: RuleSet = 'journey') =>
+  factsOf(type, rules).find((entry) => entry.label === label)?.text;
+
+const textOfSections = (sections: ReturnType<typeof loopSections>) =>
+  sections.flatMap(({ title, text }) => [title, ...text]).join(' ');
+
+/** All that a player can read in it. */
+const everything = (rules: RuleSet) =>
+  [
+    textOfSections(loopSections(rules)),
+    ...(rules === 'journey' ? [textOfSections(leavingSections())] : []),
+    DEMOLISH.description,
+    ...demolishText(rules),
+    JSON.stringify(stageRows(rules)),
+    ...buildingsIn(rules).flatMap((type) => [
+      BUILDINGS[type].name,
+      BUILDINGS[type].description,
+      ...howToUse(type, rules),
+      JSON.stringify([factsOf(type, rules), recipesFor(type, rules), improvementsOf(type, rules)]),
+    ]),
+  ].join(' ');
 
 const atlas = JSON.parse(
   readFileSync(new URL('../../public/assets/sprites.json', import.meta.url), 'utf8'),
@@ -26,56 +50,125 @@ const pictures = new Set(
   atlas.textures.flatMap(({ frames }) => frames.map(({ filename }) => filename)),
 );
 
-describe('the manual', () => {
-  test.each(BUILDABLE_TYPES)('has an entry for %s', (type) => {
-    expect(HOW_TO_USE[type].join('').length).toBeGreaterThan(40);
+describe.each(RULE_SETS)('the manual of a %s game', (rules) => {
+  const offered = BUILDABLE_TYPES.filter((type) => isOffered(rules, BUILDINGS[type].rules));
+
+  test('has a page for every building that is offered, and for no other', () => {
+    expect(buildingsIn(rules)).toEqual(offered);
+  });
+
+  test.each(offered)('has an entry for %s', (type) => {
+    expect(howToUse(type, rules).join('').length).toBeGreaterThan(40);
     for (const label of ['Key', 'Cost', 'Size', 'Power', 'Opens'])
-      expect(fact(type, label), label).toBeTruthy();
+      expect(fact(type, label, rules), label).toBeTruthy();
     expect(pictures).toContain(pictureOf(type));
     // The index is made from these categories.
     expect(['logistics', 'production', 'power']).toContain(BUILDINGS[type].category);
   });
 
+  test('names every recipe that is offered once', () => {
+    const shown = offered.flatMap((type) => recipesFor(type, rules).map(({ id }) => id));
+    const all = Object.entries(RECIPES).filter(([, recipe]) => isOffered(rules, recipe.rules));
+    expect(shown.toSorted()).toEqual(all.map(([id]) => id).toSorted());
+  });
+});
+
+describe('the manual of a journey', () => {
+  const all = everything('journey');
+
+  test('says nothing of linked planets, or of ore without end', () => {
+    expect(all).not.toMatch(/barge|rime|heater|banked|deeper holds|(still|awakened) iron|awaken/i);
+    expect(all).not.toMatch(/never run out|second planet/i);
+  });
+
+  test('says that a field is shared and gives a tenth when it is empty', () => {
+    for (const text of [
+      loopSections('journey')[0]?.text.join(' '),
+      howToUse('extractor', 'journey').join(' '),
+      howToUse('deep_extractor', 'journey').join(' '),
+      howToUse('maw', 'journey').join(' '),
+    ]) {
+      expect(text).toContain('100 items for each tile');
+      expect(text).toContain('share');
+      expect(text).toContain('10% of the speed');
+    }
+  });
+
+  test('says how far the Engine corrupts its planet', () => {
+    const loop = textOfSections(loopSections('journey'));
+    expect(loop).toContain('10 tiles from its middle, and 3 more with every further stage');
+    expect(loop).toContain('stages 1 to 6 on Cinder, 7 to 12 on Barrow');
+    // Of the stages that a journey has.
+    expect(loop).toContain('all stages together give 18,');
+    expect(loop).toContain('After stage 12');
+    expect(demolishText('journey').join(' ')).toContain('That of the Engine never goes away');
+  });
+
+  test('says how the Gate is built up and loaded, and what can go wrong', () => {
+    const text = howToUse('gate', 'journey').join(' ');
+    expect(text).toContain('200 Relay, 200 Steel, 100 Resonator');
+    expect(text).toContain('blocks its conveyor');
+    expect(text).toContain('The Engine goes on taking');
+    expect(text).toContain('1,000 items');
+    expect(text).toContain('but the last');
+  });
+
+  test('says what leaving costs and brings', () => {
+    const text = textOfSections(leavingSections());
+    expect(text).toContain('500 Iron Plate');
+    expect(text).toContain('50 Stone');
+    expect(text).toContain('60 seconds');
+    expect(text).toContain('Barrow');
+  });
+
+  test('lists the stages of the journey', () => {
+    const rows = stageRows('journey');
+    expect(rows.map(({ name }) => name)).toEqual(ENGINE_STAGES.slice(0, 12).map((s) => s.name));
+    expect(rows[5]?.buildings).toEqual(['gate']);
+    expect(rows[11]?.buildings).toEqual([]);
+  });
+});
+
+describe('the manual of linked planets', () => {
   test('has a picture for every item', () => {
     for (const item of ITEM_IDS) expect(pictures).toContain(`item-${item}`);
   });
 
-  test('names every recipe once', () => {
-    const shown = BUILDABLE_TYPES.flatMap((type) => recipesFor(type).map(({ id }) => id));
-    expect(shown.toSorted()).toEqual(Object.keys(RECIPES).toSorted());
-  });
-
   test('works out what the tables of GAME_DESIGN.md say', () => {
-    expect(fact('extractor', 'Cost')).toBe('5 Stone, 10 Iron Plate');
-    expect(fact('extractor', 'Key')).toBe('2');
-    expect(fact('extractor', 'Power')).toBe('None');
-    expect(fact('extractor', 'Opens')).toBe('from the start');
-    expect(fact('assembler', 'Power')).toBe('150 kW, while it works');
-    expect(fact('soul_forge', 'Power')).toBe('300 kW or 900 kW infernal, while it works');
-    expect(fact('generator', 'Burns')).toBe('15 Coal a minute at full load');
-    expect(fact('infernal_generator', 'Burns')).toBe('15 Refined Essence a minute at full load');
-    expect(fact('maw', 'Eats')).toBe('5 Refined Essence a minute, while it works');
-    expect(fact('demon_forge', 'Eats')).toBe('10 Refined Essence a minute, while it works');
-    expect(fact('heater', 'Burns')).toBe('5 Coal a minute, always');
-    expect(fact('heater', 'Planet')).toBe('Only on Rime');
-    expect(HOW_TO_USE.heater[0]).toContain('16 x 16');
-    expect(HOW_TO_USE.ward[0]).toContain('12 x 12');
-    expect(HOW_TO_USE.maw.join(' ')).toContain('one tile in 15 seconds');
-    expect(recipesFor('maw').map(({ perMinute }) => perMinute)).toEqual([
+    expect(fact('extractor', 'Cost', 'linked')).toBe('5 Stone, 10 Iron Plate');
+    expect(fact('extractor', 'Key', 'linked')).toBe('2');
+    expect(fact('extractor', 'Power', 'linked')).toBe('None');
+    expect(fact('extractor', 'Opens', 'linked')).toBe('from the start');
+    expect(fact('assembler', 'Power', 'linked')).toBe('150 kW, while it works');
+    expect(fact('soul_forge', 'Power', 'linked')).toBe('300 kW or 900 kW infernal, while it works');
+    expect(fact('generator', 'Burns', 'linked')).toBe('15 Coal a minute at full load');
+    expect(fact('infernal_generator', 'Burns', 'linked')).toBe(
+      '15 Refined Essence a minute at full load',
+    );
+    expect(fact('maw', 'Eats', 'linked')).toBe('5 Refined Essence a minute, while it works');
+    expect(fact('demon_forge', 'Eats', 'linked')).toBe(
+      '10 Refined Essence a minute, while it works',
+    );
+    expect(fact('heater', 'Burns', 'linked')).toBe('5 Coal a minute, always');
+    expect(fact('heater', 'Planet', 'linked')).toBe('Only on Rime');
+    expect(howToUse('heater', 'linked')[0]).toContain('16 x 16');
+    expect(howToUse('ward', 'linked')[0]).toContain('12 x 12');
+    expect(howToUse('maw', 'linked').join(' ')).toContain('one tile in 15 seconds');
+    expect(recipesFor('maw', 'linked').map(({ perMinute }) => perMinute)).toEqual([
       150, 150, 150, 150, 100, 100, 100,
     ]);
-    expect(recipesFor('arc_furnace')[0]?.perMinute).toBe(15);
+    expect(recipesFor('arc_furnace', 'linked')[0]?.perMinute).toBe(15);
   });
 
   test('says when something opens that is not there from the start', () => {
-    expect(fact('storage', 'Opens')).toContain('technology Storage');
-    expect(fact('maw', 'Opens')).toContain('stage 10, The Binding');
-    const casting = recipesFor('assembler').find(({ id }) => id === 'cast_cogs');
+    expect(fact('storage', 'Opens', 'linked')).toContain('technology Storage');
+    expect(fact('maw', 'Opens', 'linked')).toContain('stage 10, The Binding');
+    const casting = recipesFor('assembler', 'linked').find(({ id }) => id === 'cast_cogs');
     expect(casting?.opens).toContain('technology Cast Cogs');
   });
 
   test('names the technologies that change a building', () => {
-    const names = (type: BuildableType) => improvementsOf(type).map(({ name }) => name);
+    const names = (type: BuildableType) => improvementsOf(type, 'linked').map(({ name }) => name);
     expect(names('furnace')).toEqual(['Hotter Fires']);
     expect(names('generator')).toEqual(['Slow Burning']);
     expect(names('infernal_generator')).toEqual(['Long Vigil']);
@@ -86,12 +179,16 @@ describe('the manual', () => {
   });
 
   test('explains the loop, the stages and demolishing', () => {
-    const text = loopSections()
+    const text = loopSections('linked')
       .flatMap((section) => section.text)
       .join(' ');
     expect(text).toContain('50 Stone, 100 Iron Plate');
     expect(text).toContain('Ignition opens Splitter and Junction');
-    expect(stageRows().map(({ name }) => name)).toEqual(ENGINE_STAGES.map(({ name }) => name));
-    expect(DEMOLISH.howToUse.length).toBeGreaterThan(0);
+    expect(stageRows('linked').map(({ name }) => name)).toEqual(
+      ENGINE_STAGES.map(({ name }) => name),
+    );
+    expect(everything('linked')).not.toMatch(/gate|journey|overload/i);
+    expect(text).toContain('Deposits never run out');
+    expect(demolishText('linked').length).toBeGreaterThan(0);
   });
 });

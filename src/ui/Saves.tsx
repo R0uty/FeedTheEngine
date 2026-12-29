@@ -204,15 +204,18 @@ export function Confirm({
   question,
   disabled,
   act,
+  className,
 }: {
   label: string;
-  question: string;
+  question: React.ReactNode;
   disabled: boolean;
-  act: () => Promise<void>;
+  act: () => void | Promise<void>;
+  className?: string;
 }) {
   const [asking, setAsking] = useState(false);
   return (
     <Button
+      className={className}
       disabled={disabled}
       aria-pressed={asking}
       onPointerLeave={() => setAsking(false)}

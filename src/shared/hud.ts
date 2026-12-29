@@ -144,12 +144,26 @@ export type Inspection =
 /** Why the Engine cannot be overloaded now. */
 export type DepartureProblem = 'no_gate' | 'cannot_afford' | 'already_leaving' | 'last_place';
 
+/** Where a journey stands. */
+export interface JourneyStatus {
+  /** Index of the planet. */
+  place: number;
+  name: string;
+  /** Ticks until the planet is left, or `null` until that is decided. */
+  countdown: number | null;
+  problem: DepartureProblem | null;
+  /** What the Gate holds, without its parts and the starter kit. */
+  cargo: ItemCount[];
+}
+
 /** Small summary of the game for React. Published at most 5 times per second. */
 export interface HudModel {
   tick: number;
   paused: boolean;
   speed: Speed;
   engine: EngineProgress;
+  /** `null` under linked rules. */
+  journey: JourneyStatus | null;
   /** The planet in view. Stock and power are of this one. */
   planet: PlanetId;
   /** What the ground of the first planet looks like. */

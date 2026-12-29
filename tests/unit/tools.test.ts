@@ -3,7 +3,9 @@ import { Tools } from '../../src/game/tools';
 import type { ToolModel } from '../../src/shared/tools';
 import { Simulation } from '../../src/simulation/simulation';
 import { STARTING_STOCK } from '../../src/data/buildings';
-import { placed, sandbox } from './factory';
+import { GATE } from '../../src/data/journey';
+import { build, placed, sandbox } from './factory';
+import { editGate, withGate } from './gateSite';
 
 const arrows = ['>', 'v', '<', '^'];
 
@@ -385,4 +387,53 @@ test('ore that nobody has found is not named, and cannot be built on', () => {
   tools.chooseBuilding('extractor');
   tools.hover(site);
   expect(model).toMatchObject({ deposit: null, problem: 'unseen' });
+});
+
+describe('leaving a planet', () => {
+  const ready = () => {
+    const { simulation: start, site } = withGate();
+    build(start, { type: 'conveyor', x: site.x - 1, y: site.y, rotation: 0 });
+    const simulation = editGate(start, (gate) => (gate.built = { ...GATE.cost }));
+    const refusals: string[] = [];
+    let model: ToolModel | null = null;
+    const tools = new Tools(
+      simulation,
+      (next) => (model = next),
+      () => refusals.push('refused'),
+    );
+    const gate = () => simulation.buildingAt(site.x, site.y)?.type;
+    return { simulation, site, tools, refusals, gate, model: () => model };
+  };
+
+  test('overload sends the command, whatever is selected', () => {
+    const { simulation, tools } = ready();
+    expect(simulation.departure).toEqual({ problem: null, countdown: null });
+    tools.overload();
+    simulation.applyCommands();
+    expect(simulation.departure).toEqual({ problem: 'already_leaving', countdown: 1200 });
+  });
+
+  test('the Gate stays during the countdown, and the player is told why', () => {
+    const { simulation, site, tools, refusals, gate, model } = ready();
+    tools.toggleDemolish();
+    tools.hover(site);
+    expect(model()).toMatchObject({ problem: null });
+    expect(tools.target?.type).toBe('gate');
+    tools.overload();
+    simulation.applyCommands();
+    tools.refresh();
+    expect(model()).toMatchObject({ problem: 'way_out' });
+    expect(tools.target).toBeNull();
+    tools.press();
+    tools.release();
+    expect(refusals).toHaveLength(1);
+    // A drag from the Gate still takes what else is in its way.
+    tools.press();
+    tools.hover({ x: site.x - 1, y: site.y });
+    expect(model()).toMatchObject({ problem: null });
+    tools.release();
+    simulation.applyCommands();
+    expect(gate()).toBe('gate');
+    expect(simulation.buildingAt(site.x - 1, site.y)).toBeUndefined();
+  });
 });

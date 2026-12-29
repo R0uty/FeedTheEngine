@@ -90,6 +90,10 @@ export class ViewedPlanet implements ToolWorld, WorldSource, ViewControls {
     return this.#simulation.progress;
   }
 
+  get departure() {
+    return this.#simulation.departure;
+  }
+
   // As functions of their own, since the renderer passes them on.
   readonly buildingAt = (x: number, y: number) => this.#planet.buildingAt(x, y);
   readonly isSeen = (x: number, y: number) => this.#planet.isSeen(x, y);

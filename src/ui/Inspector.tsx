@@ -16,6 +16,7 @@ import {
 import type { ConveyorStatus, Inspection, MachineStatus, PowerSummary } from '../shared/hud';
 import type { ToolControls } from '../shared/tools';
 import { Button } from './Button';
+import { Overload } from './Departure';
 import { fieldText, opensWhen } from './guideText';
 import { useHudStore } from './hudStore';
 import { describeItems, ItemList } from './ItemList';
@@ -52,11 +53,11 @@ export function Inspector({ tools }: { tools: ToolControls }) {
   const { name, description } = BUILDINGS[selected.type];
 
   return (
-    // Below the bars, however many lines they take.
-    <div className="relative">
+    // Between the bars, however many lines they take.
+    <div className="relative min-h-0 flex-1">
       <aside
         aria-label="Selected building"
-        className="pointer-events-auto absolute top-2 right-2 w-60 panel p-1"
+        className="pointer-events-auto absolute top-2 right-2 max-h-[calc(100%-1rem)] w-60 overflow-y-auto panel p-1 [scrollbar-color:var(--color-bronze)_transparent]"
       >
         <h2 className="font-semibold">{name}</h2>
         <p className="mt-1 text-bone/70">{description}</p>
@@ -78,6 +79,10 @@ export function Inspector({ tools }: { tools: ToolControls }) {
         {inspection?.id === selected.id && inspection.kind === 'machine' && (
           <RecipeChoice selected={selected} current={inspection.recipeId} tools={tools} />
         )}
+        {inspection?.kind === 'gate' && (
+          <p className="mt-2">Cargo arrives in the Core. It pays for construction.</p>
+        )}
+        {inspection?.kind === 'engine' && <Overload tools={tools} />}
         {inspection?.kind === 'pad' && inspection.landing && (
           <Landing problem={inspection.landing} tools={tools} />
         )}

@@ -35,6 +35,7 @@ const PROBLEMS: Record<
   cannot_afford: 'The Core does not hold enough',
   crosses_conveyor: 'Conveyors can only cross straight, over a junction',
   not_removable: 'This cannot be demolished',
+  way_out: 'The Engine is overloaded. The Gate is the way out and cannot be demolished',
 };
 
 /** What the simulation calls lava is water on a green planet. */

@@ -1,4 +1,6 @@
-import type { ClockControls, FieldLevel, HudModel, Speed } from '../shared/hud';
+import { PLACES } from '../data/journey';
+import type { ClockControls, FieldLevel, HudModel, JourneyStatus, Speed } from '../shared/hud';
+import { itemEntries } from '../shared/items';
 import type { PlanetId } from '../shared/planet';
 import type { Simulation } from '../simulation/simulation';
 import { Clock } from './clock';
@@ -80,6 +82,7 @@ export class GameLoop implements ClockControls {
       paused: this.#clock.paused,
       speed: this.#clock.speed,
       engine: this.#simulation.engineProgress,
+      journey: this.#journey,
       planet,
       look: this.#simulation.state.look,
       landed: this.#simulation.planet('frozen') !== undefined,
@@ -93,5 +96,15 @@ export class GameLoop implements ClockControls {
       inspection: selectedId === null ? null : this.#simulation.inspect(selectedId),
       pointedField: this.#pointedField(),
     });
+  }
+
+  get #journey(): JourneyStatus | null {
+    const { state, departure } = this.#simulation;
+    const place = state.journey?.place ?? -1;
+    const name = PLACES[place]?.name;
+    if (name === undefined) return null;
+    const gate = state.planets.home.buildings.find((building) => building.type === 'gate');
+    const cargo = itemEntries(gate?.cargo ?? {}).map(([item, count]) => ({ item, count }));
+    return { place, name, ...departure, cargo };
   }
 }

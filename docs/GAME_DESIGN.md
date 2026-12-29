@@ -146,6 +146,7 @@ In a journey, stage 6 opens it on every planet but the last. It takes 6 x 6 tile
 - **Then it takes cargo:** up to 1,000 items of any kind, from any side. When it is full, the conveyors wait.
 - Demolishing it returns its parts and its cargo to the Core.
 - **Then the Engine can be overloaded.** That takes a starter kit from the Core into the Gate: 500 iron plate, 200 copper plate, 200 steel, 100 cog, 50 relay and 50 stone. 60 seconds later the planet is gone. The factory works until then, but the Gate can no longer be demolished. The kit, the cargo and all knowledge arrive on the next planet. Everything else is lost.
+- **The Engine's inspector offers it** once the Gate is built up. While the Core holds less than the kit, it says what is missing. It asks first and says how many items come along. Then the bar at the top counts down in game time.
 
 The build bar shows only what the rules of the game offer on this planet: no Gate in a game with linked planets or on the last planet of a journey, no Barge Pad and Heater in a journey. Their keys do nothing there. The values are in `src/data/journey.ts`.
 
@@ -239,7 +240,7 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 **Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. When an item waits before a building that never takes it, and what that building needs waits behind it, the line names the item and the place. In a journey it also says when a field in use runs low or is exhausted, and leads through the Gate and the departure. It can be switched off, and nothing else waits for it.
 
-**The manual** explains the loop, the stages of the Engine and every tool, with what each costs, needs and makes. It opens from the menu and, during a game, from the bar at the top. It shows everything from the start, with what opens it, as the build bar does. The game goes on behind it.
+**The manual** explains the loop, the stages of the Engine and every tool, with what each costs, needs and makes. It opens from the menu and, during a game, from the bar at the top. It shows everything from the start, with what opens it, as the build bar does. The game goes on behind it. It tells only of what the rules of the game offer: barges and Rime in a linked game, fields, the Gate and leaving a planet in a journey. The menu shows the one for a journey.
 
 **Settings:** volume, interface size, camera speed, calmer effects and the guide. They belong to the browser, not to a save.
 
@@ -247,9 +248,9 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 It should look like a professional desktop strategy game: dense, compact and quiet. The factory fills the viewport.
 
-- **Top:** the planet in view (after the landing), its stock and power, rates over both planets, speed controls
+- **Top:** the planet in view (after the landing) or the planet of a journey, the countdown while there is one, its stock and power, rates over both planets, speed controls
 - **Bottom:** build bar with categories and hotkeys
-- **Side, only when something is selected:** inspector with contents, recipe, power and the reason it is stopped
+- **Side, only when something is selected:** inspector with contents, recipe, power and the reason it is stopped. It ends above the build bar and scrolls if it is longer
 - **Engine progress:** a compact line that expands on click
 
 **Drawing conveyors.** A drag draws a line with at most one corner, along the longer side first; R flips the bend. Starting on a conveyor turns it, which continues a line around a corner. Ending on one joins it without turning it. Crossing one at a right angle builds a junction there; a line passes straight through a junction that exists. A line may also start behind or end before a splitter or junction. Any other overlap is refused. A line is built completely or not at all.
