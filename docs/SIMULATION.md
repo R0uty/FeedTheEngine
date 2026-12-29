@@ -150,7 +150,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - `place_buildings` refuses it with `needs_corruption` unless every tile of its footprint is corrupted at that moment, Wards considered. What happens to the ground later does not matter to it.
 - A building with `single` is refused with `only_one` if one stands on the planet or comes earlier in the same list.
 - It takes items on every edge tile. While `built` lacks anything of `GATE.cost`, it accepts only that, into `built`. The item after the last part is cargo, and may arrive in the same tick. It accepts any item into `cargo` until that holds `GATE.cargo`.
-- A conveyor before a full Gate is `waiting`. One with an item that it does not take while it is being built up is `refused`, but never counts as a jam for the guide: the Gate will take that item later.
+- A conveyor before a full Gate is `waiting`. One with an item that it does not take while it is being built up is `refused`, but the guide does not call it a jam, because the Gate takes that item once it is built up. If the missing parts are behind that item on the only conveyor that brings them, it stays stuck until the player clears it, and the guide does not say so yet.
 - Whether it is built follows from `built` and is not stored. Its parts, cargo and kit count as `present`, and demolishing returns all three to the Core.
 
 ## Demon Engines

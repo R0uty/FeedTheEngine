@@ -222,7 +222,8 @@ export class LogisticsNetwork {
 
   /**
    * The first jam there is. The Engine takes other items at each stage, and a Gate takes all of them
-   * once it is built up, so nothing is stuck there for good.
+   * once it is built up, so neither is looked at. What a Gate refuses can still keep its last parts
+   * from arriving, if they are behind it on the same conveyor. That is not reported.
    */
   jam(): Jam | null {
     for (const [id, node] of this.#belts) {
