@@ -41,7 +41,7 @@ export function Menu({
   const newest = saves.find(({ problem }) => !problem);
   const seed = Number(number);
   const valid = /^\d+$/.test(number) && seed >= PLANET_NUMBERS.least && seed <= PLANET_NUMBERS.most;
-  const fresh: Ground | undefined = valid ? { seed, map: 'round' } : undefined;
+  const fresh: Ground | undefined = valid ? { seed, map: 'round', rules: 'journey' } : undefined;
   const character = fresh && controls.describe(fresh.seed);
   const load = async (save: SaveInfo) => {
     if (await controls.check(save.key)) controls.start({ kind: 'load', key: save.key });

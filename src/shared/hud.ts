@@ -156,6 +156,18 @@ export interface JourneyStatus {
   cargo: ItemCount[];
 }
 
+/** What a planet gave, told once on the next one. Items are counted over all kinds. */
+export interface DepartureSummary {
+  /** The planet that was left, and the one that was reached. */
+  left: string;
+  here: string;
+  ticks: number;
+  extracted: number;
+  delivered: number;
+  /** Without the starter kit. */
+  cargo: number;
+}
+
 /** Small summary of the game for React. Published at most 5 times per second. */
 export interface HudModel {
   tick: number;

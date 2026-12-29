@@ -3,7 +3,7 @@ import { PLANETS } from '../data/planets';
 import type { PowerKind } from '../shared/building';
 import { PLANET_IDS } from '../shared/planet';
 import type { ViewControls } from '../shared/view';
-import { SPEEDS, type ClockControls } from '../shared/hud';
+import { SPEEDS, type ClockControls, type DepartureSummary } from '../shared/hud';
 import type { SaveControls } from '../shared/savesModel';
 import type { ToolControls } from '../shared/tools';
 import type { SettingsControls } from '../shared/settings';
@@ -11,7 +11,7 @@ import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { BuildBar } from './BuildBar';
 import { Button } from './Button';
-import { Countdown } from './Departure';
+import { Countdown, Summary } from './Departure';
 import { EngineStatus } from './EngineStatus';
 import { useHudStore } from './hudStore';
 import { Confirm, SaveNoticeBar, SavesPanel } from './Saves';
@@ -36,13 +36,21 @@ export function Hud({
   clock,
   view,
   tools,
+  summary,
   ...panels
-}: { clock: ClockControls; view: ViewControls; tools: ToolControls } & PanelControls) {
+}: {
+  clock: ClockControls;
+  view: ViewControls;
+  tools: ToolControls;
+  /** Of the planet that was just left. */
+  summary: DepartureSummary | null;
+} & PanelControls) {
   return (
     <div className="flex h-full flex-col text-xs text-bone select-none">
       <TopBar clock={clock} view={view} {...panels} />
       <StockBar />
       <SaveNoticeBar saves={panels.saves} />
+      {summary && <Summary summary={summary} />}
       <Inspector tools={tools} />
       <BuildBar tools={tools} />
     </div>

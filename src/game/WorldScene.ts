@@ -40,6 +40,7 @@ import {
 } from './look';
 import { LightLayer } from './lightLayer';
 import { ambientColour, flakes, haze, lavaLights, type GroundLight } from './mood';
+import { BREAKS, type FarewellPicture } from './farewell';
 import type { LoopLevels, Sound } from './sound';
 import { distance, machineLevel, SOUND_OF } from './soundMix';
 import { FarView } from './farView';
@@ -92,6 +93,8 @@ export interface WorldSceneOptions {
   /** How far time has come towards the next tick, from 0 to 1. */
   tickFraction: () => number;
   settings: () => Pick<Settings, 'cameraSpeed' | 'calmEffects'>;
+  /** The planet breaks up. `null` until then. */
+  farewell: () => FarewellPicture | null;
 }
 
 interface Ore {
@@ -212,6 +215,7 @@ export class WorldScene extends Phaser.Scene {
   #overlay!: Phaser.GameObjects.Graphics;
   #input!: WorldInput;
   #far!: FarView;
+  #isBroken = false;
   #fog!: Fog;
   readonly #ore = new Map<PlanetId, Ore>();
   #spentKey = '';
@@ -349,29 +353,22 @@ export class WorldScene extends Phaser.Scene {
   override update(timeMs: number, elapsedMs: number): void {
     this.#syncPlanet();
     this.#camera.resize(this.scale.width, this.scale.height);
-    this.#input.update(elapsedMs);
-    // The camera may have moved under a still pointer.
-    this.#updateHover();
-    this.#options.tools.refresh();
-
-    this.cameras.main.setVisible(!this.#camera.isAfar);
-    if (this.#camera.isAfar) {
-      const { source, settings } = this.#options;
-      this.#far.frame(
-        source.world,
-        source.scenery,
-        source.isSeen,
-        this.#sight,
-        timeMs,
-        settings().calmEffects,
-      );
-      this.#noticeStage();
-      const time = this.#time;
-      this.#hum(time > (this.#lastTime ?? time), new Map(), false);
-      this.#lastTime = time;
-      return;
+    const farewell = this.#options.farewell();
+    if (!farewell) {
+      this.#input.update(elapsedMs);
+      // The camera may have moved under a still pointer.
+      this.#updateHover();
+      this.#options.tools.refresh();
     }
-    this.#far.hide();
+
+    const { isAfar } = this.#camera;
+    // During a farewell, the planet comes into view over the ground.
+    const isOnGround = !isAfar && (farewell?.zoom ?? 0) < 1;
+    this.cameras.main.setVisible(isOnGround);
+    if (isAfar || farewell) this.#drawAfar(timeMs, farewell);
+    else this.#far.hide();
+    if (farewell) this.#hearFarewell(farewell);
+    if (!isOnGround) return;
 
     // Phaser zooms around the middle of the view, so the middle is scroll plus half the size.
     this.cameras.main
@@ -387,6 +384,35 @@ export class WorldScene extends Phaser.Scene {
     this.#drawItems();
     this.#syncGhosts();
     this.#drawOverlay();
+  }
+
+  #drawAfar(timeMs: number, farewell: FarewellPicture | null): void {
+    const { source, settings } = this.#options;
+    this.#far.frame(
+      source.world,
+      source.scenery,
+      source.isSeen,
+      this.#sight,
+      timeMs,
+      settings().calmEffects,
+      // Whoever was there already does not come from the ground.
+      farewell && this.#camera.isAfar ? { ...farewell, zoom: 1 } : farewell,
+    );
+    if (farewell) return;
+    this.#noticeStage();
+    const time = this.#time;
+    this.#hum(time > (this.#lastTime ?? time), new Map(), false);
+    this.#lastTime = time;
+  }
+
+  /** The Engine gets louder until the planet breaks, and then there is nothing left to hear. */
+  #hearFarewell({ crack }: FarewellPicture): void {
+    const { sound, source } = this.#options;
+    const isBroken = crack >= BREAKS;
+    if (isBroken && !this.#isBroken) sound.play('rupture');
+    this.#isBroken = isBroken;
+    const engine = `engine-${engineLevel(source.engineProgress)}` as LoopName;
+    sound.setLoops(isBroken ? {} : { [engine]: 0.4 + 0.6 * (crack / BREAKS) });
   }
 
   /** Changes whenever other ground is in sight. */
@@ -655,7 +681,9 @@ export class WorldScene extends Phaser.Scene {
 
   /** The sound of everything that works in view. A pause silences it. */
   #hum(running: boolean, heard: ReadonlyMap<LoopName, number>, engineInView: boolean): void {
-    const { sound, source } = this.#options;
+    const { sound, source, farewell } = this.#options;
+    // That has a sound of its own.
+    if (farewell()) return;
     const levels: LoopLevels = {};
     if (running) {
       const { zoom } = this.#camera;

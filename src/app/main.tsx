@@ -4,6 +4,7 @@ import { createWorldView } from '../game/createWorldView';
 import { pictureOf } from '../game/look';
 import { Sound } from '../game/sound';
 import { Tools } from '../game/tools';
+import { Farewell } from '../game/farewell';
 import { openSaveStore, type SaveStore } from '../saves/saveStore';
 import type { Choice } from '../shared/menu';
 import type { SaveNotice } from '../shared/savesModel';
@@ -13,6 +14,7 @@ import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { Simulation } from '../simulation/simulation';
 import { characterOf, lookOf } from '../world/character';
+import { FarewellScreen } from '../ui/Departure';
 import { Hud } from '../ui/Hud';
 import { Menu } from '../ui/Menu';
 import { useHudStore } from '../ui/hudStore';
@@ -20,6 +22,8 @@ import { useSavesStore } from '../ui/savesStore';
 import { useSettingsStore } from '../ui/settingsStore';
 import { useToolStore } from '../ui/toolStore';
 import { useVolumeStore } from '../ui/volumeStore';
+import { summaryOf } from './arrival';
+import { forgetCarried, putCarried, readCarried } from './carried';
 import { GameLoop } from './gameLoop';
 import { SaveKeeper } from './saveKeeper';
 import { loadSettings, storeSettings } from './settingsStorage';
@@ -68,7 +72,7 @@ if (!benchmark) {
 const keeper = new SaveKeeper({
   store,
   reason,
-  fresh: () => ({ seed: randomPlanet(), map: 'round' }),
+  fresh: () => ({ seed: randomPlanet(), map: 'round', rules: 'journey' }),
   now: Date.now,
   newId: () => `${Date.now()}-${randomPlanet()}`,
   publish: (model) => useSavesStore.setState(model),
@@ -76,7 +80,13 @@ const keeper = new SaveKeeper({
     if (target) sessionStorage.setItem(OPEN_KEY, target);
     location.reload();
   },
+  handOver: (game) => {
+    putCarried(game);
+    location.reload();
+  },
 });
+/** The next planet, if one was just left. */
+const carried = benchmark ? null : readCarried();
 let requested: string | null = null;
 if (store) {
   requested = sessionStorage.getItem(OPEN_KEY);
@@ -132,12 +142,23 @@ async function askInMenu(): Promise<Choice> {
 
 /** `?benchmark=factory` opens the large factory of the benchmark. */
 const simulation = !benchmark
-  ? await keeper.start(requested ? { kind: 'load', key: requested } : await askInMenu())
+  ? await keeper.start(
+      carried
+        ? { kind: 'carry_on', ...carried }
+        : requested
+          ? { kind: 'load', key: requested }
+          : await askInMenu(),
+    )
   : new Simulation(
       location.search === '?benchmark=factory'
         ? (await import('./benchmarkFactory')).benchmarkFactory()
         : BENCHMARK_SEED,
     );
+// Not before it is open: until then, starting the page once more has to find it.
+if (carried) forgetCarried();
+/** What is seen of the end of a planet, once it has come. */
+let farewell: Farewell | null = null;
+let isCarryingOn = false;
 const viewed = new ViewedPlanet(simulation, () => {
   tools.leave();
   loop.publishNow();
@@ -148,6 +169,7 @@ const loop = new GameLoop(
   (hud) => useHudStore.setState(hud),
   () => viewed.id,
   () => tools.pointedField,
+  leavePlanet,
 );
 const research: ResearchControls = {
   research(technologyId) {
@@ -164,10 +186,12 @@ const tools: Tools = new Tools(
     loop.publishNow();
   },
   () => sound.play('refuse', 0.6),
+  () => keeper.saveBeforeLeaving(),
 );
 
+const world = requireElement('world');
 const game = createWorldView({
-  element: requireElement('world'),
+  element: world,
   source: viewed,
   sound,
   tools,
@@ -175,6 +199,7 @@ const game = createWorldView({
   switchPlanet: () => viewed.showOther(),
   tickFraction: () => loop.tickFraction,
   settings: () => useSettingsStore.getState(),
+  farewell: () => farewell?.now ?? null,
 });
 root.render(
   <StrictMode>
@@ -187,9 +212,27 @@ root.render(
       settings={settings}
       research={research}
       pictureOf={pictureOf}
+      summary={keeper.hasCarriedOn ? summaryOf(simulation.state) : null}
     />
   </StrictMode>,
 );
+
+/** The countdown is over: the planet breaks up, and then the page starts again on the next one. */
+function leavePlanet(): void {
+  farewell = new Farewell(useSettingsStore.getState().calmEffects);
+  tools.leave();
+  // Whoever closes the page now gets here again.
+  void keeper.autosave();
+  root.render(
+    <StrictMode>
+      <FarewellScreen
+        name={useHudStore.getState().journey?.name ?? ''}
+        saves={keeper}
+        carryOn={() => void keeper.carryOn()}
+      />
+    </StrictMode>,
+  );
+}
 
 if (import.meta.env.DEV && location.search === '?benchmark') {
   void import('../game/spriteBenchmark').then(({ startSpriteBenchmark }) =>
@@ -200,6 +243,7 @@ if (import.meta.env.DEV && location.search === '?benchmark') {
 setInterval(() => void keeper.autosave(), AUTOSAVE_MS);
 document.addEventListener('visibilitychange', () => {
   loop.setHidden(document.hidden);
+  farewell?.hold();
   sound.setHidden(document.hidden);
   // Also happens when the tab or the browser is closed.
   if (document.hidden) void keeper.autosave();
@@ -209,6 +253,12 @@ sound.setHidden(document.hidden);
 
 function onFrame(nowMs: number): void {
   loop.frame(nowMs);
+  // Not before the scene can show it.
+  if (world.ariaBusy === 'false') farewell?.frame(nowMs);
+  if (farewell?.isOver && !isCarryingOn) {
+    isCarryingOn = true;
+    void keeper.carryOn();
+  }
   requestAnimationFrame(onFrame);
 }
 requestAnimationFrame(onFrame);

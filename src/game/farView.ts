@@ -1,5 +1,6 @@
 import type { WorldMap } from '../world/generateWorld';
 import { hashUnit } from '../world/noise';
+import type { FarewellPicture } from './farewell';
 import { COLORS } from './colors';
 import { Globe } from './globe';
 import { paintPlanet } from './planetPicture';
@@ -10,11 +11,17 @@ const BARS = { above: 57, below: 112 };
 /** The globe is soft enough that more pixels would not be seen. */
 const MOST_PIXELS = 900;
 const STARS = 420;
+/** The picture of the planet comes from so much closer when it is about to break up. */
+const CLOSER = 3;
+/** In pixels. */
+const SHAKE = 14;
 
 /** The whole planet among the stars, in place of the ground. */
 export class FarView {
   readonly #box = document.createElement('div');
   readonly #stars = document.createElement('canvas');
+  /** The light of a planet that breaks. */
+  readonly #flash = document.createElement('div');
   readonly #canvas = document.createElement('canvas');
   readonly #parent: HTMLElement;
   #globe: Globe | null = null;
@@ -30,7 +37,9 @@ export class FarView {
       inset: `${BARS.above}px 0 ${BARS.below}px`,
       margin: 'auto',
     });
-    this.#box.append(this.#stars, this.#canvas);
+    Object.assign(this.#flash.style, { position: 'absolute', inset: '0', opacity: '0' });
+    this.#flash.style.background = COLORS.bone;
+    this.#box.append(this.#stars, this.#canvas, this.#flash);
     this.#parent = parent;
   }
 
@@ -48,6 +57,7 @@ export class FarView {
     key: string,
     nowMs: number,
     isCalm: boolean,
+    farewell: FarewellPicture | null = null,
   ): void {
     this.#box.hidden = false;
     // Not before someone wants to see it.
@@ -61,7 +71,18 @@ export class FarView {
       const isHome = world.planet === 'home';
       this.#globe?.show(paintPlanet(world, scenery, isSeen), world.radius, scenery, isHome);
     }
-    this.#globe?.frame(nowMs, isCalm);
+    if (farewell) this.#shatter(farewell, nowMs, isCalm);
+    this.#globe?.frame(nowMs, isCalm, farewell);
+  }
+
+  /** Comes into view over the ground, and then breaks up. */
+  #shatter({ zoom, flash, shake }: FarewellPicture, nowMs: number, isCalm: boolean): void {
+    this.#box.style.opacity = String(Math.min(zoom * 1.6, 1));
+    const scale = isCalm ? 1 : 1 + CLOSER * (1 - zoom);
+    const x = Math.sin(nowMs / 23) * SHAKE * shake;
+    const y = Math.sin(nowMs / 31 + 1) * SHAKE * shake;
+    this.#canvas.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    this.#flash.style.opacity = String(flash * 0.85);
   }
 
   #resize(): void {

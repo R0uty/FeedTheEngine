@@ -1,3 +1,4 @@
+import { BREAKS, type FarewellPicture } from './farewell';
 import type { PlanetPicture } from './planetPicture';
 import type { Scenery } from './scenery';
 
@@ -24,6 +25,7 @@ void main() {
 // distance from the middle is chosen so that no part of the map takes more room than another.
 const FRAGMENT = `#version 300 es
 precision highp float;
+const float BREAKS = ${BREAKS.toFixed(3)};
 in vec2 at;
 out vec4 colour;
 uniform sampler2D ground;
@@ -31,10 +33,12 @@ uniform sampler2D height;
 uniform float turn;
 uniform float share;
 uniform float marker;
+uniform float crack;
 uniform vec3 air;
 
 const vec3 SUN = vec3(-0.52, 0.58, 0.63);
 const float TILT = 0.32;
+const vec3 FIRE = vec3(1.0, 0.34, 0.08);
 
 float hash(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -68,17 +72,20 @@ vec2 onMap(vec3 p) {
   return 0.5 + way / max(length(way), 1e-4) * r * share;
 }
 void main() {
-  float d = length(at);
+  // How far it has broken. Then the pieces drift apart, and the light between them goes out.
+  float broken = smoothstep(BREAKS, 1.0, crack);
+  vec2 here = at / (1.0 + 0.16 * broken);
+  float d = length(here);
   float edge = fwidth(d);
   vec2 sunward = normalize(SUN.xy);
-  float side = 0.35 + 0.65 * smoothstep(-0.9, 0.8, dot(at / max(d, 1e-4), sunward));
+  float side = 0.35 + 0.65 * smoothstep(-0.9, 0.8, dot(here / max(d, 1e-4), sunward));
   float halo = exp(-max(d - 1.0, 0.0) * 26.0) * 0.55 * side;
   // Nothing may be left at the border of the canvas.
   halo *= 1.0 - smoothstep(1.06, ${(1 / GLOBE_SHARE).toFixed(3)}, d);
   float inside = 1.0 - smoothstep(1.0 - edge, 1.0 + edge * 0.5, d);
   vec3 lit = vec3(0.0);
   if (inside > 0.0) {
-    vec3 n = vec3(at, sqrt(max(1.0 - d * d, 0.0)));
+    vec3 n = vec3(here, sqrt(max(1.0 - d * d, 0.0)));
     vec3 p = turned(n);
     // Frays the borders of the tiles.
     vec3 fray = vec3(noise(p * 60.0), noise(p * 60.0 + 7.0), noise(p * 60.0 + 13.0)) - 0.5;
@@ -103,7 +110,27 @@ void main() {
     lit += marker * vec3(1.0, 0.8, 0.5) * (exp(-far * far * 2200.0) * 1.6 + exp(-far * 16.0) * 0.5);
   }
   vec3 rgb = mix(air * halo, lit, inside);
-  colour = vec4(rgb, max(inside, halo));
+  float solid = max(inside, halo);
+  if (crack > 0.0) {
+    vec3 p = turned(vec3(here, sqrt(max(1.0 - d * d, 0.0))));
+    float vein = noise(p * 3.1 + 1.7) + 0.5 * noise(p * 7.0) + 0.22 * noise(p * 19.0);
+    float off = abs(vein - 0.86);
+    // The first cracks open at the Engine, the last ones on the far side.
+    float reached = smoothstep(0.0, 0.5, crack * 4.6 - distance(p, vec3(0.0, 0.0, 1.0)));
+    float opening = min(crack / BREAKS, 1.0);
+    float width = reached * (0.012 + 0.1 * opening * opening + 0.17 * broken);
+    float open = reached * (1.0 - smoothstep(width * 0.7, width + 0.006, off)) * inside;
+    float ember = (1.0 - broken) * (1.0 - broken);
+    float core = 1.0 - smoothstep(0.0, width + 0.001, off);
+    vec3 heat = mix(FIRE, vec3(1.0, 0.88, 0.66), core * (1.0 - broken));
+    float glow = reached * opening * exp(-max(off - width, 0.0) * 16.0) * inside;
+    vec3 piece = rgb * (1.0 - 0.7 * broken) + FIRE * glow * 0.8 * ember;
+    // Between the pieces, the stars come through.
+    float left = 1.0 - smoothstep(0.75, 1.0, broken);
+    rgb = mix(piece, heat * (1.0 + 0.5 * opening) * ember, open) * left;
+    solid *= mix(1.0, ember, open) * left;
+  }
+  colour = vec4(rgb, solid);
 }`;
 
 /** A planet as a ball that turns, lit from the north-west like everything else. */
@@ -178,16 +205,20 @@ export class Globe {
   }
 
   /** Turns with the time, or stands still. Then it is only drawn again if something changed. */
-  frame(nowMs: number, isCalm: boolean): void {
+  frame(nowMs: number, isCalm: boolean, farewell: FarewellPicture | null = null): void {
     // After a while in the background it goes on where it was.
-    if (this.#last !== null && !isCalm)
+    if (this.#last !== null && !isCalm && !farewell)
       this.#turned += Math.min(Math.max(nowMs - this.#last, 0), 100) / 1000;
     this.#last = nowMs;
-    if (isCalm && !this.#isStale) return;
+    if (isCalm && !this.#isStale && !farewell) return;
     this.#isStale = false;
     const gl = this.#gl;
     gl.viewport(0, 0, this.#canvas.width, this.#canvas.height);
-    gl.uniform1f(this.#uniform('turn'), (this.#turned / TURN) * 2 * Math.PI);
+    // The Engine faces the viewer by the time the first cracks open there.
+    const turns = this.#turned / TURN;
+    const turn = turns + (Math.round(turns) - turns) * (farewell?.zoom ?? 0);
+    gl.uniform1f(this.#uniform('turn'), turn * 2 * Math.PI);
+    gl.uniform1f(this.#uniform('crack'), farewell?.crack ?? 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

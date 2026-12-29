@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ENGINE_STAGES, stageBefore } from '../data/engine';
 import { PLACES } from '../data/journey';
 import {
+  isDeparture,
   LEFT_SLOTS,
   MANUAL_SLOTS,
   type ManualSlot,
@@ -34,7 +35,7 @@ function stageOf({ stage, place }: SaveInfo): string {
 export const progressOf = (save: SaveInfo) =>
   `${stageOf(save)} · ${Math.floor(save.tick / TICKS_PER_MINUTE)} min`;
 
-function describeNotice(notice: SaveNotice): string {
+export function describeNotice(notice: SaveNotice): string {
   switch (notice.kind) {
     case 'fell_back':
       return `The last save is ${PROBLEMS[notice.problem]}. ${
@@ -46,6 +47,8 @@ function describeNotice(notice: SaveNotice): string {
       return `This save is ${PROBLEMS[notice.problem]} and cannot be opened. It was kept.`;
     case 'save_failed':
       return 'The game could not be saved. The storage of the browser may be full.';
+    case 'cannot_carry_on':
+      return 'This browser does not open the next planet. Nothing that was saved is lost. Try again, or reload the page and load a save.';
     case 'unavailable':
       return 'This browser does not allow the game to store anything. It will be lost when you close this tab.';
     case 'open_elsewhere':
@@ -119,7 +122,10 @@ export function SaveList({
 }) {
   const usable = saves.filter(({ problem }) => !problem);
   const left = usable.filter((save) => isIn(LEFT_SLOTS, save));
-  const automatic = usable.filter((save) => !isIn([...MANUAL_SLOTS, ...LEFT_SLOTS], save));
+  const departures = usable.filter(isDeparture);
+  const automatic = usable.filter(
+    (save) => !isIn([...MANUAL_SLOTS, ...LEFT_SLOTS], save) && !isDeparture(save),
+  );
   const unreadable = saves.filter(({ problem }) => problem);
   return (
     <>
@@ -143,6 +149,18 @@ export function SaveList({
         ))}
         {automatic.length === 0 && <li>None yet</li>}
       </ul>
+      {departures.length > 0 && (
+        <>
+          <Heading>Before an Engine was overloaded, the last time in each game</Heading>
+          <ul>
+            {departures.map((save) => (
+              <Row key={save.key} name="Before the departure" save={save}>
+                {action(save)}
+              </Row>
+            ))}
+          </ul>
+        </>
+      )}
       {left.length > 0 && (
         <>
           <Heading>Games you left for another, the last five</Heading>

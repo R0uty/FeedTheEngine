@@ -48,6 +48,8 @@ test('the menu starts nothing, and a number always gives the same planet', async
 test('the way to the menu saves the game, and Continue goes on with it', async ({ page }) => {
   const problems = await openMenu(page);
   await startPlanet(page, 4);
+  // New games are journeys.
+  await expect(page.getByTestId('place')).toHaveText('Cinder');
   await expect.poll(() => tickOf(page)).toBeGreaterThan(20);
   const lastSeen = await tickOf(page);
   await page.getByRole('button', { name: 'Menu' }).click();

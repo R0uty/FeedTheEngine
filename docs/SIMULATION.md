@@ -112,7 +112,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 ## Two sets of rules
 
-- A game is **linked** (`journey` is `null`) or a **journey**. A new game takes its rules from `Ground.rules`, linked if it names none. The app still starts only linked games. Saves from before version 9 are linked.
+- A game is **linked** (`journey` is `null`) or a **journey**. A new game takes its rules from `Ground.rules`, linked if it names none. The app starts only journeys; tests and benchmarks start linked games too. Saves from before version 9 are linked.
 - In a linked game, one Engine is fed all 15 stages. In a journey, the Engine of each planet is fed the stages of its place, from `from` to before `until`. After its last one, an Engine takes any number of what these stages asked for, and nothing else.
 - Buildings, recipes and technologies with a value for `rules` are offered only under these rules. Elsewhere they are refused with `locked`. The Barge Pad, the Heater, Deeper Holds, Banked Embers and the three recipes with Still Iron are for linked games. Without them, the first 12 stages give 18 Insight and the technologies cost 18.
 - A building with `leadsOn` is offered only where another place follows. `isBuildingOffered` decides all of this, also for the build bar and the keys.
@@ -157,7 +157,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 - The command `overload` is refused with `already_leaving`, `last_place` (also under linked rules), `no_gate` while no Gate is built up, or `cannot_afford` while the Core lacks anything of `STARTER_KIT`. Otherwise it moves the kit from the Core into `kit` of the Gate, where nothing can spend it, and sets `countdown` to `COUNTDOWN_TICKS`.
 - The countdown cannot be stopped. The factory goes on, and the Gate takes cargo until the last tick. It cannot be demolished (`not_removable`); everything else can. While paused, the countdown stands still.
-- At 0, every command is refused with `already_leaving`, also while paused, because what it names is on the old planet. The next tick only leaves: the state becomes `depart(state)` (`src/simulation/departure.ts`), which changes nothing of the state it is given.
+- At 0, every command is refused with `already_leaving`, also while paused, because what it names is on the old planet. The next tick only leaves: the state becomes `depart(state)` (`src/simulation/departure.ts`), which changes nothing of the state it is given. In the app this tick never runs: the loop stops there, and `SaveKeeper.carryOn` opens the same state on a new page (`docs/ARCHITECTURE.md`).
 - `depart` adds everything on the planet but the kit and the cargo to `lost`: what the buildings cost and what they hold, with the parts of the Gate and the inputs of unfinished crafts. Fuel and feed that are being burnt or digested were `consumed` already.
 - `tick` rises by one. `nextId`, `technologies` and `statistics` go on. The next planet is round, and its number follows from that of the last (`nextNumber`). It has nothing but its Engine, fed the stages of the next place, and its Core with the kit and the cargo. `journey.before` is a copy of the statistics, and `journey.left` says what the planet just left gave.
 - The rates of the last minute begin anew.

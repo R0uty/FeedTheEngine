@@ -1,10 +1,14 @@
+import { useState } from 'react';
 import { COUNTDOWN_TICKS, STARTER_KIT } from '../data/journey';
-import type { ItemCount } from '../shared/hud';
+import type { DepartureSummary, ItemCount } from '../shared/hud';
 import { itemEntries, type ItemCounts } from '../shared/items';
+import type { SaveControls } from '../shared/savesModel';
 import type { ToolControls } from '../shared/tools';
+import { Button } from './Button';
 import { useHudStore } from './hudStore';
 import { describeItems } from './ItemList';
-import { Confirm } from './Saves';
+import { Confirm, describeNotice, SaveNoticeBar } from './Saves';
+import { useSavesStore } from './savesStore';
 
 const TICKS_PER_SECOND = 20;
 
@@ -77,6 +81,78 @@ export function Overload({ tools }: { tools: ToolControls }) {
         act={() => tools.overload()}
       />
     </Frame>
+  );
+}
+
+/**
+ * In place of all controls while a planet breaks up, as none of them would do anything. It also keeps
+ * the pointer from the world.
+ */
+export function FarewellScreen({
+  name,
+  saves,
+  carryOn,
+}: {
+  name: string;
+  saves: Pick<SaveControls, 'dismissNotice'>;
+  carryOn: () => void;
+}) {
+  const notice = useSavesStore((model) => model.notice);
+  return (
+    <div className="pointer-events-auto flex h-full cursor-default flex-col text-xs text-bone select-none">
+      {notice?.kind === 'cannot_carry_on' ? (
+        <div role="alert" className="m-auto w-96 panel p-2">
+          <p>▲ {describeNotice(notice)}</p>
+          <Button className="mt-2" onClick={carryOn}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <SaveNoticeBar saves={saves} />
+      )}
+      <p role="status" className="mt-auto mb-10 text-center text-base tracking-widest">
+        {name} is written off.
+      </p>
+    </div>
+  );
+}
+
+const inWords = (count: number) =>
+  `${count.toLocaleString('en')} ${count === 1 ? 'item' : 'items'}`;
+
+/** What the planet gave, a line for each. */
+export const summaryLines = ({ ticks, extracted, delivered, cargo }: DepartureSummary) =>
+  [
+    ['Taken from the ground', inWords(extracted)],
+    ['Delivered to the Engine', inWords(delivered)],
+    ['Time', `${Math.floor(ticks / TICKS_PER_SECOND / 60).toLocaleString('en')} min`],
+    ['Brought along', cargo > 0 ? `${inWords(cargo)} and the starter kit` : 'The starter kit'],
+  ] as const;
+
+/** Once, right after the arrival. The game goes on behind it. */
+export function Summary({ summary }: { summary: DepartureSummary }) {
+  const [isOpen, setIsOpen] = useState(true);
+  if (!isOpen) return null;
+  return (
+    <section
+      aria-label="Departure report"
+      className="pointer-events-auto mt-2 w-96 self-center panel p-2"
+      data-hud
+    >
+      <h2 className="font-semibold">{summary.left} is written off</h2>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
+        {summaryLines(summary).map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-bone/70">{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2">This is {summary.here}. Its Engine has not been fed.</p>
+      <Button className="mt-2" onClick={() => setIsOpen(false)}>
+        Close
+      </Button>
+    </section>
   );
 }
 

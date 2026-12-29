@@ -1,8 +1,10 @@
 import { SaveError, serializeSave } from '../saves/saveGame';
 import type { SaveRecord, SaveStore } from '../saves/saveStore';
-import type { Choice } from '../shared/menu';
+import type { Carried, Choice } from '../shared/menu';
 import type { Ground } from '../shared/planet';
 import {
+  departureSlots,
+  isDeparture,
   LEFT_SLOTS,
   type ManualSlot,
   type SaveControls,
@@ -11,7 +13,8 @@ import {
   type SaveProblem,
   type SavesModel,
 } from '../shared/savesModel';
-import { Simulation } from '../simulation/simulation';
+import { depart } from '../simulation/departure';
+import { Simulation, type SimulationState } from '../simulation/simulation';
 import { openSave } from './openSave';
 
 const AUTO_SLOTS = ['auto-1', 'auto-2', 'auto-3'];
@@ -29,7 +32,12 @@ interface Options {
   publish: (model: SavesModel) => void;
   /** Starts the page again with a save, or with the menu. */
   leave: (target: string | null) => void;
+  /** Starts the page again with a game as text. Throws if the browser does not take it. */
+  handOver: (game: Carried) => void;
 }
+
+/** Not a slot: the game that came with the start of the page. */
+const CARRIED = 'carried';
 
 const problemOf = (error: unknown): SaveProblem =>
   error instanceof SaveError ? error.problem : 'damaged';
@@ -47,6 +55,7 @@ export class SaveKeeper implements SaveControls {
   #left = false;
   /** Which game is played. */
   #game: string | undefined;
+  #hasCarriedOn = false;
 
   constructor(options: Options) {
     this.#options = options;
@@ -79,19 +88,50 @@ export class SaveKeeper implements SaveControls {
   async start(choice: Choice): Promise<Simulation> {
     const records = await this.#read();
     let simulation: Simulation | null = null;
-    if (choice.kind !== 'new')
+    if (choice.kind !== 'new') {
+      const carried = choice.kind === 'carry_on' ? [this.#recordOf(choice)] : [];
       simulation = await this.#openBest(
-        inOrder(records),
+        [...carried, ...inOrder(records)],
         choice.kind === 'load' ? choice.key : null,
       );
+    }
     if (!simulation) {
       simulation = new Simulation(choice.kind === 'new' ? choice.ground : this.#options.fresh());
       this.#game = this.#options.newId();
     }
     this.#simulation = simulation;
     await this.#keepOthers(records);
+    if (this.#hasCarriedOn && !records.some(({ text }) => stateIn(text) === this.#savedState)) {
+      // The page before could not save it. If this one cannot either, the player has to know.
+      this.#savedState = '';
+      await this.autosave();
+    }
     this.#publish();
     return simulation;
+  }
+
+  /** Whether the game that was opened has just come from the planet before. */
+  get hasCarriedOn(): boolean {
+    return this.#hasCarriedOn;
+  }
+
+  /** As if it were a save, so that it is kept if it cannot be opened. */
+  #recordOf({ text, game }: Carried): SaveRecord {
+    return {
+      key: CARRIED,
+      order: this.#nextOrder,
+      savedAt: this.#options.now(),
+      tick: 0,
+      stage: 0,
+      game,
+      ground: groundOf(text),
+      problem: null,
+      text,
+    };
+  }
+
+  get #nextOrder(): number {
+    return Math.max(0, ...this.#saves.map(({ order }) => order)) + 1;
   }
 
   /**
@@ -139,11 +179,53 @@ export class SaveKeeper implements SaveControls {
     return this.#autosave(null, true);
   }
 
-  async #autosave(keep: string | null, onlyIfChanged: boolean): Promise<boolean> {
+  #autosave(keep: string | null, onlyIfChanged: boolean): Promise<boolean> {
+    return this.#write(this.#oldestAutosave(keep), onlyIfChanged);
+  }
+
+  #oldestAutosave(keep: string | null): string | undefined {
     const slots = AUTO_SLOTS.filter((key) => key !== keep && !this.#find(key)?.problem);
     const age = (key: string) => this.#find(key)?.order ?? 0;
-    const oldest = slots.sort((a, b) => age(a) - age(b))[0];
-    return this.#write(oldest, onlyIfChanged);
+    return slots.sort((a, b) => age(a) - age(b))[0];
+  }
+
+  /**
+   * So that the choice to leave a planet can be undone. Each game has one such save and replaces only
+   * its own. Nothing waits for storage that there is not.
+   */
+  async saveBeforeLeaving(): Promise<void> {
+    const own = this.#saves.find(
+      (save) => isDeparture(save) && !save.problem && gameOf(save) === this.#game,
+    );
+    const free = departureSlots(this.#game).find((key) => !this.#find(key));
+    await this.#write(own?.key ?? free, false);
+  }
+
+  /** Goes on to the next planet once the countdown is over. The one that is drawn stays as it is. */
+  async carryOn(): Promise<void> {
+    const simulation = this.#simulation;
+    if (this.#left || !simulation?.isLeaving) return;
+    // From now on, nothing may save the old planet over the new one.
+    this.#left = true;
+    try {
+      const state = depart(simulation.state);
+      const key = this.#oldestAutosave(null);
+      const isSaved = await this.#keep(key, state, false);
+      try {
+        this.#options.handOver({
+          text: serializeSave(state, this.#options.now()),
+          game: this.#game,
+        });
+      } catch (error) {
+        if (!isSaved || !key) throw error;
+        this.#options.leave(key);
+      }
+    } catch (error) {
+      console.warn('Could not go on to the next planet', error);
+      this.#left = false;
+      this.#notice = { kind: 'cannot_carry_on' };
+      this.#publish();
+    }
   }
 
   async save(slot: ManualSlot): Promise<void> {
@@ -202,6 +284,7 @@ export class SaveKeeper implements SaveControls {
         this.#savedState = stateIn(record.text);
         opened = infoOf(record);
         this.#game = gameOf(record);
+        this.#hasCarriedOn = record.key === CARRIED;
         break;
       } catch (error) {
         const problem = problemOf(error);
@@ -228,11 +311,22 @@ export class SaveKeeper implements SaveControls {
 
   /** Returns whether the current state is stored now. */
   async #write(key: string | undefined, onlyIfChanged: boolean): Promise<boolean> {
-    const [store, simulation] = [this.#store, this.#simulation];
-    if (!store || !simulation || this.#left) return false;
+    const simulation = this.#simulation;
+    if (!this.#store || !simulation || this.#left) return false;
     simulation.applyCommands();
+    return this.#keep(key, simulation.state, onlyIfChanged);
+  }
+
+  /** Returns whether the state is stored now. */
+  async #keep(
+    key: string | undefined,
+    game: SimulationState,
+    onlyIfChanged: boolean,
+  ): Promise<boolean> {
+    const store = this.#store;
+    if (!store) return false;
     const savedAt = this.#options.now();
-    const text = serializeSave(simulation.state, savedAt);
+    const text = serializeSave(game, savedAt);
     const state = stateIn(text);
     if (onlyIfChanged && state === this.#savedState) return true;
 
@@ -241,13 +335,14 @@ export class SaveKeeper implements SaveControls {
       if (!key) throw new Error('No free slot');
       const info: SaveInfo = {
         key,
-        order: Math.max(0, ...this.#saves.map(({ order }) => order)) + 1,
+        order: this.#nextOrder,
         savedAt,
-        tick: simulation.state.tick,
-        stage: simulation.engineProgress.stage,
-        place: simulation.state.journey?.place,
+        tick: game.tick,
+        stage:
+          game.planets.home.buildings.find((building) => building.type === 'engine')?.stage ?? 0,
+        place: game.journey?.place,
         game: this.#game,
-        ground: { seed: simulation.state.seed, map: simulation.state.map },
+        ground: { seed: game.seed, map: game.map },
         problem: null,
       };
       // Noted before it is done, so that another save meanwhile takes another slot.

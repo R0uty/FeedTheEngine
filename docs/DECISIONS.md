@@ -263,6 +263,17 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 164 | The manual in the menu tells of a journey, although new games there are still linked until the departure is complete | New games will be journeys. The manual inside a game always follows the rules of that game |
 | 165 | The question before the overload stands on its button, and adds "Click again to overload the Engine" | The other questions are a few words. This one is three sentences, and nothing else says what answers it |
 
+## 2026-12-29: From one planet to the next
+
+| # | Decision | Reason |
+|---|---|---|
+| 166 | New games are journeys. This ends what 164 describes | The departure is complete, so the manual in the menu and the game agree |
+| 167 | Each game has one save from before its last departure, and no game replaces that of another. There is no limit on their number | The choice to leave can be undone by loading, whatever else is played in between. A limit would break that without a word. Such a save is small, and a game takes long to get there |
+| 168 | If that save fails, the player is told and the Engine is overloaded all the same | With a full storage, Cinder would otherwise be a dead end. The game itself goes on without storage |
+| 169 | The page starts again on the next planet, with its state in `history.state` | The renderer never has to swap a planet, and it works where nothing can be stored |
+| 170 | During the farewell there are no controls, and it cannot be skipped | Nothing would do anything any more. It lasts 9 seconds, once for each planet |
+| 171 | A question on a button takes no answer for half a second | The second click of a double click answered it, unread |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.

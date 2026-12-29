@@ -3,7 +3,7 @@ import { GameLoop } from '../../src/app/gameLoop';
 import type { HudModel } from '../../src/shared/hud';
 import { Simulation } from '../../src/simulation/simulation';
 import { COUNTDOWN_TICKS, GATE } from '../../src/data/journey';
-import { placed } from './factory';
+import { editState, placed, run } from './factory';
 import { corrupted, editGate, withGate } from './gateSite';
 
 function setup(simulation = new Simulation(1)) {
@@ -20,6 +20,71 @@ function setup(simulation = new Simulation(1)) {
   };
   return { simulation, selection, published, loop, run };
 }
+
+/** A game whose countdown has so many ticks left. */
+function leaving(countdown: number): Simulation {
+  const built = editGate(withGate().simulation, (gate) => {
+    gate.built = { ...GATE.cost };
+  });
+  expect(run(built, { type: 'overload' })).toEqual({ ok: true });
+  return editState(built, (state) => {
+    if (state.journey) state.journey.countdown = countdown;
+  });
+}
+
+describe('GameLoop at the end of a countdown', () => {
+  function watch(simulation: Simulation) {
+    const published: HudModel[] = [];
+    let calls = 0;
+    const loop = new GameLoop(
+      simulation,
+      () => null,
+      (hud) => published.push(hud),
+      undefined,
+      undefined,
+      () => (calls += 1),
+    );
+    return { loop, published, calls: () => calls };
+  }
+
+  test('says so once and ticks no further, also at 4x', () => {
+    const simulation = leaving(10);
+    const { tick } = simulation.state;
+    const { loop, published, calls } = watch(simulation);
+    loop.setSpeed(4);
+    loop.frame(0);
+    // Two frames with ten ticks to do each.
+    loop.frame(120);
+    expect(calls()).toBe(0);
+    loop.frame(240);
+    expect(calls()).toBe(1);
+    expect(published.at(-1)?.journey).toMatchObject({ place: 0, countdown: 0 });
+    for (let now = 250; now < 5000; now += 10) loop.frame(now);
+    expect(calls()).toBe(1);
+    expect(simulation.isLeaving).toBe(true);
+    expect(simulation.state.tick).toBe(tick + 10);
+  });
+
+  test('says so in the first frame of a game that was saved at that moment', () => {
+    const { loop, calls } = watch(leaving(0));
+    loop.setHidden(true);
+    loop.frame(0);
+    expect(calls()).toBe(0);
+    loop.setHidden(false);
+    loop.frame(10);
+    expect(calls()).toBe(1);
+  });
+
+  test('still answers commands', () => {
+    const simulation = leaving(0);
+    const { loop } = watch(simulation);
+    loop.frame(0);
+    const results: unknown[] = [];
+    simulation.enqueue({ type: 'overload' }, (result) => results.push(result));
+    loop.frame(10);
+    expect(results).toEqual([{ ok: false, reason: 'already_leaving' }]);
+  });
+});
 
 describe('GameLoop', () => {
   test('advances the simulation 20 times per second', () => {

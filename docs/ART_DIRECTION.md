@@ -34,7 +34,8 @@ Keep saturation low. Red must mean something when it appears. Status must not re
 - **The world is dark and fire lights it.** Everything that burns or shines lights the ground around it: furnaces, lava, the Engine, infernal machines, Wards and Heaters. The Core has a steady lamp, so a new game does not begin in the dark.
 - It must stay readable. Where nothing burns, more than half of the light remains, and Rime is lighter than Cinder.
 - Ash drifts over Cinder and snow over Rime, with banks of smoke low over the ground. All of it stops in a pause.
-- "Calmer effects" gives more light and less smoke, and takes away ash, snow, sparks and flicker.
+- "Calmer effects" gives more light and less smoke, and takes away ash, snow, sparks and flicker. The end of a planet then has no flash and no shaking.
+- **Nothing flashes more than three times a second,** at any setting. The end of a planet has a single flash.
 - The numbers are in `src/game/mood.ts` and `src/game/effects.ts`.
 
 ## Machines

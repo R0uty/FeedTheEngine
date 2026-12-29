@@ -111,7 +111,7 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 
 ## Planets
 
-Every new game has a planet of its own, and a Rime to go with it. Both follow from the planet number, 1 to 999,999, which is random unless the player types one in. The same number always gives the same planet.
+Every new game has a planet of its own, and a Rime to go with it. Both follow from the planet number, 1 to 999,999, which is random unless the player types one in. The same number always gives the same planet. Every new game is a journey. Only games from before there were journeys have two linked planets.
 
 - **Round,** 248 tiles across, in empty space. Nothing can be built beyond the edge. A strip of rock runs along it.
 - **Ground** is one of four kinds: open plains, seas of lava, rocky highlands with hardly any lava, or many pools of lava. On Rime, chasms take the place of lava. Lava is the only ground that hinders, so the kind decides how far conveyors must go around.
@@ -147,6 +147,8 @@ In a journey, stage 6 opens it on every planet but the last. It takes 6 x 6 tile
 - Demolishing it returns its parts and its cargo to the Core.
 - **Then the Engine can be overloaded.** That takes a starter kit from the Core into the Gate: 500 iron plate, 200 copper plate, 200 steel, 100 cog, 50 relay and 50 stone. 60 seconds later the planet is gone. The factory works until then, but the Gate can no longer be demolished. The kit, the cargo and all knowledge arrive on the next planet. Everything else is lost.
 - **The Engine's inspector offers it** once the Gate is built up. While the Core holds less than the kit, it says what is missing. It asks first and says how many items come along. Then the bar at the top counts down in game time.
+- **The game saves itself first,** in a place of its own called "Before the departure", so the choice can be undone by loading. Each game has one such save, the last.
+- **At the end** the view draws back to the globe, and the planet cracks, breaks and goes dark: 9 seconds, or 4 with calmer effects, without flash or shaking. Nothing can be done meanwhile. Then the next planet is there, and a report says once what the last one gave: items taken from the ground, items delivered, time, and what was brought along.
 
 The build bar shows only what the rules of the game offer on this planet: no Gate in a game with linked planets or on the last planet of a journey, no Barge Pad and Heater in a journey. Their keys do nothing there. The values are in `src/data/journey.ts`.
 

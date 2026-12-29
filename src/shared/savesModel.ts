@@ -3,6 +3,14 @@ import type { Ground } from './planet';
 export const MANUAL_SLOTS = ['slot-1', 'slot-2', 'slot-3'] as const;
 /** The last autosave of each of the games that were left for another one. */
 export const LEFT_SLOTS = ['left-1', 'left-2', 'left-3', 'left-4', 'left-5'] as const;
+/** The game as it was before the Engine was overloaded. A second game gets a place beside it. */
+const DEPARTURE_SLOT = 'departure';
+/** The places a game may use for that, the best first. */
+export const departureSlots = (game: string | undefined) => [
+  DEPARTURE_SLOT,
+  `${DEPARTURE_SLOT}-${game}`,
+];
+export const isDeparture = ({ key }: SaveInfo): boolean => key.startsWith(DEPARTURE_SLOT);
 export type ManualSlot = (typeof MANUAL_SLOTS)[number];
 
 /** Why a save cannot be opened. */
@@ -10,7 +18,10 @@ export type SaveProblem = 'damaged' | 'newer_version';
 
 /** What the player sees of a save. */
 export interface SaveInfo {
-  /** A manual slot, an autosave slot, one of a game that was left, or its own key if set aside. */
+  /**
+   * A manual slot, an autosave slot, one of a game that was left, one from before a departure, or its
+   * own key if set aside.
+   */
   key: string;
   /** Higher is newer. The clock of the computer may jump, so it does not decide this. */
   order: number;
@@ -35,6 +46,8 @@ export type SaveNotice =
   /** The chosen save could not be opened. The current game goes on. */
   | { kind: 'unreadable'; problem: SaveProblem }
   | { kind: 'save_failed' }
+  /** The next planet could neither be saved nor handed to the page that starts again. */
+  | { kind: 'cannot_carry_on' }
   /** The browser offers no storage at all. */
   | { kind: 'unavailable' }
   | { kind: 'open_elsewhere' };

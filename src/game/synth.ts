@@ -35,7 +35,7 @@ export const LOOPS = [
 ] as const;
 export type LoopName = (typeof LOOPS)[number];
 
-export const SHOTS = ['place', 'demolish', 'refuse', 'stage'] as const;
+export const SHOTS = ['place', 'demolish', 'refuse', 'stage', 'rupture'] as const;
 export type ShotName = (typeof SHOTS)[number];
 
 const TAU = 2 * Math.PI;
@@ -275,8 +275,11 @@ function loop(name: LoopName): Float32Array {
   }
 }
 
+/** Seconds of the shots that take longer than a click. */
+const LENGTHS: Partial<Record<ShotName, number>> = { stage: 4, rupture: 3 };
+
 function shot(name: ShotName): Float32Array {
-  const seconds = name === 'stage' ? 4 : 0.6;
+  const seconds = LENGTHS[name] ?? 0.6;
   const samples = silence(seconds);
   const dust = below(hiss(seconds, 61), 900);
   const add = (at: (t: number, i: number) => number) => {
@@ -311,6 +314,18 @@ function shot(name: ShotName): Float32Array {
       const bell = silence(seconds);
       strike(bell, 0.85, 98, 1, 0.55, [1, 2, 2.4, 3, 4.5]);
       add((_, i) => bell[i] ?? 0);
+      break;
+    }
+    case 'rupture': {
+      // The ground gives way at once, sinks, and what is left of it rains down.
+      const rubble = band(hiss(seconds, 131), 90, 700);
+      add((t, i) => {
+        const blow = Math.min(t * 200, 1) * Math.exp(-t * 2.2);
+        const sinking = Math.sin(TAU * (58 * t - 9 * t * t)) + 0.6 * Math.sin(TAU * 31 * t);
+        return blow * (sinking * 0.8 + (dust[i] ?? 0) * 3.4);
+      });
+      add((t, i) => (rubble[i] ?? 0) * 0.7 * Math.min(t / 0.4, 1) * Math.exp(-t * 1.6));
+      strike(samples, 0, 47, 1, 0.3, [1, 1.5, 2.2]);
     }
   }
   // To silence at the very end.

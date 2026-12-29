@@ -48,6 +48,8 @@ export class Tools implements ToolControls {
   readonly #world: ToolWorld;
   readonly #publish: (model: ToolModel) => void;
   readonly #refused: () => void;
+  readonly #beforeOverload: (() => Promise<void>) | undefined;
+  #isOverloading = false;
   #tool: Tool = { mode: 'select' };
   #rotation: Rotation = 0;
   #hover: Tile | null = null;
@@ -65,12 +67,17 @@ export class Tools implements ToolControls {
     deposit: null,
   };
 
-  /** `refused` is called when a click can neither build, demolish nor overload what it should. */
+  /**
+   * `refused` is called when a click can neither build, demolish nor overload what it should.
+   * `beforeOverload` has to be over before the command is sent.
+   */
   constructor(
     world: ToolWorld,
     publish: (model: ToolModel) => void,
     refused: () => void = () => undefined,
+    beforeOverload?: () => Promise<void>,
   ) {
+    this.#beforeOverload = beforeOverload;
     this.#world = world;
     this.#publish = publish;
     this.#refused = refused;
@@ -151,9 +158,17 @@ export class Tools implements ToolControls {
   }
 
   overload(): void {
-    this.#world.enqueue({ type: 'overload' }, ({ ok }) => {
-      if (!ok) this.#refused();
-    });
+    const send = () => {
+      this.#isOverloading = false;
+      this.#world.enqueue({ type: 'overload' }, ({ ok }) => {
+        if (!ok) this.#refused();
+      });
+    };
+    if (this.#isOverloading) return;
+    // What will be refused needs no preparation.
+    if (!this.#beforeOverload || this.#world.departure.problem) return send();
+    this.#isOverloading = true;
+    void this.#beforeOverload().then(send, send);
   }
 
   /** Another planet came into view. The tool stays in hand, but what it was doing is over. */

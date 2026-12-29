@@ -15,19 +15,24 @@ export class GameLoop implements ClockControls {
   readonly #publish: (hud: HudModel) => void;
   readonly #viewed: () => PlanetId;
   readonly #pointedField: () => FieldLevel | null;
+  readonly #onLeaving: () => void;
+  #isLeaving = false;
   readonly #clock = new Clock();
   readonly #guide = new SteadyGuide();
   #hidden = false;
   #lastFrameMs: number | null = null;
   #lastPublishMs = -Infinity;
 
+  /** `onLeaving` is called once, when the countdown is over. Time stands still from then on. */
   constructor(
     simulation: Simulation,
     selectedId: () => number | null,
     publish: (hud: HudModel) => void,
     viewed: () => PlanetId = () => 'home',
     pointedField: () => FieldLevel | null = () => null,
+    onLeaving: () => void = () => undefined,
   ) {
+    this.#onLeaving = onLeaving;
     this.#pointedField = pointedField;
     this.#viewed = viewed;
     this.#simulation = simulation;
@@ -45,9 +50,14 @@ export class GameLoop implements ClockControls {
     const elapsedMs = this.#lastFrameMs === null ? 0 : nowMs - this.#lastFrameMs;
     this.#lastFrameMs = nowMs;
 
-    const ticks = this.#clock.advance(elapsedMs);
-    for (let i = 0; i < ticks; i++) this.#simulation.tick();
-    if (this.#clock.paused) this.#simulation.applyCommands();
+    const ticks = this.#isLeaving ? 0 : this.#clock.advance(elapsedMs);
+    for (let i = 0; i < ticks && !this.#simulation.isLeaving; i++) this.#simulation.tick();
+    if (this.#clock.paused || this.#simulation.isLeaving) this.#simulation.applyCommands();
+    if (this.#simulation.isLeaving && !this.#isLeaving) {
+      this.#isLeaving = true;
+      this.publishNow();
+      this.#onLeaving();
+    }
 
     if (nowMs - this.#lastPublishMs >= HUD_INTERVAL_MS) {
       this.#lastPublishMs = nowMs;

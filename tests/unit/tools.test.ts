@@ -390,7 +390,9 @@ test('ore that nobody has found is not named, and cannot be built on', () => {
 });
 
 describe('leaving a planet', () => {
-  const ready = () => {
+  /** Something can come before the overload, which ends when `before.finish` is called. */
+  const ready = (waits = false) => {
+    const before = { calls: 0, finish: () => {} };
     const { simulation: start, site } = withGate();
     build(start, { type: 'conveyor', x: site.x - 1, y: site.y, rotation: 0 });
     const simulation = editGate(start, (gate) => (gate.built = { ...GATE.cost }));
@@ -400,9 +402,15 @@ describe('leaving a planet', () => {
       simulation,
       (next) => (model = next),
       () => refusals.push('refused'),
+      waits
+        ? () => {
+            before.calls += 1;
+            return new Promise((resolve) => (before.finish = resolve));
+          }
+        : undefined,
     );
     const gate = () => simulation.buildingAt(site.x, site.y)?.type;
-    return { simulation, site, tools, refusals, gate, model: () => model };
+    return { simulation, site, tools, refusals, gate, before, model: () => model };
   };
 
   test('overload sends the command, whatever is selected', () => {
@@ -415,6 +423,26 @@ describe('leaving a planet', () => {
     // Nothing happens without a word.
     tools.overload();
     simulation.applyCommands();
+    expect(refusals).toHaveLength(1);
+  });
+
+  test('overload waits for what comes before it, and asks for that only if it is possible', async () => {
+    const { simulation, tools, refusals, before } = ready(true);
+    tools.overload();
+    // A second click meanwhile changes nothing.
+    tools.overload();
+    simulation.applyCommands();
+    expect(before.calls).toBe(1);
+    expect(simulation.departure.countdown).toBeNull();
+    before.finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    simulation.applyCommands();
+    expect(simulation.departure.countdown).toBe(1200);
+    expect(refusals).toHaveLength(0);
+    tools.overload();
+    simulation.applyCommands();
+    expect(before.calls).toBe(1);
     expect(refusals).toHaveLength(1);
   });
 
