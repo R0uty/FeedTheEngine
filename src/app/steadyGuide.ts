@@ -9,10 +9,18 @@ const byRates = ({ kind }: GuideStep) => kind === 'more' || kind === 'divert';
 /** Nothing urgent, so it can wait. */
 const calm = ({ kind }: GuideStep) =>
   kind === 'ward' ||
+  kind === 'field_low' ||
+  kind === 'field_empty' ||
+  kind === 'build_up' ||
+  kind === 'load' ||
   kind === 'research' ||
   kind === 'feeding' ||
   kind === 'wait' ||
   kind === 'on_the_way';
+
+/** What is counted in a calm hint changes all the time, and does not make it another one. */
+const keyOf = (step: GuideStep) =>
+  JSON.stringify(calm(step) ? { ...step, left: 0, have: 0, count: 0 } : step);
 
 /** Keeps the line of the guide from flickering between two hints. */
 export class SteadyGuide {
@@ -31,11 +39,11 @@ export class SteadyGuide {
     )
       return shown;
 
-    const key = JSON.stringify(step);
+    const key = keyOf(step);
     if (
       shown &&
       shown.kind !== 'more_power' &&
-      key !== JSON.stringify(shown) &&
+      key !== keyOf(shown) &&
       (byRates(step) ||
         // The way changes with everything the player builds. That is shown at once.
         (step.kind === 'explore' && shown.kind !== 'explore') ||

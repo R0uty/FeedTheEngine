@@ -141,6 +141,8 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - On a field that was empty at the start of the tick, the work per tick is `ceil(work * emptyPercent / 100)`, after technologies, power and corruption. It is rounded up so that little power is never none. What comes then is extracted like any other item, but `taken` stays.
 - The status `exhausted` comes after everything that stops a machine and before `low_power`.
 - `Search` leaves out empty fields, unless there is no other place left for the machine.
+- The guide counts what was made on this planet only, since `journey.before`. Where ore runs out, it takes a line that stands for slow rather than missing, asks for coal rather than another Generator when one has no fuel, and has something make stone and iron plates before the last of them is spent. Linked games get the advice they always got.
+- `field_low` (below a fifth) and `field_empty` are said of an item only while no machine works a field of it with more than a fifth left. If no such field is left on the planet, they come after everything else.
 - A save that took from a field that does not exist, or more than one holds, is damaged.
 
 ## The Demon Gate
@@ -148,7 +150,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - `place_buildings` refuses it with `needs_corruption` unless every tile of its footprint is corrupted at that moment, Wards considered. What happens to the ground later does not matter to it.
 - A building with `single` is refused with `only_one` if one stands on the planet or comes earlier in the same list.
 - It takes items on every edge tile. While `built` lacks anything of `GATE.cost`, it accepts only that, into `built`. The item after the last part is cargo, and may arrive in the same tick. It accepts any item into `cargo` until that holds `GATE.cargo`.
-- A conveyor before a full Gate is `waiting`. One with an item that it does not take while it is being built up is `refused`, but the guide does not call it a jam, because the Gate takes that item once it is built up. If the missing parts are behind that item on the only conveyor that brings them, it stays stuck until the player clears it, and the guide does not say so yet.
+- A conveyor before a full Gate is `waiting`. One with an item that it does not take while it is being built up is `refused`, but not a jam, because the Gate takes that item once it is built up. Only if a part that the Gate lacks can reach it in no other way than past that item, the guide names it as `blocked` (`gateBlocker` in `src/simulation/logistics.ts`).
 - Whether it is built follows from `built` and is not stored. Its parts, cargo and kit count as `present`. Demolishing returns the parts and the cargo to the Core; once it holds the kit, it cannot be demolished.
 
 ## Leaving a planet

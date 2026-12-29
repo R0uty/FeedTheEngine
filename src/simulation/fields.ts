@@ -1,5 +1,6 @@
 import { FIELD } from '../data/journey';
 import type { FieldLevel } from '../shared/hud';
+import type { ItemId } from '../shared/items';
 import type { FieldMap } from '../world/fields';
 import type { PlanetState } from './state';
 
@@ -36,6 +37,15 @@ export class Fields {
     if (!field) return null;
     const { item, tiles } = field;
     return { item, left: this.#left[index] ?? 0, holds: tiles * FIELD.perTile };
+  }
+
+  /** Of every field of an item, seen or not. */
+  levels(item: ItemId): FieldLevel[] {
+    return this.#map.all.flatMap((field, index) =>
+      field.item === item
+        ? [{ item, left: this.#left[index] ?? 0, holds: field.tiles * FIELD.perTile }]
+        : [],
+    );
   }
 
   isEmpty(x: number, y: number): boolean {

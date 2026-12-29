@@ -280,6 +280,8 @@ export class Simulation {
       isTravelling: (item, to) => home.isTravelling(item, to),
       isLinked: (item, to) => home.isLinked(item, to),
       jam: home.jam,
+      gateBlocker: home.gateBlocker,
+      fields: home.fields,
       search: home.search,
       abroad: this.#abroad,
     });

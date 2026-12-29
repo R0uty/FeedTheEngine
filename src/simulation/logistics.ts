@@ -79,6 +79,9 @@ interface Buffer extends Source {
   clear(): void;
 }
 
+type Place = BeltNode | Buffer;
+const OPEN: ReadonlySet<Place> = new Set();
+
 /** The output of a machine or storage. */
 interface Outlet extends Source {
   /** Whether an item comes out of it, even if none is there now. */
@@ -206,24 +209,25 @@ export class LogisticsNetwork {
   }
 
   /** Whether conveyors carry an item to such a building now. */
-  isTravelling(item: ItemId, to: Destination): boolean {
+  isTravelling(item: ItemId, to: Destination, closed: ReadonlySet<Place> = OPEN): boolean {
     const from: (Target | null)[] = [];
-    for (const { belt, out } of this.#belts.values())
-      if (belt.items.some((entry) => entry.item === item)) from.push(out);
-    for (const buffer of this.#bufferOrder) if (buffer.ready() === item) from.push(...buffer.outs);
-    return leadsTo(from, item, to);
+    for (const node of this.#belts.values())
+      if (!closed.has(node) && node.belt.items.some((entry) => entry.item === item))
+        from.push(node.out);
+    for (const buffer of this.#bufferOrder)
+      if (!closed.has(buffer) && buffer.ready() === item) from.push(...buffer.outs);
+    return leadsTo(from, item, to, closed);
   }
 
   /** Whether conveyors link something that gives an item to such a building. */
-  isLinked(item: ItemId, to: Destination): boolean {
+  isLinked(item: ItemId, to: Destination, closed: ReadonlySet<Place> = OPEN): boolean {
     const from = this.#outlets.filter((outlet) => outlet.gives(item)).map(({ into }) => into);
-    return leadsTo(from, item, to);
+    return leadsTo(from, item, to, closed);
   }
 
   /**
    * The first jam there is. The Engine takes other items at each stage, and a Gate takes all of them
-   * once it is built up, so neither is looked at. What a Gate refuses can still keep its last parts
-   * from arriving, if they are behind it on the same conveyor. That is not reported.
+   * once it is built up, so neither is looked at. For a Gate, there is `gateBlocker`.
    */
   jam(): Jam | null {
     for (const [id, node] of this.#belts) {
@@ -238,6 +242,41 @@ export class LogisticsNetwork {
         const to = this.#jamAt(buffer.ready(), buffer.outs);
         if (to) return { ...to, holder: id };
       }
+    return null;
+  }
+
+  /**
+   * What a Gate refuses while it is being built up, if a part that it lacks can only come through
+   * there. If all of them come another way, the Gate will soon take what waits.
+   */
+  gateBlocker(): ItemId | null {
+    const isGate: Destination = ({ type }) => type === 'gate';
+    const refused = new Map<Place, ItemId>();
+    const check = (place: Place, outs: readonly (Target | null)[]) => {
+      const item = place.ready();
+      if (item === null || outs.some((out) => out && wants(out, item))) return;
+      if (outs.some((out) => out?.kind === 'receiver' && isGate(out.receiver, out.port)))
+        refused.set(place, item);
+    };
+    for (const node of this.#belts.values()) check(node, [node.out]);
+    for (const buffer of this.#bufferOrder) check(buffer, buffer.outs);
+    if (refused.size === 0) return null;
+    const places = [...refused.keys()];
+    const comes = (part: ItemId, closed: readonly Place[]) => {
+      const without = new Set(closed);
+      return this.isTravelling(part, isGate, without) || this.isLinked(part, isGate, without);
+    };
+    for (const part of ITEM_IDS) {
+      if (comes(part, places)) continue;
+      for (const [place, item] of refused)
+        if (
+          comes(
+            part,
+            places.filter((other) => other !== place),
+          )
+        )
+          return item;
+    }
     return null;
   }
 
@@ -516,8 +555,14 @@ function receive(
 }
 
 /** Follows the item downstream from some places, until it meets such a building. */
-function leadsTo(from: readonly (Target | null)[], item: ItemId, to: Destination): boolean {
-  const seen = new Set<BeltNode | Buffer>();
+function leadsTo(
+  from: readonly (Target | null)[],
+  item: ItemId,
+  to: Destination,
+  /** Nothing gets through these. */
+  closed: ReadonlySet<Place>,
+): boolean {
+  const seen = new Set(closed);
   const stack = [...from];
   while (stack.length > 0) {
     const target = stack.pop();

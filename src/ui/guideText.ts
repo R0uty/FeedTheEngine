@@ -2,6 +2,7 @@ import { BUILDINGS } from '../data/buildings';
 import { isBuildingOpen, type OpenedBy, type Progress } from '../data/progression';
 import { BARGE } from '../data/barges';
 import { ENGINE_STAGES } from '../data/engine';
+import { FIELD } from '../data/journey';
 import { PLANETS } from '../data/planets';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
@@ -13,13 +14,14 @@ import type { GuideStep, Purpose } from '../shared/guide';
 import type { PlanetId } from '../shared/planet';
 
 const named = (type: BuildingType): string => {
-  const { name, category } = BUILDINGS[type];
+  const { name, category, single } = BUILDINGS[type];
   if (category === 'landmark') return name.replace(/^The/, 'the');
+  if (single) return `the ${name}`;
   return `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 };
 
 /** What is left of a field. */
-export const fieldText = ({ left, holds }: FieldLevel): string =>
+export const fieldText = ({ left, holds }: Pick<FieldLevel, 'left' | 'holds'>): string =>
   `${left.toLocaleString('en')} of ${holds.toLocaleString('en')}`;
 
 const inGround = (item: ItemId): string => {
@@ -28,12 +30,12 @@ const inGround = (item: ItemId): string => {
 };
 
 const purpose = (what: Purpose): string => {
-  if (what === 'landing') return 'the landing';
+  if (what === 'landing' || what === 'departure') return `the ${what}`;
   return isPoleType(what) ? `${BUILDINGS[what].name}s` : named(what);
 };
 
 function exploreText(step: Extract<GuideStep, { kind: 'explore' }>): string {
-  const { item, building, from, direction, isFar, glimpsed } = step;
+  const { item, building, from, direction, isFar, glimpsed, exhausted } = step;
   const { name, deposit } = ITEMS[item];
   const what = deposit ?? name;
   const { category, name: start } = BUILDINGS[from.type];
@@ -42,10 +44,16 @@ function exploreText(step: Extract<GuideStep, { kind: 'explore' }>): string {
       ? named(from.type)
       : `the ${start} that stands ${from.distance} tiles ${from.direction} of ${step.on ? 'the Core' : 'the Engine'}`;
   const none = glimpsed
-    ? `The ${what} in sight has no room for another ${BUILDINGS[building].name}.`
+    ? `The ${what} in sight ${exhausted ? 'is exhausted or ' : ''}has no room for another ${BUILDINGS[building].name}.`
     : `No ${what} has been found yet.`;
   return `${none} The way to ${glimpsed ? 'more' : deposit ? 'one' : 'some'} leads ${isFar ? 'far ' : ''}${direction} from ${origin}. Build along it to uncover the ground.`;
 }
+
+/** After its last stage, the Engine competes with the Gate and the Core. */
+const engineIsDone = (item: ItemId): string =>
+  ENGINE_STAGES.some(({ demand }) => demand[item])
+    ? ' The Engine needs no more of it, but takes all it gets.'
+    : '';
 
 /** What is true wherever the player looks. */
 const ANYWHERE: readonly GuideStep['kind'][] = ['research', 'feeding', 'done'];
@@ -75,10 +83,10 @@ function textOf(step: GuideStep, progress: Progress): string {
     case 'lead':
       if (step.to === 'barge_pad' && step.item === BARGE.fuel && !step.on)
         return `Barges burn ${ITEMS[step.item].name}. Lead some to the Barge Pad, to the port with the flame.`;
-      return `Draw a conveyor that brings ${ITEMS[step.item].name} to ${named(step.to)}.`;
+      return `Draw a conveyor that brings ${ITEMS[step.item].name} to ${named(step.to)}.${step.to === 'gate' ? engineIsDone(step.item) : ''}`;
     case 'supply': {
-      if (step.on || step.building === 'landing')
-        return `The Core has ${step.have} of ${step.needed} ${ITEMS[step.item].name} for ${purpose(step.building)}. ${step.on ? 'Lead some to a Barge Pad at home, and from the pad here to the Core' : 'Draw a conveyor that brings it more'}.`;
+      if (step.on || step.building === 'landing' || step.building === 'departure')
+        return `The Core has ${step.have} of ${step.needed} ${ITEMS[step.item].name} for ${purpose(step.building)}. ${step.on ? 'Lead some to a Barge Pad at home, and from the pad here to the Core' : 'Draw a conveyor that brings it more'}.${step.building === 'departure' ? engineIsDone(step.item) : ''}`;
       const { name } = BUILDINGS[step.building];
       const many = step.building === 'conveyor' || isPoleType(step.building);
       const how = isBuildingOpen('splitter', progress)
@@ -96,9 +104,9 @@ function textOf(step: GuideStep, progress: Progress): string {
         ? `Link ${named(step.building)} to an Infernal Generator with Infernal Poles, at most 7 tiles apart.`
         : `Link ${named(step.building)} to a Generator with Power Poles, at most 7 tiles apart.`;
     case 'more':
-      return `${ITEMS[step.item].name} is what holds the Engine up. ${
+      return `${ITEMS[step.item].name} is what holds ${purpose(step.to ?? 'engine')} up. ${
         BUILDINGS[step.building].placement === 'deposit' ? 'Place' : 'Build'
-      } another ${BUILDINGS[step.building].name} to get more of it.`;
+      } another ${BUILDINGS[step.building].name} ${step.onFresh ? 'on a field that is not exhausted' : 'to get more of it'}.`;
     case 'divert':
       return `The Core has plenty of ${ITEMS[step.item].name}. Lead more of it to ${named(step.to)} instead.`;
     case 'more_power':
@@ -112,6 +120,8 @@ function textOf(step: GuideStep, progress: Progress): string {
     case 'warm':
       return `The cold stops ${named(step.building)}. A Heater that burns coal warms the ground, 7 tiles to every side.`;
     case 'blocked':
+      if (step.to === 'gate')
+        return `${ITEMS[step.item].name} blocks a conveyor into the Demon Gate, which takes no more of it until it is built up. Give each item its own conveyor.`;
       return `${ITEMS[step.item].name} blocks a conveyor into the Engine, which wants no more of it now. Give each item its own conveyor.`;
     case 'jammed': {
       const holder = BUILDINGS[step.holder].name;
@@ -124,6 +134,22 @@ function textOf(step: GuideStep, progress: Progress): string {
       return `${ITEMS[step.item].name} is on its way to ${named(step.to)}.`;
     case 'research':
       return `You have ${step.insight} Insight to spend. Open Insight at the top.`;
+    case 'field_low':
+      return `A field of ${ITEMS[step.item].name} runs low: ${fieldText(step)} left. Exhausted, it gives ${FIELD.emptyPercent}% of the speed. Machines on a fuller field keep up the pace.`;
+    case 'field_empty':
+      return `A field of ${ITEMS[step.item].name} is exhausted. It still gives ${FIELD.emptyPercent}% of the speed. Only a field that is not exhausted gives more.`;
+    case 'gate': {
+      const { size } = BUILDINGS.gate;
+      return `Place the Demon Gate where all ${size} x ${size} tiles are corrupted, near the Engine. Demolish what stands in its way.`;
+    }
+    case 'build_up':
+      return `The Demon Gate has ${step.have} of ${step.needed} ${ITEMS[step.item].name}. It takes cargo once it is built up.`;
+    case 'load':
+      return `The Demon Gate holds ${fieldText({ left: step.count, holds: step.capacity })} items of cargo. Lead more to it, or click the Engine and overload it to leave with less.`;
+    case 'overload':
+      return `The Demon Gate is full. Click the Engine and overload it to leave the planet.`;
+    case 'leaving':
+      return 'The Engine is overloaded. The Demon Gate takes cargo until the end.';
     case 'feeding':
       return 'The Engine is being fed. More machines feed it faster.';
     case 'done':

@@ -15,6 +15,8 @@ export type Finding =
   /** Nowhere at all. */
   | { kind: 'none' };
 
+type InSight = Pick<Clue, 'glimpsed' | 'exhausted'>;
+
 interface Surroundings {
   world: WorldMap;
   buildings: readonly BuildingState[];
@@ -71,11 +73,15 @@ export class Search {
     const hidden: Tile[] = [];
     let here: Tile | null = null;
     let glimpsed = false;
+    let exhausted = false;
     for (let y = 0; y < world.size; y++)
       for (let x = 0; x < world.size; x++) {
         if (world.depositAt(x, y) !== item) continue;
         glimpsed ||= isSeen(x, y);
-        if (!evenEmpty && fields?.isEmpty(x, y)) continue;
+        if (!evenEmpty && fields?.isEmpty(x, y)) {
+          exhausted ||= isSeen(x, y);
+          continue;
+        }
         let isFree = true;
         let isKnown = true;
         for (let i = 0; i < size * size && isFree; i++) {
@@ -100,14 +106,14 @@ export class Search {
       return { kind: 'here', at: site ?? place };
     }
 
-    return this.#wayTo(hidden, glimpsed);
+    return this.#wayTo(hidden, { glimpsed, ...(exhausted && { exhausted }) });
   }
 
   /**
    * Where the way over land to the nearest of these places leaves the ground in sight. Building there
    * always leads closer, while a straight line could end at a shore.
    */
-  #wayTo(places: readonly Tile[], glimpsed: boolean): Finding {
+  #wayTo(places: readonly Tile[], inSight: InSight): Finding {
     const { world, isSeen } = this.#around;
     const { size } = world;
     /** One more than the number of steps, so that 0 is none. */
@@ -116,7 +122,7 @@ export class Search {
     for (const tile of open) steps[tile] = 1;
     for (const tile of open) {
       const [x, y] = [tile % size, Math.floor(tile / size)];
-      if (isSeen(x, y)) return this.#clue({ x, y }, steps[tile] ?? 0, glimpsed);
+      if (isSeen(x, y)) return this.#clue({ x, y }, steps[tile] ?? 0, inSight);
       for (const [dx, dy] of SIDES) {
         const terrain = world.terrainAt(x + dx, y + dy);
         if (terrain === null || terrain === 'lava' || terrain === 'chasm') continue;
@@ -129,7 +135,7 @@ export class Search {
     return { kind: 'none' };
   }
 
-  #clue(edge: Tile, left: number, glimpsed: boolean): Finding {
+  #clue(edge: Tile, left: number, inSight: InSight): Finding {
     const { buildings } = this.#around;
     const middleOf = ({ type, x, y }: BuildingState) => {
       const half = BUILDINGS[type].size / 2;
@@ -151,7 +157,7 @@ export class Search {
       const start = landmark ? middleOf(landmark) : middle;
       const from = { type, at: { x, y }, ...directionTo(start, middle) };
       const isFar = way.distance + left > FAR;
-      best = { kind: 'hidden', from, direction: way.direction, isFar, glimpsed };
+      best = { kind: 'hidden', from, direction: way.direction, isFar, ...inSight };
     }
     return best;
   }

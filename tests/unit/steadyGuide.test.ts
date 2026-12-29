@@ -23,6 +23,21 @@ test('a hint that lasts is shown, and does not vanish for a moment', () => {
   expect(guide.show(more, 5200)).toEqual(more);
 });
 
+test('a hint that counts is the same one, whatever it counts', () => {
+  const guide = new SteadyGuide();
+  const low = (left: number): GuideStep => ({
+    kind: 'field_low',
+    item: 'iron_ore',
+    left,
+    holds: 3600,
+  });
+  guide.show(more, 0);
+  for (let ms = 200; ms < 3200; ms += 200)
+    expect(guide.show(low(700 - ms / 200), ms)).toEqual(more);
+  expect(guide.show(low(600), 3200)).toEqual(low(600));
+  expect(guide.show(low(599), 3400)).toEqual(low(599));
+});
+
 test('what follows from an action of the player is shown at once', () => {
   const guide = new SteadyGuide();
   expect(guide.show(more, 0)).toEqual(more);

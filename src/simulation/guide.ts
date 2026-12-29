@@ -1,4 +1,5 @@
 import { BUILDINGS, feedOf, generatorOf, POLE_RANGE, poleKind, WARD } from '../data/buildings';
+import { FIELD, GATE, STARTER_KIT } from '../data/journey';
 import { powerNeed } from '../data/power';
 import {
   isBuildingOpen,
@@ -22,7 +23,7 @@ import {
   type PowerKind,
   type Tile,
 } from '../shared/building';
-import type { PowerSummary } from '../shared/hud';
+import type { FieldLevel, PowerSummary } from '../shared/hud';
 import { directionTo, type GuideStep, type Purpose } from '../shared/guide';
 import { itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import { TECHNOLOGY_IDS } from '../shared/technology';
@@ -30,16 +31,21 @@ import type { WorldMap } from '../world/generateWorld';
 import { ahead } from '../world/ports';
 import { currentStage, engineRoomFor } from './engine';
 import { Expedition, isImported, type Abroad, type AtHome } from './expedition';
+import type { Fields } from './fields';
+import { cargoCount, gateRoomFor, isGateBuilt } from './gate';
 import type { Destination, Jam } from './logistics';
+import { isDrill } from './machines';
 import type { LastMinute } from './rates';
 import { EXPLORING, type Finding } from './search';
 import type {
   BuildingState,
   CoreState,
   EngineState,
+  GateState,
   GeneratorState,
   MachineState,
   State,
+  Statistics,
 } from './state';
 
 /** Below this many, the Core is running low on what conveyors are made of. */
@@ -52,6 +58,8 @@ const STREAM = 5;
 const PATIENCE = 5;
 /** Machines that get this much of their work done are busy. */
 const BUSY = 0.85;
+/** A field with less than one part in so many runs low. */
+const FIFTH = 5;
 /** The front item of a conveyor waits here. */
 const AT_THE_END = 256;
 
@@ -75,6 +83,10 @@ export interface GuideView {
   isLinked(item: ItemId, to: Where): boolean;
   /** An item that is stuck for good and holds up others. */
   jam: Jam | null;
+  /** What keeps the Gate from being built up. */
+  gateBlocker: ItemId | null;
+  /** What is left of the ore. `null` under linked rules, where it never runs out. */
+  fields: Fields | null;
   search(item: ItemId, type: BuildingType): Finding;
   /** The frozen planet, once the player has landed there. */
   abroad: Abroad | null;
@@ -82,8 +94,39 @@ export interface GuideView {
 
 type Where = Destination;
 
-const isEngine: Where = ({ type }) => type === 'engine';
 const isCore: Where = ({ type }) => type === 'core';
+
+/** What the factory works for now: a stage of the Engine, or a Gate that is being built up. */
+interface Goal {
+  readonly to: 'engine' | 'gate';
+  readonly is: Where;
+  /** What it still lacks. */
+  readonly wanted: readonly ItemId[];
+  /** How many more it takes. */
+  room(item: ItemId): number;
+  /** Whether some has arrived. */
+  had(item: ItemId): boolean;
+  /** How many it got in the last minute. */
+  got(last: LastMinute): number;
+}
+
+const stageGoal = (engine: Readonly<EngineState>, demand: Readonly<ItemCounts>): Goal => ({
+  to: 'engine',
+  is: ({ type }) => type === 'engine',
+  wanted: itemEntries(demand).flatMap(([item]) => (engineRoomFor(engine, item) > 0 ? [item] : [])),
+  room: (item) => engineRoomFor(engine, item),
+  had: (item) => !!engine.delivered[item],
+  got: ({ fed }) => fed,
+});
+
+const gateGoal = (gate: Readonly<GateState>): Goal => ({
+  to: 'gate',
+  is: ({ type }) => type === 'gate',
+  wanted: itemEntries(GATE.cost).flatMap(([item]) => (gateRoomFor(gate, item) > 0 ? [item] : [])),
+  room: (item) => gateRoomFor(gate, item),
+  had: (item) => !!gate.built[item],
+  got: ({ built }) => built,
+});
 
 /** Nothing to do for this item but wait. There may be something to do for another. */
 const isWaiting = (step: GuideStep | null): boolean =>
@@ -95,6 +138,7 @@ const isWaiting = (step: GuideStep | null): boolean =>
  */
 export function nextStep(view: GuideView): GuideStep {
   const { state, engine, core, insight, progress } = view;
+  if (typeof state.journey?.countdown === 'number') return { kind: 'leaving' };
   const stage = currentStage(engine);
   const affordable = TECHNOLOGY_IDS.some(
     (id) =>
@@ -103,32 +147,56 @@ export function nextStep(view: GuideView): GuideStep {
       TECHNOLOGIES[id].insight <= insight,
   );
   const research: GuideStep | null = affordable ? { kind: 'research', insight } : null;
-  if (!stage) return research ?? { kind: 'done' };
+  // Only a Gate leads on from here, and not from every planet.
+  if (!stage && !isBuildingOpen('gate', progress)) return research ?? { kind: 'done' };
 
-  const blocker = blockedBy(view);
+  const blocker = stage && blockedBy(view);
   if (blocker) return { kind: 'blocked', item: blocker };
+  if (!stage && view.gateBlocker) return { kind: 'blocked', item: view.gateBlocker, to: 'gate' };
   const jammed = jammedBy(view);
   if (jammed) return jammed;
 
   const chain = new Chain(view);
-  const wanted = itemEntries(stage.demand).filter(([item]) => engineRoomFor(engine, item) > 0);
+  const gate = state.planets.home.buildings.find(
+    (building): building is GateState => building.type === 'gate',
+  );
+  if (!stage && !gate) return { kind: 'gate' };
+  if (!stage && gate && isGateBuilt(gate)) {
+    const kit = chain.kit();
+    if (kit && !isWaiting(kit)) return kit;
+    const count = cargoCount(gate);
+    if (research) return research;
+    if (kit) return kit;
+    return count < GATE.cargo
+      ? { kind: 'load', count, capacity: GATE.cargo }
+      : { kind: 'overload' };
+  }
+  const goal = !stage && gate ? gateGoal(gate) : stageGoal(engine, stage?.demand ?? {});
+  const { wanted } = goal;
+  /** Says what waits for more, if that is not the Engine. */
+  const named = (step: GuideStep): GuideStep =>
+    step.kind === 'more' && !stage ? { ...step, to: 'gate' } : step;
   let waiting: GuideStep | null = null;
   let stalled: GuideStep | null = null;
-  for (const [item] of wanted) {
+  for (const item of wanted) {
     const step = chain.make(item);
     // While one thing is on its way, there may be something to do for the next.
     if (isWaiting(step)) waiting ??= step;
     else if (step) return step;
-    else if (!engine.delivered[item]) {
-      const lead = chain.lead(item, 'engine', isEngine);
+    else if (!goal.had(item)) {
+      const lead = chain.lead(item, goal.to, goal.is);
       if (lead.kind === 'lead') return lead;
       waiting ??= lead;
-    } else if (
-      view.lastMinute(item)?.fed === 0 &&
-      !view.isTravelling(item, isEngine) &&
-      !chain.expedition.isShipped(item)
-    )
-      stalled ??= chain.stalled(item);
+    } else {
+      const last = view.lastMinute(item);
+      if (
+        last &&
+        goal.got(last) === 0 &&
+        !view.isTravelling(item, goal.is) &&
+        !chain.expedition.isShipped(item)
+      )
+        stalled ??= chain.stalled(item, goal.to);
+    }
   }
   if (stalled) return stalled;
   const hungry = chain.demons();
@@ -142,21 +210,39 @@ export function nextStep(view: GuideView): GuideStep {
   const short = POWER_KINDS.find((kind) => view.power[kind]?.shortage);
   if (short) {
     const building = generatorFor(short);
-    return chain.pay(building, 1) ?? { kind: 'more_power', building };
+    const unlit = chain.unlit(short);
+    if (!unlit) return chain.pay(building, 1) ?? { kind: 'more_power', building };
+    if (!isWaiting(unlit)) return named(unlit);
+    waiting ??= unlit;
   }
-  for (const [item] of wanted) {
+  for (const item of wanted) {
+    const last = view.lastMinute(item);
     // Barges bring what they carry all at once, so what is made says more.
-    const fed = view.lastMinute(item)?.[isImported(item) ? 'made' : 'fed'];
-    const slow = fed !== undefined && engineRoomFor(engine, item) > fed * PATIENCE;
-    const step = slow ? chain.slowest(item, 'engine') : null;
+    const slow =
+      last && goal.room(item) > (isImported(item) ? last.made : goal.got(last)) * PATIENCE;
+    const step = slow ? chain.slowest(item, goal.to) : null;
     if (isWaiting(step)) waiting ??= step;
-    else if (step) return step;
+    else if (step) return named(step);
   }
-  return research ?? chain.ward() ?? waiting ?? { kind: 'feeding' };
+  const field = chain.field();
+  if (field?.isBetterElsewhere) return field.step;
+  const [part] = wanted;
+  if (!stage && gate && part)
+    waiting ??= {
+      kind: 'build_up',
+      item: part,
+      have: gate.built[part] ?? 0,
+      needed: GATE.cost[part] ?? 0,
+    };
+  return research ?? chain.ward() ?? waiting ?? field?.step ?? { kind: 'feeding' };
 }
 
-const made = ({ statistics }: Readonly<State>, item: ItemId) =>
-  (statistics.extracted[item] ?? 0) + (statistics.crafted[item] ?? 0);
+/** On this planet, as nothing that was made on another one still stands. */
+function made({ statistics, journey }: Readonly<State>, item: ItemId): number {
+  const count = ({ extracted, crafted }: Statistics) =>
+    (extracted[item] ?? 0) + (crafted[item] ?? 0);
+  return count(statistics) - (journey ? count(journey.before) : 0);
+}
 
 const generatorFor = (kind: PowerKind) =>
   GENERATOR_TYPES.find((type) => generatorOf(type).kind === kind) ?? GENERATOR_TYPES[0];
@@ -346,9 +432,16 @@ class Chain implements AtHome {
     return this.pay('conveyor', EXPLORING) ?? { kind: 'explore', item, building, ...clue };
   }
 
-  /** Why an item that reached the Engine before no longer does. */
-  stalled(item: ItemId): GuideStep | null {
-    const elsewhere: GuideStep = { kind: 'lead', item, to: 'engine' };
+  /** Where nothing runs out, a whole minute without an item means that a conveyor is missing. */
+  #isMissing(item: ItemId, to: Where): boolean {
+    return !this.#view.fields || !this.arrives(item, to);
+  }
+
+  /** Why an item that arrived before no longer does, or `null` if it is only slow. */
+  stalled(item: ItemId, to: BuildingType): GuideStep | null {
+    const elsewhere: GuideStep | null = this.#isMissing(item, ({ type }) => type === to)
+      ? { kind: 'lead', item, to }
+      : null;
     const makers = this.#machines.filter(
       ({ recipeId }) => RECIPES[recipeId ?? '']?.output.item === item,
     );
@@ -358,7 +451,10 @@ class Chain implements AtHome {
     const inputs = itemEntries(RECIPES[first.recipeId ?? '']?.inputs ?? {});
     const missing = inputs.find(([input, needed]) => (first.input[input] ?? 0) < needed);
     if (missing && this.expedition.isShipped(missing[0])) return null;
-    return missing ? { kind: 'lead', item: missing[0], to: first.type } : elsewhere;
+    if (!missing) return elsewhere;
+    return this.#isMissing(missing[0], ({ id }) => id === first.id)
+      ? { kind: 'lead', item: missing[0], to: first.type }
+      : this.stalled(missing[0], first.type);
   }
 
   /** Follows the recipes back to the machines that are busy while others wait for them. */
@@ -366,11 +462,11 @@ class Chain implements AtHome {
     // A Maw on a grave digs up what it eats.
     if (this.#followed.has(item)) return null;
     this.#followed.add(item);
-    const { core, progress, lastMinute, groundPercent } = this.#view;
+    const { core, progress, lastMinute, groundPercent, fields, search } = this.#view;
     const last = lastMinute(item);
     if (!last) return null;
     if (isImported(item)) return this.expedition.slowest(item, last);
-    if ((core.stock[item] ?? 0) > PLENTY && last.stored > STREAM)
+    if (waiting !== 'core' && (core.stock[item] ?? 0) > PLENTY && last.stored > STREAM)
       return { kind: 'divert', item, to: waiting };
     const makers = this.#machines.filter(
       ({ recipeId }) => RECIPES[recipeId ?? '']?.output.item === item,
@@ -381,19 +477,30 @@ class Chain implements AtHome {
       const recipe = RECIPES[machine.recipeId ?? ''];
       if (!recipe) return sum;
       const percent = (speedPercent(machine.type, progress) * groundPercent(machine)) / 100;
-      return sum + (recipe.output.count * 12 * percent) / recipe.ticks;
+      const left = this.#isOnEmpty(machine) ? FIELD.emptyPercent / 100 : 1;
+      return sum + (recipe.output.count * 12 * percent * left) / recipe.ticks;
     }, 0);
-    if (last.made >= perMinute * BUSY) {
+    const isOnEmpty = makers.some((machine) => this.#isOnEmpty(machine));
+    // So few that a minute can have one less by chance.
+    const enough = isOnEmpty ? Math.max(1, Math.floor(perMinute * BUSY)) : perMinute * BUSY;
+    if (last.made >= enough) {
       const demon = this.#demonFor(item);
       const ordinary = makers.find(({ type }) => !isDemonType(type))?.type;
       const type = [demon, ordinary].find((entry) => entry && this.#hasRoom(entry, item));
       if (!type) return null;
       if (type === demon && !makers.some((maker) => maker.type === demon))
         return this.build(type, item);
+      const place = isOnEmpty && fields ? search(item, type) : null;
+      const onFresh = place?.kind === 'here' && !fields?.isEmpty(place.at.x, place.at.y);
       return (
         this.#idle(first.recipeId ?? '') ??
         this.#explore(type, item) ??
-        this.pay(type, 1) ?? { kind: 'more', building: type, item }
+        this.pay(type, 1) ?? {
+          kind: 'more',
+          building: type,
+          item,
+          ...(onFresh && { onFresh }),
+        }
       );
     }
     for (const type of new Set(makers.map((maker) => maker.type))) {
@@ -406,6 +513,49 @@ class Chain implements AtHome {
       }
     }
     return null;
+  }
+
+  #isOnEmpty(machine: Readonly<MachineState>): boolean {
+    return isDrill(machine) && !!this.#view.fields?.isEmpty(machine.x, machine.y);
+  }
+
+  /**
+   * What generators without fuel need, where that can be what power lacks: ore that runs out makes
+   * coal scarce, and then another generator is of no use. `null` if they all burn.
+   */
+  unlit(kind: PowerKind): GuideStep | null {
+    const type = generatorFor(kind);
+    const [fuel] = generatorOf(type).fuels;
+    const isUnlit = this.#view.state.planets.home.buildings.some(
+      (building) =>
+        building.type === type && building.energy === 0 && itemEntries(building.fuel).length === 0,
+    );
+    if (!this.#view.fields || !fuel || !isUnlit) return null;
+    return (
+      this.make(fuel) ?? this.slowest(fuel, type) ?? this.lead(fuel, type, (b) => b.type === type)
+    );
+  }
+
+  /** What to say of the fields that are worked, the emptiest first. */
+  field(): { step: GuideStep; isBetterElsewhere: boolean } | null {
+    const { fields } = this.#view;
+    if (!fields) return null;
+    const worked = this.#machines
+      .filter((machine) => machine.enabled && isDrill(machine))
+      .flatMap(({ x, y }) => fields.level(x, y) ?? []);
+    const isGood = ({ left, holds }: FieldLevel) => left * FIFTH > holds;
+    const [worst] = worked
+      .filter(({ item, left, holds }) => {
+        const isLow = left * FIFTH < holds;
+        return isLow && !worked.some((other) => other.item === item && isGood(other));
+      })
+      .sort((a, b) => a.left / a.holds - b.left / b.holds);
+    if (!worst) return null;
+    const { item, left, holds } = worst;
+    return {
+      step: left > 0 ? { kind: 'field_low', item, left, holds } : { kind: 'field_empty', item },
+      isBetterElsewhere: fields.levels(item).some(isGood),
+    };
   }
 
   /** Placing a building, or what is needed to pay for it. */
@@ -426,7 +576,38 @@ class Chain implements AtHome {
   pay(building: BuildingType, count: number): GuideStep | null {
     const cost: ItemCounts = {};
     for (const [part, each] of itemEntries(BUILDINGS[building].cost)) cost[part] = each * count;
-    return this.afford(cost, building);
+    return this.afford(cost, building) ?? this.#keep(cost);
+  }
+
+  /**
+   * Before the last of what nothing makes yet is spent, something has to make it. Where ore is scarce,
+   * the Core could otherwise be left without the means for the Extractor that brings more.
+   */
+  #keep(cost: Readonly<ItemCounts>): GuideStep | null {
+    const { core, state, fields } = this.#view;
+    if (!fields) return null;
+    for (const [part, reserve] of itemEntries(BUILDINGS.extractor.cost)) {
+      const left = (core.stock[part] ?? 0) - (cost[part] ?? 0);
+      if (!cost[part] || left >= reserve || this.#open.has(part) || made(state, part) > 0) continue;
+      const step = this.make(part);
+      // What is to be paid for now can still be had.
+      if (step && !isWaiting(step) && step.kind !== 'recycle') return step;
+    }
+    return null;
+  }
+
+  /** What the Core lacks for the departure, or what holds that up. */
+  kit(): GuideStep | null {
+    const step = this.afford(STARTER_KIT, 'departure');
+    if (step?.kind !== 'supply' && step?.kind !== 'collect') return step;
+    // What the factory itself lacks comes first.
+    if (step.building !== 'departure') return step;
+    const { item, have, needed } = step;
+    const last = this.#view.lastMinute(item);
+    const isSlow = last && last.stored > 0 && needed - have > last.stored * PATIENCE;
+    const cause = isSlow ? this.slowest(item, 'core') : null;
+    if (!cause || isWaiting(cause)) return step;
+    return cause.kind === 'more' ? { ...cause, to: 'departure' } : cause;
   }
 
   /** The same for any cost. */

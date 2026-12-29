@@ -253,6 +253,14 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 159 | It does not say how much a conveyor carries | That number is in the simulation, not in `src/data`, and a copy in the text could go out of date |
 | 160 | Its key in a game is F1 | It is the usual key for help, and most letters have a use |
 
+## 2026-12-29: Advice for a journey
+
+| # | Decision | Reason |
+|---|---|---|
+| 161 | With every field of Cinder empty from the start, the test player that only follows the guide leaves with the starter kit after 3.5 to 4.5 hours of game time, on seven planets | It proves that there is no dead end. It draws no conveyors, which a person has to pay for as well, so this is no measure of how long a person takes |
+| 162 | Where ore runs out, the guide keeps the price of an Extractor until something makes what it costs | Without that, the test player spent its last stone in the tenth minute and had to demolish something |
+| 163 | After stage 6 the guide says that the Engine takes parts it no longer needs | The Engine competes with the Gate. Before the guide said so, building it up took the test player up to three hours |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.

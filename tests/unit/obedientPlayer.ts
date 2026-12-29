@@ -3,11 +3,14 @@ import { expect } from 'vitest';
 import { BARGE } from '../../src/data/barges';
 import { acceptBargeFuel, acceptCargo } from '../../src/simulation/barges';
 import { acceptHeat } from '../../src/simulation/cold';
+import { feedEngine } from '../../src/simulation/engine';
+import { feedGate } from '../../src/simulation/gate';
 import { PLANET_IDS, type Ground, type PlanetId } from '../../src/shared/planet';
 import type { PlanetView } from '../../src/simulation/simulation';
 import { BUILDINGS, POLE_RANGE } from '../../src/data/buildings';
 import { powerNeed } from '../../src/data/power';
 import { ENGINE_STAGES } from '../../src/data/engine';
+import { isOffered, rulesOf } from '../../src/data/progression';
 import { RECIPES } from '../../src/data/recipes';
 import { TECHNOLOGIES } from '../../src/data/technologies';
 import {
@@ -45,8 +48,13 @@ export class ObedientPlayer {
   readonly #planned: { on: PlanetId; placement: Placement }[] = [];
   readonly #turns = new Map<ItemId, number>();
 
-  constructor(game: ConstructorParameters<typeof Simulation>[0] = SEED) {
+  /** Whether to leave as soon as that is possible, without waiting for cargo. */
+  readonly #leavesEarly: boolean;
+  #lastPlace = 0;
+
+  constructor(game: ConstructorParameters<typeof Simulation>[0] = SEED, leavesEarly = false) {
     this.simulation = new Simulation(game);
+    this.#leavesEarly = leavesEarly;
   }
 
   get #planet(): PlanetView {
@@ -64,6 +72,7 @@ export class ObedientPlayer {
   obey(step: GuideStep): void {
     const last = this.steps.at(-1);
     if (JSON.stringify(last) !== JSON.stringify(step)) this.steps.push(step);
+    this.#arrive();
     this.#finishWiring();
     this.#on = step.on ?? 'home';
     if (this.#planned.length > 0 && !['lead', 'supply', 'divert'].includes(step.kind)) return;
@@ -92,9 +101,12 @@ export class ObedientPlayer {
       }
       case 'lead':
         this.#connect(step.item, step.to);
+        // As the hint says, it would be wasted there.
+        if (step.to === 'gate') this.#lines.home.get(step.item)?.delete('engine');
         break;
       case 'supply':
         this.#connect(step.item, 'core');
+        if (step.building === 'departure') this.#lines.home.get(step.item)?.delete('engine');
         if (this.#on === 'frozen') this.#connect(step.item, 'barge_pad', 'home');
         break;
       case 'unload':
@@ -119,6 +131,7 @@ export class ObedientPlayer {
       case 'research': {
         const id = TECHNOLOGY_IDS.find(
           (technology) =>
+            isOffered(rulesOf(this.simulation.progress), TECHNOLOGIES[technology].rules) &&
             !this.simulation.state.technologies.includes(technology) &&
             TECHNOLOGIES[technology].insight <= step.insight,
         );
@@ -153,6 +166,22 @@ export class ObedientPlayer {
         this.#place(step.building, this.#freeGround(step.building));
         this.#wire(step.building, BUILDINGS[step.building].generator?.kind ?? 'normal');
         break;
+      case 'field_low':
+      case 'field_empty':
+        this.#openField(step.item);
+        break;
+      case 'gate':
+        this.#gate();
+        break;
+      case 'load':
+        // All that is made here and can be used on the next planet.
+        for (const { inputs, output } of Object.values(RECIPES))
+          if (itemEntries(inputs).length > 0) this.#connect(output.item, 'gate');
+        if (this.#leavesEarly) this.#overload();
+        break;
+      case 'overload':
+        this.#overload();
+        break;
       case 'recycle':
       case 'blocked':
       case 'jammed':
@@ -160,9 +189,59 @@ export class ObedientPlayer {
       case 'collect':
       case 'on_the_way':
       case 'wait':
+      case 'build_up':
+      case 'leaving':
       case 'feeding':
       case 'done':
     }
+  }
+
+  /** Nothing that was drawn or planned on the last planet is there any more. */
+  #arrive(): void {
+    const place = this.simulation.state.journey?.place ?? 0;
+    if (place === this.#lastPlace) return;
+    this.#lastPlace = place;
+    this.#lines.home.clear();
+    this.#planned.length = 0;
+    this.#turns.clear();
+    this.#patience = 0;
+  }
+
+  #overload(): void {
+    expect(run(this.simulation, { type: 'overload' })).toEqual({ ok: true });
+  }
+
+  /** The hint says that only another field gives more. If there is one in sight, it gets a machine. */
+  #openField(item: ItemId): void {
+    const { world, fields, state } = this.#planet;
+    const machine = state.buildings.find(
+      (b) => isMachineType(b.type) && world.depositAt(b.x, b.y) === item,
+    );
+    const { tick } = this.simulation.state;
+    if (!machine || tick < this.#patience) return;
+    const isGood = ({ x, y }: Tile) => {
+      const level = fields?.level(x, y);
+      return !!level && level.left * 5 > level.holds;
+    };
+    const placement = this.#sites(machine.type as BuildableType, item).find(isGood);
+    if (!placement) return;
+    this.#patience = tick + 1500;
+    this.#build(placement);
+    if (BUILDINGS[machine.type].machine?.powerKW) this.#wire(machine.type, 'normal');
+  }
+
+  /** The nearest place on corrupted ground. */
+  #gate(): void {
+    const middle = 128;
+    const tiles = Array.from({ length: 60 * 60 }, (_, i) => ({
+      x: middle - 30 + (i % 60),
+      y: middle - 30 + Math.floor(i / 60),
+    }));
+    const site = tiles.find(
+      (tile) => this.#planet.checkPlacements([{ type: 'gate', ...tile, rotation: 0 }]).ok,
+    );
+    if (!site) throw new Error('No room for the Gate');
+    this.#build({ type: 'gate', ...site, rotation: 0 });
   }
 
   #finishWiring(): void {
@@ -217,17 +296,29 @@ export class ObedientPlayer {
 
   #extract(building: string, item: ItemId): void {
     const type = building as BuildableType;
-    const { world } = this.#planet;
-    for (let y = 30; y < 226; y++)
-      for (let x = 30; x < 226; x++) {
-        const placement = { type, x, y, rotation: 0 } as const;
-        if (world.depositAt(x, y) !== item) continue;
-        if (!this.#planet.checkPlacements([placement]).ok) continue;
-        this.#build(placement);
-        return;
-      }
-    if (!this.#makeRoom(type, item)) throw new Error(`No room for ${building} on ${item}`);
+    const { fields } = this.#planet;
+    const sites = this.#sites(type, item);
+    const placement = sites.find(({ x, y }) => !fields?.isEmpty(x, y)) ?? sites[0];
+    if (placement) return this.#build(placement);
+    if (!this.#makeRoom(type, item)) {
+      const [remote] = this.#sites(type, item, 0);
+      if (!remote) throw new Error(`No room for ${building} on ${item}`);
+      return this.#build(remote);
+    }
     this.#extract(building, item);
+  }
+
+  /** Where such a machine can be placed on the item now, so far from the edge of the map. */
+  #sites(type: BuildableType, item: ItemId, margin = 30): Placement[] {
+    const { world } = this.#planet;
+    const sites: Placement[] = [];
+    for (let y = margin; y < world.size - margin; y++)
+      for (let x = margin; x < world.size - margin; x++) {
+        const placement = { type, x, y, rotation: 0 } as const;
+        if (world.depositAt(x, y) === item && this.#planet.checkPlacements([placement]).ok)
+          sites.push(placement);
+      }
+    return sites;
   }
 
   /** Demolishes the smaller machines that cover a deposit, where the large one fits. */
@@ -404,11 +495,12 @@ export class ObedientPlayer {
         continue;
       }
       if (target.type === 'engine') {
-        const wanted = ENGINE_STAGES[target.stage]?.demand[item] ?? 0;
-        if ((target.delivered[item] ?? 0) >= wanted) continue;
-        addItems(target.delivered, item, 1);
-        addItems(state.statistics.delivered, item, 1);
-        return true;
+        if (feedEngine(target, item, state.statistics)) return true;
+        continue;
+      }
+      if (target.type === 'gate') {
+        if (feedGate(target, item)) return true;
+        continue;
       }
       if (isGeneratorType(target.type) && 'fuel' in target) {
         if (!BUILDINGS[target.type].generator?.fuels.includes(item)) continue;
@@ -441,6 +533,26 @@ export class ObedientPlayer {
   }
 }
 
+/** All that is needed to see where a player got stuck. */
+function report(error: unknown, player: ObedientPlayer): Error {
+  const { simulation, steps } = player;
+  return new Error(
+    [
+      String(error),
+      ...steps.map((step) => guideText(step, simulation.progress)),
+      JSON.stringify([engineOf(simulation), coreOf(simulation).stock, simulation.power]),
+      JSON.stringify(simulation.planet('frozen')?.stock),
+      ...[
+        ...simulation.state.planets.home.buildings,
+        ...(simulation.state.planets.frozen?.buildings ?? []),
+      ]
+        .filter((b) => 'recipeId' in b || b.type === 'barge_pad')
+        .map(({ id }) => JSON.stringify(simulation.inspect(id))),
+    ].join('\n'),
+    { cause: error },
+  );
+}
+
 /** Plays to the end of the last stage. Returns what the guide said and when each stage ended. */
 export function playObediently(game: number | Ground, limit = 60_000) {
   const player = new ObedientPlayer(game);
@@ -457,22 +569,7 @@ export function playObediently(game: number | Ground, limit = 60_000) {
         ends.push(Math.round(player.simulation.state.tick / 1200));
     }
   } catch (error) {
-    const { simulation, steps } = player;
-    throw new Error(
-      [
-        String(error),
-        ...steps.map((step) => guideText(step, simulation.progress)),
-        JSON.stringify([engineOf(simulation), coreOf(simulation).stock, simulation.power]),
-        JSON.stringify(simulation.planet('frozen')?.stock),
-        ...[
-          ...simulation.state.planets.home.buildings,
-          ...(simulation.state.planets.frozen?.buildings ?? []),
-        ]
-          .filter((b) => 'recipeId' in b || b.type === 'barge_pad')
-          .map(({ id }) => JSON.stringify(simulation.inspect(id))),
-      ].join('\n'),
-      { cause: error },
-    );
+    throw report(error, player);
   }
   expect(engineOf(player.simulation).stage).toBe(ENGINE_STAGES.length);
   expect(player.simulation.insight).toBe(0);
@@ -484,3 +581,43 @@ export function playObediently(game: number | Ground, limit = 60_000) {
   const built = new Set(player.simulation.state.planets.home.buildings.map(({ type }) => type));
   return { texts: [...new Set(texts)], ends, built };
 }
+
+type Player = { player: ObedientPlayer; minutes: number; kinds: Set<GuideStep['kind']> };
+
+/** Plays a journey until something is reached, `every` so many ticks one step. */
+function obeyUntil(
+  player: ObedientPlayer,
+  isReached: (simulation: Simulation) => boolean,
+  every: number,
+): Player {
+  const { simulation, steps } = player;
+  const LIMIT = 600 * 1200;
+  try {
+    while (!isReached(simulation)) {
+      if (simulation.state.tick > LIMIT) throw new Error('It leads nowhere');
+      player.obey(simulation.guide);
+      ticks(simulation, every);
+      player.carry();
+    }
+  } catch (error) {
+    throw report(error, player);
+  }
+  for (const step of steps) expect(guideText(step, simulation.progress)).toMatch(/^[A-Z][^_]*[.]$/);
+  const kinds = new Set(steps.map(({ kind }) => kind));
+  return { player, minutes: simulation.state.tick / 1200, kinds };
+}
+
+type Game = ConstructorParameters<typeof Simulation>[0];
+
+/** With as much cargo as the Gate holds. */
+export const obeyUntilStage = (game: Game, stage: number): Player =>
+  obeyUntil(new ObedientPlayer(game), (simulation) => engineOf(simulation).stage >= stage, 5);
+
+/** Without waiting for cargo. */
+export const obeyUntilPlace = (game: Game, place: number): Player =>
+  obeyUntil(
+    new ObedientPlayer(game, true),
+    ({ state }) => state.journey?.place === place,
+    // Nothing is fast here.
+    20,
+  );

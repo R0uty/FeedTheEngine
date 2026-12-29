@@ -15,7 +15,7 @@ export const DIRECTIONS = [
 export type Direction = (typeof DIRECTIONS)[number];
 
 /** What the Core has to pay for. */
-export type Purpose = BuildingType | 'landing';
+export type Purpose = BuildingType | 'landing' | 'departure';
 
 /** How to get from one tile to another. */
 export function directionTo(from: Tile, to: Tile): { distance: number; direction: Direction } {
@@ -40,8 +40,10 @@ export interface Clue {
   /** From there to that place. */
   direction: Direction;
   isFar: boolean;
-  /** Whether some of it is in sight, but without room. */
+  /** Whether some of it is in sight, but no place that is worth building on. */
   glimpsed: boolean;
+  /** Set if some of that is exhausted, so that room alone is not what is missing. */
+  exhausted?: true;
 }
 
 /** The next useful thing to do, on the home planet unless said otherwise. */
@@ -81,12 +83,20 @@ type Step =
   | { kind: 'more_power'; building: GeneratorType }
   /** Corruption slows down such a building. */
   | { kind: 'ward'; building: BuildingType }
-  /** The stage will take long, and this is what holds it up. */
-  | { kind: 'more'; building: BuildingType; item: ItemId }
+  /** The stage, the Gate or the departure will take long, and this is what holds it up. */
+  | {
+      kind: 'more';
+      building: BuildingType;
+      item: ItemId;
+      /** What waits for it, if that is not the Engine. */
+      to?: 'gate' | 'departure';
+      /** Set if a machine works an exhausted field, and there is a place on one with ore left. */
+      onFresh?: true;
+    }
   /** The Core gets more of the item than it needs, while this building waits for it. */
   | { kind: 'divert'; item: ItemId; to: BuildingType }
-  /** This item holds up others that the Engine wants, on a conveyor into it. */
-  | { kind: 'blocked'; item: ItemId }
+  /** This item holds up others that the Engine or the Gate wants, on a conveyor into it. */
+  | { kind: 'blocked'; item: ItemId; to?: 'gate' }
   /** The item waits in `holder` before a building that never takes it, and holds up what it needs. */
   | {
       kind: 'jammed';
@@ -101,6 +111,20 @@ type Step =
   /** The conveyor stands, but the item has not arrived. */
   | { kind: 'on_the_way'; item: ItemId; to: BuildingType }
   | { kind: 'research'; insight: number }
+  /** A field that is worked holds less than a fifth, and no machine works a better one. */
+  | { kind: 'field_low'; item: ItemId; left: number; holds: number }
+  /** The same, but nothing is left of it. */
+  | { kind: 'field_empty'; item: ItemId }
+  /** Place the Gate. */
+  | { kind: 'gate' }
+  /** The Gate lacks some of the item, and gets it. */
+  | { kind: 'build_up'; item: ItemId; have: number; needed: number }
+  /** The Gate has room for cargo, and the planet can be left. */
+  | { kind: 'load'; count: number; capacity: number }
+  /** The Gate is full, and the planet can be left. */
+  | { kind: 'overload' }
+  /** The countdown runs. */
+  | { kind: 'leaving' }
   /** All that the stage needs is on its way. */
   | { kind: 'feeding' }
   | { kind: 'done' };

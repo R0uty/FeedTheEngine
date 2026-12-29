@@ -214,6 +214,11 @@ export class Planet {
     return this.#links.jam();
   }
 
+  /** What keeps a Gate from being built up. */
+  get gateBlocker(): ItemId | null {
+    return this.#links.gateBlocker();
+  }
+
   /** What `place_buildings` would answer now, for previews. */
   checkPlacements(placements: readonly Placement[]): PlacementCheck {
     const progress = this.#progress();
