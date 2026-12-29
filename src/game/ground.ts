@@ -48,6 +48,7 @@ export const BLOBS: readonly number[] = [
 /** Low ground, high ground, and what nothing stands on. */
 const RANK = { ash: 0, rock: 1, lava: 2, snow: 0, ice: 1, chasm: 2 } as const;
 const DEADLY = 2;
+const UNDER_EDGE = 2;
 /** The pictures of the frozen planet come after those of the first. */
 const FROZEN_KINDS = 3;
 const FROZEN_BORDERS = 3 * BLOBS.length;
@@ -93,11 +94,17 @@ export function groundLayers(world: WorldMap) {
 
   return {
     ground: rows((x, y) => {
-      const kind = kinds + RANK[world.terrainAt(x, y) ?? 'ash'];
+      const terrain = world.terrainAt(x, y);
+      // Rock goes on a little under the smooth edge of a round planet.
+      const middle = (world.size - 1) / 2;
+      if (!terrain && Math.hypot(x - middle, y - middle) > world.radius + UNDER_EDGE) return -1;
+      const kind = kinds + RANK[terrain ?? 'rock'];
       return kind * GROUND_COLUMNS + (y % GROUND_PATTERN) * GROUND_PATTERN + (x % GROUND_PATTERN);
     }),
     borders: rows((x, y) => {
-      const rank = RANK[world.terrainAt(x, y) ?? 'ash'];
+      const terrain = world.terrainAt(x, y);
+      if (!terrain) return -1;
+      const rank = RANK[terrain];
       // The bank of the lava lies on the lava. Its light and the rubble of rock lie on lower ground.
       const [set, border] =
         rank === DEADLY

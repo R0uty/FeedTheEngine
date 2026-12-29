@@ -7,6 +7,7 @@ import type {
 } from '../shared/building';
 import type { ItemCounts, ItemId } from '../shared/items';
 import type { TechnologyId } from '../shared/technology';
+import type { MapKind } from '../shared/planet';
 
 // The state is plain JSON-serializable data. Its shape is documented in docs/SIMULATION.md.
 // Changing it requires a new save version in src/saves.
@@ -174,6 +175,8 @@ export interface State {
   tick: number;
   /** The maps are generated from this and are not part of the state. */
   seed: number;
+  /** Which kind of maps. Games from before there were round planets stay on their square ones. */
+  map: MapKind;
   /** No two buildings share an ID, not even on different planets. */
   nextId: number;
   /** `null` until the player has landed there. */

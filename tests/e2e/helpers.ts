@@ -1,10 +1,82 @@
 import { expect, type Page } from '@playwright/test';
+import { serializeSave } from '../../src/saves/saveGame';
+import type { SaveRecord } from '../../src/saves/saveStore';
+import { Simulation } from '../../src/simulation/simulation';
 
 export const VIEW = { width: 1280, height: 720 };
 export const TILE = 64;
 
-/** Opens the game and collects errors, which the test should expect to be empty at the end. */
+/** Untouched, on the old square map, which the tests know their way on. */
+const FRESH: SaveRecord = {
+  key: 'auto-1',
+  order: 1,
+  savedAt: 0,
+  tick: 0,
+  stage: 0,
+  problem: null,
+  text: serializeSave(new Simulation(1).state, 0),
+};
+
+/** Stores the fresh game if there is no save at all, before the game itself is opened. */
+async function ensureSave(page: Page): Promise<void> {
+  await page.route('**/empty', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<p>Empty</p>' }),
+  );
+  await page.goto('/empty');
+  await page.evaluate(
+    (record) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('feed-the-engine', 1);
+        opening.onupgradeneeded = () =>
+          opening.result.createObjectStore('saves', { keyPath: 'key' });
+        opening.onerror = () => reject(new Error('Cannot open'));
+        opening.onsuccess = () => {
+          const change = opening.result.transaction('saves', 'readwrite');
+          const saves = change.objectStore('saves');
+          const count = saves.count();
+          count.onsuccess = () => {
+            if (count.result === 0 && !localStorage.getItem('leaving-save')) saves.put(record);
+          };
+          change.oncomplete = () => {
+            opening.result.close();
+            resolve();
+          };
+        };
+      }),
+    FRESH,
+  );
+}
+
+/** Goes on with the newest save, or with a fresh game on the old square map if there is none. */
 export async function openGame(page: Page): Promise<string[]> {
+  await ensureSave(page);
+  const problems = await openMenu(page);
+  await continueGame(page);
+  return problems;
+}
+
+/** The same again after a reload, which leads to the menu. */
+export async function reload(page: Page): Promise<void> {
+  await page.reload();
+  await continueGame(page);
+}
+
+/** From the menu that is open. */
+export async function continueGame(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await untilRunning(page);
+}
+
+/** Starts a new game from the menu that is open. */
+export async function startPlanet(page: Page, number?: number): Promise<void> {
+  await page.getByRole('button', { name: /^New game/ }).click();
+  if (number) await page.getByLabel('Planet number').fill(String(number));
+  await page.getByRole('button', { name: 'Start' }).click();
+  await untilRunning(page);
+}
+
+/** Opens the page and collects errors, which the test should expect to be empty at the end. */
+export async function openMenu(page: Page): Promise<string[]> {
   const problems: string[] = [];
   page.on('console', (message) => {
     // Phaser only warns about a missing picture.
@@ -14,6 +86,11 @@ export async function openGame(page: Page): Promise<string[]> {
   page.on('pageerror', (error) => problems.push(error.message));
   await page.setViewportSize(VIEW);
   await page.goto('/');
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+  return problems;
+}
+
+export async function untilRunning(page: Page): Promise<void> {
   await expect(page.locator('#world canvas')).toBeVisible();
   await expect
     .poll(async () => Number(await page.getByTestId('tick').textContent()))
@@ -21,7 +98,6 @@ export async function openGame(page: Page): Promise<string[]> {
   // A saved game has ticks from the start. The world takes input once its pictures are there.
   await page.waitForLoadState('networkidle');
   await nextFrames(page);
-  return problems;
 }
 
 /** Waits until the game has drawn what happened so far. */

@@ -1,4 +1,8 @@
+import type { Ground } from './planet';
+
 export const MANUAL_SLOTS = ['slot-1', 'slot-2', 'slot-3'] as const;
+/** The last autosave of each of the games that were left for another one. */
+export const LEFT_SLOTS = ['left-1', 'left-2', 'left-3', 'left-4', 'left-5'] as const;
 export type ManualSlot = (typeof MANUAL_SLOTS)[number];
 
 /** Why a save cannot be opened. */
@@ -6,7 +10,7 @@ export type SaveProblem = 'damaged' | 'newer_version';
 
 /** What the player sees of a save. */
 export interface SaveInfo {
-  /** A manual slot, an autosave slot, or its own key for a save that was set aside. */
+  /** A manual slot, an autosave slot, one of a game that was left, or its own key if set aside. */
   key: string;
   /** Higher is newer. The clock of the computer may jump, so it does not decide this. */
   order: number;
@@ -15,6 +19,10 @@ export interface SaveInfo {
   tick: number;
   /** The Engine stage reached. */
   stage: number;
+  /** Tells games apart. Saves from before there was a menu have none. */
+  game?: string | undefined;
+  /** Unknown if the save is damaged. */
+  ground?: Ground | undefined;
   /** Set for saves that could not be opened. They are kept, but never overwritten or continued. */
   problem: SaveProblem | null;
 }
@@ -42,6 +50,6 @@ export interface SaveControls {
   /** Autosaves the current game first. */
   load(key: string): Promise<void>;
   /** Autosaves the current game first. */
-  newGame(): Promise<void>;
+  toMenu(): Promise<void>;
   dismissNotice(): void;
 }

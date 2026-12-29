@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { DEMON_TYPES, GENERATOR_TYPES, MACHINE_TYPES, POLE_TYPES } from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
+import { MAP_KINDS } from '../shared/planet';
 import type { SaveProblem } from '../shared/savesModel';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { SimulationState } from '../simulation/simulation';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 5;
+const SAVE_VERSION = 6;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
@@ -32,6 +33,11 @@ const MIGRATIONS: Migrations = {
       ...save,
       state: { ...rest, planets: { home: { buildings, corruption }, frozen: null } },
     };
+  },
+  // Round planets came after Milestone 9. Factories stay on the ground they were built on.
+  5: (save) => {
+    const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
+    return { ...save, state: { ...state, map: 'square' } };
   },
 };
 
@@ -122,6 +128,7 @@ const stateSchema: z.ZodType<SimulationState> = z
   .strictObject({
     tick: whole,
     seed: z.number().int(),
+    map: z.enum(MAP_KINDS),
     nextId: whole,
     planets: z.strictObject({ home: planet, frozen: planet.nullable() }),
     technologies: z.array(z.enum(TECHNOLOGY_IDS)),

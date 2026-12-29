@@ -1,7 +1,7 @@
 import { chromium, expect, test } from '@playwright/test';
 import { parseSave } from '../../src/saves/saveGame';
 import { Simulation } from '../../src/simulation/simulation';
-import { nextFrames, openGame } from './helpers';
+import { nextFrames, openGame, openMenu, reload, startPlanet, untilRunning } from './helpers';
 import { database, openQuietPage, prepare, STAGE_4, stage4, tickOf } from './savedGame';
 
 test('a stage 4 factory survives a restart of the browser and continues identically', async ({
@@ -92,20 +92,28 @@ test('save, start a new game, and load again', async ({ context }) => {
   const slot = page.getByRole('listitem').filter({ hasText: 'Slot 1' });
   await expect(slot).toContainText('The Deep');
 
-  await page.getByRole('button', { name: 'New game' }).click();
-  await expect(engine).toContainText('The Deep');
-  await page.getByRole('button', { name: 'Leave this game?' }).click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await startPlanet(page, 4);
   await expect(engine).toContainText('Ignition');
 
-  // Reloading keeps the new game.
+  // The game to continue is the new one.
   await expect.poll(() => tickOf(page)).toBeGreaterThan(20);
-  await page.reload();
+  await reload(page);
   await expect.poll(() => tickOf(page)).toBeGreaterThan(20);
   await expect(engine).toContainText('Ignition');
 
+  // Loading works inside a game, and in the menu, where the game that was left has its own place.
   await saves.click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Planet 4' }).first()).toBeVisible();
   await slot.getByRole('button', { name: 'Load' }).click();
   await slot.getByRole('button', { name: 'Leave this game?' }).click();
+  await expect(engine).toContainText('The Deep');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  const left = page.getByRole('listitem').filter({ hasText: 'Last autosave' });
+  await expect(left).toHaveCount(1);
+  await left.getByRole('button', { name: 'Load' }).click();
+  await untilRunning(page);
   await expect(engine).toContainText('The Deep');
   expect(problems).toEqual([]);
 });
@@ -114,7 +122,9 @@ test('a second tab says that it does not save', async ({ context }) => {
   const first = await context.newPage();
   await openGame(first);
   const second = await context.newPage();
-  await openGame(second);
+  await openMenu(second);
+  await expect(second.getByRole('button', { name: /^Continue/ })).toHaveCount(0);
+  await startPlanet(second);
   await expect(second.getByRole('alert')).toContainText('already open in another tab');
   await nextFrames(second);
   await expect(first.getByRole('alert')).toBeHidden();
@@ -131,12 +141,11 @@ test('a page that ends before its save is written loses nothing', async ({ conte
       throw new Error('Too late');
     };
   });
-  await page.reload();
-  await expect(page.locator('#world canvas')).toBeVisible();
+  await reload(page);
   await expect.poll(() => tickOf(page)).toBeGreaterThanOrEqual(lastSeen);
   await expect(page.getByRole('alert')).toBeHidden();
   // It is an ordinary autosave now, and is not picked up again.
-  expect(await database(page)).toHaveLength(1);
+  expect(await database(page)).toHaveLength(2);
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
 });
 
@@ -157,7 +166,8 @@ for (const [name, block] of [
 ] as const) {
   test(`${name} the game still runs, and says that it cannot save`, async ({ page }) => {
     await page.addInitScript(block);
-    await openGame(page);
+    await openMenu(page);
+    await startPlanet(page);
     await expect(page.getByRole('alert')).toContainText('does not allow the game to store');
   });
 }

@@ -105,6 +105,18 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 - **Power Pole:** connects to poles up to 7 tiles away along each axis and serves buildings touching the 5 x 5 area around it. All poles that could serve the same building are therefore connected, so a building never belongs to two networks.
 - **Conveyor, splitter and junction** can replace each other in place. The Core pays the difference.
 
+## Planets
+
+Every new game has a planet of its own, and a Rime to go with it. Both follow from the planet number, 1 to 999,999, which is random unless the player types one in. The same number always gives the same planet.
+
+- **Round,** 248 tiles across, in empty space. Nothing can be built beyond the edge. A strip of rock runs along it.
+- **Ground** is one of four kinds: open plains, seas of lava, rocky highlands with hardly any lava, or many pools of lava. On Rime, chasms take the place of lava. Lava is the only ground that hinders, so the kind decides how far conveyors must go around.
+- **Ore** is one of three kinds: ordinary fields, few but large ones, or many small ones, each with room for just one Maw. The four basic ores take turns, so every planet has several fields of each.
+- **The start** differs too. Iron lies 17 to 20 tiles from the centre and the other three 18 to 27, one on each side. The Core stands on the side of the iron.
+- **Always playable:** where lava would cut off something the Engine asks for, there is less of it.
+
+Games begun before there were round planets stay on their square map of 256 x 256 tiles, which was the same for everyone.
+
 ## Demon Engines and corruption
 
 The Maw and the Demon Forge are **Demon Engines**. They do the work of many machines, and the player pays in other ways.

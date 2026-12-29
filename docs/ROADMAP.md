@@ -144,6 +144,23 @@ One new planet with a complete loop, instead of several with less.
 
 **Exit:** a finished game of Milestone 8 is played to the end of stage 15 without developer tools.
 
+## Own planets and a start menu (after Milestone 9, asked for by the owner)
+
+- Every new game gets a planet of its own from a random number, and a Rime to go with it
+- Round planets in space, with different kinds of ground and ore
+- A menu before the game: Continue, New game, Load, Settings
+
+**Status: built 2026-12-29.** Round planets were played to the last stage by the test player that follows the hints, not yet by a person.
+
+**Acceptance criteria**
+- Games saved before this open on exactly the ground they were built on.
+- The same planet number gives the same planet. Planets differ at a glance.
+- On hundreds of planets: the first iron can be led to the Core with the starting stock, everything the Engine asks for can be reached over land, a Maw fits on every kind of deposit, and Rime has what it should. The guide leads to the end on planets of every kind.
+- Nothing can be built beyond the edge, and the edge looks like the edge of a planet.
+- Nothing runs or is saved before the player has chosen in the menu. The way back to the menu saves the game first.
+- Starting other games never costs the last autosave of an earlier one, up to five games back.
+- The benchmark still meets its targets, also on the planet with the most lava.
+
 ## Expansions
 
 | Milestone | Contents |

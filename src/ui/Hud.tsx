@@ -13,7 +13,8 @@ import { BuildBar } from './BuildBar';
 import { Button } from './Button';
 import { EngineStatus } from './EngineStatus';
 import { useHudStore } from './hudStore';
-import { SaveNoticeBar, SavesPanel } from './Saves';
+import { Confirm, SaveNoticeBar, SavesPanel } from './Saves';
+import { useSavesStore } from './savesStore';
 import { InsightPanel } from './InsightPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { StockBar } from './StockBar';
@@ -73,6 +74,7 @@ function TopBar({
           Tick <span data-testid="tick">{tick}</span>
         </span>
         <div className="relative flex gap-1">
+          <MenuButton saves={saves} />
           <Button
             className="tabular-nums"
             aria-expanded={panel === 'insight'}
@@ -106,6 +108,16 @@ function TopBar({
         </div>
       </div>
     </header>
+  );
+}
+
+/** Back to the start. Asks first only if the game would be lost, as nothing can be saved. */
+function MenuButton({ saves }: { saves: SaveControls }) {
+  const enabled = useSavesStore((model) => model.enabled);
+  return enabled ? (
+    <Button onClick={() => void saves.toMenu()}>Menu</Button>
+  ) : (
+    <Confirm label="Menu" question="Lose this game?" disabled={false} act={() => saves.toMenu()} />
   );
 }
 

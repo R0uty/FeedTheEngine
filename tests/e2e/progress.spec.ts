@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { changedBox, leaveWorld, nextFrames, openGame, photo, START, TILE } from './helpers';
+import {
+  changedBox,
+  leaveWorld,
+  nextFrames,
+  openGame,
+  photo,
+  reload,
+  START,
+  TILE,
+} from './helpers';
 import { FINISHED, prepare, stage4 } from './savedGame';
 
 test('a new player sees what is locked, why, and what to do next', async ({ page }) => {
@@ -55,7 +64,7 @@ test('Insight buys a technology, also in a pause, and it stays bought', async ({
   await page.getByRole('button', { name: 'Tighter Gears for 2 Insight' }).click();
   await page.getByRole('button', { name: 'Slow Burning for 2 Insight' }).click();
   await expect(page.getByRole('button', { name: 'Storage for 1 Insight' })).toBeDisabled();
-  await page.reload();
+  await reload(page);
   await expect(page.getByRole('button', { name: 'Insight 0', exact: true })).toBeVisible();
   expect(problems).toEqual([]);
 });
@@ -74,7 +83,7 @@ test('settings work at once and survive a reload', async ({ page }) => {
   await page.getByRole('checkbox', { name: /Calmer effects/ }).check();
   await page.getByRole('slider', { name: 'Camera speed' }).fill('200');
 
-  await page.reload();
+  await reload(page);
   await expect(page.locator('#world canvas')).toBeVisible();
   await expect.poll(heightOf).toBeCloseTo(normal * 1.3, 0);
   await expect(next).toHaveCount(0);

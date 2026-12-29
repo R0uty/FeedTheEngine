@@ -1,14 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { openMenu, startPlanet } from './helpers';
 
 test('the simulation ticks, pauses and resumes', async ({ page }) => {
-  const problems: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(message.text());
-  });
-  page.on('pageerror', (error) => problems.push(error.message));
-
-  await page.goto('/');
-  await expect(page.locator('#world canvas')).toBeVisible();
+  const problems = await openMenu(page);
+  await startPlanet(page);
 
   const tick = page.getByTestId('tick');
   const readTick = async () => Number(await tick.textContent());

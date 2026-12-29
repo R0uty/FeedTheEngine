@@ -9,8 +9,11 @@ export interface SaveRecord extends SaveInfo {
 export interface SaveStore {
   list(): Promise<SaveRecord[]>;
   put(record: SaveRecord): Promise<void>;
-  /** Stores the record under its own key and removes the old one, or does neither. */
-  move(from: string, record: SaveRecord): Promise<void>;
+  /**
+   * Stores the record under its own key and removes the old one, or does neither. `instead` is
+   * stored in the same step.
+   */
+  move(from: string, record: SaveRecord, instead?: SaveRecord): Promise<void>;
 }
 
 interface Database extends DBSchema {
@@ -67,9 +70,14 @@ export async function openSaveStore(): Promise<SaveStore> {
       await Promise.all([stored, change.done]);
       forgetAside();
     },
-    async move(from, record) {
+    async move(from, record, instead) {
       const change = write();
-      await Promise.all([change.store.delete(from), change.store.put(record), change.done]);
+      await Promise.all([
+        change.store.delete(from),
+        change.store.put(record),
+        instead && change.store.put(instead),
+        change.done,
+      ]);
     },
   };
   await recover(store).catch((error: unknown) => console.warn('Could not recover a save', error));

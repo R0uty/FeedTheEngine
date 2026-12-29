@@ -32,6 +32,7 @@ import { LightLayer } from './lightLayer';
 import { ambientColour, flakes, haze, lavaLights, type GroundLight } from './mood';
 import type { LoopLevels, Sound } from './sound';
 import { distance, machineLevel, SOUND_OF } from './soundMix';
+import { drawEdge } from './planetEdge';
 import { startView } from './startView';
 import type { LoopName } from './synth';
 import type { Settings } from '../shared/settings';
@@ -91,6 +92,7 @@ const DEPTH = {
   ground: 0,
   corruption: 0.5,
   deposits: 0.6,
+  edge: 0.7,
   conveyors: 1,
   items: 2,
   machines: 3,
@@ -159,7 +161,7 @@ export class WorldScene extends Phaser.Scene {
   #light!: LightLayer;
   readonly #lava = new Map<PlanetId, GroundLight[]>();
   /** The ground of each planet that has been in view. */
-  readonly #ground = new Map<PlanetId, Phaser.GameObjects.GameObject[]>();
+  readonly #ground = new Map<PlanetId, { setVisible(visible: boolean): unknown }[]>();
   #planet: PlanetId;
   /** Where the camera was on the other planet. */
   readonly #views = new Map<PlanetId, View>();
@@ -241,10 +243,11 @@ export class WorldScene extends Phaser.Scene {
           texture === 'deposits' ? DEPTH.deposits : DEPTH.ground,
         ),
       );
-      this.#ground.set(id, layers);
+      const edge = drawEdge(this, world)?.setDepth(DEPTH.edge);
+      this.#ground.set(id, edge ? [...layers, edge] : layers);
     }
     for (const [planet, layers] of this.#ground)
-      for (const layer of layers as Phaser.Tilemaps.TilemapLayer[]) layer.setVisible(planet === id);
+      for (const layer of layers) layer.setVisible(planet === id);
   }
 
   /** Puts everything of one planet away and starts with the other. */
@@ -502,10 +505,10 @@ export class WorldScene extends Phaser.Scene {
     for (const bank of haze(view, time, calm ? 0 : 14))
       this.#light.add(bank.x, bank.y, bank.radius, HAZE, bank.alpha, bank.frame);
     this.#flakes.begin();
-    const side = source.world.size * TILE_SIZE;
     for (const flake of flakes(view, time, this.#camera.zoom, calm ? 0 : 110)) {
       // None beyond the edge of the world.
-      if (flake.x < 0 || flake.y < 0 || flake.x > side || flake.y > side) continue;
+      const tile = [Math.floor(flake.x / TILE_SIZE), Math.floor(flake.y / TILE_SIZE)] as const;
+      if (source.world.terrainAt(...tile) === null) continue;
       this.#flakes
         .next('spark', flake.x, flake.y)
         .setTint(FLAKES[source.id])

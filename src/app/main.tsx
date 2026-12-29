@@ -2,14 +2,18 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
 import { Sound } from '../game/sound';
+import { surveyPlanet } from '../game/planetPicture';
 import { Tools } from '../game/tools';
 import { openSaveStore, type SaveStore } from '../saves/saveStore';
+import type { Choice } from '../shared/menu';
 import type { SaveNotice } from '../shared/savesModel';
+import { PLANET_NUMBERS } from '../shared/planet';
 import type { Settings, SettingsControls } from '../shared/settings';
 import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { Simulation } from '../simulation/simulation';
 import { Hud } from '../ui/Hud';
+import { Menu } from '../ui/Menu';
 import { useHudStore } from '../ui/hudStore';
 import { useSavesStore } from '../ui/savesStore';
 import { useSettingsStore } from '../ui/settingsStore';
@@ -39,8 +43,13 @@ if (!document.createElement('canvas').getContext('webgl')) {
   throw new Error('WebGL is not available');
 }
 
-/** One fixed map until there is a menu for starting a new game. */
-const SEED = 1;
+/** Benchmarks always run on the same square map. */
+const BENCHMARK_SEED = 1;
+
+const randomPlanet = () => {
+  const { least, most } = PLANET_NUMBERS;
+  return least + Math.floor(Math.random() * (most - least + 1));
+};
 
 const AUTOSAVE_MS = 60_000;
 /** Which save to open after the page starts again. */
@@ -58,11 +67,12 @@ if (!benchmark) {
 const keeper = new SaveKeeper({
   store,
   reason,
-  seed: SEED,
+  fresh: () => ({ seed: randomPlanet(), map: 'round' }),
   now: Date.now,
+  newId: () => `${Date.now()}-${randomPlanet()}`,
   publish: (model) => useSavesStore.setState(model),
   leave: (target) => {
-    sessionStorage.setItem(OPEN_KEY, target);
+    if (target) sessionStorage.setItem(OPEN_KEY, target);
     location.reload();
   },
 });
@@ -72,24 +82,6 @@ if (store) {
   sessionStorage.removeItem(OPEN_KEY);
 }
 
-/** `?benchmark=factory` opens the large factory of the benchmark. */
-const simulation = !benchmark
-  ? await keeper.start(requested)
-  : new Simulation(
-      location.search === '?benchmark=factory'
-        ? (await import('./benchmarkFactory')).benchmarkFactory()
-        : SEED,
-    );
-const viewed = new ViewedPlanet(simulation, () => {
-  tools.leave();
-  loop.publishNow();
-});
-const loop = new GameLoop(
-  simulation,
-  () => tools.selected?.id ?? null,
-  (hud) => useHudStore.setState(hud),
-  () => viewed.id,
-);
 const siteData = () => localStorage;
 useVolumeStore.setState(loadVolume(siteData));
 const sound = new Sound(useVolumeStore.getState());
@@ -112,6 +104,48 @@ const settings: SettingsControls = {
     storeSettings(siteData, useSettingsStore.getState());
   },
 };
+const root = createRoot(requireElement('hud'));
+
+/** Nothing of a game exists while the menu is open. */
+async function askInMenu(): Promise<Choice> {
+  await keeper.list();
+  return new Promise((resolve) => {
+    root.render(
+      <StrictMode>
+        <Menu
+          controls={{
+            start: resolve,
+            check: (key) => keeper.check(key),
+            randomPlanet,
+            survey: surveyPlanet,
+          }}
+          saves={keeper}
+          volume={volume}
+          settings={settings}
+        />
+      </StrictMode>,
+    );
+  });
+}
+
+/** `?benchmark=factory` opens the large factory of the benchmark. */
+const simulation = !benchmark
+  ? await keeper.start(requested ? { kind: 'load', key: requested } : await askInMenu())
+  : new Simulation(
+      location.search === '?benchmark=factory'
+        ? (await import('./benchmarkFactory')).benchmarkFactory()
+        : BENCHMARK_SEED,
+    );
+const viewed = new ViewedPlanet(simulation, () => {
+  tools.leave();
+  loop.publishNow();
+});
+const loop = new GameLoop(
+  simulation,
+  () => tools.selected?.id ?? null,
+  (hud) => useHudStore.setState(hud),
+  () => viewed.id,
+);
 const research: ResearchControls = {
   research(technologyId) {
     simulation.enqueue({ type: 'research', technologyId }, ({ ok }) => {
@@ -139,7 +173,7 @@ const game = createWorldView({
   tickFraction: () => loop.tickFraction,
   settings: () => useSettingsStore.getState(),
 });
-createRoot(requireElement('hud')).render(
+root.render(
   <StrictMode>
     <Hud
       clock={loop}

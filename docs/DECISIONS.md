@@ -91,7 +91,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 52 | Unreadable saves leave the rotation and stay in the list | They may be readable again after an update, and nothing is deleted unasked |
 | 53 | Saves are committed explicitly | A browser test showed that a save on reload was otherwise aborted with the page |
 | 54 | A save on leaving is also written to `localStorage` | Closing the last window of a real browser lost everything since the last autosave; with this copy, three tries out of three kept it |
-| 55 | A new game always uses the same map | Choosing a map is not part of Milestone 4 |
+| 55 | A new game always uses the same map. Replaced by 123 | Choosing a map is not part of Milestone 4 |
 
 ## 2026-12-28: Milestone 5
 
@@ -189,6 +189,19 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 120 | Banks of smoke are part of that picture and not images of their own | As images they took 8 ms of a frame without a graphics card. Such computers still draw more slowly than before |
 | 121 | Lights are combined so that they never add up to more than white | Added up, three furnaces side by side turned yellow-green |
 | 122 | Browser tests that compare single pixels pause the game first | Ash moves through the picture |
+
+## 2026-12-29: Planets and a start menu
+
+| # | Decision | Reason |
+|---|---|---|
+| 123 | Every new game has a random round planet with its own kind of ground and ore (owner) | With only the seed changed, the square maps all looked alike |
+| 124 | The state says which kind of map it has. Older saves stay square, and that generator gives exactly what it always did | Factories stand on that ground |
+| 125 | If lava leaves no place for something that every game needs, the planet is made again with less lava | 9,000 planets were tried, and none failed. Without this, some seas of lava would |
+| 126 | On round planets the basic ores take turns instead of being drawn by lot | By lot, a planet could have nearly no coal, and then no room for the Maws that the guide asks for |
+| 127 | The menu comes before there is a game, and the way back to it restarts the page | Nothing runs, sounds or saves behind it. Decision 49 stays true |
+| 128 | When another game starts, the last autosave of each earlier one moves to a slot of its own, for five games. A game in which nothing was built gets none | Before, a new game overwrote the old one within three minutes. One slot would not do: two new games in a row would overwrite a long one |
+| 129 | The menu shows ground and lava, but no ore | Finding it is part of the game |
+| 130 | Tests with fixed places play on the old square map, which they store as a save before the page opens | The game needs no hidden way in for tests |
 
 ## Open questions for the owner
 

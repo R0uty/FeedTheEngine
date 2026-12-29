@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { ENGINE_STAGES } from '../data/engine';
 import {
+  LEFT_SLOTS,
   MANUAL_SLOTS,
+  type ManualSlot,
   type SaveControls,
   type SaveInfo,
   type SaveNotice,
   type SaveProblem,
 } from '../shared/savesModel';
 import { Button } from './Button';
+import { planetName } from './planetText';
 import { useSavesStore } from './savesStore';
 
 const TICKS_PER_MINUTE = 1200;
@@ -21,6 +24,10 @@ const timeOf = ({ savedAt }: SaveInfo) =>
   new Date(savedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 const stageOf = ({ stage }: SaveInfo) => ENGINE_STAGES[stage]?.name ?? 'All stages complete';
+
+/** How far a game has come. */
+export const progressOf = (save: SaveInfo) =>
+  `${stageOf(save)} · ${Math.floor(save.tick / TICKS_PER_MINUTE)} min`;
 
 function describeNotice(notice: SaveNotice): string {
   switch (notice.kind) {
@@ -41,7 +48,7 @@ function describeNotice(notice: SaveNotice): string {
   }
 }
 
-export function SaveNoticeBar({ saves }: { saves: SaveControls }) {
+export function SaveNoticeBar({ saves }: { saves: Pick<SaveControls, 'dismissNotice'> }) {
   const notice = useSavesStore((model) => model.notice);
   if (!notice) return null;
   return (
@@ -58,84 +65,110 @@ export function SaveNoticeBar({ saves }: { saves: SaveControls }) {
 
 export function SavesPanel({ controls }: { controls: SaveControls }) {
   const { saves, enabled } = useSavesStore();
-  const load = (save: SaveInfo) => (
-    <Confirm
-      label="Load"
-      question="Leave this game?"
-      disabled={!enabled}
-      act={() => controls.load(save.key)}
-    />
-  );
-  const automatic = saves.filter(
-    ({ key, problem }) => !problem && !(MANUAL_SLOTS as readonly string[]).includes(key),
-  );
-  const unreadable = saves.filter(({ problem }) => problem);
-
   return (
     <section
       aria-label="Saves"
-      className="absolute top-7 right-0 z-10 whitespace-normal w-108 border border-bronze/50 bg-iron p-2"
+      className="absolute top-7 right-0 z-10 max-h-[80vh] w-108 overflow-y-auto whitespace-normal border border-bronze/50 bg-iron p-2"
       data-hud
     >
+      <SaveList
+        saves={saves}
+        action={(save) => (
+          <Confirm
+            label="Load"
+            question="Leave this game?"
+            disabled={!enabled}
+            act={() => controls.load(save.key)}
+          />
+        )}
+        overwrite={(slot, save) =>
+          save ? (
+            <Confirm
+              label="Save"
+              question="Overwrite?"
+              disabled={!enabled}
+              act={() => controls.save(slot)}
+            />
+          ) : (
+            <Button disabled={!enabled} onClick={() => void controls.save(slot)}>
+              Save
+            </Button>
+          )
+        }
+      />
+    </section>
+  );
+}
+
+const isIn = (slots: readonly string[], { key }: SaveInfo) => slots.includes(key);
+
+/** All saves by kind, with what can be done with each. */
+export function SaveList({
+  saves,
+  action,
+  overwrite,
+}: {
+  saves: readonly SaveInfo[];
+  action: (save: SaveInfo) => React.ReactNode;
+  overwrite?: (slot: ManualSlot, save: SaveInfo | undefined) => React.ReactNode;
+}) {
+  const usable = saves.filter(({ problem }) => !problem);
+  const left = usable.filter((save) => isIn(LEFT_SLOTS, save));
+  const automatic = usable.filter((save) => !isIn([...MANUAL_SLOTS, ...LEFT_SLOTS], save));
+  const unreadable = saves.filter(({ problem }) => problem);
+  return (
+    <>
       <ul>
         {MANUAL_SLOTS.map((slot, i) => {
-          const save = saves.find(({ key, problem }) => key === slot && !problem);
+          const save = usable.find(({ key }) => key === slot);
           return (
             <Row key={slot} name={`Slot ${i + 1}`} save={save}>
-              {save ? (
-                <>
-                  <Confirm
-                    label="Save"
-                    question="Overwrite?"
-                    disabled={!enabled}
-                    act={() => controls.save(slot)}
-                  />
-                  {load(save)}
-                </>
-              ) : (
-                <Button disabled={!enabled} onClick={() => void controls.save(slot)}>
-                  Save
-                </Button>
-              )}
+              {overwrite?.(slot, save)}
+              {save && action(save)}
             </Row>
           );
         })}
       </ul>
-      <h2 className="mt-3 text-bone/70">Automatic, every minute and when you leave</h2>
+      <Heading>Automatic, every minute and when you leave</Heading>
       <ul>
         {automatic.map((save) => (
           <Row key={save.key} name="Autosave" save={save}>
-            {load(save)}
+            {action(save)}
           </Row>
         ))}
         {automatic.length === 0 && <li>None yet</li>}
       </ul>
-      {unreadable.length > 0 && (
+      {left.length > 0 && (
         <>
-          <h2 className="mt-3 text-bone/70">Could not be opened, and kept</h2>
+          <Heading>Games you left for another, the last five</Heading>
           <ul>
-            {unreadable.map((save) => (
-              <Row key={save.key} name={`✕ ${save.problem && PROBLEMS[save.problem]}`} save={save}>
-                {load(save)}
+            {left.map((save) => (
+              <Row key={save.key} name="Last autosave" save={save}>
+                {action(save)}
               </Row>
             ))}
           </ul>
         </>
       )}
-      <div className="mt-3 flex items-center justify-between gap-3 border-t border-bronze/50 pt-2">
-        <p className="text-bone/70">
-          Autosaves of a new game replace the ones above. Slots stay as they are.
-        </p>
-        <Confirm
-          label="New game"
-          question="Leave this game?"
-          disabled={!enabled}
-          act={() => controls.newGame()}
-        />
-      </div>
-    </section>
+      {unreadable.length > 0 && (
+        <>
+          <Heading>Could not be opened, and kept</Heading>
+          <ul>
+            {unreadable.map((save) => (
+              <Row key={save.key} name={`✕ ${save.problem && PROBLEMS[save.problem]}`} save={save}>
+                {action(save)}
+              </Row>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
   );
 }
+
+const Heading = ({ children }: { children: string }) => (
+  <h2 className="mt-3 text-bone/70">{children}</h2>
+);
 
 function Row({
   name,
@@ -151,9 +184,8 @@ function Row({
       <span className="mr-auto">
         {name}
         <span className="block text-bone/70 tabular-nums">
-          {save
-            ? `${timeOf(save)} · ${stageOf(save)} · ${Math.floor(save.tick / TICKS_PER_MINUTE)} min`
-            : 'Empty'}
+          {save ? `${timeOf(save)} · ${progressOf(save)}` : 'Empty'}
+          {save?.ground && <span className="block">{planetName(save.ground)}</span>}
         </span>
       </span>
       {children}
@@ -162,7 +194,7 @@ function Row({
 }
 
 /** Asks on the button itself, and acts on the second click. */
-function Confirm({
+export function Confirm({
   label,
   question,
   disabled,

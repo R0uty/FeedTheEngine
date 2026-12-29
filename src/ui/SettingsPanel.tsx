@@ -15,18 +15,17 @@ const SIZES = { 100: 'Normal', 115: 'Large', 130: 'Largest' } as const;
 export function SettingsPanel({
   controls,
   volume,
+  className = 'absolute top-7 right-0 z-10 w-84 border border-bronze/50 p-2',
 }: {
   controls: SettingsControls;
   volume: VolumeControls;
+  /** Where it is and what frames it. */
+  className?: string;
 }) {
   const settings = useSettingsStore();
   const levels = useVolumeStore();
   return (
-    <section
-      aria-label="Settings"
-      className="absolute top-7 right-0 z-10 whitespace-normal w-84 border border-bronze/50 bg-iron p-2"
-      data-hud
-    >
+    <section aria-label="Settings" className={`whitespace-normal bg-iron ${className}`} data-hud>
       <Heading>Sound</Heading>
       {VOLUME_KINDS.map((kind) => (
         <Slider

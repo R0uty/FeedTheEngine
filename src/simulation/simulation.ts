@@ -7,7 +7,7 @@ import { isBuildableType, isDemonType, type Placement, type PowerKind } from '..
 import type { EngineProgress, Inspection, ItemCount, ItemRate, PowerSummary } from '../shared/hud';
 import type { GuideStep } from '../shared/guide';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
-import type { PlanetId } from '../shared/planet';
+import type { Ground as PlanetGround, PlanetId } from '../shared/planet';
 import { isTechnologyId } from '../shared/technology';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
 import type { PlacementCheck } from '../world/placement';
@@ -107,12 +107,15 @@ export class Simulation {
   readonly #meter = new RateMeter();
   #queue: QueuedCommand[] = [];
 
-  /** Starts a new game from a seed, or continues from a state. */
-  constructor(from: number | SimulationState) {
-    const seed = typeof from === 'number' ? from : from.seed;
-    const world = generateWorld(seed);
-    this.#state =
-      typeof from === 'number' ? newState(seed, world) : (structuredClone(from) as State);
+  /**
+   * Starts a new game, or continues from a state. A number alone is the seed of a square map, which
+   * no player gets any more, but tests and benchmarks know their way on.
+   */
+  constructor(from: number | PlanetGround | SimulationState) {
+    const start: PlanetGround | SimulationState =
+      typeof from === 'number' ? { seed: from, map: 'square' } : from;
+    const world = generateWorld(start.seed, 'home', start.map);
+    this.#state = 'planets' in start ? (structuredClone(start) as State) : newState(start, world);
     this.#home = new Planet('home', world, this.#state.planets.home, () => this.progress);
     this.#planets.set('home', this.#home);
     if (this.#state.planets.frozen) this.#open(this.#state.planets.frozen);
@@ -275,7 +278,7 @@ export class Simulation {
   }
 
   #open(state: PlanetState): Planet {
-    const world = generateWorld(this.#state.seed, 'frozen');
+    const world = generateWorld(this.#state.seed, 'frozen', this.#state.map);
     const planet = new Planet('frozen', world, state, () => this.progress);
     this.#planets.set('frozen', planet);
     return planet;
@@ -298,7 +301,11 @@ export class Simulation {
     burnTrip(pad, this.#state.statistics);
     for (const [item, count] of itemEntries(LANDING_STOCK))
       addItems(this.#home.core.stock, item, -count);
-    const { engineSite, coreSite, padSite } = generateWorld(this.#state.seed, 'frozen');
+    const { engineSite, coreSite, padSite } = generateWorld(
+      this.#state.seed,
+      'frozen',
+      this.#state.map,
+    );
     if (!padSite) throw new Error('No place to land');
     const newId = () => this.#state.nextId++;
     const state: PlanetState = {
@@ -437,7 +444,7 @@ function isLandingPad({ world: { padSite } }: Planet, { x, y }: BuildingState): 
   return x === padSite?.x && y === padSite.y;
 }
 
-function newState(seed: number, world: WorldMap): State {
+function newState({ seed, map }: PlanetGround, world: WorldMap): State {
   const engine: EngineState = {
     id: 1,
     type: 'engine',
@@ -457,6 +464,7 @@ function newState(seed: number, world: WorldMap): State {
   return {
     tick: 0,
     seed,
+    map,
     nextId: 3,
     planets: { home: { buildings: [engine, core], corruption: [] }, frozen: null },
     technologies: [],

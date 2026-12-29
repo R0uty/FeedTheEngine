@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { SaveKeeper } from '../../src/app/saveKeeper';
 import type { SaveRecord, SaveStore } from '../../src/saves/saveStore';
+import type { Choice } from '../../src/shared/menu';
 import type { SavesModel } from '../../src/shared/savesModel';
 import type { Simulation } from '../../src/simulation/simulation';
 import { build, hash, ticks } from './factory';
@@ -10,10 +11,11 @@ class MemoryStore implements SaveStore {
   failing = false;
   list = () => this.#answer(() => [...this.records.values()].map((record) => ({ ...record })));
   put = (record: SaveRecord) => this.#answer(() => void this.records.set(record.key, record));
-  move = (from: string, record: SaveRecord) =>
+  move = (from: string, record: SaveRecord, instead?: SaveRecord) =>
     this.#answer(() => {
       this.records.delete(from);
       this.records.set(record.key, record);
+      if (instead) this.records.set(instead.key, instead);
     });
   #answer<T>(act: () => T): Promise<T> {
     return this.failing ? Promise.reject(new Error('Full')) : Promise.resolve(act());
@@ -30,14 +32,18 @@ class MemoryStore implements SaveStore {
   }
 }
 
+let ids = 1;
+
 /** Opens the page: what a start of the browser does. */
-async function start(store: SaveStore | null, requested: string | null = null) {
+async function start(store: SaveStore | null, requested: Choice = { kind: 'continue' }) {
   let model: SavesModel | null = null;
-  const leftFor: string[] = [];
+  const leftFor: (string | null)[] = [];
   const keeper = new SaveKeeper({
     store,
-    seed: 1,
+    // Tests build where the first map has room.
+    fresh: () => ({ seed: 1, map: 'square' }),
     now: () => 1000,
+    newId: () => `game-${ids++}`,
     publish: (next) => (model = next),
     leave: (target) => leftFor.push(target),
   });
@@ -192,19 +198,23 @@ describe('leaving for another game', () => {
     await keeper.autosave();
     expect(store.newest.tick).toBe(37);
 
-    const next = await start(store, 'auto-1');
+    const next = await start(store, { kind: 'load', key: 'auto-1' });
     expect(next.simulation.state.tick).toBe(10);
     expect(next.read().notice).toBeNull();
   });
 
-  test('a new game saves the current one first', async () => {
+  test('the way to the menu saves the current game first, so that it is the one to continue', async () => {
     const store = new MemoryStore();
     const { keeper, simulation, leftFor } = await start(store);
+    await keeper.save('slot-1');
     ticks(simulation, 7);
-    await keeper.newGame();
+    await keeper.toMenu();
     expect(store.newest.tick).toBe(7);
-    expect(leftFor).toEqual(['new']);
-    expect((await start(store, 'new')).simulation.state.tick).toBe(0);
+    expect(leftFor).toEqual([null]);
+    // An old slot that is left at once, without a change, is also the game to continue.
+    const second = await start(store, { kind: 'load', key: 'slot-1' });
+    await second.keeper.toMenu();
+    expect((await start(store)).simulation.state.tick).toBe(0);
   });
 
   test('a damaged save is not loaded; the game goes on and still autosaves', async () => {
@@ -226,8 +236,165 @@ describe('leaving for another game', () => {
     const { keeper, simulation, read, leftFor } = await start(store);
     ticks(simulation, 7);
     store.put = () => Promise.reject(new Error('Full'));
-    await keeper.newGame();
+    await keeper.toMenu();
     expect(leftFor).toEqual([]);
     expect(read().notice).toEqual({ kind: 'save_failed' });
+  });
+});
+
+describe('the menu', () => {
+  test('lists the saves without starting or changing anything', async () => {
+    const store = new MemoryStore();
+    const one = await start(store);
+    await playOn(one.keeper, one.simulation, 2);
+    const before = new Map(store.records);
+    let model: SavesModel | null = null;
+    const keeper = new SaveKeeper({
+      store,
+      fresh: () => ({ seed: 9, map: 'round' }),
+      now: () => 1000,
+      newId: () => 'x',
+      publish: (next) => (model = next),
+      leave: () => undefined,
+    });
+    await keeper.list();
+    expect(model).toMatchObject({ saves: [{ tick: 20 }, { tick: 10 }], enabled: true });
+    await keeper.autosave();
+    expect(store.records).toEqual(before);
+  });
+
+  test('says which ground a save stands on', async () => {
+    const store = new MemoryStore();
+    const old = await start(store);
+    await old.keeper.save('slot-1');
+    const planet = { seed: 4711, map: 'round' } as const;
+    const { keeper, simulation, read } = await start(store, { kind: 'new', ground: planet });
+    expect(simulation.state).toMatchObject(planet);
+    await keeper.save('slot-2');
+    const grounds = [planet, { seed: 1, map: 'square' }];
+    expect(read().saves.map(({ ground }) => ground)).toEqual(grounds);
+    expect((await start(store)).read().saves.map(({ ground }) => ground)).toEqual(grounds);
+  });
+
+  test('a damaged save is set aside before anything starts', async () => {
+    const store = new MemoryStore();
+    const one = await start(store);
+    await one.keeper.save('slot-1');
+    ticks(one.simulation, 5);
+    await one.keeper.autosave();
+    store.damage('slot-1');
+    const { keeper, read } = await start(store);
+    expect(await keeper.check('slot-1')).toBe(false);
+    expect(await keeper.check('auto-1')).toBe(true);
+    expect(read().notice).toEqual({ kind: 'unreadable', problem: 'damaged' });
+  });
+});
+
+describe('games that were left', () => {
+  const furnace = { type: 'furnace', x: 108, y: 108, rotation: 0 } as const;
+  const fresh = { kind: 'new', ground: { seed: 1, map: 'square' } } as const;
+  const left = (store: MemoryStore) =>
+    [...store.records.values()].filter(({ key }) => key.startsWith('left-'));
+
+  test('a long game survives two new ones in a row, however long they are played', async () => {
+    const store = new MemoryStore();
+    const long = await start(store);
+    build(long.simulation, furnace);
+    ticks(long.simulation, 500);
+    await long.keeper.toMenu();
+    for (let i = 0; i < 2; i++) {
+      const next = await start(store, fresh);
+      build(next.simulation, furnace);
+      await playOn(next.keeper, next.simulation, 6);
+      await next.keeper.toMenu();
+    }
+    expect(left(store).map(({ tick }) => tick)).toContain(500);
+    const again = await start(store, { kind: 'load', key: left(store)[0]?.key ?? '' });
+    expect(again.simulation.state.tick).toBe(500);
+  });
+
+  test('there is one for each game, the newest, and five in all', async () => {
+    const store = new MemoryStore();
+    for (let game = 1; game <= 7; game++) {
+      const next = await start(store, fresh);
+      build(next.simulation, furnace);
+      ticks(next.simulation, game * 100);
+      await next.keeper.toMenu();
+    }
+    expect(
+      left(store)
+        .map(({ tick }) => tick)
+        .sort(),
+    ).toEqual([200, 300, 400, 500, 600]);
+
+    // Going back to one of them and leaving it again takes no second place.
+    const key = left(store).find(({ tick }) => tick === 600)?.key ?? '';
+    const back = await start(store, { kind: 'load', key });
+    ticks(back.simulation, 1);
+    await back.keeper.toMenu();
+    await start(store, fresh);
+    expect(
+      left(store)
+        .map(({ tick }) => tick)
+        .sort(),
+    ).toEqual([300, 400, 500, 601, 700]);
+  });
+
+  /** Plays a new game with one building until a tick, saves it, and goes to the menu. */
+  async function playUntil(store: MemoryStore, tick: number) {
+    const { keeper, simulation } = await start(store, fresh);
+    build(simulation, furnace);
+    ticks(simulation, tick);
+    await keeper.toMenu();
+  }
+  const stored = (store: MemoryStore) =>
+    new Set([...store.records.values()].map(({ tick }) => tick));
+
+  test('loading one while all places are taken never leaves it without a save', async () => {
+    const store = new MemoryStore();
+    for (const tick of [100, 200, 300, 400, 500, 600]) await playUntil(store, tick);
+    await start(store, fresh);
+    await playUntil(store, 700);
+    const all = stored(store);
+    const oldest = left(store).sort((a, b) => a.order - b.order)[0];
+    expect(left(store)).toHaveLength(5);
+    const { simulation } = await start(store, { kind: 'load', key: oldest?.key ?? '' });
+    expect(simulation.state.tick).toBe(oldest?.tick);
+    // Before the first autosave.
+    expect(stored(store)).toEqual(all);
+    expect((await start(store, { kind: 'load', key: 'none' })).simulation.state.tick).toBe(700);
+  });
+
+  test('an old autosave of a game that has lost its place takes none from a newer game', async () => {
+    const store = new MemoryStore();
+    const first = await start(store, fresh);
+    build(first.simulation, furnace);
+    await playOn(first.keeper, first.simulation, 3);
+    for (const tick of [100, 200, 300, 400, 500]) await playUntil(store, tick);
+    await start(store, fresh);
+    expect(
+      left(store)
+        .map(({ tick }) => tick)
+        .sort(),
+    ).toEqual([100, 200, 300, 400, 500]);
+  });
+
+  test('a game in which nothing was built takes no place', async () => {
+    const store = new MemoryStore();
+    const idle = await start(store);
+    ticks(idle.simulation, 50);
+    await idle.keeper.toMenu();
+    await start(store, fresh);
+    expect(left(store)).toEqual([]);
+  });
+
+  test('going on with the same game moves nothing', async () => {
+    const store = new MemoryStore();
+    const one = await start(store);
+    build(one.simulation, furnace);
+    await playOn(one.keeper, one.simulation, 4);
+    await one.keeper.toMenu();
+    await start(store);
+    expect(left(store)).toEqual([]);
   });
 });

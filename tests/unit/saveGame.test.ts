@@ -12,6 +12,7 @@ const V2 = readFileSync('tests/fixtures/save-v2.json', 'utf8');
 const V3 = readFileSync('tests/fixtures/save-v3.json', 'utf8');
 const V4 = readFileSync('tests/fixtures/save-v4.json', 'utf8');
 const V5 = readFileSync('tests/fixtures/save-v5.json', 'utf8');
+const V6 = readFileSync('tests/fixtures/save-v6.json', 'utf8');
 
 function groundWithout(world: WorldMap, later: readonly string[]): string {
   let text = '';
@@ -85,6 +86,23 @@ describe('saves of earlier versions', () => {
     expect(engineOf(simulation).totals.awakened_iron).toBeGreaterThan(before);
   });
 
+  test('games from before there were round planets stay on their square maps', () => {
+    for (const text of [V1, V2, V3, V4, V5]) {
+      const simulation = openSave(text);
+      expect(simulation.state.map).toBe('square');
+      for (const id of ['home', 'frozen'] as const)
+        expect(simulation.planet(id)?.world.terrainAt(0, 0) ?? 'no landing').not.toBeNull();
+    }
+  });
+
+  test('a round planet saved by version 6 opens with its extractor on iron', () => {
+    const simulation = openSave(V6);
+    expect(simulation.state).toMatchObject({ seed: 4, map: 'round' });
+    expect(simulation.world.terrainAt(0, 0)).toBeNull();
+    const before = simulation.state.statistics.extracted.iron_ore ?? 0;
+    expect(before).toBeGreaterThan(0);
+  });
+
   test('a save of version 1 has the unlocks and the Insight of its stages', () => {
     const simulation = openSave(V1);
     expect(simulation.state.technologies).toEqual([]);
@@ -118,6 +136,20 @@ describe('saves of earlier versions', () => {
     [4294967295, 'd7ed8e4bfa4eeb33'],
   ])('the ground of seed %i is as it was before there were graves', (seed, ground) => {
     expect(groundWithout(generateWorld(seed), ['soul_essence'])).toBe(ground);
+  });
+
+  // The same for round planets, from the first version that had them.
+  test.each([
+    [1, 'home', '8ded15c44b1059b5'],
+    [1, 'frozen', '5889968a182c4a9d'],
+    [4, 'home', '0f5c33eab0fa491a'],
+    [4, 'frozen', '0261468095ffe8b0'],
+    [10, 'home', '5cc716a9838974fd'],
+    [10, 'frozen', 'b637024b0a7ffc10'],
+    [999999, 'home', 'aff5543aa2352d63'],
+    [999999, 'frozen', 'ebcc9cc51f7af9d0'],
+  ] as const)('the ground of planet %i, %s, stays as it is', (seed, planet, ground) => {
+    expect(groundWithout(generateWorld(seed, planet, 'round'), [])).toBe(ground);
   });
 
   test('migrations run in order, from the version of the save', () => {

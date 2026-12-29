@@ -52,8 +52,8 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 - Square integer grid. X grows east, Y grows south.
 - The view is top-down orthographic. Sprites are drawn at a slight angle, but logic and picking use the plain grid.
-- The first map is 256 x 256 tiles. The ground is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. Borders and deposits are mostly empty and use ordinary tile layers, which draw only what is in view. So does corruption, on a layer of its own: the scene looks once in 20 ticks whether it changed, and then changes only the tiles that differ. WebGL is required.
-- Terrain and deposits are generated from the seed in the state and never change, so saves hold only the seed. Crystal and then mass graves are placed last and only on free ground, so they moved nothing. Tests pin the ground of several seeds, because changing the generator would move the ground under saved factories.
+- Every map lies in a grid of 256 x 256 tiles. A round planet has a radius of 124, and beyond it `terrainAt` gives `null`, as outside the grid. `src/world/character.ts` holds what makes planets differ, and `src/game/planetEdge.ts` draws the smooth edge, the air and the stars. The ground is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. Borders and deposits are mostly empty and use ordinary tile layers, which draw only what is in view. So does corruption, on a layer of its own: the scene looks once in 20 ticks whether it changed, and then changes only the tiles that differ. WebGL is required.
+- Terrain and deposits are generated from the seed and the kind of map in the state and never change, so saves hold only these two. Crystal and then mass graves are placed last and only on free ground, so they moved nothing. Tests pin the ground of several seeds of both kinds, because changing the generator would move the ground under saved factories.
 - The map of Rime comes from the same seed with a salt of its own, so it changed nothing at home. Both maps have the same size.
 - `WorldCamera` is the only place that converts between screen and world. Zoom levels are 0.25x, 0.5x, 1x and 2x.
 
@@ -70,10 +70,10 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 - A save is `{ version, savedAt, state }`, as JSON text. `savedAt` is added outside the simulation. `src/saves/saveGame.ts` reads the version, runs the migrations and validates with Zod. `src/app/openSave.ts` then checks that the factory is possible and tries one tick on a copy.
 - **Changing the state** needs a higher `SAVE_VERSION` and a migration. So does changing the world generator for existing seeds. The files `tests/fixtures/save-v*.json`, one for every version, are never regenerated and must always open.
-- Saves are records in IndexedDB (`src/saves/saveStore.ts`): three manual slots and three autosave slots. `src/app/saveKeeper.ts` decides what is opened and which slot is written.
+- Saves are records in IndexedDB (`src/saves/saveStore.ts`): three manual slots, three autosave slots, and five for the last autosave of games that were left. Each record says which game it belongs to. `src/app/saveKeeper.ts` decides what is opened and which slot is written.
 - **Autosave** runs every minute and when the tab is hidden, reloaded or closed, into the oldest autosave slot, and only if something changed. A browser that is closed altogether does not wait for IndexedDB, so a save made while the page is being hidden also goes to `localStorage`, and the next start moves it into its slot. If the browser crashes or is ended by force, up to a minute is lost.
-- **On start** the newest save is opened. One that cannot be opened is reported and moved out of its slot, so nothing overwrites it, and the next one is tried. Saves of a newer version are treated the same but not called damaged.
-- **Load and New game** autosave the current game and then reload the page. If that autosave fails, the game is not left.
+- **On start** the menu lists the saves and starts nothing (`src/ui/Menu.tsx`). Continue opens the newest one. One that cannot be opened is reported and moved out of its slot, so nothing overwrites it, and the next one is tried. Saves of a newer version are treated the same but not called damaged.
+- **Menu and Load** inside a game autosave it and then reload the page, which shows the menu or opens the chosen save. If that autosave fails, the game is not left.
 - Only one tab may save, guarded by a Web Lock. A second tab, or a browser without storage, plays without saving and says so.
 - The benchmarks neither load nor save.
 

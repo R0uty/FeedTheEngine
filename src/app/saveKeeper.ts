@@ -1,31 +1,34 @@
 import { SaveError, serializeSave } from '../saves/saveGame';
 import type { SaveRecord, SaveStore } from '../saves/saveStore';
-import type {
-  ManualSlot,
-  SaveControls,
-  SaveInfo,
-  SaveNotice,
-  SaveProblem,
-  SavesModel,
+import type { Choice } from '../shared/menu';
+import type { Ground } from '../shared/planet';
+import {
+  LEFT_SLOTS,
+  type ManualSlot,
+  type SaveControls,
+  type SaveInfo,
+  type SaveNotice,
+  type SaveProblem,
+  type SavesModel,
 } from '../shared/savesModel';
 import { Simulation } from '../simulation/simulation';
 import { openSave } from './openSave';
 
 const AUTO_SLOTS = ['auto-1', 'auto-2', 'auto-3'];
 
-/** Asks for a new game instead of a save. */
-export const NEW_GAME = 'new';
-
 interface Options {
   /** `null` if there is nowhere to save. */
   store: SaveStore | null;
   /** Shown if there is no store. */
   reason?: SaveNotice;
-  seed: number;
+  /** The ground of a new game that the player did not ask for, because no save can be opened. */
+  fresh: () => Ground;
   now: () => number;
+  /** Tells a new game from all others. */
+  newId: () => string;
   publish: (model: SavesModel) => void;
-  /** Starts the page again with a save, or with `NEW_GAME`. */
-  leave: (target: string) => void;
+  /** Starts the page again with a save, or with the menu. */
+  leave: (target: string | null) => void;
 }
 
 const problemOf = (error: unknown): SaveProblem =>
@@ -40,36 +43,107 @@ export class SaveKeeper implements SaveControls {
   #notice: SaveNotice | null = null;
   /** The last state that was saved or opened, as text. */
   #savedState = '';
+  #told = false;
   #left = false;
+  /** Which game is played. */
+  #game: string | undefined;
 
   constructor(options: Options) {
     this.#options = options;
     this.#store = options.store;
   }
 
-  /** Opens the requested save or else the newest one that can be opened. */
-  async start(requested: string | null): Promise<Simulation> {
+  /** For the menu. Starts nothing. */
+  async list(): Promise<void> {
+    await this.#read();
+    this.#publish();
+  }
+
+  async #read(): Promise<SaveRecord[]> {
     let records: SaveRecord[] = [];
     try {
       records = (await this.#store?.list()) ?? [];
     } catch {
       this.#store = null;
     }
-    if (!this.#store) this.#notice = this.#options.reason ?? { kind: 'unavailable' };
-    this.#saves = records.map(infoOf);
-
-    const simulation =
-      requested === NEW_GAME ? null : await this.#openBest(inOrder(records), requested);
-    this.#simulation = simulation ?? new Simulation(this.#options.seed);
-    this.#publish();
-    return this.#simulation;
+    // Once is enough, if the player has closed it in the menu.
+    if (!this.#store && !this.#told) {
+      this.#notice = this.#options.reason ?? { kind: 'unavailable' };
+      this.#told = true;
+    }
+    this.#saves = records.map((record) => ({ ...infoOf(record), ground: groundOf(record.text) }));
+    return records;
   }
 
-  async autosave(keep: string | null = null): Promise<boolean> {
+  /** Opens what was chosen, or else the newest save that can be opened, or else a new game. */
+  async start(choice: Choice): Promise<Simulation> {
+    const records = await this.#read();
+    let simulation: Simulation | null = null;
+    if (choice.kind !== 'new')
+      simulation = await this.#openBest(
+        inOrder(records),
+        choice.kind === 'load' ? choice.key : null,
+      );
+    if (!simulation) {
+      simulation = new Simulation(choice.kind === 'new' ? choice.ground : this.#options.fresh());
+      this.#game = this.#options.newId();
+    }
+    this.#simulation = simulation;
+    await this.#keepOthers(records);
+    this.#publish();
+    return simulation;
+  }
+
+  /**
+   * The autosaves of this game will replace those of others, so the last one of each other game moves
+   * to a place of its own.
+   */
+  async #keepOthers(records: readonly SaveRecord[]): Promise<void> {
+    const done = new Set([this.#game]);
+    for (const record of inOrder(records)) {
+      const game = gameOf(record);
+      if (!AUTO_SLOTS.includes(record.key) || !this.#isUsable(record.key) || done.has(game))
+        continue;
+      done.add(game);
+      const left = LEFT_SLOTS.map((key) => this.#find(key));
+      const same = left.find((save) => save && gameOf(save) === game);
+      if (NOTHING_BUILT.test(record.text) || (same && same.order > record.order)) continue;
+      const free = LEFT_SLOTS.find((_, i) => !left[i]);
+      const oldest = left.reduce((a, b) => ((b?.order ?? 0) < (a?.order ?? 0) ? b : a));
+      const place = same?.key ?? free;
+      // An old autosave of a game that has lost its place must not take that of a newer one.
+      if (!place && oldest && oldest.order > record.order) continue;
+      const key = place ?? oldest?.key;
+      if (!key) continue;
+      // If the game that is played now loses its place, that may be its only save. So they swap.
+      const lost = records.find((entry) => entry.key === key && gameOf(entry) === this.#game);
+      const instead = lost && { ...lost, key: record.key };
+      try {
+        await this.#store?.move(record.key, { ...record, key, game }, instead);
+        this.#saves = this.#saves.flatMap((save) => {
+          if (save.key === record.key) return [{ ...save, key, game }];
+          return save.key !== key ? [save] : instead ? [{ ...save, key: record.key }] : [];
+        });
+      } catch (error) {
+        console.warn('Could not keep the last save of another game', error);
+      }
+    }
+  }
+
+  #isUsable(key: string): boolean {
+    const save = this.#find(key);
+    return save !== undefined && !save.problem;
+  }
+
+  autosave(): Promise<boolean> {
+    return this.#autosave(null, true);
+  }
+
+  async #autosave(keep: string | null, onlyIfChanged: boolean): Promise<boolean> {
     const slots = AUTO_SLOTS.filter((key) => key !== keep && !this.#find(key)?.problem);
     const age = (key: string) => this.#find(key)?.order ?? 0;
     const oldest = slots.sort((a, b) => age(a) - age(b))[0];
-    return this.#write(oldest, true);
+    return this.#write(oldest, onlyIfChanged);
   }
 
   async save(slot: ManualSlot): Promise<void> {
@@ -77,24 +151,28 @@ export class SaveKeeper implements SaveControls {
   }
 
   async load(key: string): Promise<void> {
-    if (!this.#store || this.#left) return;
+    if (await this.check(key)) await this.#leaveFor(key);
+  }
+
+  async check(key: string): Promise<boolean> {
+    if (!this.#store || this.#left) return false;
     let record: SaveRecord | undefined;
     try {
       record = (await this.#store.list()).find((entry) => entry.key === key);
-      if (!record) return;
+      if (!record) return false;
       openSave(record.text);
+      return true;
     } catch (error) {
       const problem = problemOf(error);
       if (record && !record.problem) await this.#setAside(record, problem);
       this.#notice = { kind: 'unreadable', problem };
       this.#publish();
-      return;
+      return false;
     }
-    await this.#leaveFor(key);
   }
 
-  async newGame(): Promise<void> {
-    await this.#leaveFor(NEW_GAME);
+  async toMenu(): Promise<void> {
+    await this.#leaveFor(null);
   }
 
   dismissNotice(): void {
@@ -102,9 +180,9 @@ export class SaveKeeper implements SaveControls {
     this.#publish();
   }
 
-  async #leaveFor(target: string): Promise<void> {
+  async #leaveFor(target: string | null): Promise<void> {
     if (this.#left) return;
-    if (this.#store && !(await this.autosave(target))) return;
+    if (this.#store && !(await this.#autosave(target, target !== null))) return;
     // Leaving hides the page. An autosave then would make the game just left the newest again.
     this.#left = true;
     this.#options.leave(target);
@@ -123,6 +201,7 @@ export class SaveKeeper implements SaveControls {
         simulation = openSave(record.text);
         this.#savedState = stateIn(record.text);
         opened = infoOf(record);
+        this.#game = gameOf(record);
         break;
       } catch (error) {
         const problem = problemOf(error);
@@ -166,6 +245,8 @@ export class SaveKeeper implements SaveControls {
         savedAt,
         tick: simulation.state.tick,
         stage: simulation.engineProgress.stage,
+        game: this.#game,
+        ground: { seed: simulation.state.seed, map: simulation.state.map },
         problem: null,
       };
       // Noted before it is done, so that another save meanwhile takes another slot.
@@ -200,8 +281,22 @@ export class SaveKeeper implements SaveControls {
 const inOrder = <T extends SaveInfo>(saves: readonly T[]): T[] =>
   [...saves].sort((a, b) => b.order - a.order);
 
-function infoOf({ key, order, savedAt, tick, stage, problem }: SaveInfo): SaveInfo {
-  return { key, order, savedAt, tick, stage, problem };
+function infoOf({ key, order, savedAt, tick, stage, game, ground, problem }: SaveInfo): SaveInfo {
+  return { key, order, savedAt, tick, stage, game, ground, problem };
+}
+
+/** Older saves do not say which game they belong to, so each may be one of its own. */
+const gameOf = ({ game, key, order }: SaveInfo): string => game ?? `before-${key}-${order}`;
+
+/** Only the Engine and the Core have an ID. */
+const NOTHING_BUILT = /"nextId":3,/;
+
+/** Without reading all of a save, which may be large. */
+function groundOf(text: string): Ground | undefined {
+  const seed = /"seed":(-?\d+)/.exec(text)?.[1];
+  return seed
+    ? { seed: Number(seed), map: text.includes('"map":"round"') ? 'round' : 'square' }
+    : undefined;
 }
 
 /** The part of a save that does not depend on the time of saving. */

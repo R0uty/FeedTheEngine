@@ -25,7 +25,8 @@ type ItemCounts = Partial<Record<ItemId, number>>;
 
 interface State {
   tick: number;
-  seed: number;              // the map is generated from this, see ARCHITECTURE.md
+  seed: number;              // the maps are generated from this, see ARCHITECTURE.md
+  map: 'square' | 'round';   // square only in games from before there were round planets
   nextId: number;            // shared, so no two buildings have the same ID on any planet
   planets: { home: PlanetState; frozen: PlanetState | null }; // null until the landing
   statistics: Record<'extracted' | 'crafted' | 'consumed' | 'delivered', ItemCounts>;

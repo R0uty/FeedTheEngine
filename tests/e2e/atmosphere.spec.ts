@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { changedBox, leaveWorld, openGame, photo } from './helpers';
+import { changedBox, continueGame, leaveWorld, openMenu, openGame, photo, reload } from './helpers';
 import { prepare, stage4 } from './savedGame';
 
 test('a pause freezes a burning factory', async ({ context }) => {
@@ -52,8 +52,10 @@ test('the factory can be heard, a pause and the volume silence it', async ({ con
       return connect.call(this, to);
     } as typeof AudioNode.prototype.connect;
   });
-  const problems = await openGame(page);
+  const problems = await openMenu(page);
   expect(await loudness(page)).toBe(0);
+
+  await continueGame(page);
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expectLoudness(page).toBeGreaterThan(0.01);
@@ -73,7 +75,7 @@ test('the volume survives a reload', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('slider', { name: 'Everything' }).fill('35');
   await page.getByRole('slider', { name: 'Wind' }).fill('0');
-  await page.reload();
+  await reload(page);
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('slider', { name: 'Everything' })).toHaveValue('35');
   await expect(page.getByRole('slider', { name: 'Wind' })).toHaveValue('0');

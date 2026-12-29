@@ -7,7 +7,8 @@ import {
   type DistantDeposit,
 } from '../data/resources';
 import type { Tile } from '../shared/building';
-import type { PlanetId } from '../shared/planet';
+import type { Character, MapKind, PlanetId } from '../shared/planet';
+import { characterOf, rulesOf, SQUARE, type Rules } from './character';
 import { hash, hashUnit, valueNoise } from './noise';
 
 /** Low ground, high ground, and what nothing can stand on: first at home, then on the frozen planet. */
@@ -17,6 +18,9 @@ export type Terrain = 'ash' | 'rock' | 'lava' | 'snow' | 'ice' | 'chasm';
 export interface WorldMap {
   readonly planet: PlanetId;
   readonly size: number;
+  /** Of a round map, in tiles from its middle. Beyond it there is nothing. */
+  readonly radius: number;
+  readonly character: Character;
   /** North-west tile of the Engine. At home it stands in the centre; elsewhere it is dead. */
   readonly engineSite: Tile;
   /** North-west tile of the Core. At home it is beside the Engine on the side of the first ore. */
@@ -27,7 +31,7 @@ export interface WorldMap {
   readonly startDeposits: Readonly<Partial<Record<BasicDeposit, Tile>>>;
   /** Middle of the deposits of each other resource, far from the centre. Empty if there are none. */
   readonly distantDeposits: Readonly<Record<DistantDeposit, readonly Tile[]>>;
-  /** `null` outside the map. */
+  /** `null` outside the map, also in the corners around a round one. */
   terrainAt(x: number, y: number): Terrain | null;
   depositAt(x: number, y: number): DepositResource | null;
 }
@@ -45,26 +49,25 @@ const BASICS: Readonly<Record<PlanetId, readonly BasicDeposit[]>> = {
 };
 const ROCK = 1;
 const LAVA = 2;
+/** Beyond the edge of a round planet. */
+const NOTHING = 3;
 
-/** No lava this close to the centre, where the player starts. */
-const SAFE_RADIUS = 40;
+/** Of a round planet. A strip of rock runs along its edge. */
+const RADIUS = 124;
+const RIM = 3;
+
 /** Scattered deposits stay out of this area; the four starting ones are placed by hand. */
 const START_RADIUS = 48;
-const START_DEPOSIT_RADIUS = 4;
-/** Where the starting deposits may lie, relative to the centre. The seed decides which goes where. */
-const START_SITES = [
-  [20, 3],
-  [-3, 20],
-  [-20, -3],
-  [3, -20],
-] as const;
+/** The starting deposits lie on the four sides of the centre. The seed decides which goes where. */
+const SIDES = 4;
+/** How far out a starting deposit lies, and how far to the side. Seen from the centre, looking out. */
+const SQUARE_START = { out: 20, aside: 3 };
 
 /** The Core's north-west corner from the centre, if the first ore is at the last start site. */
 const CORE_OFFSET = { x: -9, y: -12 };
 const CORE_SIZE = 4;
 
 const CELL = 32;
-const DEPOSIT_CHANCE = 0.6;
 
 /** Holds four Deep Extractors. */
 const DISTANT_RADIUS = 6;
@@ -78,6 +81,9 @@ const DISTANCES = {
 const DEAD_ENGINE_SIZE = 8;
 const DEAD_ENGINE_DISTANCE = { near: 44, far: 54 };
 const STILL_IRON_RADIUS = 14;
+/** Other deposits are taken away this far around it. */
+const STILL_IRON_CLEARING = STILL_IRON_RADIUS + 8;
+const MOST_START_RADIUS = 5;
 
 /** A different sub-seed for each use, so that the patterns are unrelated. */
 const Salt = {
@@ -94,22 +100,60 @@ const Salt = {
   soul_essence: 11,
   frozen: 12,
   dead_engine: 13,
+  out: 14,
+  aside: 15,
 };
 
-export function generateWorld(gameSeed: number, planet: PlanetId = 'home'): WorldMap {
+/** With this little lava left, nothing is ever cut off. */
+const MOST_ATTEMPTS = 12;
+
+export function generateWorld(
+  gameSeed: number,
+  planet: PlanetId = 'home',
+  map: MapKind = 'square',
+): WorldMap {
   const seed = planet === 'home' ? gameSeed : hash(gameSeed, Salt.frozen, 0);
+  const character: Character =
+    map === 'round' ? characterOf(gameSeed, planet) : { terrain: 'plains', ore: 'even' };
+  if (map === 'square') {
+    const world = tryWorld(seed, planet, character, SQUARE, null);
+    if (world) return world;
+  } else
+    for (let attempt = 0; attempt < MOST_ATTEMPTS; attempt++) {
+      const world = tryWorld(seed, planet, character, rulesOf(character, attempt), RADIUS);
+      if (world) return world;
+    }
+  throw new Error('The map has no place for what the Engine needs');
+}
+
+/** `null` if lava leaves no place for something that every game needs. */
+function tryWorld(
+  seed: number,
+  planet: PlanetId,
+  character: Character,
+  rules: Rules,
+  /** `null` for a square map. */
+  radius: number | null,
+): WorldMap | null {
   const basics = BASICS[planet];
   const salted = (salt: number) => hash(seed, salt, 0);
   const terrain = new Uint8Array(SIZE * SIZE);
+  /** Measured from the middle of the tile, in half tiles, so that all numbers are whole. */
+  const within = (x: number, y: number, reach: number) =>
+    (2 * x + 1 - SIZE) ** 2 + (2 * y + 1 - SIZE) ** 2 <= (2 * reach) ** 2;
   const deposits = new Uint8Array(SIZE * SIZE); // 0 = none, otherwise resource index + 1
 
   const lavaSeed = salted(Salt.lava);
   const rockSeed = salted(Salt.rock);
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
-      const safe = (x - CENTRE) ** 2 + (y - CENTRE) ** 2 <= SAFE_RADIUS ** 2;
-      if (!safe && valueNoise(lavaSeed, x, y, 20) > 0.74) terrain[y * SIZE + x] = LAVA;
-      else if (valueNoise(rockSeed, x, y, 9) > 0.62) terrain[y * SIZE + x] = ROCK;
+      const safe = (x - CENTRE) ** 2 + (y - CENTRE) ** 2 <= rules.safeRadius ** 2;
+      if (radius !== null && !within(x, y, radius - RIM))
+        terrain[y * SIZE + x] = within(x, y, radius) ? ROCK : NOTHING;
+      else if (!safe && valueNoise(lavaSeed, x, y, rules.lava.scale) > rules.lava.level)
+        terrain[y * SIZE + x] = LAVA;
+      else if (valueNoise(rockSeed, x, y, rules.rock.scale) > rules.rock.level)
+        terrain[y * SIZE + x] = ROCK;
     }
   }
 
@@ -125,38 +169,64 @@ export function generateWorld(gameSeed: number, planet: PlanetId = 'home'): Worl
     }
   };
 
-  const firstSite = hash(seed, Salt.start, 0) % START_SITES.length;
+  const firstSite = hash(seed, Salt.start, 0) % SIDES;
+  const kindAt = (side: number) => basics[(firstSite + side) % SIDES];
   const startDeposits: Partial<Record<BasicDeposit, Tile>> = {};
-  START_SITES.forEach(([dx, dy], i) => {
-    const resource = (firstSite + i) % START_SITES.length;
-    const name = basics[resource];
-    if (!name) return;
-    const site = { x: CENTRE + dx, y: CENTRE + dy };
-    addDeposit(site.x, site.y, START_DEPOSIT_RADIUS, DEPOSIT_RESOURCES.indexOf(name));
+  for (let side = 0; side < SIDES; side++) {
+    const name = kindAt(side);
+    if (!name) continue;
+    const { out, aside } =
+      radius === null ? SQUARE_START : startSite(seed, side, name === firstOre());
+    const site = turned({ x: aside, y: -out }, side + 1);
+    site.x += CENTRE;
+    site.y += CENTRE;
+    addDeposit(site.x, site.y, rules.startRadius, DEPOSIT_RESOURCES.indexOf(name));
     startDeposits[name] = site;
-  });
-
-  // The start sites are quarter turns of each other, so the Core's place turns along with the ore.
-  const ore = startDeposits[firstOre()];
-  const firstOreSite = START_SITES.findIndex(
-    ([dx, dy]) => ore?.x === CENTRE + dx && ore.y === CENTRE + dy,
-  );
-  let core = CORE_OFFSET;
-  for (let i = -1; i < firstOreSite % START_SITES.length; i++) {
-    if (firstOreSite === START_SITES.length - 1) break;
-    core = { x: -core.y - CORE_SIZE, y: core.x };
   }
 
+  // The Core's place turns along with the ore. It is given by its corner, which turns into another.
+  const oreSide = Array.from({ length: SIDES }, (_, side) => kindAt(side)).indexOf(firstOre());
+  let core = CORE_OFFSET;
+  for (let i = 0; i < (oreSide + 1) % SIDES; i++) core = { x: -core.y - CORE_SIZE, y: core.x };
+
+  // On a square map without a free place, the ore fills what is there.
+  const findDeadSite = () =>
+    deadEngineSite(
+      terrain,
+      salted(Salt.dead_engine),
+      radius === null ? null : Object.values(startDeposits),
+    );
+  // On round planets it comes first, so that no other deposit is cut in half.
+  const deadSite = planet === 'frozen' && radius !== null ? findDeadSite() : null;
+
   // At most one deposit per cell, kept clear of the cell's edges, so deposits never touch.
+  const { chance, margin, least, most } = rules.deposits;
+  let scattered = 0;
   for (let cellY = 0; cellY < SIZE / CELL; cellY++) {
     for (let cellX = 0; cellX < SIZE / CELL; cellX++) {
       const roll = (salt: number, range: number) => hash(salted(salt), cellX, cellY) % range;
-      if (hashUnit(salted(Salt.chance), cellX, cellY) >= DEPOSIT_CHANCE) continue;
-      const x = cellX * CELL + 8 + roll(Salt.x, CELL - 16);
-      const y = cellY * CELL + 8 + roll(Salt.y, CELL - 16);
+      if (hashUnit(salted(Salt.chance), cellX, cellY) >= chance) continue;
+      const x = cellX * CELL + margin + roll(Salt.x, CELL - 2 * margin);
+      const y = cellY * CELL + margin + roll(Salt.y, CELL - 2 * margin);
+      if (radius !== null && !within(x, y, radius - RIM - most - 1)) continue;
+      if (deadSite && squareDistance(deadSite, { x, y }) <= STILL_IRON_CLEARING + most) continue;
       if ((x - CENTRE) ** 2 + (y - CENTRE) ** 2 <= START_RADIUS ** 2) continue;
-      const kind = basics[roll(Salt.kind, basics.length)];
-      if (kind) addDeposit(x, y, 3 + roll(Salt.radius, 4), DEPOSIT_RESOURCES.indexOf(kind));
+      // On round planets the kinds take turns in a mixed order, so that none is ever missing.
+      const [round, turn] = [Math.floor(scattered / basics.length), scattered % basics.length];
+      const first = hash(salted(Salt.kind), round, 0);
+      const step = first % 2 === 0 ? turn : basics.length - turn;
+      const kind =
+        radius === null
+          ? basics[roll(Salt.kind, basics.length)]
+          : basics[((first >>> 1) + step) % basics.length];
+      scattered++;
+      if (kind)
+        addDeposit(
+          x,
+          y,
+          least + roll(Salt.radius, most - least + 1),
+          DEPOSIT_RESOURCES.indexOf(kind),
+        );
     }
   }
 
@@ -164,7 +234,7 @@ export function generateWorld(gameSeed: number, planet: PlanetId = 'home'): Worl
   // they were.
   const addDistant = (resource: keyof typeof DISTANCES) => {
     const sites = distantSites(terrain, deposits, salted(Salt[resource]), DISTANCES[resource]);
-    for (const { x, y } of sites)
+    for (const { x, y } of sites ?? [])
       addDeposit(x, y, DISTANT_RADIUS, DEPOSIT_RESOURCES.indexOf(resource));
     return sites;
   };
@@ -175,10 +245,13 @@ export function generateWorld(gameSeed: number, planet: PlanetId = 'home'): Worl
   };
   let engineSite = { x: CENTRE - 4, y: CENTRE - 4 };
   if (planet === 'home') {
-    distantDeposits.crystal = addDistant('crystal');
-    distantDeposits.soul_essence = addDistant('soul_essence');
+    const [crystal, souls] = [addDistant('crystal'), addDistant('soul_essence')];
+    if (!crystal || !souls) return null;
+    distantDeposits.crystal = crystal;
+    distantDeposits.soul_essence = souls;
   } else {
-    const middle = deadEngineSite(terrain, salted(Salt.dead_engine));
+    const middle = deadSite ?? findDeadSite();
+    if (!middle) return null;
     distantDeposits.still_iron = [middle];
     engineSite = { x: middle.x - DEAD_ENGINE_SIZE / 2, y: middle.y - DEAD_ENGINE_SIZE / 2 };
     clear(deposits, middle);
@@ -192,6 +265,8 @@ export function generateWorld(gameSeed: number, planet: PlanetId = 'home'): Worl
   return {
     planet,
     size: SIZE,
+    radius: radius ?? SIZE / 2,
+    character,
     engineSite,
     // On the frozen planet, the Core and the pad stand side by side in the centre.
     coreSite:
@@ -208,11 +283,39 @@ export function generateWorld(gameSeed: number, planet: PlanetId = 'home'): Worl
   };
 }
 
-/** Where the dead Engine lies: anywhere at that distance that can be reached over land. */
-function deadEngineSite(terrain: Uint8Array, seed: number): Tile {
+/** Where a starting deposit lies on a round planet. The first ore stays near, where it is in view. */
+function startSite(seed: number, side: number, first: boolean) {
+  const roll = (salt: number, least: number, most: number) =>
+    least + (hash(hash(seed, salt, 0), side, 0) % (most - least + 1));
+  return first
+    ? { out: roll(Salt.out, 17, 20), aside: roll(Salt.aside, 1, 6) }
+    : { out: roll(Salt.out, 18, 27), aside: roll(Salt.aside, -9, 9) };
+}
+
+const squareDistance = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+/** Quarter turns around the centre, clockwise as seen on the screen. */
+function turned({ x, y }: Tile, quarters: number): { x: number; y: number } {
+  let tile = { x, y };
+  for (let i = 0; i < quarters % SIDES; i++) tile = { x: -tile.y, y: tile.x };
+  return tile;
+}
+
+/**
+ * Where the dead Engine lies: anywhere at that distance that can be reached over land and takes
+ * nothing from the given deposits. Without any given, it takes a worse place rather than none.
+ */
+function deadEngineSite(
+  terrain: Uint8Array,
+  seed: number,
+  keepClearOf: readonly Tile[] | null,
+): Tile | null {
   const reachable = landFromCentre(terrain);
   const { near, far } = DEAD_ENGINE_DISTANCE;
+  const apart = STILL_IRON_CLEARING + MOST_START_RADIUS;
   const isFree = (centreX: number, centreY: number) => {
+    if (keepClearOf?.some((tile) => squareDistance(tile, { x: centreX, y: centreY }) <= apart))
+      return false;
     for (let y = centreY - STILL_IRON_RADIUS; y <= centreY + STILL_IRON_RADIUS; y++)
       for (let x = centreX - STILL_IRON_RADIUS; x <= centreX + STILL_IRON_RADIUS; x++)
         if (!reachable[y * SIZE + x]) return false;
@@ -224,17 +327,15 @@ function deadEngineSite(terrain: Uint8Array, seed: number): Tile {
       const distance2 = (x - CENTRE) ** 2 + (y - CENTRE) ** 2;
       if (distance2 >= near ** 2 && distance2 <= far ** 2) places.push({ x, y });
     }
-  // Most seeds have a place without any chasm. If not, the ore fills what is there.
   const free = places.filter(({ x, y }) => isFree(x, y));
-  const chosen = free.length > 0 ? free : places.filter(({ x, y }) => reachable[y * SIZE + x]);
-  const site = chosen[hash(seed, 0, 0) % chosen.length];
-  if (!site) throw new Error('The map has no place for the dead Engine');
-  return site;
+  const chosen =
+    free.length > 0 || keepClearOf ? free : places.filter(({ x, y }) => reachable[y * SIZE + x]);
+  return chosen[hash(seed, 0, 0) % chosen.length] ?? null;
 }
 
 /** Takes other deposits away that would touch the Still Iron. */
 function clear(deposits: Uint8Array, { x: centreX, y: centreY }: Tile): void {
-  const reach = STILL_IRON_RADIUS + 8;
+  const reach = STILL_IRON_CLEARING;
   for (let y = centreY - reach; y <= centreY + reach; y++)
     for (let x = centreX - reach; x <= centreX + reach; x++) deposits[y * SIZE + x] = 0;
 }
@@ -245,7 +346,7 @@ function distantSites(
   deposits: Uint8Array,
   seed: number,
   { near, far }: { near: number; far: number },
-): Tile[] {
+): Tile[] | null {
   const reachable = landFromCentre(terrain);
   const isFree = (centreX: number, centreY: number) => {
     // One tile more, so that it never touches another deposit.
@@ -270,7 +371,7 @@ function distantSites(
     const second = opposite[hash(seed, 1, 0) % opposite.length];
     if (second) return [first, second];
   }
-  throw new Error('The map has no place for a distant deposit');
+  return null;
 }
 
 /** More than 120 degrees apart, seen from the centre. In integers, so equal in every browser. */
@@ -285,7 +386,7 @@ function landFromCentre(terrain: Uint8Array): Uint8Array {
   const reached = new Uint8Array(SIZE * SIZE);
   const open = [CENTRE * SIZE + CENTRE];
   for (let tile = open.pop(); tile !== undefined; tile = open.pop()) {
-    if (reached[tile] || terrain[tile] === LAVA) continue;
+    if (reached[tile] || (terrain[tile] ?? 0) >= LAVA) continue;
     reached[tile] = 1;
     const x = tile % SIZE;
     if (x > 0) open.push(tile - 1);
