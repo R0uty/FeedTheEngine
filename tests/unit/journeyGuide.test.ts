@@ -203,35 +203,192 @@ describe('after stage 6', () => {
   });
 
   test('every hint can be followed, whatever the Gate and the Core hold', () => {
-    const steps = new Map<string, Simulation>();
-    for (const built of [null, {}, { steel: 200 }, GATE.cost])
-      for (const cargo of [{}, { iron_plate: 7 }, { cog: GATE.cargo }])
-        for (const stock of [{}, { iron_plate: 100, stone: 50 }, STARTER_KIT, PLENTY])
-          for (const countdown of [null, 600, 0]) {
-            const isBuilt = built === GATE.cost;
-            if ((countdown !== null || 'cog' in cargo || 'iron_plate' in cargo) && !isBuilt)
-              continue;
-            const start = built ? withGate().simulation : corrupted();
-            const simulation = editState(start, (state) => {
-              for (const b of state.planets.home.buildings) {
-                if (b.type === 'core') b.stock = { ...stock };
-                if (b.type !== 'gate') continue;
-                Object.assign(b, { built: { ...built }, cargo: { ...cargo } });
-                if (countdown !== null) b.kit = { ...STARTER_KIT };
-              }
-              if (state.journey) state.journey.countdown = countdown;
-            });
-            const { guide } = simulation;
-            expect(textOf(simulation)).toMatch(/^[A-Z][^_]*[.]$/);
-            if (countdown !== null) expect(guide.kind).toBe('leaving');
-            if (guide.kind === 'load' || guide.kind === 'overload')
-              expect(simulation.departure.problem).toBeNull();
-            if (guide.kind === 'gate') expect(built).toBeNull();
-            steps.set(guide.kind, simulation);
-          }
-    expect([...steps.keys()]).toEqual(
-      expect.arrayContaining(['gate', 'research', 'extract', 'leaving']),
+    const kinds = new Set<string>();
+    const check = (simulation: Simulation) => {
+      const { guide, departure, state } = simulation;
+      expect(textOf(simulation)).toMatch(/^[A-Z][^_]*[.]$/);
+      const { buildings } = state.planets.home;
+      const hasGate = buildings.some(({ type }) => type === 'gate');
+      expect(guide.kind === 'leaving').toBe(departure.countdown !== null);
+      if (guide.kind === 'load' || guide.kind === 'overload') expect(departure.problem).toBeNull();
+      if (guide.kind === 'gate') expect(hasGate).toBe(false);
+      if (guide.kind === 'build_up' || ('to' in guide && guide.to === 'gate'))
+        expect(hasGate).toBe(true);
+      if ('building' in guide && guide.building === 'gate') throw new Error('It has a hint');
+      kinds.add(guide.kind);
+    };
+    const stocks = [{}, { iron_plate: 100, stone: 50 }, STARTER_KIT, PLENTY];
+    const edited = (start: Simulation, stock: ItemCounts, edit: (state: EditableState) => void) =>
+      editState(start, (state) => {
+        for (const b of state.planets.home.buildings) if (b.type === 'core') b.stock = { ...stock };
+        edit(state);
+      });
+    const [empty, standing] = [corrupted(), withGate().simulation];
+    for (const isLearned of [true, false])
+      for (const stock of stocks) {
+        const learn = (state: EditableState) => {
+          if (isLearned) learned(state);
+        };
+        check(edited(empty, stock, learn));
+        for (const built of [{}, { steel: 200 }])
+          check(
+            edited(
+              editGate(standing, (gate) => (gate.built = { ...built })),
+              stock,
+              learn,
+            ),
+          );
+        for (const cargo of [{}, { iron_plate: 7 }, { cog: GATE.cargo }])
+          for (const countdown of [null, 600, 0])
+            check(
+              edited(builtUp(stock, cargo), stock, (state) => {
+                learn(state);
+                if (!isLearned) state.technologies = [];
+                if (countdown === null || !state.journey) return;
+                state.journey.countdown = countdown;
+                for (const b of state.planets.home.buildings)
+                  if (b.type === 'gate') b.kit = { ...STARTER_KIT };
+              }),
+            );
+      }
+    const next = landed();
+    for (const stage of [6, 7, 8, 9, 10, 11, 12])
+      for (const stock of stocks)
+        check(
+          edited(next, stock, (state) => {
+            for (const b of state.planets.home.buildings) if (b.type === 'engine') b.stage = stage;
+          }),
+        );
+    expect([...kinds]).toEqual(
+      expect.arrayContaining(['gate', 'research', 'extract', 'load', 'overload', 'leaving']),
     );
+  });
+
+  describe('a factory that no longer brings what the kit lacks', () => {
+    /** Iron plates go to the Core, which has too few of them. */
+    const kitLine = () => {
+      const simulation = builtUp({ ...PLENTY, iron_plate: 1000 });
+      const { world } = simulation;
+      const start = editState(simulation, (state) => {
+        state.planets.home.seen = ALL_SEEN;
+      });
+      const drills: Placement[] = [];
+      for (let y = 60; y < 196; y++)
+        for (let x = 60; x < 196; x++)
+          if (world.depositAt(x, y) === 'iron_ore') drills.push(machine('extractor', x, y, 0));
+      /** The Extractor, the Furnace beside it, and all the way to the Core. */
+      const core = coreOf(start);
+      for (const drill of drills) {
+        const [x, y] = [drill.x, drill.y];
+        const furnace = machine('furnace', x + 3, y, 0);
+        for (const isBent of [false, true]) {
+          const belts = line(
+            [x + 5, y],
+            [core.x + 1, core.y > y ? core.y - 1 : core.y + 4],
+            isBent,
+          );
+          const all = [drill, { type: 'conveyor', x: x + 2, y, rotation: 0 } as const, furnace];
+          const last = belts.at(-1);
+          if (last) belts[belts.length - 1] = { ...last, rotation: core.y > y ? 1 : 3 };
+          if (!start.checkPlacements([...all, ...belts]).ok) continue;
+          build(start, ...all, ...belts);
+          return { simulation: start, link: { x: x + 2, y } };
+        }
+      }
+      throw new Error('No line fits');
+    };
+    const short = (simulation: Simulation) =>
+      editState(simulation, (state) => {
+        for (const b of state.planets.home.buildings)
+          if (b.type === 'core') b.stock.iron_plate = 40;
+      });
+
+    test('is told that power is short', () => {
+      const { simulation } = kitLine();
+      ticks(simulation, 4000);
+      const dark = editState(short(simulation), (state) => {
+        // An Assembler at work, and a Generator without coal.
+        const place = (x: number) => ({ id: state.nextId++, x, y: 40, rotation: 0 }) as const;
+        state.planets.home.buildings.push(
+          { ...place(40), type: 'generator', fuel: {}, energy: 0 },
+          { ...place(42), type: 'power_pole' },
+          {
+            ...{ ...place(44), type: 'assembler', recipeId: 'assemble_cog', enabled: true },
+            ...{ crafting: true, progress: 1, input: {}, output: {} },
+          },
+        );
+      });
+      ticks(dark, 1300);
+      expect(dark.guide).toMatchObject({ kind: 'extract', item: 'coal' });
+    });
+
+    test('is told what is missing, not that more is on its way', () => {
+      const { simulation, link } = kitLine();
+      ticks(simulation, 4000);
+      const works = short(simulation);
+      expect(works.guide).toMatchObject({ kind: 'collect', item: 'iron_plate' });
+      ticks(works, 1300);
+      // One Extractor would take a quarter of an hour.
+      expect(works.guide).toMatchObject({ kind: 'more', to: 'departure' });
+      expect(textOf(works)).toContain('is what holds the departure up.');
+      run(works, { type: 'remove_building', id: at(works, link.x, link.y).id });
+      ticks(works, 4000);
+      expect(works.guide).toEqual({ kind: 'lead', item: 'iron_ore', to: 'furnace' });
+    });
+  });
+});
+
+describe('power that is short for want of coal', () => {
+  test('asks for the conveyor to the Generator that has none', () => {
+    const start = foundry(() => undefined);
+    const free = { rotation: 0 } as const;
+    const opened = editState(start, (state) => {
+      for (const b of state.planets.home.buildings)
+        if (b.type === 'engine') Object.assign(b, { stage: 2, delivered: { relay: 150, cog: 1 } });
+    });
+    const places = [
+      [60, 100],
+      [66, 100],
+      [72, 100],
+      [78, 100],
+      [84, 100],
+      [90, 100],
+      [96, 100],
+    ] as const;
+    // Seven Assemblers need 1,050 kW, and one Generator gives 900.
+    for (const [x, y] of places) {
+      build(opened, machine('assembler', x, y, 0));
+      const { id } = at(opened, x, y);
+      run(opened, { type: 'set_recipe', id, recipeId: 'assemble_cog' });
+      build(opened, { type: 'power_pole', x: x + 3, y: y + 3, ...free });
+    }
+    build(opened, { type: 'generator', x: 60, y: 104, ...free });
+    build(opened, { type: 'generator', x: 66, y: 104, ...free });
+    build(opened, { type: 'conveyor', x: 59, y: 104, ...free });
+    const coal = (state: EditableState, hasBoth: boolean) => {
+      state.statistics.crafted = { iron_plate: 9, cog: 9 };
+      state.statistics.extracted = { iron_ore: 9, coal: 9 };
+      const idle = { enabled: true, crafting: false, progress: 0, input: {}, output: {} } as const;
+      state.planets.home.buildings.push({
+        ...{ id: state.nextId++, type: 'extractor', x: 40, y: 40, ...free },
+        ...{ ...idle, recipeId: 'extract_coal' },
+      });
+      let generators = 0;
+      for (const b of state.planets.home.buildings) {
+        if (b.type === 'assembler') Object.assign(b, { crafting: true, progress: 1 });
+        if (b.type === 'generator' && (generators++ === 0 || hasBoth)) b.energy = 1e9;
+        if (b.type === 'conveyor' && b.x === 59) b.items = [{ item: 'coal', pos: 0, from: 0 }];
+      }
+    };
+    const dark = editState(opened, (state) => {
+      coal(state, false);
+    });
+    expect(dark.power.normal?.shortage).toBe(true);
+    expect(dark.guide).toEqual({ kind: 'lead', item: 'coal', to: 'generator' });
+    const lit = editState(opened, (state) => {
+      coal(state, true);
+    });
+    expect(lit.power.normal?.shortage).toBe(false);
   });
 });
 
@@ -340,7 +497,7 @@ describe('a field that is worked', () => {
     const empty = holding(0);
     expect(empty.guide).toEqual({ kind: 'field_empty', item: 'iron_ore' });
     expect(textOf(empty)).toBe(
-      'A field of Iron Ore is exhausted. It still gives 10% of the speed. Only a field that is not exhausted gives more.',
+      'A field of Iron Ore is exhausted. It still gives 10% of the speed. More machines, or another field, make up for it.',
     );
   });
 

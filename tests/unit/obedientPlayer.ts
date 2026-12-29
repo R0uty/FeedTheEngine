@@ -610,8 +610,12 @@ function obeyUntil(
 type Game = ConstructorParameters<typeof Simulation>[0];
 
 /** With as much cargo as the Gate holds. */
-export const obeyUntilStage = (game: Game, stage: number): Player =>
-  obeyUntil(new ObedientPlayer(game), (simulation) => engineOf(simulation).stage >= stage, 5);
+export const obeyUntilStage = (game: Game, stage: number, leavesEarly = false): Player =>
+  obeyUntil(
+    new ObedientPlayer(game, leavesEarly),
+    (simulation) => engineOf(simulation).stage >= stage,
+    5,
+  );
 
 /** Without waiting for cargo. */
 export const obeyUntilPlace = (game: Game, place: number): Player =>

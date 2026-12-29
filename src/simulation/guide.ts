@@ -207,14 +207,9 @@ export function nextStep(view: GuideView): GuideStep {
     if (have < LOW && made(state, item) > 0 && !chain.arrives(item, isCore))
       return { kind: 'supply', item, have, needed: LOW, building: 'conveyor' };
   }
-  const short = POWER_KINDS.find((kind) => view.power[kind]?.shortage);
-  if (short) {
-    const building = generatorFor(short);
-    const unlit = chain.unlit(short);
-    if (!unlit) return chain.pay(building, 1) ?? { kind: 'more_power', building };
-    if (!isWaiting(unlit)) return named(unlit);
-    waiting ??= unlit;
-  }
+  const power = chain.power();
+  if (power && (!view.fields || !isWaiting(power))) return named(power);
+  waiting ??= power;
   for (const item of wanted) {
     const last = view.lastMinute(item);
     // Barges bring what they carry all at once, so what is made says more.
@@ -225,7 +220,7 @@ export function nextStep(view: GuideView): GuideStep {
     else if (step) return named(step);
   }
   const field = chain.field();
-  if (field?.isBetterElsewhere) return field.step;
+  if (field?.isBetterElsewhere) return research ?? field.step;
   const [part] = wanted;
   if (!stage && gate && part)
     waiting ??= {
@@ -523,17 +518,27 @@ class Chain implements AtHome {
    * What generators without fuel need, where that can be what power lacks: ore that runs out makes
    * coal scarce, and then another generator is of no use. `null` if they all burn.
    */
-  unlit(kind: PowerKind): GuideStep | null {
+  #unlit(kind: PowerKind): GuideStep | null {
     const type = generatorFor(kind);
     const [fuel] = generatorOf(type).fuels;
-    const isUnlit = this.#view.state.planets.home.buildings.some(
+    const unlit = this.#view.state.planets.home.buildings.find(
       (building) =>
         building.type === type && building.energy === 0 && itemEntries(building.fuel).length === 0,
     );
-    if (!this.#view.fields || !fuel || !isUnlit) return null;
+    if (!this.#view.fields || !fuel || !unlit) return null;
     return (
-      this.make(fuel) ?? this.slowest(fuel, type) ?? this.lead(fuel, type, (b) => b.type === type)
+      this.make(fuel) ??
+      this.slowest(fuel, type) ??
+      this.lead(fuel, type, ({ id }) => id === unlit.id)
     );
+  }
+
+  /** What to do if power is short. */
+  power(): GuideStep | null {
+    const short = POWER_KINDS.find((kind) => this.#view.power[kind]?.shortage);
+    if (!short) return null;
+    const building = generatorFor(short);
+    return this.#unlit(short) ?? this.pay(building, 1) ?? { kind: 'more_power', building };
   }
 
   /** What to say of the fields that are worked, the emptiest first. */
@@ -604,8 +609,15 @@ class Chain implements AtHome {
     if (step.building !== 'departure') return step;
     const { item, have, needed } = step;
     const last = this.#view.lastMinute(item);
-    const isSlow = last && last.stored > 0 && needed - have > last.stored * PATIENCE;
-    const cause = isSlow ? this.slowest(item, 'core') : null;
+    if (!last) return step;
+    const stored = Math.max(0, last.stored);
+    // Without a line to the Core, that is what to say.
+    const isLate = needed - have > stored * PATIENCE && (step.kind === 'collect' || stored > 0);
+    const cause = isLate
+      ? ((stored === 0 ? this.stalled(item, 'core') : null) ??
+        this.power() ??
+        this.slowest(item, 'core'))
+      : null;
     if (!cause || isWaiting(cause)) return step;
     return cause.kind === 'more' ? { ...cause, to: 'departure' } : cause;
   }

@@ -142,7 +142,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - The status `exhausted` comes after everything that stops a machine and before `low_power`.
 - `Search` leaves out empty fields, unless there is no other place left for the machine.
 - The guide counts what was made on this planet only, since `journey.before`. Where ore runs out, it takes a line that stands for slow rather than missing, asks for coal rather than another Generator when one has no fuel, and has something make stone and iron plates before the last of them is spent. Linked games get the advice they always got.
-- `field_low` (below a fifth) and `field_empty` are said of an item only while no machine works a field of it with more than a fifth left. If no such field is left on the planet, they come after everything else.
+- `field_low` (below a fifth) and `field_empty` are said of an item only while no machine works a field of it with more than a fifth left. They come after everything that holds the factory up and after Insight; if no such field is left on the planet, after everything else.
 - A save that took from a field that does not exist, or more than one holds, is damaged.
 
 ## The Demon Gate

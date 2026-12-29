@@ -137,7 +137,7 @@ function textOf(step: GuideStep, progress: Progress): string {
     case 'field_low':
       return `A field of ${ITEMS[step.item].name} runs low: ${fieldText(step)} left. Exhausted, it gives ${FIELD.emptyPercent}% of the speed. Machines on a fuller field keep up the pace.`;
     case 'field_empty':
-      return `A field of ${ITEMS[step.item].name} is exhausted. It still gives ${FIELD.emptyPercent}% of the speed. Only a field that is not exhausted gives more.`;
+      return `A field of ${ITEMS[step.item].name} is exhausted. It still gives ${FIELD.emptyPercent}% of the speed. More machines, or another field, make up for it.`;
     case 'gate': {
       const { size } = BUILDINGS.gate;
       return `Place the Demon Gate where all ${size} x ${size} tiles are corrupted, near the Engine. Demolish what stands in its way.`;

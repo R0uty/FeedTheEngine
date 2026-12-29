@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
-import { FIELD } from '../../src/data/journey';
+import { FIELD, STARTER_KIT } from '../../src/data/journey';
 import { STARTING_STOCK } from '../../src/data/buildings';
+import { itemEntries } from '../../src/shared/items';
 import { Simulation } from '../../src/simulation/simulation';
 import { FieldMap } from '../../src/world/fields';
 import { coreOf, editState } from './factory';
@@ -20,8 +21,11 @@ test('also with every field empty from the start', () => {
   });
   expect(coreOf(empty).stock).toEqual(STARTING_STOCK);
   const { player, minutes } = obeyUntilPlace(empty.state, 1);
-  expect(player.simulation.state.journey?.left?.cargo).toBeDefined();
+  const { stock } = coreOf(player.simulation);
+  for (const [item, count] of itemEntries(STARTER_KIT))
+    expect(stock[item]).toBeGreaterThanOrEqual(count);
   // Hours of waiting, but not days.
   expect(minutes).toBeLessThan(480);
-  console.info(`Cinder is left after ${Math.round(minutes)} minutes`);
+  const cargo = JSON.stringify(player.simulation.state.journey?.left?.cargo);
+  console.info(`Cinder is left after ${Math.round(minutes)} minutes, with ${cargo}`);
 }, 120_000);
