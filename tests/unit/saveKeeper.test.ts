@@ -14,6 +14,7 @@ class MemoryStore implements SaveStore {
   failing = false;
   list = () => this.#answer(() => [...this.records.values()].map((record) => ({ ...record })));
   put = (record: SaveRecord) => this.#answer(() => void this.records.set(record.key, record));
+  remove = (key: string) => this.#answer(() => void this.records.delete(key));
   move = (from: string, record: SaveRecord, instead?: SaveRecord) =>
     this.#answer(() => {
       this.records.delete(from);
@@ -232,6 +233,78 @@ describe('saving', () => {
     await keeper.autosave();
     expect(read().notice).toBeNull();
     expect(read().saves.map(({ tick }) => tick)).toEqual([10, 0]);
+  });
+});
+
+describe('deleting', () => {
+  test('removes that save and no other, and frees its place', async () => {
+    const store = new MemoryStore();
+    const { keeper, simulation, read } = await start(store);
+    await playOn(keeper, simulation, 3);
+    await keeper.save('slot-1');
+    await keeper.remove('slot-1');
+    await keeper.remove('auto-2');
+    expect([...store.records.keys()].sort()).toEqual(['auto-1', 'auto-3']);
+    expect(read().saves.map(({ key }) => key)).toEqual(['auto-3', 'auto-1']);
+    await playOn(keeper, simulation, 1);
+    expect(store.newest.key).toBe('auto-2');
+  });
+
+  test('works in the menu, where no game runs, and continues with the next newest', async () => {
+    const store = new MemoryStore();
+    const first = await start(store);
+    await playOn(first.keeper, first.simulation, 2);
+    const { keeper, read } = keeperOf(store);
+    await keeper.list();
+    await keeper.remove('auto-2');
+    expect(read().saves).toMatchObject([{ key: 'auto-1', tick: 10 }]);
+    expect((await start(store)).simulation.state.tick).toBe(10);
+  });
+
+  test('the game that is played is saved again, even if nothing has changed since', async () => {
+    const store = new MemoryStore();
+    const { keeper, simulation } = await start(store);
+    await playOn(keeper, simulation, 1);
+    await keeper.remove('auto-1');
+    expect(store.records.size).toBe(0);
+    await keeper.autosave();
+    expect(store.newest.tick).toBe(simulation.state.tick);
+  });
+
+  test('a later save never gets the number of a deleted one', async () => {
+    const store = new MemoryStore();
+    const { keeper, simulation } = await start(store);
+    await playOn(keeper, simulation, 2);
+    const { order, key } = store.newest;
+    await keeper.remove(key);
+    await playOn(keeper, simulation, 1);
+    expect(store.newest.order).toBeGreaterThan(order);
+  });
+
+  test('a save that cannot be opened can be deleted too', async () => {
+    const store = new MemoryStore();
+    const first = await start(store);
+    await playOn(first.keeper, first.simulation, 2);
+    store.damage('auto-2');
+    const { keeper, read } = await start(store);
+    const broken = read().saves.find(({ problem }) => problem);
+    await keeper.remove(broken?.key ?? '');
+    expect(read().saves.map(({ key }) => key)).toEqual(['auto-1']);
+    expect([...store.records.keys()]).toEqual(['auto-1']);
+  });
+
+  test('a failure is told, and the save stays', async () => {
+    const store = new MemoryStore();
+    const { keeper, read } = await start(store);
+    await keeper.save('slot-1');
+    store.failing = true;
+    await keeper.remove('slot-1');
+    expect(read().notice).toEqual({ kind: 'delete_failed' });
+    expect(read().saves).toHaveLength(1);
+    store.failing = false;
+    await keeper.remove('slot-1');
+    expect(read().notice).toBeNull();
+    expect(read().saves).toEqual([]);
   });
 });
 

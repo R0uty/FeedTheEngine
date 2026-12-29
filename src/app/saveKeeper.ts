@@ -66,6 +66,8 @@ export class SaveKeeper implements SaveControls {
   #newestBefore = 0;
   /** The highest order given to a save, stored or not. The next start may recover one that failed. */
   #highestTried = 0;
+  /** The highest order of a save that was deleted here. */
+  #highestRemoved = 0;
   /** Slots with another planet that could not be moved out of them. Nothing may be saved there. */
   readonly #blocked = new Set<string>();
   #isKeeping = false;
@@ -169,7 +171,8 @@ export class SaveKeeper implements SaveControls {
   }
 
   get #nextOrder(): number {
-    return this.#newest + 1;
+    // Not that of a deleted save: what is newer is told by it.
+    return Math.max(this.#newest, this.#newestBefore, this.#highestTried, this.#highestRemoved) + 1;
   }
 
   /**
@@ -368,6 +371,26 @@ export class SaveKeeper implements SaveControls {
       this.#publish();
       return false;
     }
+  }
+
+  async remove(key: string): Promise<void> {
+    const save = this.#find(key);
+    if (!this.#store || this.#left || !save) return;
+    try {
+      await this.#store.remove(key);
+      this.#highestRemoved = Math.max(this.#highestRemoved, save.order);
+      this.#saves = this.#saves.filter((other) => other.key !== key);
+      // It may have been the only save of the game that is played.
+      this.#savedState = '';
+      this.#blocked.delete(key);
+      const { kind } = this.#notice ?? {};
+      if (kind === 'delete_failed' || (kind === 'cannot_keep' && this.#blocked.size === 0))
+        this.#notice = null;
+    } catch (error) {
+      console.warn('Could not delete a save', error);
+      this.#notice = { kind: 'delete_failed' };
+    }
+    this.#publish();
   }
 
   async toMenu(): Promise<void> {

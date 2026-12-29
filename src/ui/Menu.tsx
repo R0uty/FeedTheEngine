@@ -23,7 +23,7 @@ export function Menu({
   pictureOf,
 }: {
   controls: MenuControls;
-  saves: Pick<SaveControls, 'dismissNotice'>;
+  saves: Pick<SaveControls, 'dismissNotice' | 'remove'>;
   settings: SettingsControls;
   volume: VolumeControls;
   pictureOf: PictureOf;
@@ -135,6 +135,7 @@ export function Menu({
               <SaveList
                 saves={saves}
                 action={(save) => <Button onClick={() => void load(save)}>Load</Button>}
+                remove={(save) => saveControls.remove(save.key)}
               />
             )}
             {page === 'settings' && (

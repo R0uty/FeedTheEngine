@@ -59,6 +59,7 @@ export type SaveNotice =
   /** The chosen save could not be opened. The current game goes on. */
   | { kind: 'unreadable'; problem: SaveProblem }
   | { kind: 'save_failed' }
+  | { kind: 'delete_failed' }
   /** Another planet could not be moved out of the way of the autosaves, which now go around it. */
   | { kind: 'cannot_keep' }
   /** The next planet could neither be saved nor handed to the page that starts again. */
@@ -79,6 +80,8 @@ export interface SaveControls {
   save(slot: ManualSlot): Promise<void>;
   /** Autosaves the current game first. */
   load(key: string): Promise<void>;
+  /** For good. The game that is played goes on, and is autosaved again. */
+  remove(key: string): Promise<void>;
   /** Autosaves the current game first. */
   toMenu(): Promise<void>;
   dismissNotice(): void;

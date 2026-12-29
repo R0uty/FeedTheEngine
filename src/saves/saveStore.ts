@@ -9,6 +9,7 @@ export interface SaveRecord extends SaveInfo {
 export interface SaveStore {
   list(): Promise<SaveRecord[]>;
   put(record: SaveRecord): Promise<void>;
+  remove(key: string): Promise<void>;
   /**
    * Stores the record under its own key and removes the old one, or does neither. `instead` is
    * stored in the same step.
@@ -69,6 +70,10 @@ export async function openSaveStore(): Promise<SaveStore> {
       change.commit();
       await Promise.all([stored, change.done]);
       forgetAside();
+    },
+    async remove(key) {
+      const change = write();
+      await Promise.all([change.store.delete(key), change.done]);
     },
     async move(from, record, instead) {
       const change = write();

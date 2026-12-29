@@ -48,6 +48,8 @@ export function describeNotice(notice: SaveNotice): string {
       return `This save is ${PROBLEMS[notice.problem]} and cannot be opened. It was kept.`;
     case 'save_failed':
       return 'The game could not be saved. The storage of the browser may be full.';
+    case 'delete_failed':
+      return 'The save could not be deleted. It is still there.';
     case 'cannot_keep':
       return 'The last save of the planet you left has no place of its own yet, as the storage of the browser may be full. It is not overwritten.';
     case 'cannot_carry_on':
@@ -92,6 +94,7 @@ export function SavesPanel({ controls }: { controls: SaveControls }) {
             act={() => controls.load(save.key)}
           />
         )}
+        remove={enabled ? (save) => controls.remove(save.key) : undefined}
         overwrite={(slot, save) =>
           save ? (
             <Confirm
@@ -116,14 +119,28 @@ const isIn = (slots: readonly string[], { key }: SaveInfo) => slots.includes(key
 /** All saves by kind, with what can be done with each. */
 export function SaveList({
   saves,
-  action,
+  action: open,
+  remove,
   overwrite,
 }: {
   saves: readonly SaveInfo[];
   action: (save: SaveInfo) => React.ReactNode;
+  /** Not given where nothing can be stored. */
+  remove?: ((save: SaveInfo) => Promise<void>) | undefined;
   overwrite?: (slot: ManualSlot, save: SaveInfo | undefined) => React.ReactNode;
 }) {
   const usable = saves.filter(({ problem }) => !problem);
+  const action = (save: SaveInfo) => (
+    <>
+      {open(save)}
+      <Confirm
+        label="Delete"
+        question="Delete for good?"
+        disabled={!remove}
+        act={() => remove?.(save)}
+      />
+    </>
+  );
   const left = usable.filter((save) => isIn(LEFT_SLOTS, save));
   const departures = usable.filter(isDeparture);
   const arrivals = usable.filter(isArrival);

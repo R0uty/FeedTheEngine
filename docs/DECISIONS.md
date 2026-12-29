@@ -294,6 +294,7 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
 | 183 | At the end of the countdown every command is refused, also research | There are two ways to the next planet, the tick and the new page. They must give the same state |
 | 184 | No value was changed after the scripted player needed 55 to 68 minutes for Cinder, at the lower edge of the 60 to 100 that were aimed at | The script knows the map and makes no mistakes. The range was a first guess, and the owner's own game should decide |
 | 185 | Whoever loads a save of another planet keeps the last save of the one that is left: of every planet reached since, and of an earlier one that was played again. The game stays the same one. There is no limit on their number | Three autosaves of one planet would otherwise erase the other. A place among the five for other games would cost one of those. As with 167, each takes a whole departure |
+| 186 | Every save can be deleted, also autosaves and those that cannot be opened. The button asks once, and there is no undo | The owner wanted it. Some lists of saves have no limit, so only the player can shorten them |
 
 ## Open questions for the owner
 

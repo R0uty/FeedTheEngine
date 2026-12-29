@@ -118,6 +118,33 @@ test('save, start a new game, and load again', async ({ context }) => {
   expect(problems).toEqual([]);
 });
 
+test('a save is deleted after a question, in a game and in the menu', async ({ context }) => {
+  const quiet = await prepare(context, [stage4(100, 'slot-1'), stage4(101, 'slot-2')]);
+  const page = await context.newPage();
+  const problems = await openMenu(page);
+  const slot = (number: number) => page.getByRole('listitem').filter({ hasText: `Slot ${number}` });
+  const keys = async () => (await database(quiet)).map(({ key }) => key);
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  // Nobody has read the question by the second click of a double click.
+  await slot(1).getByRole('button', { name: 'Delete' }).dblclick();
+  await expect(slot(1)).toContainText('The Deep');
+  await page.mouse.move(0, 0);
+  await slot(1).getByRole('button', { name: 'Delete' }).click();
+  await slot(1).getByRole('button', { name: 'Delete for good?' }).click();
+  await expect(slot(1)).toContainText('Empty');
+  expect(await keys()).not.toContain('slot-1');
+  expect(await keys()).toContain('slot-2');
+
+  await page.getByRole('button', { name: 'Back' }).click();
+  await startPlanet(page);
+  await page.getByRole('button', { name: 'Saves' }).click();
+  await slot(2).getByRole('button', { name: 'Delete' }).click();
+  await slot(2).getByRole('button', { name: 'Delete for good?' }).click();
+  await expect(slot(2)).toContainText('Empty');
+  expect(await keys()).not.toContain('slot-2');
+  expect(problems).toEqual([]);
+});
+
 test('a second tab says that it does not save', async ({ context }) => {
   const first = await context.newPage();
   await openGame(first);
