@@ -2,6 +2,7 @@ import { ENGINE_STAGES } from '../../src/data/engine.ts';
 import type { DepositResource } from '../../src/data/resources.ts';
 import { POWER_KINDS, type PowerKind } from '../../src/shared/building.ts';
 import type { ItemId } from '../../src/shared/items.ts';
+import { hasPaintedBelts, paintedBelt, paintedJunction, paintedSplitter } from './paintedBelts.ts';
 import { paintedSprites } from './paintedSprites.ts';
 import {
   ball,
@@ -1856,6 +1857,9 @@ export function allSprites(): Sprite[] {
     ...steps(frames).map((i) => of(`${name}-${i}`, tiles * T, above, build(i / frames, true))),
   ];
   const painted = paintedSprites();
+  const belts = hasPaintedBelts();
+  const made = (sprite: Sprite, draw: () => Picture): Sprite =>
+    belts ? { ...sprite, draw } : sprite;
   const drawn = [
     ...moving('extractor', 2, 40, 12, extractor),
     ...moving('furnace', 2, 40, 6, furnace),
@@ -1886,12 +1890,16 @@ export function allSprites(): Sprite[] {
     ...BELT_SHAPES.flatMap((shape) =>
       steps(4).flatMap((rotation) =>
         steps(BELT_FRAMES).map((frame) =>
-          of(`belt-${shape}-${rotation}-${frame}`, T, 0, belt(shape, rotation, frame)),
+          made(of(`belt-${shape}-${rotation}-${frame}`, T, 0, belt(shape, rotation, frame)), () =>
+            paintedBelt(shape, rotation, frame, BELT_FRAMES),
+          ),
         ),
       ),
     ),
-    ...steps(4).map((rotation) => of(`splitter-${rotation}`, T, 14, splitter(rotation))),
-    of('junction', T, 14, junction()),
+    ...steps(4).map((rotation) =>
+      made(of(`splitter-${rotation}`, T, 14, splitter(rotation)), () => paintedSplitter(rotation)),
+    ),
+    made(of('junction', T, 14, junction()), paintedJunction),
     of('no-power', 48, 4, { parts: NO_POWER }),
     of('starving', 48, 4, { parts: STARVING }),
     of('cold', 48, 4, { parts: FROZEN }),

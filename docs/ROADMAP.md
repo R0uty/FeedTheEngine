@@ -181,7 +181,7 @@ One new planet with a complete loop, instead of several with less.
 
 - Pictures made by ChatGPT Astra for the start menu and the panels of the interface
 - A green look for about half of all new games, chosen by the planet number (owner)
-- Painted buildings from the pack "Infernal Foundry", with frames made from one to three pictures each
+- Painted buildings from the pack "Infernal Foundry", with frames made from one to three pictures each, and conveyors laid from parts of them
 
 **Status: built 2026-12-29.**
 
@@ -195,6 +195,7 @@ One new planet with a complete loop, instead of several with less.
 - The ground and ore of every number are what they were. On a green planet water takes the place of lava, by the same rules, and nothing calls it lava or glows.
 - Games saved before keep the look they had, also if a new game with their number would be green.
 - Painted buildings stand exactly on their tiles. A stopped machine looks stopped, every level of a Storage and every stage of the Engine can be told apart, and smoke, light and wires start where the picture has them.
+- Conveyors join without a gap in every shape and direction, and show which way they lead, also where nothing lies on them.
 - `npm run art` draws all sheets again without the pack.
 - Water, shore, moss and rock can be told apart at every zoom and with calmer effects, and from ground that was never in sight.
 

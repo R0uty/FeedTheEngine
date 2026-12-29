@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { TILE_SIZE } from '../../src/shared/grid';
@@ -112,4 +112,61 @@ test('every level of a Storage and every stage of the Engine has a look of its o
       difference(`engine-${stage - 1}-awake`, `engine-${stage}-awake`),
       `${stage}`,
     ).toBeGreaterThan(0.002);
+});
+
+describe('conveyors', () => {
+  const SHAPES = [1, 2, 3, 4, 5, 6, 7];
+  const T = TILE_SIZE;
+  /** Colours along one edge of a conveyor: 0 east, 1 south, 2 west, 3 north. */
+  const edge = (name: string, side: number) => {
+    const pixels = pixelsOf(name);
+    return Array.from({ length: T }, (_, i) => {
+      const [x, y] = [
+        [T - 1, i],
+        [i, T - 1],
+        [0, i],
+        [i, 0],
+      ][side] as [number, number];
+      return pixels.subarray((y * T + x) * 4, (y * T + x) * 4 + 4);
+    });
+  };
+  /** The part of an edge that is covered. */
+  const covered = (name: string, side: number) =>
+    edge(name, side).map((pixel) => (pixel[3] ?? 0) > 128);
+
+  test('are open to the front and to every side that feeds them, as wide as each other', () => {
+    const open = covered('belt-1-0-0', 0);
+    expect(open.filter(Boolean).length).toBeGreaterThan(T * 0.8);
+    for (const shape of SHAPES)
+      for (let rotation = 0; rotation < 4; rotation++) {
+        // The front, the rear, the left and the right.
+        const sides = [
+          [0, true],
+          [2, (shape & 1) > 0],
+          [3, (shape & 2) > 0],
+          [1, (shape & 4) > 0],
+        ] as const;
+        for (const [side, feeds] of sides) {
+          const name = `belt-${shape}-${rotation}-0`;
+          const there = covered(name, (side + rotation) % 4);
+          if (feeds) expect(there, `${name}, side ${side}`).toEqual(open);
+          else expect(there.filter(Boolean).length, `${name}, side ${side}`).toBe(0);
+        }
+      }
+  });
+
+  test('move all the time, also from the last picture to the first', () => {
+    for (const shape of SHAPES) {
+      const steps = Array.from({ length: 16 }, (_, i) =>
+        difference(`belt-${shape}-0-${i}`, `belt-${shape}-0-${(i + 1) % 16}`),
+      );
+      expect(Math.min(...steps), `${shape}`).toBeGreaterThan(0.02);
+      expect(steps.at(-1), `${shape}`).toBeLessThan(Math.max(...steps.slice(0, -1)) * 1.2);
+    }
+  });
+
+  test('splitters show where they lead', () => {
+    for (let i = 1; i < 4; i++)
+      expect(difference('splitter-0', `splitter-${i}`), `${i}`).toBeGreaterThan(0.02);
+  });
 });

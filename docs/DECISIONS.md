@@ -237,6 +237,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 148 | Frames are made from the painted stills in code, under the names used before | The pack has no movement, and a machine has to show whether it works. The rules for which picture is shown did not change |
 | 149 | Small copies of the painted buildings are in the repository, 8 MB. This changes 140 for them | Otherwise nobody without the pack could draw the sheets again |
 | 150 | The Infernal Generator has no smoke any more | The painted one has no chimney. Its red core shows that it works |
+| 151 | Conveyors are laid in code from parts of the paintings: tread, rail and grain (owner). This adds to 147 | They match the painted machines, join on every side, and need no new pictures |
 
 ## Open questions for the owner
 

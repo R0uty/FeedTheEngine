@@ -47,11 +47,11 @@ Animation follows simulation state, so a stopped machine looks stopped.
 
 ## Production
 
-- **Buildings are painted, everything else is drawn from solid shapes in code** by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes both to the sheets in `public/assets`; never edit those by hand.
+- **Buildings and conveyors are painted, everything else is drawn from solid shapes in code** by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes both to the sheets in `public/assets`; never edit those by hand.
 - **Painted buildings** lie in `tools/art/painted`, one to three pictures each. `tools/art/paintedSprites.ts` makes the frames from them: fires flicker between the dark and the lit picture, wheels, cogs and drills turn, crates fill a Storage, and the Engine lights up part by part over its fifteen stages.
-- **Conveyors, splitters and junctions stay drawn.** Painted ones have to come with bends and merges in four directions, join without a gap, and show their arrows at 64 pixels.
+- **Conveyors are laid from painted parts** by `tools/art/paintedBelts.ts`: the tread of the painted junction and the riveted frame of the painted Storage, along every way that items take. Every second chevron is brighter, so that the direction shows from afar. Splitters and junctions are solid shapes with painted grain and pale arrows. Whole paintings of them would have to come with bends and merges in four directions, join without a gap, and show their arrows at 64 pixels.
 - A new picture of a building may move its chimney or fire. Smoke, light, sparks and wires start at the places in `src/game/effects.ts`, so measure them again.
-- `tools/art/sprites.ts` holds items, effects, conveyors and the shapes that buildings fall back to without a painting, `tools/art/ground.ts` the ground. `src/game/look.ts` and `src/game/ground.ts` choose which picture is shown.
+- `tools/art/sprites.ts` holds items, effects and the shapes that buildings and conveyors fall back to without a painting, `tools/art/ground.ts` the ground. `src/game/look.ts` and `src/game/ground.ts` choose which picture is shown.
 - The brightest thing on screen is the Engine, once it burns. Lava, ore and items stay below it.
 - Corruption lies on the ground as dark skin with thin red cracks. Terrain stays visible through it, and deposits lie on top.
 - **A planet can be green** in place of ash and lava: moss, mossy rock and still, dark teal water with a pale line along the shore. Nothing on it glows but what the player burns. Its air is pale green, and pollen drifts in place of ash. `src/game/scenery.ts` names the looks, and every table of colours has an entry for each.

@@ -39,9 +39,8 @@ const painting = (
 });
 
 /**
- * Conveyors, splitters and junctions are not among them. A pack has one straight conveyor, where the
- * game needs bends and merges in four directions, and painted splitters and junctions do not join the
- * drawn conveyors and cannot be read at the size of a tile.
+ * Conveyors, splitters and junctions are not among them, because the pack has no bends and merges, and
+ * its splitter cannot be read at the size of a tile. tools/art/paintedBelts.ts makes them from parts.
  */
 export const PAINTINGS = {
   extractor: painting(2 * T, 2, [57, 29, 921, 942], 'production', { base: 'extractor' }),
@@ -78,6 +77,8 @@ export const PAINTINGS = {
     base: 'infernal_pole_lit',
   }),
   storage: painting(2 * T, 2, [53, 24, 919, 955], 'logistics', { base: 'storage' }),
+  // The way that runs from west to east on the junction of the pack, for the conveyors.
+  tread: painting(T, 2, [100, 460, 160, 124], 'logistics', { base: 'junction' }),
   barge_pad: painting(4 * T, 1, [39, 17, 946, 972], 'logistics', { base: 'barge_pad_lit' }),
   barge: painting(4 * T, 1, [-88, -127, 1200, 1275], 'central', { base: 'barge_lit' }),
   core: painting(4 * T, 1, [52, 13, 918, 964], 'central', { base: 'core' }),
@@ -103,12 +104,12 @@ export const sourceFile = (name: string, state: string) => `${SOURCES}/${name}-$
 export const heightOf = ({ width, bounds }: Painting) =>
   Math.round((width * bounds[3]) / bounds[2]);
 
-type Colour = readonly [red: number, green: number, blue: number, alpha: number];
+export type Colour = readonly [red: number, green: number, blue: number, alpha: number];
 /** The colour of a picture at a place in units. */
-type Look = (x: number, y: number) => Colour;
+export type Look = (x: number, y: number) => Colour;
 
 const loaded = new Map<string, Picture>();
-function look(name: Name, state: string): Look {
+export function look(name: Name, state: string): Look {
   const { bounds }: Painting = PAINTINGS[name];
   const file = sourceFile(name, state);
   const picture = loaded.get(file) ?? fromCache(readFileSync(file));
