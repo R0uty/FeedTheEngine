@@ -1,4 +1,5 @@
 import { BUILDINGS, feedOf, generatorOf, POLE_RANGE, poleKind, WARD } from '../data/buildings';
+import { ENGINE_STAGES } from '../data/engine';
 import { FIELD, GATE, STARTER_KIT } from '../data/journey';
 import { powerNeed } from '../data/power';
 import {
@@ -556,6 +557,11 @@ class Chain implements AtHome {
   field(): Extract<GuideStep, { kind: 'field_low' | 'field_empty' | 'explore' }> | null {
     const { core, fields } = this.#view;
     if (!fields) return null;
+    // Nothing but the Core takes such an item, and that has enough. Others are used on their way.
+    const isPlenty = (item: ItemId) =>
+      (core.stock[item] ?? 0) > PLENTY &&
+      !Object.values(RECIPES).some(({ inputs }) => inputs[item]) &&
+      !ENGINE_STAGES.some(({ demand }) => demand[item]);
     const worked = this.#machines
       .filter((machine) => machine.enabled && isDrill(machine))
       .flatMap(({ x, y, type }) => {
@@ -566,7 +572,9 @@ class Chain implements AtHome {
     const [worst] = worked
       .filter(({ item, left, holds }) => {
         const isLow = left * FIFTH < holds;
-        return isLow && !worked.some((other) => other.item === item && isGood(other));
+        return (
+          isLow && !isPlenty(item) && !worked.some((other) => other.item === item && isGood(other))
+        );
       })
       .sort((a, b) => a.left / a.holds - b.left / b.holds);
     if (!worst) return null;

@@ -628,6 +628,29 @@ describe('a field that is worked', () => {
     expect(simulation.guide.kind).not.toBe('field_empty');
   });
 
+  test('is not worth a word while the Core holds plenty of what only it takes', () => {
+    const withStone = (count: number) => {
+      const start = foundry((state) => {
+        underWay(state);
+        state.planets.home.taken = all
+          .filter(({ item }) => item === 'stone')
+          .map(({ key, tiles }) => [key, tiles * FIELD.perTile - 100]);
+        for (const b of state.planets.home.buildings) if (b.type === 'core') b.stock.stone = count;
+      });
+      const found = start.planet('home')?.search('stone', 'extractor');
+      if (found?.kind !== 'here') throw new Error('No stone');
+      const near = Array.from({ length: 49 }, (_, i) =>
+        machine('extractor', found.at.x - 3 + (i % 7), found.at.y - 3 + Math.floor(i / 7)),
+      );
+      const place = near.find((placement) => start.checkPlacements([placement]).ok);
+      if (!place) throw new Error('No room');
+      build(start, place);
+      return start.guide;
+    };
+    expect(withStone(300)).toMatchObject({ kind: 'field_low', item: 'stone' });
+    expect(withStone(2993)).toEqual({ kind: 'feeding' });
+  });
+
   test('is not one that no machine works', () => {
     const simulation = foundry((state) => {
       const copper = all.find(({ item }) => item === 'copper_ore');
