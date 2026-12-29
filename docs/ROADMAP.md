@@ -226,7 +226,7 @@ Slice 1 of three. The approved design is in [superpowers/specs/2026-12-29-planet
 - Ore runs out, and the Engine corrupts its planet
 - The Demon Gate, its cargo, the overload, the countdown and the end of a planet
 
-**Status: built 2026-12-29, exit criterion open.** A scripted game with the mouse and the test player that follows the hints have played it, not yet a person.
+**Status: built 2026-12-29, exit criterion open.** A scripted game with the mouse and the test player that follows the hints have played it to the end of stage 7. Outside the tests kept here, the test player also got to the end of stage 12 on three planets. No person has played it yet.
 
 **Acceptance criteria**
 - A scripted game with the mouse plays from a new Cinder until its fields run out, through the Gate, to the end of stage 7 on the second planet.

@@ -251,8 +251,8 @@ Feeding **is** the research system. There is no separate science item or lab.
 | Long Vigil | 2 | Refined Essence gives Infernal Generators 50% more energy |
 | Containment Order | 2 | Corruption around Demon Engines spreads 12 tiles instead of 16. Where it reaches further, it recedes |
 | Rationing | 2 | Demon Engines work 50% longer for each Refined Essence |
-| Deeper Holds | 2 | Barges carry 300 items each way instead of 200, and pads hold as much |
-| Banked Embers | 2 | Heaters burn 50% longer for each coal |
+| Deeper Holds | 2 | In linked games only. Barges carry 300 items each way instead of 200, and pads hold as much |
+| Banked Embers | 2 | In linked games only. Heaters burn 50% longer for each coal |
 
 A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instead of 60 and 54 instead of 80.
 

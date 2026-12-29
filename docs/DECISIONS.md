@@ -286,9 +286,9 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
 | 175 | It is built in slices. New games end with stage 12 on the second planet until Rime is the third | Each slice is played before the next is designed in detail |
 | 176 | Ore runs out in a journey. This replaces 15 there | It drives the player outwards, and in the end off the planet |
 | 177 | An empty field still gives a tenth, rounded up. In a journey, this and the starter kit take the place of the invariant behind 10 and 103, that Core stock plus buildings never falls | Leaving writes off a whole factory, so that sum has to fall. What has to hold is that there is no dead end: slow is always possible, stuck never |
-| 178 | The Engine corrupts its planet, and the Gate stands only on corrupted ground | Corruption was only a nuisance. Now the player also wants it, once |
+| 178 | The Engine corrupts its planet, and the Gate stands only on corrupted ground | On the first planet, corruption only slows machines. This way the player also needs it, once, on every planet but the last |
 | 179 | The Gate is paid by conveyor, not from the Core | It is the last thing asked of the factory on a planet, like a stage of the Engine |
-| 180 | The next planet takes the place of the last one in the state. This keeps the two fixed places of 109, but no longer its reason, and a planet is no longer there for the whole game, as 19 and 109 assumed | There is still one Engine that is fed, so the renderer, the tools and the guide did not have to learn about a journey |
+| 180 | The next planet takes the place of the last one in the state. The two fixed places of 109 stay in the code, but its reason is gone: the owner has now asked for more planets. So 19 no longer speaks against them. The rest of it stands | There is still one Engine that is fed, so the renderer, the tools and the guide did not have to learn about a journey |
 | 181 | Saves from before keep their old rules, all 15 stages and Rime | Nobody loses a game. The price is two sets of rules in the code and in the tests, until the owner ends the old one |
 | 182 | Barge Pad, Heater, Deeper Holds and Banked Embers are not offered in a journey | They would do nothing there, see rule 9. The technologies cost 4 Insight and the missing stages give 4, so everything can still be bought |
 | 183 | At the end of the countdown every command is refused, also research | There are two ways to the next planet, the tick and the new page. They must give the same state |
@@ -298,7 +298,7 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.
 2. **Licence.** The GitHub repository is public. Without a licence file, others may read the code but have no permission to reuse it. Decide whether that is intended, and whether it should be public if the game will be sold.
-3. **The first departure, to be judged by playing.** Measured with the scripted player, on one map each and with one way to play. Stages 8 to 12 of a journey have not been played by it.
+3. **The first departure, to be judged by playing.** Measured with the scripted player, on one map each and with one way to play. It has not played stages 8 to 12 of a journey.
    - **Is cargo worth it?** Loading 1,000 items took about 10 minutes and saved 1 to 2 on stage 7. It may pay later. Half of it was crystal, which pays for no building, because the Gate takes whatever arrives.
    - **Is it fair that the Core's stock beyond the starter kit is lost?** When the Gate was built up, the Core held 1,936 iron plates, 3,084 copper plates, 763 cogs, 622 relays and 299 steel. The Core has no output, so none of it can become cargo.
    - **Is the Gate too expensive?** Building it up took 11.5 minutes, longer than stage 5 (7.5) or stage 6 (6.3).
