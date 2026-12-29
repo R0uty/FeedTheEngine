@@ -2,7 +2,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
 import { Sound } from '../game/sound';
-import { survey } from '../game/survey';
 import { Tools } from '../game/tools';
 import { openSaveStore, type SaveStore } from '../saves/saveStore';
 import type { Choice } from '../shared/menu';
@@ -12,6 +11,7 @@ import type { Settings, SettingsControls } from '../shared/settings';
 import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { Simulation } from '../simulation/simulation';
+import { characterOf, lookOf } from '../world/character';
 import { Hud } from '../ui/Hud';
 import { Menu } from '../ui/Menu';
 import { useHudStore } from '../ui/hudStore';
@@ -117,8 +117,7 @@ async function askInMenu(): Promise<Choice> {
             start: resolve,
             check: (key) => keeper.check(key),
             randomPlanet,
-            survey: (ground, canvas) =>
-              survey(ground, canvas, () => useSettingsStore.getState().calmEffects),
+            describe: (seed) => ({ ...characterOf(seed, 'home'), look: lookOf(seed) }),
           }}
           saves={keeper}
           volume={volume}

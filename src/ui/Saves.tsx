@@ -68,7 +68,7 @@ export function SavesPanel({ controls }: { controls: SaveControls }) {
   return (
     <section
       aria-label="Saves"
-      className="absolute top-7 right-0 z-10 max-h-[80vh] w-108 overflow-y-auto whitespace-normal border border-bronze/50 bg-iron p-2"
+      className="absolute top-7 right-0 z-10 max-h-[80vh] w-112 overflow-y-auto whitespace-normal panel p-1"
       data-hud
     >
       <SaveList

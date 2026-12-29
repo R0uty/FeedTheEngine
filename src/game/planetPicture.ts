@@ -1,13 +1,28 @@
 import type { Terrain, WorldMap } from '../world/generateWorld';
+import { RANK } from './ground';
+import { GLOWS, type Scenery } from './scenery';
 
-/** The colours of a planet from far away. Ore is left out: finding it is part of the game. */
-const COLOURS: Readonly<Record<Terrain, readonly [number, number, number]>> = {
-  ash: [58, 53, 56],
-  rock: [102, 92, 92],
-  lava: [255, 112, 32],
-  snow: [112, 121, 136],
-  ice: [74, 94, 124],
-  chasm: [14, 18, 34],
+type Colour = readonly [number, number, number];
+/**
+ * The colours of a planet from far away: low ground, high ground, and what nothing stands on. Ore is
+ * left out: finding it is part of the game.
+ */
+const COLOURS: Readonly<Record<Scenery, readonly [Colour, Colour, Colour]>> = {
+  cinder: [
+    [58, 53, 56],
+    [102, 92, 92],
+    [255, 112, 32],
+  ],
+  green: [
+    [52, 66, 36],
+    [98, 101, 84],
+    [18, 52, 56],
+  ],
+  rime: [
+    [112, 121, 136],
+    [74, 94, 124],
+    [14, 18, 34],
+  ],
 };
 /** For the light on slopes, from 0 to 255. */
 const HEIGHTS: Readonly<Record<Terrain, number>> = {
@@ -31,6 +46,7 @@ export interface PlanetPicture {
 /** One pixel for each tile. */
 export function paintPlanet(
   { size, terrainAt }: Pick<WorldMap, 'size' | 'terrainAt'>,
+  scenery: Scenery,
   isSeen: (x: number, y: number) => boolean = () => true,
 ): PlanetPicture {
   const colours = new Uint8Array(size * size * 4);
@@ -41,19 +57,11 @@ export function paintPlanet(
       if (!terrain) continue;
       const i = y * size + x;
       const light = isSeen(x, y) ? 1 : UNSEEN;
-      COLOURS[terrain].forEach((value, channel) => (colours[i * 4 + channel] = value * light));
-      colours[i * 4 + 3] = terrain === 'lava' ? 255 * light : 0;
+      COLOURS[scenery][RANK[terrain]].forEach(
+        (value, channel) => (colours[i * 4 + channel] = value * light),
+      );
+      colours[i * 4 + 3] = terrain === 'lava' && GLOWS[scenery] ? 255 * light : 0;
       heights[i] = HEIGHTS[terrain];
     }
   return { size, colours, heights };
-}
-
-/** For square maps, which are no globes. */
-export function drawFlat({ size, colours }: PlanetPicture, canvas: HTMLCanvasElement): void {
-  canvas.width = canvas.height = size;
-  const context = canvas.getContext('2d');
-  if (!context) return;
-  const picture = context.createImageData(size, size);
-  picture.data.set(colours.map((value, i) => (i % 4 === 3 ? 255 : value)));
-  context.putImageData(picture, 0, 0);
 }

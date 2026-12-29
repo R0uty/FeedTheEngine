@@ -7,7 +7,7 @@ import {
   POLE_TYPES,
 } from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
-import { MAP_KINDS } from '../shared/planet';
+import { LOOKS, MAP_KINDS } from '../shared/planet';
 import type { SaveProblem } from '../shared/savesModel';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { SimulationState } from '../simulation/simulation';
@@ -15,7 +15,7 @@ import { MAP_SIZE } from '../world/generateWorld';
 import { firstSight, SEEN_ROW } from '../world/sight';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 7;
+const SAVE_VERSION = 8;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
@@ -72,6 +72,11 @@ const MIGRATIONS: Migrations = {
       ...save,
       state: { ...state, planets: { home: seen(home), frozen: frozen && seen(frozen) } },
     };
+  },
+  // Then planets could be green. Those of earlier games stay as they were.
+  7: (save) => {
+    const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
+    return { ...save, state: { ...state, look: 'cinder' } };
   },
 };
 
@@ -164,6 +169,7 @@ const stateSchema: z.ZodType<SimulationState> = z
     tick: whole,
     seed: z.number().int(),
     map: z.enum(MAP_KINDS),
+    look: z.enum(LOOKS),
     nextId: whole,
     planets: z.strictObject({ home: planet, frozen: planet.nullable() }),
     technologies: z.array(z.enum(TECHNOLOGY_IDS)),

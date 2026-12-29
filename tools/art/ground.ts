@@ -6,6 +6,7 @@ import {
   GROUND_COLUMNS,
   GROUND_GAP,
   GROUND_PATTERN,
+  PAINTED_PATTERN,
 } from '../../src/game/ground.ts';
 import { noise, render, type Part, type Picture, type Vec } from './solid.ts';
 import { DEPOSITS } from './sprites.ts';
@@ -219,6 +220,57 @@ export function bordersSheet(): Picture {
     paint(sheet, ...spot(1 + BLOBS.length * 5 + i), (x, y) => {
       const near = Math.max(1 - inward(mask, x, y) / 30, 0);
       return [14, 20, 28, near * near * 120];
+    });
+  });
+  return sheet;
+}
+
+/** Low ground, high ground and what nothing stands on, from painted pictures of the whole pattern. */
+export function paintedGroundSheet(pictures: readonly Picture[]): Picture {
+  const count = PAINTED_PATTERN ** 2;
+  const sheet = picture(GROUND_COLUMNS, (pictures.length * count) / GROUND_COLUMNS);
+  pictures.forEach(({ width, pixels }, kind) => {
+    for (let i = 0; i < count; i++) {
+      const index = kind * count + i;
+      const [px, py] = [(i % PAINTED_PATTERN) * T, Math.floor(i / PAINTED_PATTERN) * T];
+      paint(sheet, index % GROUND_COLUMNS, Math.floor(index / GROUND_COLUMNS), (x, y) => {
+        const at = ((py + y) * width + px + x) * 4;
+        return [...pixels.subarray(at, at + 4)];
+      });
+    }
+  });
+  return sheet;
+}
+
+/** Borders of the green planet: rubble at the foot of rock, the shore, and damp soil beside water. */
+export function greenBordersSheet(): Picture {
+  const sheet = picture(GROUND_COLUMNS, 9);
+  // Repeats every tile, so that neighbouring borders meet.
+  const ragged = (x: number, y: number, seed: number) =>
+    noise(x / 8, y / 8, seed, 8) * 0.65 + noise(x / 4, y / 4, seed + 3, 16) * 0.35;
+  const spot = (index: number) =>
+    [index % GROUND_COLUMNS, Math.floor(index / GROUND_COLUMNS)] as const;
+  BLOBS.forEach((mask, i) => {
+    paint(sheet, ...spot(1 + i), (x, y) => {
+      const d = inward(mask, x, y) - ragged(x, y, 70) * 17;
+      if (d >= 0) return [0, 0, 0, Math.max(100 - d * 11, 0)];
+      const stone = 0.55 + noise(x / 4, y / 4, 75, 16) * 0.75;
+      return [58 * stone, 60 * stone, 48 * stone, Math.min(150 - d * 14, 255)];
+    });
+    // A muddy bank, a pale line where the water meets it, then shallows.
+    paint(sheet, ...spot(1 + BLOBS.length + i), (x, y) => {
+      const d = inward(mask, x, y) - ragged(x, y, 80) * 15;
+      if (d < 0) {
+        const mud = 0.6 + ragged(x, y, 90) * 0.7;
+        return [58 * mud, 52 * mud, 36 * mud, 255];
+      }
+      const line = Math.max(1 - Math.abs(d - 2.5) / 2.5, 0) * 0.8;
+      const shallow = Math.max(1 - d / 20, 0) * 0.75;
+      return [...mix([44, 84, 78], [122, 148, 134], line), 255 * Math.max(shallow, line)];
+    });
+    paint(sheet, ...spot(1 + BLOBS.length * 2 + i), (x, y) => {
+      const near = Math.max(1 - inward(mask, x, y) / 34, 0);
+      return [16, 17, 10, near * near * 120];
     });
   });
   return sheet;

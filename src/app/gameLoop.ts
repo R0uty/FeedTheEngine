@@ -78,6 +78,7 @@ export class GameLoop implements ClockControls {
       speed: this.#clock.speed,
       engine: this.#simulation.engineProgress,
       planet,
+      look: this.#simulation.state.look,
       landed: this.#simulation.planet('frozen') !== undefined,
       stock,
       rates: this.#simulation.rates,

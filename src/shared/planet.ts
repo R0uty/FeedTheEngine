@@ -19,6 +19,13 @@ export const PLANET_NUMBERS = { least: 1, most: 999_999 } as const;
 export const TERRAIN_KINDS = ['plains', 'seas', 'highlands', 'pools'] as const;
 export type TerrainKind = (typeof TERRAIN_KINDS)[number];
 
+/**
+ * What the ground of the first planet looks like: ash and lava, or moss and water. It changes nothing
+ * else. Games keep the look they began with, so more can be added here.
+ */
+export const LOOKS = ['cinder', 'green'] as const;
+export type Look = (typeof LOOKS)[number];
+
 /** Of middling size; few but large; many but small. */
 export const ORE_KINDS = ['even', 'large', 'scattered'] as const;
 export type OreKind = (typeof ORE_KINDS)[number];

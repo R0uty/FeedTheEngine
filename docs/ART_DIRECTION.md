@@ -47,15 +47,18 @@ Animation follows simulation state, so a stopped machine looks stopped.
 
 ## Production
 
-- **Sprites are described as solid shapes in code** and drawn by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes the sheets to `public/assets`; never edit those by hand. There is no step yet that adds pictures painted by hand.
+- **Sprites are described as solid shapes in code** and drawn by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes the sheets to `public/assets`; never edit those by hand.
 - `tools/art/sprites.ts` holds buildings, items and effects, `tools/art/ground.ts` the ground. `src/game/look.ts` and `src/game/ground.ts` choose which picture is shown.
 - The brightest thing on screen is the Engine, once it burns. Lava, ore and items stay below it.
 - Corruption lies on the ground as dark skin with thin red cracks. Terrain stays visible through it, and deposits lie on top.
+- **A planet can be green** in place of ash and lava: moss, mossy rock and still, dark teal water with a pale line along the shore. Nothing on it glows but what the player burns. Its air is pale green, and pollen drifts in place of ash. `src/game/scenery.ts` names the looks, and every table of colours has an entry for each.
 - Rime is lighter than Cinder and has no warm colour of its own, so everything warm there was brought by the player. The dead Engine has the build of the living one, without any light. Awakened Iron is the same grey with fire in a seam.
-- A round planet ends in a smooth edge: the ground falls into shade, then a thin line of air, orange on Cinder and blue on Rime, then black space with few stars. No tile that can be built on is cut.
+- A round planet ends in a smooth edge: the ground falls into shade, then a thin line of air, orange on Cinder, pale green on a green planet and blue on Rime, then black space with few stars. No tile that can be built on is cut.
 - From afar the planet is a ball, lit from the north-west like everything else, with a night side on which only lava glows. The Engine is the brightest point on it. What nobody has seen is darker.
 - Ground that was never in sight is nearly black. The dusk lies on the last tiles in sight, so that no hidden ore can lie in it unnoticed.
-- Ground repeats every four tiles, so nothing in ash or rock may catch the eye.
+- Ground repeats every four tiles, painted ground every eight, so nothing in it may catch the eye.
 - **Sounds are computed in code** by `src/game/synth.ts`: low, heavy and metallic, with a heartbeat for the Engine that is faster and fuller at every stage.
-- AI-generated concept images are reference, not finished sprites.
+- **Painted pictures** come in packs from the owner, made with ChatGPT Astra. `npm run art:painted <folder>` turns them into the files of the game; `tools/art/painted.ts` lists them. The style is smooth, dark and lit by fire, never pixel art. Look at each one at the size it has in the game, and for rule 11 in `AGENTS.md`, before it goes in. Other generated images are reference, not finished sprites.
+- **The menu** shows the painted Engine on the right, and the text stands on the dark left of the picture. Another picture has to leave the same room.
+- **Panels** are iron plates in a bronze frame (`panel` in the same file). The bars at the top and bottom stay plain: they are too thin for the corners.
 - Record the source and licence of every asset in `public/assets/CREDITS.md`.

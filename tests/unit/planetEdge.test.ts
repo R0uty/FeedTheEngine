@@ -9,7 +9,7 @@ const MIDDLE = 128 * TILE_SIZE;
 
 describe('the edge of a round planet', () => {
   test('cuts through no tile that can be built on, and rock lies under all of it', () => {
-    const { ground } = groundLayers(round);
+    const { ground } = groundLayers(round, 'cinder');
     const edge = edgeRadius(round) ?? 0;
     for (let y = 0; y < 256; y++)
       for (let x = 0; x < 256; x++) {
@@ -22,7 +22,7 @@ describe('the edge of a round planet', () => {
   });
 
   test('has nothing far beyond it but stars', () => {
-    const { ground, borders, deposits } = groundLayers(round);
+    const { ground, borders, deposits } = groundLayers(round, 'cinder');
     expect([ground[0]?.[0], borders[0]?.[0], deposits[0]?.[0]]).toEqual([-1, -1, -1]);
     const sky = stars(round);
     expect(sky.length).toBeGreaterThan(200);
@@ -34,6 +34,6 @@ describe('the edge of a round planet', () => {
     const square = generateWorld(1);
     expect(edgeRadius(square)).toBeNull();
     expect(stars(square)).toEqual([]);
-    expect(groundLayers(square).ground.flat()).not.toContain(-1);
+    expect(groundLayers(square, 'cinder').ground.flat()).not.toContain(-1);
   });
 });

@@ -27,6 +27,7 @@ interface State {
   tick: number;
   seed: number;              // the maps are generated from this, see ARCHITECTURE.md
   map: 'square' | 'round';   // square only in games from before there were round planets
+  look: 'cinder' | 'green'; // what the home planet looks like. Nothing in the simulation depends on it
   nextId: number;            // shared, so no two buildings have the same ID on any planet
   planets: { home: PlanetState; frozen: PlanetState | null }; // null until the landing
   statistics: Record<'extracted' | 'crafted' | 'consumed' | 'delivered', ItemCounts>;

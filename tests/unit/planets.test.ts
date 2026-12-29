@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { WorldCamera } from '../../src/game/camera';
 import { startView } from '../../src/game/startView';
 import { TILE_SIZE } from '../../src/shared/grid';
+import { Simulation } from '../../src/simulation/simulation';
+import { lookOf } from '../../src/world/character';
 import { ORE_KINDS, TERRAIN_KINDS } from '../../src/shared/planet';
 import { generateWorld, type WorldMap } from '../../src/world/generateWorld';
 import { planBeltLine } from '../../src/world/beltLine';
@@ -189,4 +191,14 @@ test('planets come in every kind of ground and ore, and these look different', (
   const mean = (list: number[] = []) => list.reduce((a, b) => a + b, 0) / list.length;
   expect(mean(lava.seas)).toBeGreaterThan(2 * mean(lava.plains));
   expect(mean(lava.highlands)).toBeLessThan(0.06);
+});
+
+test('about half of all numbers are green, and nothing else about the planet depends on it', () => {
+  const numbers = Array.from({ length: 4000 }, (_, i) => i + 1);
+  const green = numbers.filter((seed) => lookOf(seed) === 'green').length;
+  expect(green).toBeGreaterThan(1850);
+  expect(green).toBeLessThan(2150);
+  for (const seed of [2, 4, 7]) expect(lookOf(seed)).toBe(seed === 4 ? 'cinder' : 'green');
+  // Games on the old square map, as tests and benchmarks play them, are never green.
+  expect(new Simulation(7).state.look).toBe('cinder');
 });

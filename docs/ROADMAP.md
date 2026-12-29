@@ -163,7 +163,7 @@ One new planet with a complete loop, instead of several with less.
 
 ## Globe and fog of war (after Milestone 9, asked for by the owner)
 
-- The menu shows the planet as a turning globe, made from its real map. Zooming out past the last step in a game shows it too
+- Zooming out past the last step in a game shows the planet as a turning globe, made from its real map. The menu showed it too until it got a painted picture
 - What lies far from the centre is hidden until something is built near it
 
 **Status: built 2026-12-29.** Played to the last stage by the test players only. Whether exploring is fun, and the distances, have to be judged by a person.
@@ -176,6 +176,24 @@ One new planet with a complete loop, instead of several with less.
 - The guide leads to the last stage on planets of every kind, and says where to explore when something was not found yet.
 - Older saves open, with the surroundings of all their buildings in sight.
 - The benchmark still meets its targets. Without a graphics card, the fog costs at most 2 ms per frame.
+
+## Painted pictures (after Milestone 9, asked for by the owner)
+
+- Pictures made by ChatGPT Astra for the start menu and the panels of the interface
+- A green look for about half of all new games, chosen by the planet number (owner)
+
+**Status: built 2026-12-29.**
+
+**Acceptance criteria**
+- The menu shows the painted Engine at every size of the window, without the globe (owner). What a planet is like stays there in words. The globe in the game stays.
+- All text in the menu and in the panels stays easy to read, also at the largest interface size, in a small window and with calmer effects. Nothing lies on the corners of a frame.
+- One command turns a delivered pack into the files of the game. Another picture needs one more line.
+- No picture weighs more than 400 KB, and no file holds data about who made it where.
+- Frames take no longer than before, with and without a graphics card.
+- The same number gives a new game the same look every time, about half of them green. The menu says so in words. Rime looks as before.
+- The ground and ore of every number are what they were. On a green planet water takes the place of lava, by the same rules, and nothing calls it lava or glows.
+- Games saved before keep the look they had, also if a new game with their number would be green.
+- Water, shore, moss and rock can be told apart at every zoom and with calmer effects, and from ground that was never in sight.
 
 ## Expansions
 

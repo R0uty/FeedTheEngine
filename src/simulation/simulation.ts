@@ -9,6 +9,7 @@ import type { GuideStep } from '../shared/guide';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
 import type { Ground as PlanetGround, PlanetId } from '../shared/planet';
 import { isTechnologyId } from '../shared/technology';
+import { lookOf } from '../world/character';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
 import type { PlacementCheck } from '../world/placement';
 import { firstSight } from '../world/sight';
@@ -472,6 +473,7 @@ function newState({ seed, map }: PlanetGround, world: WorldMap): State {
     tick: 0,
     seed,
     map,
+    look: map === 'round' ? lookOf(seed) : 'cinder',
     nextId: 3,
     planets: { home: { buildings, corruption: [], seen: firstSight(buildings) }, frozen: null },
     technologies: [],

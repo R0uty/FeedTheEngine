@@ -2,6 +2,7 @@ import { DEPOSIT_RESOURCES } from '../data/resources';
 import type { WorldMap } from '../world/generateWorld';
 import type { Tile } from '../shared/building';
 import { hash } from '../world/noise';
+import type { Scenery } from './scenery';
 
 // Which picture of the ground goes where. tools/art/ground.ts draws the pictures in this order.
 
@@ -11,8 +12,10 @@ export const GROUND_COLUMNS = 16;
  * picture would show as thin lines between tiles.
  */
 export const GROUND_GAP = 32;
-/** The ground repeats after this many tiles in each direction. */
+/** Ground drawn by code, and corruption, repeat after this many tiles in each direction. */
 export const GROUND_PATTERN = 4;
+/** Painted ground has large stones, which would show if they came back as soon. */
+export const PAINTED_PATTERN = 8;
 export const DEPOSIT_VARIANTS = 4;
 
 const NEIGHBOURS = [
@@ -46,12 +49,42 @@ export const BLOBS: readonly number[] = [
   .sort((a, b) => a - b);
 
 /** Low ground, high ground, and what nothing stands on. */
-const RANK = { ash: 0, rock: 1, lava: 2, snow: 0, ice: 1, chasm: 2 } as const;
+export const RANK = { ash: 0, rock: 1, lava: 2, snow: 0, ice: 1, chasm: 2 } as const;
 const DEADLY = 2;
 const UNDER_EDGE = 2;
-/** The pictures of the frozen planet come after those of the first. */
-const FROZEN_KINDS = 3;
-const FROZEN_BORDERS = 3 * BLOBS.length;
+
+interface Sheets {
+  /** Files in public/assets. */
+  readonly ground: string;
+  readonly borders: string;
+  readonly pattern: number;
+  /** The first picture of each sheet that is of this scenery. A sheet of borders starts empty. */
+  readonly firstGround: number;
+  readonly firstBorder: number;
+}
+export const SHEETS: Readonly<Record<Scenery, Sheets>> = {
+  cinder: {
+    ground: 'ground.png',
+    borders: 'borders.png',
+    pattern: GROUND_PATTERN,
+    firstGround: 0,
+    firstBorder: 1,
+  },
+  green: {
+    ground: 'ground-green.webp',
+    borders: 'borders-green.png',
+    pattern: PAINTED_PATTERN,
+    firstGround: 0,
+    firstBorder: 1,
+  },
+  rime: {
+    ground: 'ground.png',
+    borders: 'borders.png',
+    pattern: GROUND_PATTERN,
+    firstGround: 3 * GROUND_PATTERN ** 2,
+    firstBorder: 1 + 3 * BLOBS.length,
+  },
+};
 
 /**
  * Pictures of corrupted ground by tile, as `x,y`. The first sixteen repeat like the ground. The others
@@ -76,7 +109,7 @@ export function corruptionTiles(corrupted: readonly Tile[]): Map<string, number>
 }
 
 /** Tile numbers as rows, for the ground, its borders and its deposits. -1 is nothing. */
-export function groundLayers(world: WorldMap) {
+export function groundLayers(world: WorldMap, scenery: Scenery) {
   const rows = (tile: (x: number, y: number) => number) =>
     Array.from({ length: world.size }, (_, y) =>
       Array.from({ length: world.size }, (_, x) => tile(x, y)),
@@ -89,8 +122,7 @@ export function groundLayers(world: WorldMap) {
     return BLOBS.indexOf(simplified(mask));
   };
 
-  const isHome = world.planet === 'home';
-  const [kinds, first] = isHome ? [0, 1] : [FROZEN_KINDS, 1 + FROZEN_BORDERS];
+  const { pattern, firstGround, firstBorder: first } = SHEETS[scenery];
 
   return {
     ground: rows((x, y) => {
@@ -98,8 +130,8 @@ export function groundLayers(world: WorldMap) {
       // Rock goes on a little under the smooth edge of a round planet.
       const middle = (world.size - 1) / 2;
       if (!terrain && Math.hypot(x - middle, y - middle) > world.radius + UNDER_EDGE) return -1;
-      const kind = kinds + RANK[terrain ?? 'rock'];
-      return kind * GROUND_COLUMNS + (y % GROUND_PATTERN) * GROUND_PATTERN + (x % GROUND_PATTERN);
+      const kind = RANK[terrain ?? 'rock'];
+      return firstGround + kind * pattern ** 2 + (y % pattern) * pattern + (x % pattern);
     }),
     borders: rows((x, y) => {
       const terrain = world.terrainAt(x, y);

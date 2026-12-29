@@ -8,7 +8,7 @@ import type {
 import type { SeenRows } from '../world/sight';
 import type { ItemCounts, ItemId } from '../shared/items';
 import type { TechnologyId } from '../shared/technology';
-import type { MapKind } from '../shared/planet';
+import type { Look, MapKind } from '../shared/planet';
 
 // The state is plain JSON-serializable data. Its shape is documented in docs/SIMULATION.md.
 // Changing it requires a new save version in src/saves.
@@ -180,6 +180,8 @@ export interface State {
   seed: number;
   /** Which kind of maps. Games from before there were round planets stay on their square ones. */
   map: MapKind;
+  /** What the first planet looks like. Nothing in the simulation depends on it. */
+  look: Look;
   /** No two buildings share an ID, not even on different planets. */
   nextId: number;
   /** `null` until the player has landed there. */

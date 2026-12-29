@@ -25,7 +25,8 @@ import { WorldInput } from './input';
 import { poleArea, polesConnect } from '../world/power';
 import { COLORS } from './colors';
 import { bargeAbove, glowsOf, poleTop, smokeOf, sparksOf } from './effects';
-import { corruptionTiles, GROUND_GAP, groundLayers } from './ground';
+import { corruptionTiles, GROUND_GAP, groundLayers, SHEETS } from './ground';
+import { GLOWS, type Scenery } from './scenery';
 import { ImagePool, SPRITES } from './imagePool';
 import { itemPoint } from './itemPath';
 import { beltShape, frameOf, isWorking, lightOf, markerOf, stillFrame } from './look';
@@ -46,6 +47,8 @@ export interface WorldSource {
   readonly world: WorldMap;
   /** Which planet this is. It may change from one frame to the next. */
   readonly id: PlanetId;
+  /** What it is drawn as. */
+  readonly scenery: Scenery;
   readonly buildings: readonly Building[];
   readonly tick: number;
   readonly revision: number;
@@ -144,7 +147,11 @@ const SHINE = {
 const LAVA_LIGHT = 0xff6a28;
 /** Smoke catches what light there is. As part of the light, large banks cost nothing. */
 const HAZE = 0xd8d0d4;
-const FLAKES = { home: 0xffa070, frozen: 0xffffff };
+const FLAKES: Readonly<Record<Scenery, number>> = {
+  cinder: 0xffa070,
+  green: 0x9fae84,
+  rime: 0xffffff,
+};
 
 /** Ticks between two looks at the corruption, which spreads slowly. */
 const CORRUPTION_EVERY = 20;
@@ -210,15 +217,22 @@ export class WorldScene extends Phaser.Scene {
   preload(): void {
     this.load.setPath(`${import.meta.env.BASE_URL}assets`);
     this.load.multiatlas(SPRITES, 'sprites.json');
-    for (const layer of ['ground', 'borders', 'deposits', 'corruption'])
-      this.load.image(layer, `${layer}.png`);
+    // Rime may come into view later. Which looks there are besides is known from the start.
+    const { scenery } = this.#options.source;
+    const sheets = [SHEETS.rime, SHEETS[scenery]].flatMap(({ ground, borders }) => [
+      ground,
+      borders,
+    ]);
+    for (const file of new Set(sheets)) this.load.image(file, file);
+    for (const layer of ['deposits', 'corruption']) this.load.image(layer, `${layer}.png`);
   }
 
   create(): void {
     const { element, source, tools, togglePause } = this.#options;
     // The GPU layer jumps across its sheet at the edges of tiles. With smaller copies of the sheet,
     // some renderers pick a tiny one there and draw thin lines between the tiles.
-    this.textures.get('ground').setFilter(Phaser.Textures.FilterMode.LINEAR);
+    for (const name of new Set([SHEETS.rime.ground, SHEETS[source.scenery].ground]))
+      this.textures.get(name).setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.#showGround();
     const { size } = source.world;
     const nothing = Array.from({ length: size }, () => Array<number>(size).fill(-1));
@@ -252,11 +266,11 @@ export class WorldScene extends Phaser.Scene {
 
   /** Draws the ground of the planet in view, and hides the other. */
   #showGround(): void {
-    const { id, world } = this.#options.source;
+    const { id, world, scenery } = this.#options.source;
     if (!this.#ground.has(id)) {
       // The ground covers everything and is drawn on the GPU as a single quad. That costs the same
       // for empty tiles, so the others, which are mostly empty, draw only what is in view.
-      const { ground, borders, deposits } = groundLayers(world);
+      const { ground, borders, deposits } = groundLayers(world, scenery);
       const { isSeen } = this.#options.source;
       const tiles: HiddenOre['tiles'] = [];
       const found = deposits.map((row, y) =>
@@ -270,11 +284,11 @@ export class WorldScene extends Phaser.Scene {
       const layer = this.#createLayer('deposits', found, false).setDepth(DEPTH.deposits);
       this.#hidden.set(id, { layer: layer as Phaser.Tilemaps.TilemapLayer, tiles });
       const layers = [
-        this.#createLayer('ground', ground, true).setDepth(DEPTH.ground),
-        this.#createLayer('borders', borders, false).setDepth(DEPTH.ground),
+        this.#createLayer(SHEETS[scenery].ground, ground, true).setDepth(DEPTH.ground),
+        this.#createLayer(SHEETS[scenery].borders, borders, false).setDepth(DEPTH.ground),
         layer,
       ];
-      const edge = drawEdge(this, world)?.setDepth(DEPTH.edge);
+      const edge = drawEdge(this, world, scenery)?.setDepth(DEPTH.edge);
       this.#ground.set(id, edge ? [...layers, edge] : layers);
     }
     for (const [planet, layers] of this.#ground)
@@ -328,7 +342,14 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.setVisible(!this.#camera.isAfar);
     if (this.#camera.isAfar) {
       const { source, settings } = this.#options;
-      this.#far.frame(source.world, source.isSeen, this.#sight, timeMs, settings().calmEffects);
+      this.#far.frame(
+        source.world,
+        source.scenery,
+        source.isSeen,
+        this.#sight,
+        timeMs,
+        settings().calmEffects,
+      );
       this.#noticeStage();
       const time = this.#time;
       this.#hum(time > (this.#lastTime ?? time), new Map(), false);
@@ -480,7 +501,7 @@ export class WorldScene extends Phaser.Scene {
       this.#camera.zoom,
       this.scale.width,
       this.scale.height,
-      ambientColour(source.id, calm),
+      ambientColour(source.scenery, calm),
     );
     this.#drawAir(from, to, time, calm);
     let smoking = 0;
@@ -560,7 +581,8 @@ export class WorldScene extends Phaser.Scene {
   /** The light of the lava, banks of smoke, and ash or snow. */
   #drawAir(from: Tile, to: Tile, time: number, calm: boolean): void {
     const { source } = this.#options;
-    const lava = this.#lava.get(source.id) ?? lavaLights(source.world);
+    const lava =
+      this.#lava.get(source.id) ?? (GLOWS[source.scenery] ? lavaLights(source.world) : []);
     this.#lava.set(source.id, lava);
     const radius = 4.2 * TILE_SIZE;
     for (const { x, y, strength } of lava)
@@ -576,7 +598,7 @@ export class WorldScene extends Phaser.Scene {
       if (!source.isSeen(...tile) || source.world.terrainAt(...tile) === null) continue;
       this.#flakes
         .next('spark', flake.x, flake.y)
-        .setTint(FLAKES[source.id])
+        .setTint(FLAKES[source.scenery])
         .setScale(flake.scale)
         .setAlpha(flake.alpha);
     }

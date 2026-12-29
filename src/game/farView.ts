@@ -3,6 +3,7 @@ import { hashUnit } from '../world/noise';
 import { COLORS } from './colors';
 import { Globe } from './globe';
 import { paintPlanet } from './planetPicture';
+import type { Scenery } from './scenery';
 
 /** What the bars above and below cover, in pixels. */
 const BARS = { above: 57, below: 112 };
@@ -42,6 +43,7 @@ export class FarView {
   /** `key` changes whenever the picture has to be painted again. */
   frame(
     world: WorldMap,
+    scenery: Scenery,
     isSeen: (x: number, y: number) => boolean,
     key: string,
     nowMs: number,
@@ -57,7 +59,7 @@ export class FarView {
     if (key !== this.#shown) {
       this.#shown = key;
       const isHome = world.planet === 'home';
-      this.#globe?.show(paintPlanet(world, isSeen), world.radius, world.planet, isHome);
+      this.#globe?.show(paintPlanet(world, scenery, isSeen), world.radius, scenery, isHome);
     }
     this.#globe?.frame(nowMs, isCalm);
   }

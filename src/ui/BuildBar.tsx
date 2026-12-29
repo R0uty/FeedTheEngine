@@ -4,6 +4,7 @@ import { DEPOSIT_RESOURCES, ITEMS } from '../data/resources';
 import { buildingOpenedBy, isBuildingOpen, recipeOpenedBy } from '../data/progression';
 import { BUILD_KEYS, BUILDABLE_TYPES, isMachineType } from '../shared/building';
 import type { ItemId } from '../shared/items';
+import type { Look } from '../shared/planet';
 import type { ToolControls, ToolModel } from '../shared/tools';
 import { Button } from './Button';
 import { GuideLine } from './GuideLine';
@@ -14,12 +15,11 @@ import { useToolStore } from './toolStore';
 import { useProgress } from './useProgress';
 
 const PROBLEMS: Record<
-  Exclude<ToolModel['problem'], null | 'locked' | 'locked_deposit'>,
+  Exclude<ToolModel['problem'], null | 'locked' | 'locked_deposit' | 'lava'>,
   string
 > = {
   out_of_bounds: 'Outside the map',
   unseen: 'Not explored yet. Build at the edge of the dark to see further',
-  lava: 'Cannot build on lava',
   chasm: 'Cannot build over a chasm',
   wrong_planet: 'Only of use where the cold stops machines',
   occupied: 'Something is already here',
@@ -27,6 +27,12 @@ const PROBLEMS: Record<
   cannot_afford: 'The Core does not hold enough',
   crosses_conveyor: 'Conveyors can only cross straight, over a junction',
   not_removable: 'This cannot be demolished',
+};
+
+/** What the simulation calls lava is water on a green planet. */
+const LAVA: Readonly<Record<Look, string>> = {
+  cinder: 'Cannot build on lava',
+  green: 'Cannot build on water',
 };
 
 const CATEGORIES = ['logistics', 'production', 'power'] as const;
@@ -44,8 +50,9 @@ function depositLocked(building: ToolModel['building'], deposit: ItemId | null):
     : 'Not open yet';
 }
 
-function problemText({ problem, locked, cost, building, deposit }: ToolModel): string {
+function problemText({ problem, locked, cost, building, deposit }: ToolModel, look: Look): string {
   if (problem === null) return '';
+  if (problem === 'lava') return LAVA[look];
   if (problem === 'locked_deposit') return depositLocked(building, deposit);
   if (problem === 'locked') {
     if (!locked) return 'Not open yet';
@@ -71,9 +78,10 @@ export function BuildBar({ tools }: { tools: ToolControls }) {
   const progress = useProgress();
   const { building } = model;
   const landed = useHudStore((hud) => hud.landed);
+  const look = useHudStore((hud) => hud.look);
   // Said at once, before the pointer is over the world.
   const locked = building !== null && !isBuildingOpen(building, progress);
-  const problem = locked ? opensWhen(buildingOpenedBy(building)) : problemText(model);
+  const problem = locked ? opensWhen(buildingOpenedBy(building)) : problemText(model, look);
 
   return (
     <footer className="pointer-events-auto mt-auto border-t border-bronze/50 bg-iron/95 px-3 py-1.5">

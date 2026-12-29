@@ -1,7 +1,9 @@
 import {
+  LOOKS,
   ORE_KINDS,
   TERRAIN_KINDS,
   type Character,
+  type Look,
   type OreKind,
   type PlanetId,
   type TerrainKind,
@@ -47,6 +49,9 @@ export function characterOf(seed: number, planet: PlanetId): Character {
     ore: ORE_KINDS[hash(seed, salt, 1) % ORE_KINDS.length] ?? 'even',
   };
 }
+
+/** The look of a new game on a round planet. Later it is read from the state, as this may change. */
+export const lookOf = (seed: number): Look => LOOKS[hash(seed, 22, 0) % LOOKS.length] ?? 'cinder';
 
 /** `attempt` counts how often lava cut something off that is needed. Each time there is less. */
 export function rulesOf({ terrain, ore }: Character, attempt: number): Rules {

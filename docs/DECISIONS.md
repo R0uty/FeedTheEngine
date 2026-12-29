@@ -200,7 +200,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 126 | On round planets the basic ores take turns instead of being drawn by lot | By lot, a planet could have nearly no coal, and then no room for the Maws that the guide asks for |
 | 127 | The menu comes before there is a game, and the way back to it restarts the page | Nothing runs, sounds or saves behind it. Decision 49 stays true |
 | 128 | When another game starts, the last autosave of each earlier one moves to a slot of its own, for five games. A game in which nothing was built gets none | Before, a new game overwrote the old one within three minutes. One slot would not do: two new games in a row would overwrite a long one |
-| 129 | The menu shows ground and lava, but no ore | Finding it is part of the game |
+| 129 | The globe shows ground and lava, but no ore | Finding it is part of the game |
 | 130 | Tests with fixed places play on the old square map, which they store as a save before the page opens | The game needs no hidden way in for tests |
 
 ## 2026-12-29: Globe and fog of war
@@ -214,6 +214,19 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 135 | The hint counts from the edge of the dark, along the way over land | Straight directions ended at the shore of a lava sea on three of twelve planets, and the hint never changed |
 | 136 | The fog is part of the small picture of the light | As a layer over the whole screen it seemed to cost much time without a graphics card. This way it costs nothing measurable |
 | 137 | Tests with fixed places mark everything as seen in their own save. The scripted player explores like a person | The game needs no switch to turn the fog off |
+
+## 2026-12-29: Painted pictures
+
+| # | Decision | Reason |
+|---|---|---|
+| 138 | Pictures made by ChatGPT Astra may be used in the game (owner) | The owner likes them better than what the code draws. Before, generated images were reference only |
+| 139 | The menu no longer shows the planet as a globe (owner). Its kind of ground and ore are given in words | The painted Engine shows on its own, with the ball in its maw |
+| 140 | The originals are not in the repository, only what the game shows | They weigh 12 MB, the results 500 KB. A new pack is turned into game files with one command |
+| 141 | That command needs ImageMagick, which is not a package of the project | It is used only when a new pack arrives. Nothing in the game or its tests needs it |
+| 142 | About half of all new games are on a green planet, chosen by the planet number (owner) | Planets differ more at a glance, and the same number still always gives a new game the same planet |
+| 143 | The look is part of the save, although the number gives it | Otherwise older games would change their look, and so would all others whenever a look is added |
+| 144 | Water is lava to the simulation. Only pictures, light and words differ | The maps, the guide and every test of them stay valid |
+| 145 | Painted ground is shown at half its size and repeats every eight tiles. Its water is lighter than painted | At full size the sheet would take four times the memory. Water as dark as delivered looked like ground that nobody has seen |
 
 ## Open questions for the owner
 

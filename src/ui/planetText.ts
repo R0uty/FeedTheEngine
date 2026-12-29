@@ -1,10 +1,18 @@
-import type { Ground, OreKind, TerrainKind } from '../shared/planet';
+import type { Ground, Look, OreKind, TerrainKind } from '../shared/planet';
 
-export const TERRAINS: Readonly<Record<TerrainKind, string>> = {
-  plains: 'Open plains',
-  seas: 'Seas of lava',
-  highlands: 'Rocky highlands',
-  pools: 'Many pools of lava',
+export const TERRAINS: Readonly<Record<Look, Readonly<Record<TerrainKind, string>>>> = {
+  cinder: {
+    plains: 'Open plains',
+    seas: 'Seas of lava',
+    highlands: 'Rocky highlands',
+    pools: 'Many pools of lava',
+  },
+  green: {
+    plains: 'Green plains',
+    seas: 'Green land between wide lakes',
+    highlands: 'Mossy highlands',
+    pools: 'Green land with many small lakes',
+  },
 };
 
 export const ORES: Readonly<Record<OreKind, string>> = {

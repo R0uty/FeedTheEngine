@@ -1,21 +1,22 @@
-import type { PlanetId } from '../shared/planet';
 import { TILE_SIZE } from '../shared/grid';
 import type { WorldMap } from '../world/generateWorld';
 import { hashUnit } from '../world/noise';
+import type { Scenery } from './scenery';
 
 // Darkness, firelight and what hangs in the air. Like the other effects, everything follows from
 // the time in ticks.
 
 /** The light where nothing burns, as red, green and blue from 0 to 1. Machines stay readable. */
-export const AMBIENT: Readonly<Record<PlanetId, readonly [number, number, number]>> = {
-  home: [0.68, 0.65, 0.7],
-  frozen: [0.6, 0.68, 0.8],
+export const AMBIENT: Readonly<Record<Scenery, readonly [number, number, number]>> = {
+  cinder: [0.68, 0.65, 0.7],
+  green: [0.68, 0.68, 0.68],
+  rime: [0.6, 0.68, 0.8],
 };
 /** With calmer effects there is less contrast. */
 const CALM_LIFT = 0.55;
 
-export function ambientColour(planet: PlanetId, calm: boolean): number {
-  const [r, g, b] = AMBIENT[planet].map((v) =>
+export function ambientColour(scenery: Scenery, calm: boolean): number {
+  const [r, g, b] = AMBIENT[scenery].map((v) =>
     Math.round(255 * (calm ? v + (1 - v) * CALM_LIFT : v)),
   );
   return ((r ?? 0) << 16) | ((g ?? 0) << 8) | (b ?? 0);

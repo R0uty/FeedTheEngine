@@ -20,7 +20,7 @@ Phaser   <---render view-- +------------+ <---> src/saves (serialized state)
 | `src/game` | Phaser scenes, camera, input, tools, sprites, effects | read models, commands, `world`, `data`, `shared` |
 | `src/ui` | React HUD, build bar, inspector, menus | read models, commands, `data`, `shared` |
 | `src/app` | Start-up, the clock driver, wiring | everything |
-| `tools/art` | Draws `public/assets`. Not part of the game | `src/game/ground`, `data`, `world`, `shared` |
+| `tools/art` | Draws `public/assets`, or makes them from painted pictures. Not part of the game | `src/game/ground`, `data`, `world`, `shared` |
 
 Create folders when a milestone needs them. Do not scaffold empty ones.
 
@@ -56,7 +56,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - Terrain and deposits are generated from the seed and the kind of map in the state and never change, so saves hold only these two. Crystal and then mass graves are placed last and only on free ground, so they moved nothing. Tests pin the ground of several seeds of both kinds, because changing the generator would move the ground under saved factories.
 - The map of Rime comes from the same seed with a salt of its own, so it changed nothing at home. Both maps have the same size.
 - `WorldCamera` is the only place that converts between screen and world. Zoom levels are 0.25x, 0.5x, 1x and 2x. Beyond the last one, a round planet is seen from afar. The camera keeps its place meanwhile, and tools get no pointer.
-- **The globe** (`src/game/globe.ts`) is a small WebGL shader of its own on its own canvas, in the menu and in the game (`src/game/farView.ts`). `paintPlanet` gives it one pixel for each tile. The middle of the map faces the viewer at first, and its edge comes together on the far side. The mountains on it are made up.
+- **The globe** (`src/game/globe.ts`) is a small WebGL shader of its own on its own canvas, shown when zoomed far out (`src/game/farView.ts`). `paintPlanet` gives it one pixel for each tile. The middle of the map faces the viewer at first, and its edge comes together on the far side. The mountains on it are made up.
 - **What was in sight** is part of the state. `Sight` in `src/world/sight.ts` keeps it, one bit for each tile. `Search` in `src/simulation/search.ts` says where a machine has room on a deposit as far as the player can know, and else which way leads there. The renderer leaves out ore that was not in sight, instead of only darkening it, and the tools do not name it.
 
 ## Pictures, effects and sound
@@ -107,3 +107,5 @@ Profile before optimizing.
 | 2026-12-29 | A new game at 1920 x 1080 without a graphics card, on the planet with the most lava of 900 (398559) and on an ordinary one (2) | Frame mean 56 and 60 ms, so the lava is not what costs time |
 | 2026-12-29 | The benchmark factory with globe and fog, same computer and method for the frames | Frame mean 4.5 ms, p95 5.2 ms, longest 8.8 ms |
 | 2026-12-29 | Planet 398559 at 1920 x 1080 without a graphics card, before and after the fog, two runs of each in turn, median of 70 frames | 51.7 and 53.4 ms before, 51.4 and 51.4 ms after |
+| 2026-12-29 | Before and after the painted menu and panels, two runs of each in turn, 1920 x 1080, same computer. Without the display limit where there is a graphics card | Benchmark factory: median 2.3 and 2.4 ms before, 2.3 and 2.3 ms after. A game with Settings open, without a graphics card: 116 and 136 ms before, 116 and 90 ms after, while other programs were running |
+| 2026-12-29 | Planet 398559 at the start of a game, as ash before and green after, 1920 x 1080, same computer, runs in turn, median frame. Other programs were running, so only the comparison counts | With a graphics card and without the display limit: 1.5, 1.2 and 1.4 ms before, 1.1, 0.8 and 1.0 ms after. Without a graphics card: 230, 305 and 220 ms before, 223 and 216 ms after |

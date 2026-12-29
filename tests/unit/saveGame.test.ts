@@ -14,6 +14,7 @@ const V4 = readFileSync('tests/fixtures/save-v4.json', 'utf8');
 const V5 = readFileSync('tests/fixtures/save-v5.json', 'utf8');
 const V6 = readFileSync('tests/fixtures/save-v6.json', 'utf8');
 const V7 = readFileSync('tests/fixtures/save-v7.json', 'utf8');
+const V8 = readFileSync('tests/fixtures/save-v8.json', 'utf8');
 
 function groundWithout(world: WorldMap, later: readonly string[]): string {
   let text = '';
@@ -109,6 +110,19 @@ describe('saves of earlier versions', () => {
     // The building that found it is gone.
     expect(simulation.planet('home')?.search('crystal', 'deep_extractor').kind).toBe('here');
     expect(openSave(V6).planet('home')?.search('crystal', 'deep_extractor').kind).toBe('hidden');
+  });
+
+  test('a planet saved by version 7 keeps its ash, also where a new game would be green', () => {
+    const green = V7.replace('"seed":4', '"seed":7');
+    expect(green).not.toBe(V7);
+    expect(new Simulation({ seed: 7, map: 'round' }).state.look).toBe('green');
+    for (const text of [V6, V7, green]) expect(parseSave(text).state.look).toBe('cinder');
+  });
+
+  test('a green planet saved by version 8 opens green', () => {
+    const simulation = openSave(V8);
+    expect(simulation.state).toMatchObject({ seed: 7, map: 'round', look: 'green' });
+    expect(simulation.state.statistics.extracted.iron_ore ?? 0).toBeGreaterThan(0);
   });
 
   test('a save of version 1 has the unlocks and the Insight of its stages', () => {

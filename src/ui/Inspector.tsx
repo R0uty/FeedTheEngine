@@ -55,7 +55,7 @@ export function Inspector({ tools }: { tools: ToolControls }) {
     <div className="relative">
       <aside
         aria-label="Selected building"
-        className="pointer-events-auto absolute top-2 right-2 w-56 border border-bronze/50 bg-iron/95 p-2"
+        className="pointer-events-auto absolute top-2 right-2 w-60 panel p-1"
       >
         <h2 className="font-semibold">{name}</h2>
         <p className="mt-1 text-bone/70">{description}</p>

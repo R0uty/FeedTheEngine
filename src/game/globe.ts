@@ -1,14 +1,15 @@
-import type { PlanetId } from '../shared/planet';
 import type { PlanetPicture } from './planetPicture';
+import type { Scenery } from './scenery';
 
 /** The globe fills this much of the canvas. The rest is for the air around it. */
 export const GLOBE_SHARE = 0.86;
 /** Seconds for a whole turn. */
 const TURN = 90;
 
-const AIR: Readonly<Record<PlanetId, readonly [number, number, number]>> = {
-  home: [1, 0.42, 0.16],
-  frozen: [0.36, 0.6, 1],
+const AIR: Readonly<Record<Scenery, readonly [number, number, number]>> = {
+  cinder: [1, 0.42, 0.16],
+  green: [0.55, 0.75, 0.62],
+  rime: [0.36, 0.6, 1],
 };
 
 const VERTEX = `#version 300 es
@@ -158,7 +159,7 @@ export class Globe {
   }
 
   /** `radius` is that of the planet, in tiles. */
-  show(picture: PlanetPicture, radius: number, planet: PlanetId, marker: boolean): void {
+  show(picture: PlanetPicture, radius: number, scenery: Scenery, marker: boolean): void {
     const gl = this.#gl;
     const { size, colours, heights } = picture;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -172,7 +173,7 @@ export class Globe {
     // A little less than all, or the outermost pixels would mix with the nothing beside them.
     gl.uniform1f(this.#uniform('share'), (radius - 1.5) / size);
     gl.uniform1f(this.#uniform('marker'), marker ? 1 : 0);
-    gl.uniform3fv(this.#uniform('air'), AIR[planet]);
+    gl.uniform3fv(this.#uniform('air'), AIR[scenery]);
     this.#isStale = true;
   }
 

@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import type { MenuControls } from '../shared/menu';
-import { PLANET_NUMBERS, type Character, type Ground } from '../shared/planet';
+import { PLANET_NUMBERS, type Ground } from '../shared/planet';
 import type { SaveControls, SaveInfo } from '../shared/savesModel';
 import type { SettingsControls } from '../shared/settings';
 import type { VolumeControls } from '../shared/volume';
@@ -32,23 +32,27 @@ export function Menu({
   const seed = Number(number);
   const valid = /^\d+$/.test(number) && seed >= PLANET_NUMBERS.least && seed <= PLANET_NUMBERS.most;
   const fresh: Ground | undefined = valid ? { seed, map: 'round' } : undefined;
-  const shown = page === 'new' || !newest ? fresh : newest.ground;
+  const character = fresh && controls.describe(fresh.seed);
   const load = async (save: SaveInfo) => {
     if (await controls.check(save.key)) controls.start({ kind: 'load', key: save.key });
   };
 
   return (
-    <div className="pointer-events-auto flex h-full flex-col bg-iron text-sm text-bone select-none">
+    <div className="menu pointer-events-auto flex h-full flex-col overflow-hidden text-sm text-bone select-none">
       <SaveNoticeBar saves={saveControls} />
-      <main className="flex min-h-0 flex-1 items-center justify-center gap-12 p-8">
-        <div className="max-h-full w-108 shrink-0 overflow-y-auto pr-2">
-          <h1 className="mb-8 text-3xl font-semibold tracking-widest uppercase">Feed The Engine</h1>
+      <main className="flex min-h-0 flex-1 flex-col justify-center py-6 pl-[max(1.5rem,6vw-1rem)]">
+        <h1 className="mb-4 text-shadow-[0_0_0.75rem_black] text-3xl font-semibold tracking-widest uppercase">
+          Feed The Engine
+        </h1>
+        <div className="panel min-h-0 w-116 overflow-y-auto p-3">
           {page === 'start' && (
             <nav className="flex flex-col gap-2" aria-label="Menu">
               {newest && (
                 <Entry
                   onClick={() => controls.start({ kind: 'continue' })}
-                  note={progressOf(newest)}
+                  note={[progressOf(newest), newest.ground && planetName(newest.ground)]
+                    .filter(Boolean)
+                    .join(' · ')}
                 >
                   Continue
                 </Entry>
@@ -83,6 +87,9 @@ export function Menu({
                 />
                 <Button onClick={() => setNumber(String(controls.randomPlanet()))}>Another</Button>
               </label>
+              {character && (
+                <p>{`${TERRAINS[character.look][character.terrain]}, ${ORES[character.ore]}`}</p>
+              )}
               <p className="text-bone/70">
                 {valid
                   ? 'The same number always gives the same planet.'
@@ -108,7 +115,6 @@ export function Menu({
             </Button>
           )}
         </div>
-        <Planet ground={shown} survey={controls.survey} />
       </main>
     </div>
   );
@@ -129,47 +135,5 @@ function Entry({
       {children}
       {note && <span className="ml-auto text-xs text-bone/70">{note}</span>}
     </Button>
-  );
-}
-
-function Planet({
-  ground,
-  survey,
-}: {
-  ground: Ground | undefined;
-  survey: MenuControls['survey'];
-}) {
-  const [character, setCharacter] = useState<Character | null>(null);
-  const [seed, map] = [ground?.seed, ground?.map];
-  const paint = useCallback(
-    (canvas: HTMLCanvasElement | null) => {
-      if (!canvas || seed === undefined || !map) return;
-      const { character, stop } = survey({ seed, map }, canvas);
-      setCharacter(character);
-      return stop;
-    },
-    [seed, map, survey],
-  );
-  return (
-    <figure className="w-96 min-w-0 text-center">
-      <canvas
-        // A canvas can be a globe or a flat picture, but not both in turn.
-        key={map}
-        ref={paint}
-        className={`aspect-square w-full ${ground ? '' : 'invisible'} ${
-          map === 'round' ? '' : 'rounded-sm'
-        }`}
-      />
-      <figcaption className="mt-6 h-10 text-bone/70">
-        {ground && (
-          <>
-            <span className="block text-bone">{planetName(ground)}</span>
-            {map === 'round' &&
-              character &&
-              `${TERRAINS[character.terrain]}, ${ORES[character.ore]}`}
-          </>
-        )}
-      </figcaption>
-    </figure>
   );
 }

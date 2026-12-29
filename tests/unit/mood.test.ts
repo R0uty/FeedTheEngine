@@ -17,9 +17,9 @@ function worldWith(...lava: [number, number][]): WorldMap {
 
 describe('the light', () => {
   it('leaves enough to read the factory by, and more with calmer effects', () => {
-    for (const planet of ['home', 'frozen'] as const) {
-      const normal = parts(ambientColour(planet, false));
-      const calm = parts(ambientColour(planet, true));
+    for (const scenery of ['cinder', 'green', 'rime'] as const) {
+      const normal = parts(ambientColour(scenery, false));
+      const calm = parts(ambientColour(scenery, true));
       normal.forEach((value, i) => {
         expect(value).toBeGreaterThan(0.5 * 255);
         expect(calm[i]).toBeGreaterThan(value);

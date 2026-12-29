@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { BLOBS, corruptionTiles, groundLayers } from '../../src/game/ground';
+import { sceneryOf } from '../../src/game/scenery';
 import { ITEM_IDS } from '../../src/shared/items';
 import { generateWorld, type Terrain, type WorldMap } from '../../src/world/generateWorld';
 
@@ -23,7 +24,11 @@ function tiny(...rows: string[]): WorldMap {
     depositAt: () => null,
   };
 }
-const middle = (...rows: string[]) => groundLayers(tiny(...rows)).borders[1]?.[1] ?? -9;
+const layers = (...rows: string[]) => {
+  const world = tiny(...rows);
+  return groundLayers(world, sceneryOf(world.planet, 'cinder'));
+};
+const middle = (...rows: string[]) => layers(...rows).borders[1]?.[1] ?? -9;
 
 describe('borders of the ground', () => {
   test('there are 46 ways to border on something', () => {
@@ -33,7 +38,7 @@ describe('borders of the ground', () => {
   test('none inside a kind of ground, or at the edge of the map', () => {
     expect(middle('aaa', 'aaa', 'aaa')).toBe(-1);
     expect(middle('lll', 'lll', 'lll')).toBe(-1);
-    expect(groundLayers(tiny('rrr', 'rrr', 'rrr')).borders.flat()).toEqual(Array(9).fill(-1));
+    expect(layers('rrr', 'rrr', 'rrr').borders.flat()).toEqual(Array(9).fill(-1));
   });
 
   test('rock leaves rubble on ash, and lava has a bank and lights what lies beside it', () => {
@@ -59,6 +64,15 @@ describe('borders of the ground', () => {
     expect(apart[0]).toBeGreaterThanOrEqual(3 * 46);
     expect(new Set(apart).size).toBe(1);
     expect(middle('sss', 'sss', 'sss')).toBe(-1);
+  });
+
+  test('painted ground repeats later, and every number is on its sheet', () => {
+    const { ground, borders } = groundLayers(generateWorld(4, 'home', 'round'), 'green');
+    const kinds = new Set(ground.flat().map((tile) => (tile < 0 ? -1 : Math.floor(tile / 64))));
+    expect([...kinds].sort()).toEqual([-1, 0, 1, 2]);
+    // Eight tiles on, the same place in the pattern comes back, on whatever kind of ground.
+    expect((ground[128]?.[128] ?? 0) % 64).toBe((ground[136]?.[120] ?? 1) % 64);
+    expect(Math.max(...borders.map((row) => Math.max(...row)))).toBeLessThanOrEqual(3 * 46);
   });
 
   test('a corner counts only if neither side beside it does', () => {

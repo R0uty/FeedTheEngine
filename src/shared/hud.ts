@@ -1,7 +1,7 @@
 import type { PowerKind } from './building';
 import type { GuideStep } from './guide';
 import type { ItemId } from './items';
-import type { PlanetId } from './planet';
+import type { Look, PlanetId } from './planet';
 import type { TechnologyId } from './technology';
 
 export const SPEEDS = [1, 2, 4] as const;
@@ -123,6 +123,8 @@ export interface HudModel {
   engine: EngineProgress;
   /** The planet in view. Stock and power are of this one. */
   planet: PlanetId;
+  /** What the ground of the first planet looks like. */
+  look: Look;
   /** Whether there is a second planet to look at. */
   landed: boolean;
   /** What the Core holds. */

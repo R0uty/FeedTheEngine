@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { generateWorld } from '../../src/world/generateWorld';
 import { startView } from '../../src/game/startView';
 import {
@@ -18,20 +18,8 @@ import { Simulation } from '../../src/simulation/simulation';
 import { ALL_SEEN, editState } from '../unit/factory';
 import { database, prepare, stage4, tickOf } from './savedGame';
 
-const planetShown = (page: Page) => page.locator('figure');
-
-/** The globe as it is on the screen. */
-const picture = async (page: Page) => {
-  await nextFrames(page);
-  return (await page.locator('figure canvas').screenshot()).toString('base64');
-};
-
 test('the menu starts nothing, and a number always gives the same planet', async ({ page }) => {
   const problems = await openMenu(page);
-  await page.getByRole('button', { name: 'Settings' }).click();
-  // Without them the globe stands still.
-  await page.getByRole('checkbox', { name: /Calmer effects/ }).check();
-  await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByRole('button', { name: /^Continue/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeDisabled();
   await expect(page.locator('#world canvas')).toHaveCount(0);
@@ -42,16 +30,12 @@ test('the menu starts nothing, and a number always gives the same planet', async
   await page.getByRole('button', { name: 'Another' }).click();
   await expect(number).not.toHaveValue(offered);
   await number.fill('4');
-  await expect(planetShown(page)).toContainText('Seas of lava, few but large ore fields');
-  const four = await picture(page);
-  await page.waitForTimeout(300);
-  expect(await picture(page)).toBe(four);
+  const form = page.getByRole('form', { name: 'New game' });
+  await expect(form).toContainText('Seas of lava, few but large ore fields');
   await number.fill('5');
-  await expect(planetShown(page)).toContainText('Planet 5');
-  expect(await picture(page)).not.toBe(four);
+  await expect(form).not.toContainText('Seas of lava, few but large ore fields');
   await number.fill('4');
-  await expect(planetShown(page)).toContainText('Planet 4');
-  expect(await picture(page)).toBe(four);
+  await expect(form).toContainText('Seas of lava, few but large ore fields');
 
   for (const wrong of ['', '0', '1.5', 'abc']) {
     await number.fill(wrong);
@@ -67,19 +51,32 @@ test('the way to the menu saves the game, and Continue goes on with it', async (
   await expect.poll(() => tickOf(page)).toBeGreaterThan(20);
   const lastSeen = await tickOf(page);
   await page.getByRole('button', { name: 'Menu' }).click();
-  await expect(planetShown(page)).toContainText('Planet 4');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  const goOn = page.getByRole('button', { name: /^Continue/ });
+  await expect(goOn).toContainText('Planet 4');
+  await goOn.click();
   await expect.poll(() => tickOf(page)).toBeGreaterThanOrEqual(lastSeen);
   await page.getByRole('button', { name: 'Saves' }).click();
   await expect(page.getByRole('region', { name: 'Saves' })).toContainText('Planet 4');
   expect(problems).toEqual([]);
 });
 
-test('the globe turns', async ({ page }) => {
+test('the globe turns, and stands still with calmer effects', async ({ page }) => {
   const problems = await openMenu(page);
-  const before = await picture(page);
+  await startPlanet(page, 4);
+  await page.mouse.move(640, 300);
+  await page.mouse.wheel(0, 100);
+  await page.mouse.wheel(0, 100);
+  await expect(page.locator('#world [data-globe]')).toBeVisible();
+  const before = await photo(page);
   await page.waitForTimeout(500);
-  expect(await picture(page)).not.toBe(before);
+  expect(await photo(page)).not.toBe(before);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('checkbox', { name: /Calmer effects/ }).check();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await leaveWorld(page);
+  const calm = await photo(page);
+  await page.waitForTimeout(500);
+  expect(await photo(page)).toBe(calm);
   expect(problems).toEqual([]);
 });
 
@@ -113,7 +110,7 @@ test('settings are open in the menu too', async ({ page }) => {
   await expect(page.getByRole('slider', { name: 'Everything' })).toHaveValue('35');
 });
 
-test('the planet stays in view in a small window with the largest text and many saves', async ({
+test('the menu fits in a small window with the largest text and many saves', async ({
   context,
 }) => {
   const slots = [...MANUAL_SLOTS, 'auto-1', 'auto-2', 'auto-3', ...LEFT_SLOTS];
@@ -126,11 +123,11 @@ test('the planet stays in view in a small window with the largest text and many 
   await openMenu(page);
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Largest' }).click();
-  await expect(planetShown(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Load' })).toHaveCount(slots.length);
-  await expect(planetShown(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Back' }).click();
 });
 
@@ -193,5 +190,29 @@ test('the ground is dark until something is built near it', async ({ page }) => 
   const changed = await changedBox(page, before, await photo(page));
   // Six tiles or more to the west came out of the dark.
   expect(changed?.left).toBeLessThan(640 - 6 * size);
+  expect(problems).toEqual([]);
+});
+
+test('a green planet has water instead of lava, and the menu says so', async ({ context }) => {
+  // Someone has been everywhere already.
+  const explored = editState(new Simulation({ seed: 13, map: 'round' }), (state) => {
+    state.planets.home.seen = ALL_SEEN;
+  });
+  await prepare(context, [stage4(100, 'auto-1', serializeSave(explored.state, 0))]);
+  const page = await context.newPage();
+  const problems = await openMenu(page);
+  await page.getByRole('button', { name: /^New game/ }).click();
+  await page.getByLabel('Planet number').fill('13');
+  await expect(page.getByRole('form', { name: 'New game' })).toContainText('wide lakes');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await continueGame(page);
+  const start = startView(generateWorld(13, 'home', 'round'));
+  const size = TILE * start.zoom;
+  // The nearest water. It would be lava on another planet.
+  const [x0, y0] = [127, 90];
+  await dragWorld(page, (start.x / TILE - x0) * size, (start.y / TILE - y0) * size);
+  await page.keyboard.press('1');
+  await page.mouse.move(640 + 0.5 * size, 360 + 0.5 * size);
+  await expect(page.getByRole('status')).toContainText('Cannot build on water');
   expect(problems).toEqual([]);
 });

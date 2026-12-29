@@ -24,3 +24,17 @@ body {
   inset: 0;
   pointer-events: none;
 }
+
+/*
+ * An iron plate in a bronze frame with a rivet in each corner. The frame reaches a little inwards over
+ * the border, so what is inside needs some padding. Nothing that scrolls comes near it.
+ */
+@utility panel {
+  border: 0.5rem solid transparent;
+  border-image: url('/assets/panel.webp') 42 fill / 1rem;
+}
+
+/* The painted Engine is on the right of the picture. The menu stands on the dark left of it. */
+.menu {
+  background: var(--color-iron) url('/assets/menu.webp') no-repeat right / cover;
+}

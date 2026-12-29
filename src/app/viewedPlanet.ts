@@ -1,3 +1,4 @@
+import { sceneryOf } from '../game/scenery';
 import type { ToolWorld } from '../game/tools';
 import type { WorldSource } from '../game/WorldScene';
 import type { Placement } from '../shared/building';
@@ -43,6 +44,10 @@ export class ViewedPlanet implements ToolWorld, WorldSource, ViewControls {
     const planet = this.#simulation.planet(this.#id);
     if (!planet) throw new Error(`No planet ${this.#id}`);
     return planet;
+  }
+
+  get scenery() {
+    return sceneryOf(this.#id, this.#simulation.state.look);
   }
 
   get world() {

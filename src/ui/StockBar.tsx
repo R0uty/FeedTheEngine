@@ -39,29 +39,31 @@ function Production() {
     consumed: rates.find((entry) => entry.item === item)?.consumed ?? 0,
   }));
   return (
-    <table className="absolute top-7 left-2 border border-bronze/50 bg-iron/95 whitespace-nowrap">
-      <caption className="border border-b-0 border-bronze/50 bg-iron/95 p-1 text-left text-bone/70">
-        Per minute, over the last minute
-      </caption>
-      <thead>
-        <tr className="text-bone/70">
-          {['Item', 'Made', 'Used', 'In the Core'].map((title) => (
-            <th key={title} className="px-2 py-1 text-right font-normal first:text-left">
-              {title}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ item, inCore, produced, consumed }) => (
-          <tr key={item}>
-            <th className="px-2 text-left font-normal">{ITEMS[item].name}</th>
-            <td className="px-2 text-right">{produced}</td>
-            <td className="px-2 text-right">{consumed}</td>
-            <td className="px-2 text-right">{inCore}</td>
+    <div className="panel absolute top-7 left-2 p-1 whitespace-nowrap">
+      <table>
+        <caption className="px-2 py-1 text-left text-bone/70">
+          Per minute, over the last minute
+        </caption>
+        <thead>
+          <tr className="text-bone/70">
+            {['Item', 'Made', 'Used', 'In the Core'].map((title) => (
+              <th key={title} className="px-2 py-1 text-right font-normal first:text-left">
+                {title}
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map(({ item, inCore, produced, consumed }) => (
+            <tr key={item}>
+              <th className="px-2 text-left font-normal">{ITEMS[item].name}</th>
+              <td className="px-2 text-right">{produced}</td>
+              <td className="px-2 text-right">{consumed}</td>
+              <td className="px-2 text-right">{inCore}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

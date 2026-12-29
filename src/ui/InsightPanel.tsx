@@ -14,7 +14,7 @@ export function InsightPanel({ controls }: { controls: ResearchControls }) {
   return (
     <section
       aria-label="Insight"
-      className="absolute top-7 right-0 z-10 max-h-[calc(100vh-14rem)] w-96 overflow-y-auto border whitespace-normal border-bronze/50 bg-iron p-2"
+      className="absolute top-7 right-0 z-10 max-h-[calc(100vh-14rem)] w-100 overflow-y-auto whitespace-normal panel p-1"
       data-hud
     >
       <p>

@@ -1,9 +1,9 @@
 import type Phaser from 'phaser';
 import { TILE_SIZE } from '../shared/grid';
-import type { PlanetId } from '../shared/planet';
 import type { WorldMap } from '../world/generateWorld';
 import { hashUnit } from '../world/noise';
 import { COLORS } from './colors';
+import type { Scenery } from './scenery';
 
 // Where a round planet ends: shade towards its edge, a thin layer of air, and stars.
 
@@ -13,7 +13,11 @@ const BEYOND = 0.75;
 const COVER = 3;
 const SEGMENTS = 180;
 const STARS = 700;
-const AIR: Readonly<Record<PlanetId, number>> = { home: 0xc8622a, frozen: 0x7fb0e0 };
+const AIR: Readonly<Record<Scenery, number>> = {
+  cinder: 0xc8622a,
+  green: 0x86a890,
+  rime: 0x7fb0e0,
+};
 const SPACE = Number.parseInt(COLORS.iron.slice(1), 16);
 const STAR = Number.parseInt(COLORS.bone.slice(1), 16);
 
@@ -49,7 +53,11 @@ export function stars(world: WorldMap): Star[] {
 }
 
 /** Draws all of it once. `null` for a square map. */
-export function drawEdge(scene: Phaser.Scene, world: WorldMap): Phaser.GameObjects.Graphics | null {
+export function drawEdge(
+  scene: Phaser.Scene,
+  world: WorldMap,
+  scenery: Scenery,
+): Phaser.GameObjects.Graphics | null {
   const edge = edgeRadius(world);
   if (edge === null) return null;
   const middle = (world.size * TILE_SIZE) / 2;
@@ -68,7 +76,7 @@ export function drawEdge(scene: Phaser.Scene, world: WorldMap): Phaser.GameObjec
       graphics.fillTriangle(...at(inner, i), ...at(outer, i + 1), ...at(inner, i + 1));
     }
   };
-  const air = AIR[world.planet];
+  const air = AIR[scenery];
   // The ground falls away into the dark.
   ring(edge - 5.5 * TILE_SIZE, edge, 0x000000, 0, 0.55);
   ring(edge, edge + COVER * TILE_SIZE, SPACE, 1);
