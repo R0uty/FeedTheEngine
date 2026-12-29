@@ -37,10 +37,8 @@ class MemoryStore implements SaveStore {
 
 let ids = 1;
 
-/** Opens the page: what a start of the browser does. */
-async function start(
+function keeperOf(
   store: SaveStore | null,
-  requested: Choice = { kind: 'continue' },
   /** Whether the browser keeps a game as text while the page starts again. */
   isHandedOver = true,
 ) {
@@ -60,12 +58,21 @@ async function start(
       carried.push(game);
     },
   });
-  const simulation = await keeper.start(requested);
   const read = () => {
     if (!model) throw new Error('Nothing published');
     return model;
   };
-  return { keeper, simulation, read, leftFor, carried };
+  return { keeper, read, leftFor, carried };
+}
+
+/** Opens the page: what a start of the browser does. */
+async function start(
+  store: SaveStore | null,
+  requested: Choice = { kind: 'continue' },
+  isHandedOver = true,
+) {
+  const page = keeperOf(store, isHandedOver);
+  return { ...page, simulation: await page.keeper.start(requested) };
 }
 
 /** Plays on and autosaves, some times. */
@@ -491,14 +498,19 @@ describe('leaving a planet', () => {
       expect(saved().sort()).toEqual([15, 25]);
     });
 
-    test('is over at once where nothing can be saved, and a failure is told', async () => {
+    test('is not needed where nothing can be saved, and a failure is told', async () => {
       const none = await start(null, carry(built));
-      await none.keeper.saveBeforeLeaving();
+      expect(await none.keeper.saveBeforeLeaving()).toBe(true);
       const store = new MemoryStore();
       const { keeper, read } = await start(store, carry(built));
+      const { put } = store;
       store.put = () => Promise.reject(new Error('Full'));
-      await keeper.saveBeforeLeaving();
+      expect(await keeper.saveBeforeLeaving()).toBe(false);
       expect(read().notice).toEqual({ kind: 'save_failed' });
+      // A fault that passes does not cost the way back.
+      store.put = put;
+      expect(await keeper.saveBeforeLeaving()).toBe(true);
+      expect(keys(store)).toContain('departure');
     });
   });
 
@@ -617,6 +629,106 @@ describe('leaving a planet', () => {
     expect(next.keeper.hasCarriedOn).toBe(false);
     expect(next.read().notice).toMatchObject({ kind: 'fell_back', opened: { tick: 10 } });
     expect([...store.records.values()].some((record) => record.text === text)).toBe(true);
+  });
+
+  test.each(['no storage', 'a full one'])(
+    'such a text is lost with %s, and that is told',
+    async (kind) => {
+      const store = kind === 'no storage' ? null : new MemoryStore();
+      if (store) store.move = () => Promise.reject(new Error('Full'));
+      const text = serializeSave(landed.state, 0).slice(0, -9);
+      const { read } = await start(store, { kind: 'carry_on', text, game: 'mine' });
+      expect(read().notice).toEqual({
+        ...{ kind: 'fell_back', problem: 'damaged', opened: null },
+        isLost: true,
+      });
+      expect(read().saves).toEqual([]);
+    },
+  );
+
+  test('a stored save that cannot be moved is still kept', async () => {
+    const store = new MemoryStore();
+    const one = await start(store);
+    await playOn(one.keeper, one.simulation, 1);
+    store.damage('auto-1');
+    store.move = () => Promise.reject(new Error('Full'));
+    const { read } = await start(store);
+    expect(read().notice).toEqual({ kind: 'fell_back', problem: 'damaged', opened: null });
+    expect(read().saves).toHaveLength(1);
+  });
+
+  describe('a text that is still there later', () => {
+    /** Leaves the planet and returns what the next page finds. */
+    const leaveIt = async (keeper: SaveKeeper, carried: Carried[]): Promise<Carried> => {
+      await keeper.carryOn();
+      const text = carried.at(-1);
+      if (!text) throw new Error('Nothing handed over');
+      return text;
+    };
+    const open = (text: Carried): Choice => ({ kind: 'carry_on', ...text });
+    /** Asks as the page does before it opens anything. */
+    const ask = (store: SaveStore | null, text: Carried) => keeperOf(store).keeper.lookUp(text);
+
+    test('is stored already after a departure, and new if the save failed', async () => {
+      const store = new MemoryStore();
+      const one = await start(store, carry(over));
+      expect(await ask(store, await leaveIt(one.keeper, one.carried))).toBe('stored');
+      const full = new MemoryStore();
+      const two = await start(full, carry(over));
+      full.put = () => Promise.reject(new Error('Full'));
+      expect(await ask(full, await leaveIt(two.keeper, two.carried))).toBe('new');
+      expect(await ask(null, { text: 'any', game: 'mine', newest: 0 })).toBe('new');
+    });
+
+    test('is over once the same game was saved further on, but not another', async () => {
+      const store = new MemoryStore();
+      const one = await start(store, carry(over));
+      const text = await leaveIt(one.keeper, one.carried);
+      const other = await start(store, carry(built, 'theirs'));
+      await playOn(other.keeper, other.simulation, 1);
+      expect(await ask(store, text)).toBe('stored');
+      const next = await start(store, open(text));
+      expect(await ask(store, text)).toBe('stored');
+      await playOn(next.keeper, next.simulation, 1);
+      expect(await ask(store, text)).toBe('over');
+    });
+
+    test('is not over because of a later save that cannot be opened', async () => {
+      const store = new MemoryStore();
+      const one = await start(store, carry(over));
+      const text = await leaveIt(one.keeper, one.carried);
+      const next = await start(store, open(text));
+      await playOn(next.keeper, next.simulation, 1);
+      store.damage(store.newest.key);
+      expect(await ask(store, text)).toBe('stored');
+    });
+
+    test('wins over the later saves of a first run, if the planet was left again', async () => {
+      const store = new MemoryStore();
+      const one = await start(store, carry(over));
+      await one.keeper.save('slot-1');
+      const first = await start(store, open(await leaveIt(one.keeper, one.carried)));
+      await playOn(first.keeper, first.simulation, 5);
+      await first.keeper.save('slot-2');
+      // Back to the end of the first planet.
+      const again = await start(store, { kind: 'load', key: 'slot-1' });
+      const text = await leaveIt(again.keeper, again.carried);
+      expect(store.records.get('slot-2')?.tick).toBeGreaterThan(landed.state.tick);
+      expect(await ask(store, text)).toBe('stored');
+      const second = await start(store, open(text));
+      expect(hash(second.simulation)).toBe(hash(landed));
+    });
+
+    test('wins if the page before it could not save, although there are saves of that game', async () => {
+      const store = new MemoryStore();
+      const one = await start(store, carry(over));
+      const text = await leaveIt(one.keeper, one.carried);
+      // For example because another tab was open.
+      const second = await start(null, open({ ...text, text: serializeSave(over.state, 0) }));
+      const later = await leaveIt(second.keeper, second.carried);
+      store.damage(store.newest.key, (was) => was.replace(/"tick":\d+/, '"tick":7'));
+      expect(await ask(store, later)).toBe('new');
+    });
   });
 
   test('a second tab that can save by then keeps the last autosave of the first', async () => {

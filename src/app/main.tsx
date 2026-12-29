@@ -86,7 +86,13 @@ const keeper = new SaveKeeper({
   },
 });
 /** The next planet, if one was just left. */
-const carried = benchmark ? null : readCarried();
+let carried = benchmark ? null : readCarried();
+if (carried) {
+  const found = await keeper.lookUp(carried);
+  // Once it is stored, nothing needs the text any more.
+  if (found !== 'new') forgetCarried();
+  if (found === 'over') carried = null;
+}
 let requested: string | null = null;
 if (store) {
   requested = sessionStorage.getItem(OPEN_KEY);
@@ -154,7 +160,7 @@ const simulation = !benchmark
         ? (await import('./benchmarkFactory')).benchmarkFactory()
         : BENCHMARK_SEED,
     );
-// Not before it is open: until then, starting the page once more has to find it.
+// If it was not stored, not before it is open: until then, starting the page once more has to find it.
 if (carried) forgetCarried();
 /** What is seen of the end of a planet, once it has come. */
 let farewell: Farewell | null = null;

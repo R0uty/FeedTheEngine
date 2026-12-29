@@ -42,7 +42,13 @@ export interface SaveInfo {
 
 export type SaveNotice =
   /** The newest saves could not be opened, so an older one was, or a new game was started. */
-  | { kind: 'fell_back'; problem: SaveProblem; opened: SaveInfo | null }
+  | {
+      kind: 'fell_back';
+      problem: SaveProblem;
+      opened: SaveInfo | null;
+      /** It came with the start of the page, and there was nowhere to keep it. */
+      isLost?: true;
+    }
   /** The chosen save could not be opened. The current game goes on. */
   | { kind: 'unreadable'; problem: SaveProblem }
   | { kind: 'save_failed' }

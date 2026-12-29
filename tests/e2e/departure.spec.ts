@@ -48,12 +48,15 @@ const calm = (context: BrowserContext) =>
   });
 
 /** Opens a game without any storage, the way the game itself does after a departure. */
-const bring = (page: Page, simulation: Simulation) =>
-  page.addInitScript((text) => {
-    const [start] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-    // Only the first time: after that, the game brings its own.
-    if (start?.type === 'navigate') history.replaceState({ carried: { text, game: 'it' } }, '');
-  }, textOf(simulation));
+const bring = (page: Page, simulation: Simulation, game = 'it', newest = 0) =>
+  page.addInitScript(
+    (carried) => {
+      const [start] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+      // Only the first time: after that, the game brings its own.
+      if (start?.type === 'navigate') history.replaceState({ carried }, '');
+    },
+    { text: textOf(simulation), game, newest },
+  );
 
 const withoutDatabase = (page: Page) =>
   page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
@@ -268,4 +271,88 @@ test('says so if the browser keeps nothing at all, and can try again', async ({
   });
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(place(page)).toHaveText('Barrow', { timeout: 30_000 });
+});
+
+test('without the save before it, the departure needs a second word', async ({ context }) => {
+  const quiet = await prepare(context, [record(ready())]);
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const store = IDBObjectStore.prototype;
+    const put = store.put;
+    store.put = function (value: { key: string }, key) {
+      if (value.key === 'departure') throw new DOMException('Full', 'QuotaExceededError');
+      return put.call(this, value, key);
+    };
+  });
+  const problems = await openMenu(page);
+  await continueGame(page);
+  await selectEngine(page);
+  await overload(page).click();
+  await question(page).click();
+  const warning = page.getByTestId('overload-unsaved');
+  await expect(warning).toContainText('This departure cannot be undone.');
+  await expect(countdown(page)).toHaveCount(0);
+  // It belongs to the question, whatever becomes of the notice.
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(warning).toBeVisible();
+  await page.getByRole('button', { name: 'Overload the Engine all the same' }).click();
+  await question(page).click();
+  await expect(countdown(page)).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  expect((await database(quiet)).some(({ key }) => key === 'departure')).toBe(false);
+  expect(problems).toEqual([]);
+});
+
+test('a tab brought back with an old arrival does not open it over later progress', async ({
+  context,
+}) => {
+  const quiet = await prepare(context, [record(ready())]);
+  const arrival = editState(leaving(1), () => undefined);
+  arrival.tick();
+  arrival.tick();
+  expect(arrival.state.journey?.place).toBe(1);
+
+  const old = await context.newPage();
+  await bring(old, arrival, 'the-one', 99);
+  await openMenu(old);
+  expect(await old.evaluate(() => history.state as unknown)).toBeNull();
+  await continueGame(old);
+  await expect(place(old)).toHaveText('Cinder');
+  await old.close();
+  await database(quiet, [record(ready())]);
+
+  // The same saves, but from before the departure.
+  const fresh = await context.newPage();
+  await bring(fresh, arrival, 'the-one', 1000);
+  await fresh.goto('/');
+  await expect(place(fresh)).toHaveText('Barrow');
+  await expect(report(fresh)).toBeVisible();
+});
+
+test('the question is over when the Core no longer holds the kit', async ({ context }) => {
+  await prepare(context, [record(ready({ ...PLENTY, iron_plate: 500 }))]);
+  const page = await context.newPage();
+  const problems = await openMenu(page);
+  await continueGame(page);
+  await selectEngine(page);
+  await page.keyboard.press('1');
+  await overload(page).click();
+  await expect(question(page)).toBeVisible();
+  await page.waitForTimeout(700);
+  await expect(question(page)).toBeVisible();
+  // A lost focus and a pointer that leaves close it too, and Chromium reports both here. Without them
+  // only the disabled button is left. The click builds a conveyor for one iron plate.
+  await page.locator('#world canvas').evaluate((world) => {
+    for (const type of ['focusout', 'pointerout'])
+      window.addEventListener(type, (event) => event.stopImmediatePropagation(), true);
+    const at = { clientX: 640, clientY: 560, button: 0, bubbles: true };
+    for (const type of ['mousemove', 'mousedown', 'mouseup'])
+      world.dispatchEvent(new MouseEvent(type, at));
+  });
+  await expect(page.getByTestId('overload-problem')).toHaveText(
+    '✕ The Core still lacks 1 Iron Plate.',
+  );
+  await expect(question(page)).toHaveCount(0);
+  await expect(overload(page)).toBeDisabled();
+  expect(problems).toEqual([]);
 });

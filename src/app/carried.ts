@@ -5,17 +5,23 @@ import type { Carried } from '../shared/menu';
 // survives that, also in browsers that let the game store nothing.
 
 const entry = z.object({
-  carried: z.object({ text: z.string(), game: z.string().optional() }),
+  carried: z.object({
+    text: z.string(),
+    game: z.string().optional(),
+    newest: z.number().optional(),
+  }),
 });
 
 /** Throws if the browser does not take so much text. */
-export function putCarried({ text, game }: Carried): void {
-  history.replaceState({ carried: { text, game } }, '');
+export function putCarried({ text, game, newest }: Carried): void {
+  history.replaceState({ carried: { text, game, newest } }, '');
 }
 
 export function readCarried(): Carried | null {
   const { data } = entry.safeParse(history.state);
-  return data ? { text: data.carried.text, game: data.carried.game } : null;
+  if (!data) return null;
+  const { text, game, newest } = data.carried;
+  return { text, game, newest };
 }
 
 export function forgetCarried(): void {

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { COUNTDOWN_TICKS, STARTER_KIT } from '../../src/data/journey';
 import { summaryOf } from '../../src/app/arrival';
 import { Simulation } from '../../src/simulation/simulation';
+import { describeNotice } from '../../src/ui/Saves';
 import { countdownText, kitLack, overloadQuestion, summaryLines } from '../../src/ui/Departure';
 import { editState } from './factory';
 
@@ -59,4 +60,12 @@ test('the report tells what the last planet gave', () => {
     '340 items and the starter kit',
   ]);
   expect(summaryLines({ ...summary, cargo: 0 }).at(-1)?.[1]).toBe('The starter kit');
+});
+
+test('an unreadable save is only said to be kept if it was', () => {
+  const notice = { kind: 'fell_back', problem: 'damaged', opened: null } as const;
+  expect(describeNotice(notice)).toContain('The unreadable save was kept.');
+  expect(describeNotice({ ...notice, isLost: true })).toContain(
+    'The unreadable save could not be kept.',
+  );
 });

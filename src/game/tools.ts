@@ -48,8 +48,10 @@ export class Tools implements ToolControls {
   readonly #world: ToolWorld;
   readonly #publish: (model: ToolModel) => void;
   readonly #refused: () => void;
-  readonly #beforeOverload: (() => Promise<void>) | undefined;
+  readonly #beforeOverload: (() => Promise<boolean>) | undefined;
   #isOverloading = false;
+  /** The selection for which the player was told that there is no save to return to. */
+  #unsavedId: number | null = null;
   #tool: Tool = { mode: 'select' };
   #rotation: Rotation = 0;
   #hover: Tile | null = null;
@@ -65,17 +67,18 @@ export class Tools implements ToolControls {
     selected: null,
     cost: [],
     deposit: null,
+    isUnsaved: false,
   };
 
   /**
    * `refused` is called when a click can neither build, demolish nor overload what it should.
-   * `beforeOverload` has to be over before the command is sent.
+   * `beforeOverload` has to be over before the command is sent, and tells whether all went well.
    */
   constructor(
     world: ToolWorld,
     publish: (model: ToolModel) => void,
     refused: () => void = () => undefined,
-    beforeOverload?: () => Promise<void>,
+    beforeOverload?: () => Promise<boolean>,
   ) {
     this.#beforeOverload = beforeOverload;
     this.#world = world;
@@ -159,7 +162,7 @@ export class Tools implements ToolControls {
 
   overload(): void {
     const send = () => {
-      this.#isOverloading = false;
+      this.#unsavedId = null;
       this.#world.enqueue({ type: 'overload' }, ({ ok }) => {
         if (!ok) this.#refused();
       });
@@ -168,7 +171,14 @@ export class Tools implements ToolControls {
     // What will be refused needs no preparation.
     if (!this.#beforeOverload || this.#world.departure.problem) return send();
     this.#isOverloading = true;
-    void this.#beforeOverload().then(send, send);
+    const isTold = this.#unsavedId !== null;
+    const goOn = (isSaved: boolean) => {
+      this.#isOverloading = false;
+      if (isSaved || isTold) return send();
+      this.#unsavedId = this.#selectedId;
+      this.refresh();
+    };
+    void this.#beforeOverload().then(goOn, () => goOn(false));
   }
 
   /** Another planet came into view. The tool stays in hand, but what it was doing is over. */
@@ -240,6 +250,8 @@ export class Tools implements ToolControls {
 
   /** Publishes the model if it changed. Also called every frame, as commands may change the world. */
   refresh(): void {
+    // Whoever turns away is asked from the start.
+    if (this.#unsavedId !== this.#selectedId) this.#unsavedId = null;
     const { preview } = this;
     const hover = this.#hover;
     const model: ToolModel = {
@@ -252,6 +264,7 @@ export class Tools implements ToolControls {
         .filter(([, count]) => count > 0)
         .map(([item, count]) => ({ item, count })),
       deposit: this.#isInSight ? this.#world.world.depositAt(hover?.x ?? -1, hover?.y ?? -1) : null,
+      isUnsaved: this.#unsavedId !== null,
     };
     const last = this.#published;
     const same =
@@ -262,6 +275,7 @@ export class Tools implements ToolControls {
       model.selected?.id === last.selected?.id &&
       model.selected?.rotation === last.selected?.rotation &&
       model.deposit === last.deposit &&
+      model.isUnsaved === last.isUnsaved &&
       JSON.stringify(model.cost) === JSON.stringify(last.cost);
     if (same) return;
     this.#published = model;

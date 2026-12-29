@@ -269,7 +269,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 |---|---|---|
 | 166 | New games are journeys. This ends what 164 describes | The departure is complete, so the manual in the menu and the game agree |
 | 167 | Each game has one save from before its last departure, and no game replaces that of another. There is no limit on their number | The choice to leave can be undone by loading, whatever else is played in between. A limit would break that without a word. Such a save is small, and a game takes long to get there |
-| 168 | If that save fails, the player is told and the Engine is overloaded all the same | With a full storage, Cinder would otherwise be a dead end. The game itself goes on without storage |
+| 168 | If that save fails, the overload is held and the player asked once more: the save failed, and this departure cannot be undone. The next confirmation tries to save again and goes ahead either way. Without storage, or in a second tab, one question is enough | The step cannot be undone, so nobody takes it without knowing. With a full storage, Cinder would otherwise be a dead end. Without storage, a standing notice has said so from the start |
 | 169 | The page starts again on the next planet, with its state in `history.state` | The renderer never has to swap a planet, and it works where nothing can be stored |
 | 170 | During the farewell there are no controls, and it cannot be skipped | Nothing would do anything any more. It lasts 9 seconds, once for each planet |
 | 171 | A question on a button takes no answer for half a second | The second click of a double click answered it, unread |

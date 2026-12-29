@@ -9,6 +9,7 @@ import { useHudStore } from './hudStore';
 import { describeItems } from './ItemList';
 import { Confirm, describeNotice, SaveNoticeBar } from './Saves';
 import { useSavesStore } from './savesStore';
+import { useToolStore } from './toolStore';
 
 const TICKS_PER_SECOND = 20;
 
@@ -48,6 +49,7 @@ export function Countdown() {
 export function Overload({ tools }: { tools: ToolControls }) {
   const journey = useHudStore((hud) => hud.journey);
   const stock = useHudStore((hud) => hud.stock);
+  const isUnsaved = useToolStore((tool) => tool.isUnsaved);
   // Without a Gate, or a planet to go to, there is nothing to offer.
   if (!journey || journey.problem === 'no_gate' || journey.problem === 'last_place') return null;
   if (journey.countdown !== null)
@@ -68,9 +70,14 @@ export function Overload({ tools }: { tools: ToolControls }) {
           ✕ The Core still lacks {describeItems(kitLack(stock))}.
         </p>
       )}
+      {isUnsaved && (
+        <p role="alert" className="mt-1 font-semibold" data-testid="overload-unsaved">
+          ▲ The save before the departure failed. This departure cannot be undone.
+        </p>
+      )}
       <Confirm
         className="mt-2 w-full text-left whitespace-normal!"
-        label="Overload the Engine"
+        label={isUnsaved ? 'Overload the Engine all the same' : 'Overload the Engine'}
         question={
           <>
             {overloadQuestion(journey.cargo)}

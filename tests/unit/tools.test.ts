@@ -390,9 +390,13 @@ test('ore that nobody has found is not named, and cannot be built on', () => {
 });
 
 describe('leaving a planet', () => {
-  /** Something can come before the overload, which ends when `before.finish` is called. */
+  const settled = async () => {
+    for (let i = 0; i < 3; i++) await Promise.resolve();
+  };
+  /** A save can come before the overload, which ends when `before.finish` is called. */
   const ready = (waits = false) => {
-    const before = { calls: 0, finish: () => {} };
+    const nothing: (isSaved: boolean) => void = () => {};
+    const before = { calls: 0, finish: nothing, fail: () => {} };
     const { simulation: start, site } = withGate();
     build(start, { type: 'conveyor', x: site.x - 1, y: site.y, rotation: 0 });
     const simulation = editGate(start, (gate) => (gate.built = { ...GATE.cost }));
@@ -405,7 +409,10 @@ describe('leaving a planet', () => {
       waits
         ? () => {
             before.calls += 1;
-            return new Promise((resolve) => (before.finish = resolve));
+            return new Promise((resolve, reject) => {
+              before.finish = resolve;
+              before.fail = () => reject(new Error('Broken'));
+            });
           }
         : undefined,
     );
@@ -434,9 +441,8 @@ describe('leaving a planet', () => {
     simulation.applyCommands();
     expect(before.calls).toBe(1);
     expect(simulation.departure.countdown).toBeNull();
-    before.finish();
-    await Promise.resolve();
-    await Promise.resolve();
+    before.finish(true);
+    await settled();
     simulation.applyCommands();
     expect(simulation.departure.countdown).toBe(1200);
     expect(refusals).toHaveLength(0);
@@ -444,6 +450,77 @@ describe('leaving a planet', () => {
     simulation.applyCommands();
     expect(before.calls).toBe(1);
     expect(refusals).toHaveLength(1);
+  });
+
+  describe('if the save before the overload fails', () => {
+    /** The Engine is selected, and the first save has failed. */
+    const failed = async (fail: 'finish' | 'fail' = 'finish') => {
+      const game = ready(true);
+      const { tools, simulation, before, model } = game;
+      const select = () => {
+        tools.hover({ x: 128, y: 128 });
+        tools.press();
+        tools.release();
+      };
+      select();
+      expect(model()).toMatchObject({ selected: { type: 'engine' }, isUnsaved: false });
+      tools.overload();
+      before[fail](false);
+      await settled();
+      simulation.applyCommands();
+      return { ...game, select };
+    };
+
+    test.each(['finish', 'fail'] as const)(
+      'it is held, and the player asked again (%s)',
+      async (how) => {
+        const { simulation, refusals, model } = await failed(how);
+        expect(simulation.departure.countdown).toBeNull();
+        expect(model()).toMatchObject({ isUnsaved: true });
+        expect(refusals).toHaveLength(0);
+      },
+    );
+
+    test.each([true, false])('a second word saves again and goes ahead (%s)', async (isSaved) => {
+      const { simulation, tools, before, model } = await failed();
+      tools.overload();
+      simulation.applyCommands();
+      expect(before.calls).toBe(2);
+      expect(simulation.departure.countdown).toBeNull();
+      before.finish(isSaved);
+      await settled();
+      simulation.applyCommands();
+      tools.refresh();
+      expect(simulation.departure.countdown).toBe(1200);
+      expect(model()).toMatchObject({ isUnsaved: false });
+    });
+
+    test('whoever turns away is asked from the start', async () => {
+      const { simulation, tools, before, model, select } = await failed();
+      tools.cancel();
+      select();
+      expect(model()).toMatchObject({ selected: { type: 'engine' }, isUnsaved: false });
+      tools.overload();
+      before.finish(false);
+      await settled();
+      simulation.applyCommands();
+      expect(simulation.departure.countdown).toBeNull();
+      expect(model()).toMatchObject({ isUnsaved: true });
+    });
+
+    test('whoever turned away meanwhile has not left either', async () => {
+      const { simulation, tools, before, model, select } = await failed();
+      tools.cancel();
+      select();
+      tools.overload();
+      tools.cancel();
+      before.finish(false);
+      await settled();
+      simulation.applyCommands();
+      select();
+      expect(simulation.departure.countdown).toBeNull();
+      expect(model()).toMatchObject({ isUnsaved: false });
+    });
   });
 
   test('the Gate stays during the countdown, and the player is told why', () => {

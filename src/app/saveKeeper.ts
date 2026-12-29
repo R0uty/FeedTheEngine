@@ -56,6 +56,8 @@ export class SaveKeeper implements SaveControls {
   /** Which game is played. */
   #game: string | undefined;
   #hasCarriedOn = false;
+  /** The newest save that the page before knew of. This one may have no storage to look at. */
+  #newestBefore = 0;
 
   constructor(options: Options) {
     this.#options = options;
@@ -84,12 +86,31 @@ export class SaveKeeper implements SaveControls {
     return records;
   }
 
+  /**
+   * What the saves say of a game that came with the start of the page. It is `over` if the same game
+   * was saved after it arrived: then the browser has brought back a tab that was closed before the
+   * text was cleared. Later saves of a run that the player went back on are older than the departure.
+   */
+  async lookUp({ text, game, newest }: Carried): Promise<'new' | 'stored' | 'over'> {
+    const own = (await this.#read()).filter((record) => gameOf(record) === game);
+    const isStored = own.some((record) => stateIn(record.text) === stateIn(text));
+    const isOver = own.some(
+      (record) =>
+        newest !== undefined &&
+        record.order > newest &&
+        stateIn(record.text) !== stateIn(text) &&
+        canOpen(record),
+    );
+    return isOver ? 'over' : isStored ? 'stored' : 'new';
+  }
+
   /** Opens what was chosen, or else the newest save that can be opened, or else a new game. */
   async start(choice: Choice): Promise<Simulation> {
     const records = await this.#read();
     let simulation: Simulation | null = null;
     if (choice.kind !== 'new') {
       const carried = choice.kind === 'carry_on' ? [this.#recordOf(choice)] : [];
+      if (choice.kind === 'carry_on') this.#newestBefore = choice.newest ?? 0;
       simulation = await this.#openBest(
         [...carried, ...inOrder(records)],
         choice.kind === 'load' ? choice.key : null,
@@ -130,8 +151,12 @@ export class SaveKeeper implements SaveControls {
     };
   }
 
+  get #newest(): number {
+    return Math.max(0, ...this.#saves.map(({ order }) => order));
+  }
+
   get #nextOrder(): number {
-    return Math.max(0, ...this.#saves.map(({ order }) => order)) + 1;
+    return this.#newest + 1;
   }
 
   /**
@@ -191,14 +216,15 @@ export class SaveKeeper implements SaveControls {
 
   /**
    * So that the choice to leave a planet can be undone. Each game has one such save and replaces only
-   * its own. Nothing waits for storage that there is not.
+   * its own. Returns whether nothing went wrong: storage that there is not cannot fail.
    */
-  async saveBeforeLeaving(): Promise<void> {
+  async saveBeforeLeaving(): Promise<boolean> {
+    if (!this.#store) return true;
     const own = this.#saves.find(
       (save) => isDeparture(save) && !save.problem && gameOf(save) === this.#game,
     );
     const free = departureSlots(this.#game).find((key) => !this.#find(key));
-    await this.#write(own?.key ?? free, false);
+    return this.#write(own?.key ?? free, false);
   }
 
   /** Goes on to the next planet once the countdown is over. The one that is drawn stays as it is. */
@@ -215,6 +241,7 @@ export class SaveKeeper implements SaveControls {
         this.#options.handOver({
           text: serializeSave(state, this.#options.now()),
           game: this.#game,
+          newest: Math.max(this.#newest, this.#newestBefore),
         });
       } catch (error) {
         if (!isSaved || !key) throw error;
@@ -276,6 +303,7 @@ export class SaveKeeper implements SaveControls {
     if (first) candidates.unshift(first);
 
     let failed: SaveProblem | null = null;
+    let isLost = false;
     let opened: SaveInfo | null = null;
     let simulation: Simulation | null = null;
     for (const record of candidates) {
@@ -289,24 +317,31 @@ export class SaveKeeper implements SaveControls {
       } catch (error) {
         const problem = problemOf(error);
         failed ??= problem;
-        if (!record.problem) await this.#setAside(record, problem);
+        if (!record.problem && !(await this.#setAside(record, problem))) isLost = true;
       }
     }
-    if (failed) this.#notice = { kind: 'fell_back', problem: failed, opened };
+    if (failed)
+      this.#notice = { kind: 'fell_back', problem: failed, opened, ...(isLost && { isLost }) };
     return simulation;
   }
 
-  /** Moves a save that cannot be opened out of its slot, so that nothing overwrites it. */
-  async #setAside(record: SaveRecord, problem: SaveProblem): Promise<void> {
+  /**
+   * Moves a save that cannot be opened out of its slot, so that nothing overwrites it. Returns whether
+   * it is kept.
+   */
+  async #setAside(record: SaveRecord, problem: SaveProblem): Promise<boolean> {
     const aside = { ...record, key: `kept-${record.order}-${record.key}`, problem };
     let info = infoOf(aside);
     try {
-      await this.#store?.move(record.key, aside);
+      if (!this.#store) throw new Error('No storage');
+      await this.#store.move(record.key, aside);
     } catch {
+      if (record.key === CARRIED) return false;
       // It stays where it is, and its slot is not used.
       info = { ...info, key: record.key };
     }
     this.#saves = [...this.#saves.filter(({ key }) => key !== record.key), info];
+    return true;
   }
 
   /** Returns whether the current state is stored now. */
@@ -385,6 +420,14 @@ function infoOf(save: SaveInfo): SaveInfo {
 
 /** Older saves do not say which game they belong to, so each may be one of its own. */
 const gameOf = ({ game, key, order }: SaveInfo): string => game ?? `before-${key}-${order}`;
+
+function canOpen({ text, problem }: SaveRecord): boolean {
+  try {
+    return !problem && openSave(text) !== null;
+  } catch {
+    return false;
+  }
+}
 
 /** Only the Engine and the Core have an ID. */
 const NOTHING_BUILT = /"nextId":3,/;

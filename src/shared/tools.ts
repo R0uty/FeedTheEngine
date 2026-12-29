@@ -22,6 +22,8 @@ export interface ToolModel {
   cost: ItemCount[];
   /** What lies in the ground under the pointer. */
   deposit: ItemId | null;
+  /** The save before the overload failed, so the overload waits for a second word. */
+  isUnsaved: boolean;
 }
 
 /** What the build bar may do. */
@@ -35,6 +37,9 @@ export interface ToolControls {
   setSelectedRecipe(recipeId: string): void;
   /** Starts the second planet from the selected Barge Pad. */
   land(): void;
-  /** Starts the countdown after which the planet is left. It cannot be stopped. */
+  /**
+   * Starts the countdown after which the planet is left. It cannot be stopped. If the game could not
+   * be saved before, only the second call does it.
+   */
   overload(): void;
 }
