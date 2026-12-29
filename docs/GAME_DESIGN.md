@@ -131,6 +131,7 @@ The Maw and the Demon Forge are **Demon Engines**. They do the work of many mach
 - **Corruption spreads around one that works,** one tile in 15 seconds, up to 16 tiles from its middle. It stays while the Demon Engine only waits. It recedes, one tile in 30 seconds, when the Demon Engine starves or is gone. It lies on the ground, so demolishing and building anew cleans nothing.
 - **Ordinary machines work at half speed** if any of their tiles is corrupted, and draw full power. Conveyors, generators and all other buildings are not affected.
 - **Demon Engines work 25% faster** once all of their own ground is corrupted, about a minute after they start: 187.5, 125 and 75 items per minute. They then also eat 25% more per minute.
+- **In a [journey](#planets) the Engine corrupts its planet too:** 10 tiles from its middle once it completed a stage there, and 3 more with every further one, so 25 after six. It spreads at the same speed and never recedes. Containment Order does not change it. It counts the stages of this planet only, so the next planet begins clean. In a game with linked planets the Engine corrupts nothing.
 - Corruption never destroys, stops or steals anything.
 
 So the player chooses: build Demon Engines far away and lead long conveyors to them, or close by and hold the ground with Wards.

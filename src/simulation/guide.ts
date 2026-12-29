@@ -309,7 +309,9 @@ class Chain implements AtHome {
 
   /** What to do about corruption that slows machines down. */
   ward(): GuideStep | null {
-    const { state, powerOf, groundPercent } = this.#view;
+    const { state, progress, powerOf, groundPercent } = this.#view;
+    // The Engine corrupts before there is anything to hold it back with.
+    if (!isBuildingOpen('ward', progress)) return null;
     const victim = this.#machines.find(
       (machine) => machine.crafting && groundPercent(machine) < 100,
     );

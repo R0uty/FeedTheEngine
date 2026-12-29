@@ -160,7 +160,7 @@ export interface Statistics {
   lost: ItemCounts;
 }
 
-/** Lies around a Demon Engine, and stays for a while after it is gone. */
+/** Lies around a Demon Engine or the Engine. After a Demon Engine is gone it stays for a while. */
 export interface Corruption {
   /** The middle, in half tiles: that of a building with an even size lies on a corner. */
   x: number;

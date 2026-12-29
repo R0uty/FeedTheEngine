@@ -148,7 +148,8 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 ## Corruption
 
-- An entry in the state is a disc around the middle of a Demon Engine. A tile is corrupted if its middle lies in a disc and not in the square of a Ward with power.
+- An entry in the state is a disc around the middle of a Demon Engine or, in a journey, of the Engine. A tile is corrupted if its middle lies in a disc and not in the square of a Ward with power.
+- Each source has its own limit. A Demon Engine's follows from the technologies, the Engine's from the stages it completed on this planet (`engineReach` in `src/data/journey.ts`). The Engine always works, so its entry only grows.
 - In a tick in which the Demon Engine works, `reach` grows by 2, up to the limit. While it waits for items or room, nothing changes. If it starves or none stands there, or `reach` is above the limit, it falls by 1. At 0 the entry is removed.
 - The ground multiplies the work per tick: 50% for an ordinary machine with at least one corrupted tile, 125% for a Demon Engine if all of its tiles are corrupted.
 - A Ward holds as long as its network has any power, so a small shortage does not make the ground flicker. It always draws its power, also without corruption near.

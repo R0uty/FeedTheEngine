@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { PARTS_PER_TILE } from '../../src/data/corruption';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { engineReach, PLACES } from '../../src/data/journey';
 import {
@@ -15,11 +16,23 @@ import { TECHNOLOGIES } from '../../src/data/technologies';
 import { engineLevel, frameOf } from '../../src/game/look';
 import { MACHINE_TYPES } from '../../src/shared/building';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
+import { middleOf } from '../../src/simulation/corruption';
 import { currentStage, engineRoomFor, feedEngine } from '../../src/simulation/engine';
 import { progressOf } from '../../src/ui/Saves';
 import { Simulation } from '../../src/simulation/simulation';
 import type { EngineState } from '../../src/simulation/state';
-import { editState, engineOf, run, SEED, ticks } from './factory';
+import {
+  build,
+  editState,
+  engineOf,
+  hash,
+  machine,
+  machineAt,
+  PLENTY,
+  run,
+  SEED,
+  ticks,
+} from './factory';
 
 const journey = () => new Simulation({ seed: 5, map: 'round', rules: 'journey' });
 
@@ -116,6 +129,84 @@ describe('the Engine', () => {
 
   test('its reach grows with every stage it had here', () => {
     expect([0, 1, 2, 6].map(engineReach)).toEqual([0, 10, 13, 25]);
+  });
+});
+
+describe('the corruption of the Engine', () => {
+  const reachOf = ({ state }: Simulation) =>
+    state.planets.home.corruption.map(({ reach }) => reach / PARTS_PER_TILE);
+  /** With its corruption already at so many tiles. */
+  const corrupted = (simulation: Simulation, tiles: number) =>
+    editState(simulation, (state) => {
+      const { x, y } = middleOf(engineOf(simulation));
+      state.planets.home.corruption = [{ x, y, reach: tiles * PARTS_PER_TILE }];
+    });
+  const knowing = (simulation: Simulation) =>
+    editState(simulation, (state) => {
+      state.technologies = ['containment_order'];
+    });
+
+  test('the Engine corrupts more with every stage', () => {
+    const first = fedTo(1);
+    ticks(first, 2999);
+    expect(reachOf(first)[0]).toBeLessThan(10);
+    ticks(first, 1);
+    expect(reachOf(first)).toEqual([10]);
+    expect(first.state.planets.home.corruption[0]).toMatchObject(middleOf(engineOf(first)));
+    ticks(first, 100);
+    expect(reachOf(first)).toEqual([10]);
+
+    const sixth = corrupted(fedTo(6), 10);
+    ticks(sixth, 4500);
+    expect(reachOf(sixth)).toEqual([25]);
+    ticks(sixth, 100);
+    expect(reachOf(sixth)).toEqual([25]);
+  });
+
+  test('it never recedes, also when Containment Order is known', () => {
+    const simulation = knowing(corrupted(fedTo(6), 25));
+    ticks(simulation, 600);
+    expect(reachOf(simulation)).toEqual([25]);
+    const loaded = new Simulation(JSON.parse(JSON.stringify(simulation.state)));
+    ticks(simulation, 100);
+    ticks(loaded, 100);
+    expect(hash(loaded)).toBe(hash(simulation));
+    // The ground of a Demon Engine that is gone still clears.
+    const other = editState(simulation, (state) => {
+      state.planets.home.corruption.push({ x: 100, y: 100, reach: 14 * PARTS_PER_TILE });
+    });
+    ticks(other, 600);
+    expect(reachOf(other)).toEqual([25, 13]);
+  });
+
+  test('there is none before the first stage, nor under linked rules', () => {
+    const linked = editState(new Simulation({ seed: 5, map: 'round' }), (state) => {
+      for (const b of state.planets.home.buildings) if (b.type === 'engine') b.stage = 6;
+    });
+    // Nothing was completed yet on the second planet.
+    for (const simulation of [journey(), fedTo(6, 1), linked]) {
+      ticks(simulation, 100);
+      expect(simulation.state.planets.home.corruption).toEqual([]);
+    }
+  });
+
+  test('the guide does not ask for a Ward that is not open', () => {
+    const stocked = editState(fedTo(4), (state) => {
+      for (const b of state.planets.home.buildings) if (b.type === 'core') b.stock = { ...PLENTY };
+    });
+    const { x = 0, y = 0 } = stocked.world.startDeposits.iron_ore ?? {};
+    build(stocked, machine('extractor', x, y));
+    // Nothing else is left to do: all that the stage asks for is there, and nothing can be bought.
+    const simulation = editState(corrupted(stocked, 25), (state) => {
+      state.technologies = [...TECHNOLOGY_IDS];
+      for (const b of state.planets.home.buildings) {
+        if (b.type === 'engine') b.delivered = { ...ENGINE_STAGES[b.stage]?.demand };
+        if (b.type === 'core') delete b.stock.fettered_core;
+        if (b.type === 'extractor') b.crafting = true;
+      }
+    });
+    expect(simulation.ground.affects(machineAt(simulation, x, y))).toBe(true);
+    expect(simulation.guide.kind).not.toBe('ward');
   });
 });
 

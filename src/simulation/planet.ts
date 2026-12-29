@@ -1,5 +1,5 @@
 import { BUILDINGS } from '../data/buildings';
-import { FIELD } from '../data/journey';
+import { engineReach, FIELD } from '../data/journey';
 import { PLANETS } from '../data/planets';
 import {
   bargeLoad,
@@ -32,8 +32,9 @@ import { checkPlacements, footprint, placementCost, type PlacementCheck } from '
 import { Sight } from '../world/sight';
 import { stepHeater, Warmth } from './cold';
 import { contentsOf } from './contents';
-import { Ground, stepCorruption, type Doing } from './corruption';
+import { Ground, stepCorruption, type Source } from './corruption';
 import { Fields } from './fields';
+import { completedHere } from './engine';
 import { inspectBuilding, toList } from './inspect';
 import { LogisticsNetwork, type Destination, type Jam } from './logistics';
 import { isDrill, stepDemon, stepMachine } from './machines';
@@ -272,7 +273,15 @@ export class Planet {
         if (building.type === 'heater') stepHeater(building, statistics, heatTicks(progress));
     const lasts = feedPercent(progress);
     const { fields } = this;
-    const demons: [MachineState, Doing][] = [];
+    const sources: Source[] = [];
+    const engine =
+      progress.place === null
+        ? undefined
+        : buildings.find((building) => building.type === 'engine');
+    // It always works: its reach only grows, and it stops there by itself.
+    if (engine)
+      sources.push({ at: engine, doing: 'working', tiles: engineReach(completedHere(engine)) });
+    const demonReach = corruptionReach(progress);
     const mined: [MachineState, number][] = [];
     const speed = new Map(MACHINE_TYPES.map((type) => [type, speedPercent(type, progress)]));
     for (const building of buildings) {
@@ -285,14 +294,14 @@ export class Planet {
         work = Math.ceil((work * FIELD.emptyPercent) / 100);
       if (isDemonType(building.type)) {
         const done = stepDemon(building, statistics, work, lasts);
-        demons.push([building, done.doing]);
+        sources.push({ at: building, doing: done.doing, tiles: demonReach });
         ({ extracted } = done);
       } else extracted = stepMachine(building, statistics, work);
       if (fields && extracted > 0) mined.push([building, extracted]);
     }
     // Only now, so that all machines on a field find it as it was at the start of the tick.
     for (const [{ x, y }, count] of mined) fields?.take(x, y, count);
-    stepCorruption(corruption, demons, corruptionReach(progress));
+    stepCorruption(corruption, sources);
     this.#links.step(statistics);
   }
 

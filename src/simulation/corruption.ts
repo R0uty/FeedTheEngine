@@ -84,29 +84,31 @@ export class Ground {
   }
 }
 
-/** What a Demon Engine did in a tick. */
+/** What a source of corruption did in a tick. */
 export type Doing = 'working' | 'waiting' | 'starving';
 
-/** Spreads under Demon Engines that work, and recedes where none stands or it starves. */
-export function stepCorruption(
-  corruption: Corruption[],
-  engines: readonly (readonly [Located, Doing])[],
-  tiles: number,
-): void {
-  const most = tiles * PARTS_PER_TILE;
-  const doings = new Map<Corruption, Doing>();
-  for (const [engine, doing] of engines) {
-    const { x, y } = middleOf(engine);
+/** A Demon Engine or the Engine, and how many tiles from its middle it corrupts at most. */
+export interface Source {
+  readonly at: Located;
+  readonly doing: Doing;
+  readonly tiles: number;
+}
+
+/** Spreads under sources that work, and recedes where none stands or it starves. */
+export function stepCorruption(corruption: Corruption[], sources: readonly Source[]): void {
+  const found = new Map<Corruption, { doing: Doing; most: number }>();
+  for (const { at, doing, tiles } of sources) {
+    const { x, y } = middleOf(at);
     let entry = corruption.find((known) => known.x === x && known.y === y);
     if (!entry) {
       if (doing !== 'working') continue;
       entry = { x, y, reach: 0 };
       corruption.push(entry);
     }
-    doings.set(entry, doing);
+    found.set(entry, { doing, most: tiles * PARTS_PER_TILE });
   }
   for (const entry of corruption) {
-    const doing = doings.get(entry) ?? 'starving';
+    const { doing, most } = found.get(entry) ?? { doing: 'starving', most: 0 };
     if (doing === 'starving' || entry.reach > most) entry.reach -= DECAY_PER_TICK;
     else if (doing === 'working') entry.reach = Math.min(entry.reach + GROWTH_PER_TICK, most);
   }
