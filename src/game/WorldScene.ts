@@ -262,6 +262,8 @@ export class WorldScene extends Phaser.Scene {
       () => this.#options.settings().cameraSpeed / 100,
       this.#options.switchPlanet,
     );
+    // Said to whoever cannot see it. Until now, the mouse did nothing here.
+    element.ariaBusy = 'false';
   }
 
   /** Draws the ground of the planet in view, and hides the other. */

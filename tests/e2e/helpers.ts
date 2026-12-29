@@ -96,7 +96,7 @@ export async function untilRunning(page: Page): Promise<void> {
     .poll(async () => Number(await page.getByTestId('tick').textContent()))
     .toBeGreaterThan(0);
   // A saved game has ticks from the start. The world takes input once its pictures are there.
-  await page.waitForLoadState('networkidle');
+  await expect(page.locator('#world')).toHaveAttribute('aria-busy', 'false');
   await nextFrames(page);
 }
 
