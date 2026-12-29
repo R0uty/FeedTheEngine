@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { SteadyGuide } from '../../src/app/steadyGuide';
 import type { GuideStep } from '../../src/shared/guide';
 import { Simulation } from '../../src/simulation/simulation';
 import { play, TICKS_PER_MINUTE } from '../play';
@@ -14,15 +15,23 @@ class Enough extends Error {}
 /** Writes down every second what the guide says once the iron is exhausted. */
 class Listening extends Simulation {
   readonly heard: { minutes: number; step: GuideStep }[] = [];
+  /** What the line above the build bar showed, one entry for each change. */
+  readonly shown: { minutes: number; kind: GuideStep['kind'] }[] = [];
+  readonly #steady = new SteadyGuide();
   #emptySince: number | null = null;
 
   override tick(): void {
     super.tick();
     const { tick } = this.state;
     if (tick > UNTIL) throw new Enough();
-    if (tick % 20 > 0 || this.fields?.isEmpty(X, Y) !== true) return;
+    // As often as the interface asks at normal speed.
+    if (tick % 4 > 0 || this.fields?.isEmpty(X, Y) !== true) return;
     this.#emptySince ??= tick;
-    this.heard.push({ minutes: (tick - this.#emptySince) / TICKS_PER_MINUTE, step: this.guide });
+    const minutes = (tick - this.#emptySince) / TICKS_PER_MINUTE;
+    const step = this.guide;
+    const { kind } = this.#steady.show(step, tick * 50);
+    if (this.shown.at(-1)?.kind !== kind) this.shown.push({ minutes, kind });
+    if (tick % 20 === 0) this.heard.push({ minutes, step });
   }
 }
 
@@ -43,6 +52,9 @@ test('whoever builds no second field of iron is soon told which way there is one
   const others = heard.filter((entry) => !isWay(entry));
   for (const { step } of others) expect(step).toMatchObject({ kind: 'collect', item: 'steel' });
   expect(others.length / 60).toBeLessThan(5);
-  const [first] = others;
-  console.info(`After ${first?.minutes.toFixed(1)} minutes it is worth waiting for steel`);
+  // At that limit the guide wavers, but the line does not.
+  const changes = simulation.shown.map(({ minutes, kind }) => `${minutes.toFixed(2)} ${kind}`);
+  console.info(changes.join('\n'));
+  expect(simulation.shown.map(({ kind }) => kind).slice(-2)).toEqual(['explore', 'collect']);
+  expect(changes.length).toBeLessThan(4);
 }, 60_000);

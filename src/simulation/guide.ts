@@ -132,6 +132,13 @@ const gateGoal = (gate: Readonly<GateState>): Goal => ({
 const isWaiting = (step: GuideStep | null): boolean =>
   step?.kind === 'wait' || step?.kind === 'on_the_way';
 
+/** Says what waits for more, if that is not the Engine. */
+function neededFor(to: 'gate' | 'departure', step: GuideStep): GuideStep {
+  if (step.kind === 'more') return { ...step, to };
+  if (step.kind !== 'collect' || !step.instead) return step;
+  return { ...step, instead: neededFor(to, step.instead) };
+}
+
 /**
  * The next useful step. It follows from what stands and what has been made, so it fits whatever the
  * player has done so far, in any order.
@@ -175,8 +182,7 @@ export function nextStep(view: GuideView): GuideStep {
   const goal = !stage && gate ? gateGoal(gate) : stageGoal(engine, stage?.demand ?? {});
   const { wanted } = goal;
   /** Says what waits for more, if that is not the Engine. */
-  const named = (step: GuideStep): GuideStep =>
-    step.kind === 'more' && !stage ? { ...step, to: 'gate' } : step;
+  const named = (step: GuideStep): GuideStep => (stage ? step : neededFor('gate', step));
   let waiting: GuideStep | null = null;
   let stalled: GuideStep | null = null;
   for (const item of wanted) {
@@ -616,31 +622,32 @@ class Chain implements AtHome {
   /** What the Core lacks for the departure, or what holds that up. */
   kit(): GuideStep | null {
     const step = this.afford(STARTER_KIT, 'departure');
-    if (step?.kind === 'more') return { ...step, to: 'departure' };
-    if (step?.kind !== 'supply' && step?.kind !== 'collect') return step;
+    if (!step) return null;
+    const isOwn =
+      (step.kind === 'supply' || step.kind === 'collect') && step.building === 'departure';
     // What the factory itself lacks comes first.
-    if (step.building !== 'departure') return step;
-    const cause = this.#behind(step);
-    if (!cause) return step;
-    return cause.kind === 'more' ? { ...cause, to: 'departure' } : cause;
+    return neededFor('departure', isOwn ? this.#judge(step) : step);
   }
 
-  /** What to do about something the Core gets too slowly, or `null` if it is enough to wait. */
-  #behind(step: Extract<GuideStep, { kind: 'supply' | 'collect' }>): GuideStep | null {
+  /** What holds up something the Core gets too slowly, or the step itself if it is enough to wait. */
+  #judge(step: Extract<GuideStep, { kind: 'supply' | 'collect' }>): GuideStep {
     const { item, have, needed } = step;
     const last = this.#view.lastMinute(item);
-    if (!last || this.#isJudging) return null;
+    if (!last || this.#isJudging) return step;
     const stored = Math.max(0, last.stored);
     // Without a line to the Core, that is what to say.
-    const isLate = needed - have > stored * PATIENCE && (step.kind === 'collect' || stored > 0);
-    if (!isLate) return null;
+    if (step.kind === 'supply' && stored === 0) return step;
+    const isLate = needed - have > stored * PATIENCE;
+    if (!isLate && step.kind === 'supply') return step;
     this.#isJudging = true;
     const cause =
       (stored === 0 ? this.stalled(item, 'core') : null) ??
       this.power() ??
       this.slowest(item, 'core');
     this.#isJudging = false;
-    return isWaiting(cause) ? null : cause;
+    // What is coming, though slowly, is no reason to demolish anything.
+    if (!cause || isWaiting(cause) || cause.kind === 'recycle') return step;
+    return isLate || step.kind === 'supply' ? cause : { ...step, instead: cause };
   }
 
   /** The same for any cost. */
@@ -656,7 +663,7 @@ class Chain implements AtHome {
         return { kind: 'supply', item: part, have, needed, building };
       const wait = { kind: 'collect', item: part, have, needed, building } as const;
       // Where ore runs out, a line that stands may bring next to nothing. `kit` looks for itself.
-      return (fields && building !== 'departure' ? this.#behind(wait) : null) ?? wait;
+      return fields && building !== 'departure' ? this.#judge(wait) : wait;
     }
     return null;
   }

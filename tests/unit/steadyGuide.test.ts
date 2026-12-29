@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { SteadyGuide } from '../../src/app/steadyGuide';
 import type { GuideStep } from '../../src/shared/guide';
 
@@ -61,4 +61,60 @@ test('a shortage of power that comes and goes stays on the screen', () => {
   // What the player does counts at once.
   guide.show(short, 40_000);
   expect(guide.show(lead, 40_200)).toEqual(lead);
+});
+
+describe('a wait that is now short enough and now too long', () => {
+  const way = (distance: number): GuideStep => ({
+    ...{ kind: 'explore', item: 'iron_ore', building: 'extractor', direction: 'north' },
+    ...{ isFar: true, glimpsed: true, exhausted: true },
+    from: { type: 'conveyor', at: { x: 130, y: 100 }, distance, direction: 'north' },
+  });
+  const wait = (have: number, instead?: GuideStep): GuideStep => ({
+    ...{ kind: 'collect', item: 'steel', have, needed: 20, building: 'deep_extractor' },
+    ...(instead && { instead }),
+  });
+
+  test('changes the line once, not eleven times', () => {
+    // In seconds, as measured in a whole game: the way, and then the wait, by turns.
+    const turns = [30, 15, 100, 1, 68, 3, 4, 53, 1, 60, 5, 60];
+    const guide = new SteadyGuide();
+    const shown: string[] = [];
+    let ms = 0;
+    turns.forEach((seconds, turn) => {
+      for (const end = ms + seconds * 1000; ms < end; ms += 200) {
+        const { kind } = guide.show(turn % 2 ? wait(5 + turn, way(28)) : way(28), ms);
+        if (shown.at(-1) !== kind) shown.push(kind);
+      }
+    });
+    expect(shown).toEqual(['explore', 'collect']);
+  });
+
+  test('keeps up with what the player builds along the way', () => {
+    const guide = new SteadyGuide();
+    guide.show(way(28), 0);
+    expect(guide.show(wait(5, way(28)), 200)).toEqual(way(28));
+    expect(guide.show(wait(6, way(34)), 400)).toEqual(way(34));
+    expect(guide.show(wait(7, way(34)), 20_000)).toEqual(way(34));
+    expect(guide.show(wait(8, way(34)), 20_200)).toEqual(wait(8, way(34)));
+    // The other way round, too.
+    expect(guide.show(way(34), 30_000)).toEqual(wait(8, way(34)));
+    expect(guide.show(way(34), 40_000)).toEqual(way(34));
+  });
+
+  test('gives way at once when the way has led to more ore, or the wait is over', () => {
+    const guide = new SteadyGuide();
+    guide.show(way(28), 0);
+    const next = wait(5, { ...more, building: 'extractor', item: 'iron_ore' });
+    expect(guide.show(next, 200)).toEqual(next);
+    guide.show(wait(19, way(28)), 400);
+    expect(guide.show(lead, 600)).toEqual(lead);
+  });
+
+  test('is shown at once where the guide does not say that it wavers, as under the old rules', () => {
+    const guide = new SteadyGuide();
+    guide.show(way(28), 0);
+    expect(guide.show(wait(5), 200)).toEqual(wait(5));
+    expect(guide.show(way(28), 400)).toEqual(wait(5));
+    expect(guide.show(way(28), 3400)).toEqual(way(28));
+  });
 });

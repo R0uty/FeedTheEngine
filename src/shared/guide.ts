@@ -69,7 +69,15 @@ type Step =
   /** The Core lacks some of the item to pay for a building. */
   | { kind: 'supply'; item: ItemId; have: number; needed: number; building: Purpose }
   /** The same, but a conveyor already brings it. */
-  | { kind: 'collect'; item: ItemId; have: number; needed: number; building: Purpose }
+  | {
+      kind: 'collect';
+      item: ItemId;
+      have: number;
+      needed: number;
+      building: Purpose;
+      /** What to do if it came any slower. Only where ore runs out. Judged by rates, so the two can waver. */
+      instead?: GuideStep;
+    }
   /** The Core cannot pay, and nothing makes what it lacks. */
   | { kind: 'recycle'; building: Purpose }
   /** Nothing takes this item from a Barge Pad that is full. */

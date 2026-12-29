@@ -336,6 +336,30 @@ describe('after stage 6', () => {
       ticks(works, 4000);
       expect(works.guide).toEqual({ kind: 'lead', item: 'iron_ore', to: 'furnace' });
     });
+
+    test('is not told to demolish something while plates still come', () => {
+      const { simulation } = kitLine();
+      ticks(simulation, 4000);
+      const poor = editState(simulation, (state) => {
+        for (const b of state.planets.home.buildings)
+          if (b.type === 'core') Object.assign(b.stock, { iron_plate: 20, stone: 7 });
+      });
+      ticks(poor, 1300);
+      // All plates but one are spent, so the Core has gained nothing in the last minute.
+      const tiles = Array.from({ length: 200 }, (_, i) => ({ x: 60 + i, y: 70 }));
+      for (const tile of tiles) {
+        const belt = { type: 'conveyor', ...tile, rotation: 0 } as const;
+        if ((coreOf(poor).stock.iron_plate ?? 0) <= 1) break;
+        if (poor.checkPlacements([belt]).ok) build(poor, belt);
+      }
+      expect(coreOf(poor).stock).toMatchObject({ iron_plate: 1, stone: 7 });
+      ticks(poor, 120);
+      // The Extractor for stone needs more plates. A second Furnace for them needs stone, which nothing brings.
+      const have = coreOf(poor).stock.iron_plate;
+      expect(poor.guide).toEqual({
+        ...{ kind: 'collect', item: 'iron_plate', have, needed: 10, building: 'extractor' },
+      });
+    });
   });
 });
 
