@@ -111,7 +111,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 - A game is **linked** (`journey` is `null`) or a **journey**. A new game takes its rules from `Ground.rules`, linked if it names none. The app still starts only linked games. Saves from before version 9 are linked.
 - In a linked game, one Engine is fed all 15 stages. In a journey, the Engine of each planet is fed the stages of its place, from `from` to before `until`. After its last one, an Engine takes any number of what these stages asked for, and nothing else.
-- Buildings and technologies with a value for `rules` are offered only under these rules. Elsewhere they are refused with `locked`. The Barge Pad, the Heater, Deeper Holds and Banked Embers are for linked games. Without them, the first 12 stages give 18 Insight and the technologies cost 18.
+- Buildings, recipes and technologies with a value for `rules` are offered only under these rules. Elsewhere they are refused with `locked`. The Barge Pad, the Heater, Deeper Holds, Banked Embers and the three recipes with Still Iron are for linked games. Without them, the first 12 stages give 18 Insight and the technologies cost 18.
 - The picture and the sound of an Engine go through all levels on each planet, by its share of `from` to `until`.
 
 ## Progression

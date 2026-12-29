@@ -1,9 +1,19 @@
 import { describe, expect, test } from 'vitest';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { engineReach, PLACES } from '../../src/data/journey';
-import { insightLeft, isBuildingOpen, isOffered, type Progress } from '../../src/data/progression';
+import {
+  insightLeft,
+  isBuildingOpen,
+  isOffered,
+  isRecipeOpen,
+  offeredRecipes,
+  recipeOpenedBy,
+  type Progress,
+} from '../../src/data/progression';
+import { RECIPES } from '../../src/data/recipes';
 import { TECHNOLOGIES } from '../../src/data/technologies';
 import { engineLevel, frameOf } from '../../src/game/look';
+import { MACHINE_TYPES } from '../../src/shared/building';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { currentStage, engineRoomFor, feedEngine } from '../../src/simulation/engine';
 import { progressOf } from '../../src/ui/Saves';
@@ -139,6 +149,30 @@ describe('what is offered', () => {
           ok: false,
           reason: 'locked',
         });
+  });
+
+  test('a journey does not offer what is made of Still Iron, which lies on Rime', () => {
+    const closed = ['extract_still_iron', 'awaken_iron', 'devour_still_iron'];
+    expect(Object.keys(RECIPES).filter((id) => !isRecipeOpen(id, at(15, 1)))).toEqual(
+      expect.arrayContaining(closed),
+    );
+    for (const id of closed) expect(isRecipeOpen(id, at(15, null))).toBe(true);
+    const choice = (progress: Progress) => offeredRecipes('soul_forge', progress).map(([id]) => id);
+    // Those that open later are shown, with when they do.
+    expect(choice(at(6, 1))).toEqual(['refine_essence', 'forge_soulsteel', 'forge_fettered_core']);
+    expect(choice(at(6, null))).toEqual([...choice(at(6, 1)), 'awaken_iron']);
+  });
+
+  test('every recipe that a journey offers can be opened in it', () => {
+    const last = PLACES.at(-1)?.until ?? 0;
+    const offered = MACHINE_TYPES.flatMap((type) => offeredRecipes(type, at(0, 0)));
+    expect(offered).toHaveLength(Object.keys(RECIPES).length - 3);
+    for (const [id] of offered) {
+      const opened = recipeOpenedBy(id);
+      if (opened.by === 'stage') expect(opened.stage, id).toBeLessThan(last);
+      if (opened.by === 'technology')
+        expect(isOffered('journey', TECHNOLOGIES[opened.technology].rules), id).toBe(true);
+    }
   });
 
   test('what is offered costs what the stages give', () => {

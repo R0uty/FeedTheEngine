@@ -7,6 +7,7 @@ import { BUILDINGS, HEATER } from './buildings';
 import { CORRUPTION } from './corruption';
 import { ENGINE_STAGES } from './engine';
 import type { Opens } from './opens';
+import { RECIPES, recipesOf, type Recipe } from './recipes';
 import { TECHNOLOGIES } from './technologies';
 
 /** All that decides what the player may use. Everything else here follows from it. */
@@ -63,7 +64,15 @@ export const isBuildingOpen = (type: BuildableType, progress: Progress): boolean
   isOffered(rulesOf(progress), BUILDINGS[type].rules) && isOpen(buildingOpenedBy(type), progress);
 
 export const isRecipeOpen = (recipeId: string, progress: Progress): boolean =>
+  isOffered(rulesOf(progress), RECIPES[recipeId]?.rules) &&
   isOpen(recipeOpenedBy(recipeId), progress);
+
+/** The recipes of a machine that are part of the game, open or not. */
+export const offeredRecipes = (
+  machine: MachineType,
+  progress: Pick<Progress, 'place'>,
+): [string, Recipe][] =>
+  recipesOf(machine).filter(([, { rules }]) => isOffered(rulesOf(progress), rules));
 
 /** What the stages gave, less what the technologies cost. */
 export function insightLeft({ stage, technologies }: Progress): number {

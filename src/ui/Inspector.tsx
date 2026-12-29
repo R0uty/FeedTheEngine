@@ -3,8 +3,8 @@ import { BARGE } from '../data/barges';
 import { BUILDINGS, HEATER } from '../data/buildings';
 import { CORRUPTION } from '../data/corruption';
 import { LANDING_STOCK, PLANETS } from '../data/planets';
-import { isRecipeOpen, recipeOpenedBy } from '../data/progression';
-import { RECIPES, recipesOf } from '../data/recipes';
+import { isRecipeOpen, offeredRecipes, recipeOpenedBy } from '../data/progression';
+import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import {
   isDemonType,
@@ -322,7 +322,7 @@ function RecipeChoice({
   if (!isMachineType(type) || BUILDINGS[type].machine?.recipeFrom !== 'player') return null;
   return (
     <div role="group" aria-label="Recipe" className="mt-2 flex flex-col gap-1">
-      {recipesOf(type).map(([id, { name, inputs }]) => (
+      {offeredRecipes(type, progress).map(([id, { name, inputs }]) => (
         <Button
           key={id}
           aria-pressed={current === id}

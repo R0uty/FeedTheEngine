@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MACHINE_TYPES, POWER_KINDS } from '../shared/building';
 import { ITEM_IDS, type ItemId } from '../shared/items';
+import { RULE_SETS } from '../shared/journey';
 import type { DepositResource } from './resources';
 
 const count = z.number().int().positive();
@@ -15,6 +16,8 @@ const recipeSchema = z.strictObject({
   output: z.strictObject({ item: z.enum(ITEM_IDS), count }),
   /** Drawn while crafting. Without it, the machine decides. */
   power: z.strictObject({ kind: z.enum(POWER_KINDS), kW: count }).optional(),
+  /** The only rules under which it is offered. */
+  rules: z.enum(RULE_SETS).optional(),
 });
 
 export type Recipe = z.infer<typeof recipeSchema>;
@@ -142,6 +145,7 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     ticks: 60,
     inputs: {},
     output: { item: 'still_iron', count: 1 },
+    rules: 'linked',
   },
   awaken_iron: {
     name: 'Awaken Iron',
@@ -150,6 +154,7 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     inputs: { still_iron: 2, fettered_core: 1 },
     output: { item: 'awakened_iron', count: 1 },
     power: { kind: 'infernal', kW: 900 },
+    rules: 'linked',
   },
   // Whole mouthfuls, as a craft takes whole ticks: one at a time could not get 25% faster.
   devour_iron_ore: {
@@ -200,6 +205,7 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     ticks: 60,
     inputs: {},
     output: { item: 'still_iron', count: 5 },
+    rules: 'linked',
   },
   smelt_steel_from_ore: {
     name: 'Smelt Steel from Ore',
