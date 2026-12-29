@@ -63,6 +63,19 @@ async function playOn(keeper: SaveKeeper, simulation: Simulation, times: number)
   }
 }
 
+test('a save says which planet of a journey was reached, and nothing for linked games', async () => {
+  const store = new MemoryStore();
+  const ground = { seed: 5, map: 'round', rules: 'journey' } as const;
+  const begun = await start(store, { kind: 'new', ground });
+  await playOn(begun.keeper, begun.simulation, 1);
+  expect(store.newest.place).toBe(0);
+  const again = await start(store);
+  expect(again.read().saves[0]).toMatchObject({ stage: 0, place: 0 });
+  const linked = await start(store, { kind: 'new', ground: { seed: 1, map: 'square' } });
+  await playOn(linked.keeper, linked.simulation, 1);
+  expect(store.newest.place).toBeUndefined();
+});
+
 describe('starting', () => {
   test('without saves, a new game', async () => {
     const { simulation, read } = await start(new MemoryStore());

@@ -1,4 +1,5 @@
-import { ENGINE_STAGES } from '../data/engine';
+import { stageBefore } from '../data/engine';
+import { isOffered, rulesOf } from '../data/progression';
 import { TECHNOLOGIES } from '../data/technologies';
 import type { ResearchControls } from '../shared/technology';
 import { TECHNOLOGY_IDS } from '../shared/technology';
@@ -9,7 +10,8 @@ import { useHudStore } from './hudStore';
 export function InsightPanel({ controls }: { controls: ResearchControls }) {
   const insight = useHudStore((hud) => hud.insight);
   const known = useHudStore((hud) => hud.technologies);
-  const next = useHudStore((hud) => ENGINE_STAGES[hud.engine.stage]);
+  const next = useHudStore(({ engine }) => stageBefore(engine.until, engine.stage));
+  const rules = useHudStore(({ engine }) => rulesOf(engine));
 
   return (
     <section
@@ -22,7 +24,7 @@ export function InsightPanel({ controls }: { controls: ResearchControls }) {
         {next && ` The stage ${next.name} gives ${next.insight} more.`}
       </p>
       <ul className="mt-2 flex flex-col gap-2">
-        {TECHNOLOGY_IDS.map((id) => {
+        {TECHNOLOGY_IDS.filter((id) => isOffered(rules, TECHNOLOGIES[id].rules)).map((id) => {
           const { name, description, insight: price } = TECHNOLOGIES[id];
           const owned = known.includes(id);
           const missing = price - insight;

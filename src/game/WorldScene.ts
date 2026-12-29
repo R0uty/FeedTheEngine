@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { BARGE } from '../data/barges';
 import { BUILDINGS, HEATER, poleKind, WARD } from '../data/buildings';
-import { ENGINE_STAGES } from '../data/engine';
 import { corruptionReach, type Progress } from '../data/progression';
 import {
   isDemonType,
@@ -29,7 +28,16 @@ import { corruptionTiles, GROUND_GAP, groundLayers, SHEETS } from './ground';
 import { GLOWS, type Scenery } from './scenery';
 import { ImagePool, SPRITES } from './imagePool';
 import { itemPoint } from './itemPath';
-import { beltShape, frameOf, isWorking, lightOf, markerOf, stillFrame } from './look';
+import {
+  beltShape,
+  engineLevel,
+  engineShare,
+  frameOf,
+  isWorking,
+  lightOf,
+  markerOf,
+  stillFrame,
+} from './look';
 import { LightLayer } from './lightLayer';
 import { ambientColour, flakes, haze, lavaLights, type GroundLight } from './mood';
 import type { LoopLevels, Sound } from './sound';
@@ -638,25 +646,27 @@ export class WorldScene extends Phaser.Scene {
       // Felt everywhere, but strongest close by.
       const elsewhere = source.id === 'home' ? 0.2 : 0;
       const near = engineInView ? distance(zoom) : elsewhere;
-      const { stage } = source.engineProgress;
-      levels[`engine-${stage}` as LoopName] = near * Math.min(0.35 + 0.1 * stage, 1);
+      const level = engineLevel(source.engineProgress);
+      levels[`engine-${level}` as LoopName] = near * Math.min(0.35 + 0.1 * level, 1);
     }
     sound.setLoops(levels);
   }
 
   /** Brighter with every stage, a little with every delivery, and most of all after a stage. */
   #engineFire(awake: Phaser.GameObjects.Image, time: number, calm: boolean): number {
-    const { stage, demand } = this.#options.source.engineProgress;
-    const frame = `engine-${stage}-awake`;
+    const engine = this.#options.source.engineProgress;
+    const { demand, stage, from, until } = engine;
+    const untouched = stage === from;
+    const frame = `engine-${engineLevel(engine)}-awake`;
     if (awake.frame.name !== frame) awake.setFrame(frame);
     const fed =
       demand.reduce((sum, { delivered, needed }) => sum + delivered / needed, 0) /
       Math.max(1, demand.length);
-    const breath = stage === 0 || calm ? 0 : 0.14 * Math.sin(time / 14);
-    awake.setAlpha(stage === 0 ? fed * 0.5 : 0.8 + breath);
+    const breath = untouched || calm ? 0 : 0.14 * Math.sin(time / 14);
+    awake.setAlpha(untouched ? fed * 0.5 : 0.8 + breath);
     const flare = Math.max(1 - (time - this.#flaredAt) / FLARE, 0);
-    const reached = Math.min((stage + fed * 0.8) / ENGINE_STAGES.length, 1);
-    return stage === 0 && fed === 0 ? 0 : reached * (0.9 + breath) + flare * (calm ? 0.3 : 1.2);
+    const reached = Math.min(engineShare(engine) + (fed * 0.8) / (until - from), 1);
+    return untouched && fed === 0 ? 0 : reached * (0.9 + breath) + flare * (calm ? 0.3 : 1.2);
   }
 
   #drawWires(): void {

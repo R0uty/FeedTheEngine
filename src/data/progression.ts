@@ -1,8 +1,9 @@
 import type { BuildableType, MachineType } from '../shared/building';
 import type { ItemId } from '../shared/items';
+import type { RuleSet } from '../shared/journey';
 import { TECHNOLOGY_IDS, type TechnologyId } from '../shared/technology';
 import { BARGE } from './barges';
-import { HEATER } from './buildings';
+import { BUILDINGS, HEATER } from './buildings';
 import { CORRUPTION } from './corruption';
 import { ENGINE_STAGES } from './engine';
 import type { Opens } from './opens';
@@ -13,7 +14,16 @@ export interface Progress {
   /** How many Engine stages are complete. */
   readonly stage: number;
   readonly technologies: readonly TechnologyId[];
+  /** Which planet of the journey this is. `null` under linked rules. */
+  readonly place: number | null;
 }
+
+export const rulesOf = ({ place }: Pick<Progress, 'place'>): RuleSet =>
+  place === null ? 'linked' : 'journey';
+
+/** Whether something is part of a game, if it is only for some rules. */
+export const isOffered = (rules: RuleSet, only: RuleSet | undefined): boolean =>
+  only === undefined || only === rules;
 
 /** What a new game begins with. */
 const START: Opens = { buildings: ['conveyor', 'extractor', 'furnace'], recipes: [] };
@@ -50,7 +60,7 @@ function isOpen(opened: OpenedBy, { stage, technologies }: Progress): boolean {
 }
 
 export const isBuildingOpen = (type: BuildableType, progress: Progress): boolean =>
-  isOpen(buildingOpenedBy(type), progress);
+  isOffered(rulesOf(progress), BUILDINGS[type].rules) && isOpen(buildingOpenedBy(type), progress);
 
 export const isRecipeOpen = (recipeId: string, progress: Progress): boolean =>
   isOpen(recipeOpenedBy(recipeId), progress);

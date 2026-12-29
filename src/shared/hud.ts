@@ -51,8 +51,13 @@ export type ConveyorStatus =
   | 'leads_nowhere';
 
 export interface EngineProgress {
-  /** Index of the current stage. Equal to the number of stages once all are complete. */
+  /** Index of the current stage. Equal to `until` once all that this Engine is fed are complete. */
   stage: number;
+  /** The stages that this Engine is fed. `until` is not one of them. */
+  from: number;
+  until: number;
+  /** Which planet of the journey it stands on. `null` under linked rules. */
+  place: number | null;
   demand: { item: ItemId; delivered: number; needed: number }[];
   totals: ItemCount[];
 }

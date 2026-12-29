@@ -22,7 +22,7 @@ import {
 } from './factory';
 
 const LAST = ENGINE_STAGES.length;
-const none = (stage: number) => ({ stage, technologies: [] });
+const none = (stage: number) => ({ stage, technologies: [], place: null });
 
 describe('what is open', () => {
   test('follows the stages', () => {
@@ -35,7 +35,9 @@ describe('what is open', () => {
     expect(open(3)).toContain('arc_furnace');
     expect(open(4)).toContain('deep_extractor');
     expect(open(LAST)).not.toContain('storage');
-    expect(isBuildingOpen('storage', { stage: 1, technologies: ['storage'] })).toBe(true);
+    expect(isBuildingOpen('storage', { stage: 1, technologies: ['storage'], place: null })).toBe(
+      true,
+    );
   });
 
   test('every stage can be reached without spending any Insight', () => {
@@ -91,7 +93,7 @@ describe('what is open', () => {
   });
 
   test('all Insight together buys all technologies, and nothing is left', () => {
-    expect(insightLeft({ stage: LAST, technologies: [...TECHNOLOGY_IDS] })).toBe(0);
+    expect(insightLeft({ stage: LAST, technologies: [...TECHNOLOGY_IDS], place: null })).toBe(0);
     expect(insightLeft(none(LAST))).toBe(22);
     expect(insightLeft(none(0))).toBe(0);
   });
@@ -182,7 +184,9 @@ describe('technologies', () => {
   test('are all described, and give what they promise', () => {
     for (const id of TECHNOLOGY_IDS) expect(TECHNOLOGIES[id].description).not.toBe('');
     expect(isRecipeOpen('cast_cogs', none(LAST))).toBe(false);
-    expect(isRecipeOpen('cast_cogs', { stage: 0, technologies: ['cast_cogs'] })).toBe(true);
+    expect(isRecipeOpen('cast_cogs', { stage: 0, technologies: ['cast_cogs'], place: null })).toBe(
+      true,
+    );
   });
 });
 

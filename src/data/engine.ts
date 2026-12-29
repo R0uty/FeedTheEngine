@@ -101,6 +101,10 @@ export const ENGINE_STAGES: readonly EngineStage[] = z
     },
   ]);
 
+/** The stage that an Engine wants, if it is fed those before `until`. */
+export const stageBefore = (until: number, stage: number): EngineStage | undefined =>
+  stage < until ? ENGINE_STAGES[stage] : undefined;
+
 /** The ore that the first stage is made from. */
 export function firstOre(): BasicDeposit {
   const demand = ENGINE_STAGES[0]?.demand ?? {};

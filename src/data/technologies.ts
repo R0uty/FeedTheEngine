@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MACHINE_TYPES } from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
+import { RULE_SETS } from '../shared/journey';
 import { TECHNOLOGY_IDS, type TechnologyId } from '../shared/technology';
 import { opensSchema } from './opens';
 
@@ -24,6 +25,8 @@ const technologySchema = z.strictObject({
   largerLoad: percent.optional(),
   /** How much longer a Heater burns for each coal. */
   longerHeat: percent.optional(),
+  /** The only rules under which it is offered. */
+  rules: z.enum(RULE_SETS).optional(),
 });
 
 export type Technology = z.infer<typeof technologySchema>;
@@ -97,11 +100,13 @@ export const TECHNOLOGIES: Readonly<Record<TechnologyId, Technology>> = z
       description: 'Barges carry 300 items each way instead of 200.',
       insight: 2,
       largerLoad: 50,
+      rules: 'linked',
     },
     banked_embers: {
       name: 'Banked Embers',
       description: 'Heaters burn 50% longer for each coal.',
       insight: 2,
       longerHeat: 50,
+      rules: 'linked',
     },
   });

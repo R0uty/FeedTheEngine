@@ -19,6 +19,8 @@ export interface SaveInfo {
   tick: number;
   /** The Engine stage reached. */
   stage: number;
+  /** Which planet of the journey was reached. Linked games have none. */
+  place?: number | undefined;
   /** Tells games apart. Saves from before there was a menu have none. */
   game?: string | undefined;
   /** Unknown if the save is damaged. */

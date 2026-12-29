@@ -8,6 +8,7 @@ import {
   type PoleType,
 } from '../shared/building';
 import { ITEM_IDS, type ItemCounts } from '../shared/items';
+import { RULE_SETS } from '../shared/journey';
 import { PLANET_IDS } from '../shared/planet';
 
 const row = z.number().int().nonnegative();
@@ -54,6 +55,8 @@ const buildingSchema = z.strictObject({
     .optional(),
   /** The only planet where it can be built. */
   onlyOn: z.enum(PLANET_IDS).optional(),
+  /** The only rules under which it is offered. */
+  rules: z.enum(RULE_SETS).optional(),
   /** Keeps corruption away. `reach` is how many tiles beyond its own on every side. */
   ward: z
     .strictObject({
@@ -253,6 +256,7 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       placement: 'ground',
       ports: { inputs: [0, 3], output: 1 },
       cost: { steel: 100, cog: 50, relay: 50 },
+      rules: 'linked',
     },
     heater: {
       name: 'Heater',
@@ -264,6 +268,7 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       cost: { iron_plate: 20, copper_plate: 10 },
       heater: { fuel: 'coal', ticks: 240, reach: 7 },
       onlyOn: 'frozen',
+      rules: 'linked',
     },
     engine: {
       name: 'The Engine',

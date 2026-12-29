@@ -1,16 +1,21 @@
 import { useState } from 'react';
 import { BUILDINGS } from '../data/buildings';
-import { ENGINE_STAGES, type EngineStage } from '../data/engine';
+import { ENGINE_STAGES, stageBefore, type EngineStage } from '../data/engine';
+import { PLACES } from '../data/journey';
+import { isOffered, rulesOf } from '../data/progression';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
+import type { RuleSet } from '../shared/journey';
 import { Button } from './Button';
 import { useHudStore } from './hudStore';
 import { ItemList } from './ItemList';
 
 /** One compact line about the Engine, with the lifetime totals on demand. */
 export function EngineStatus() {
-  const { stage, demand, totals } = useHudStore((hud) => hud.engine);
-  const next = ENGINE_STAGES[stage];
+  const { stage, until, place, totals } = useHudStore((hud) => hud.engine);
+  const next = stageBefore(until, stage);
+  // A journey goes on after the last stage here.
+  const last = place === null ? until : PLACES.at(-1)?.until;
   const [open, setOpen] = useState(false);
 
   return (
@@ -26,11 +31,11 @@ export function EngineStatus() {
       {open && (
         <div className="absolute top-7 left-0 z-10 whitespace-normal w-68 panel p-1">
           <p>
-            {demand.length > 0
-              ? `Stage ${stage + 1} of ${ENGINE_STAGES.length}: ${ENGINE_STAGES[stage]?.name}`
+            {next
+              ? `Stage ${stage + 1} of ${last}: ${next.name}`
               : 'It has taken all it asked for. It still accepts more.'}
           </p>
-          {next && <p className="mt-2">{rewardText(next)}</p>}
+          {next && <p className="mt-2">{rewardText(next, rulesOf({ place }))}</p>}
           <p className="mt-2 text-bone/70">Delivered in total</p>
           <ItemList items={totals} />
         </div>
@@ -40,9 +45,11 @@ export function EngineStatus() {
 }
 
 /** What completing a stage gives. */
-function rewardText({ opens, insight }: EngineStage): string {
+function rewardText({ opens, insight }: EngineStage, rules: RuleSet): string {
   const names = [
-    ...opens.buildings.map((type) => BUILDINGS[type].name),
+    ...opens.buildings
+      .filter((type) => isOffered(rules, BUILDINGS[type].rules))
+      .map((type) => BUILDINGS[type].name),
     ...opens.recipes.map((id) => RECIPES[id]?.name),
   ];
   return `It will give ${insight} Insight${names.length > 0 ? ` and open: ${names.join(', ')}` : ''}.`;

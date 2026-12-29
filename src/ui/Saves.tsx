@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ENGINE_STAGES } from '../data/engine';
+import { ENGINE_STAGES, stageBefore } from '../data/engine';
+import { PLACES } from '../data/journey';
 import {
   LEFT_SLOTS,
   MANUAL_SLOTS,
@@ -23,7 +24,11 @@ const PROBLEMS: Record<SaveProblem, string> = {
 const timeOf = ({ savedAt }: SaveInfo) =>
   new Date(savedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-const stageOf = ({ stage }: SaveInfo) => ENGINE_STAGES[stage]?.name ?? 'All stages complete';
+function stageOf({ stage, place }: SaveInfo): string {
+  const here = place === undefined ? undefined : PLACES[place];
+  const next = stageBefore(here?.until ?? ENGINE_STAGES.length, stage);
+  return next?.name ?? `All stages${here ? ` on ${here.name}` : ''} complete`;
+}
 
 /** How far a game has come. */
 export const progressOf = (save: SaveInfo) =>

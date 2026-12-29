@@ -15,6 +15,9 @@ const V5 = readFileSync('tests/fixtures/save-v5.json', 'utf8');
 const V6 = readFileSync('tests/fixtures/save-v6.json', 'utf8');
 const V7 = readFileSync('tests/fixtures/save-v7.json', 'utf8');
 const V8 = readFileSync('tests/fixtures/save-v8.json', 'utf8');
+/** A factory on both planets, and the same one 2,400 ticks later, both from version 8. */
+const V8_FACTORY = readFileSync('tests/fixtures/save-v8-factory.json', 'utf8');
+const V8_FACTORY_LATER = readFileSync('tests/fixtures/save-v8-factory-later.json', 'utf8');
 
 function groundWithout(world: WorldMap, later: readonly string[]): string {
   let text = '';
@@ -125,6 +128,34 @@ describe('saves of earlier versions', () => {
     expect(simulation.state.statistics.extracted.iron_ore ?? 0).toBeGreaterThan(0);
   });
 
+  test('a factory saved by version 8 plays on as it did then', () => {
+    const simulation = openSave(V8_FACTORY);
+    ticks(simulation, 2400);
+    // Read as it was written, since a migration would change both sides alike.
+    const { state } = JSON.parse(V8_FACTORY_LATER) as { state: EditableState };
+    state.journey = null;
+    state.statistics.lost = {};
+    for (const planet of [state.planets.home, state.planets.frozen]) {
+      if (!planet) throw new Error('A planet is missing');
+      planet.taken = [];
+      for (const building of planet.buildings)
+        if (building.type === 'engine') Object.assign(building, { from: 0, until: 15 });
+    }
+    expect(simulation.state).toEqual(state);
+  });
+
+  test('games from before there were journeys keep the rules they began with', () => {
+    for (const text of [V1, V2, V3, V4, V5, V6, V7, V8, V8_FACTORY]) {
+      const simulation = openSave(text);
+      const { journey, planets, statistics } = simulation.state;
+      expect(journey).toBeNull();
+      expect(engineOf(simulation)).toMatchObject({ from: 0, until: 15 });
+      expect(planets.home.taken).toEqual([]);
+      if (planets.frozen) expect(planets.frozen.taken).toEqual([]);
+      expect(statistics.lost).toEqual({});
+    }
+  });
+
   test('a save of version 1 has the unlocks and the Insight of its stages', () => {
     const simulation = openSave(V1);
     expect(simulation.state.technologies).toEqual([]);
@@ -189,6 +220,14 @@ describe('saves of earlier versions', () => {
   });
 });
 
+const journeyTo = (place: number): EditableState['journey'] => ({
+  place,
+  countdown: null,
+  arrived: 0,
+  before: { extracted: {}, crafted: {}, consumed: {}, delivered: {}, lost: {} },
+  left: null,
+});
+
 describe('saves that cannot be opened', () => {
   test('one from a newer version is not called damaged', () => {
     const text = V1.replace('"version":1', '"version":99');
@@ -221,6 +260,16 @@ describe('saves that cannot be opened', () => {
       'a technology that costs more Insight than there was',
       serializeSave({ ...new Simulation(SEED).state, technologies: ['storage'] }, 0),
     ],
+    ['a place that no journey leads to', edited((state) => (state.journey = journeyTo(9)))],
+    [
+      'fields out of order',
+      edited((state) => {
+        state.planets.home.taken = [
+          [8, 1],
+          [7, 1],
+        ];
+      }),
+    ],
     ['a building off the map', edited((state) => (first(state, 'splitter').x = 5000))],
     [
       'two buildings in one place',
@@ -231,6 +280,27 @@ describe('saves that cannot be opened', () => {
     ],
   ])('%s counts as damage', (_, text) => {
     expect(() => openSave(text)).toThrow(expect.objectContaining({ problem: 'damaged' }));
+  });
+
+  test('a journey survives saving', () => {
+    const begun = new Simulation({ seed: 5, map: 'round', rules: 'journey' });
+    expect(openSave(serializeSave(begun.state, 0)).state).toEqual(begun.state);
+
+    const later = structuredClone(begun.state) as EditableState;
+    const { statistics } = later;
+    statistics.lost = { iron_plate: 7 };
+    later.planets.home.taken = [
+      [300, 12],
+      [4000, 3600],
+    ];
+    later.journey = {
+      place: 1,
+      countdown: 1200,
+      arrived: 500,
+      before: { ...structuredClone(statistics), extracted: { iron_ore: 9 } },
+      left: { ticks: 500, extracted: { iron_ore: 9 }, delivered: {}, cargo: { cog: 3 } },
+    };
+    expect(parseSave(serializeSave(later, 0)).state).toEqual(later);
   });
 
   test('a good save is opened unchanged', () => {

@@ -1,3 +1,4 @@
+import { PLACES } from '../data/journey';
 import { RECIPES } from '../data/recipes';
 import { isMachineType } from '../shared/building';
 import { parseSave, SaveError } from '../saves/saveGame';
@@ -23,7 +24,8 @@ export function openSave(text: string): Simulation {
 
 function checkFactory(simulation: Simulation): void {
   const { state, insight } = simulation;
-  const { technologies } = state;
+  const { technologies, journey } = state;
+  if (journey && !PLACES[journey.place]) throw new Error('No journey leads there');
   if (insight < 0 || new Set(technologies).size < technologies.length)
     throw new Error('The technologies cost more Insight than there was');
   for (const id of PLANET_IDS) {

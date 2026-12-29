@@ -1,7 +1,13 @@
 import { BUILDINGS, feedOf, generatorOf, POLE_RANGE, poleKind, WARD } from '../data/buildings';
 import { powerNeed } from '../data/power';
-import { ENGINE_STAGES } from '../data/engine';
-import { isBuildingOpen, isRecipeOpen, speedPercent, type Progress } from '../data/progression';
+import {
+  isBuildingOpen,
+  isOffered,
+  isRecipeOpen,
+  rulesOf,
+  speedPercent,
+  type Progress,
+} from '../data/progression';
 import { RECIPES, recipesOf } from '../data/recipes';
 import { TECHNOLOGIES } from '../data/technologies';
 import {
@@ -22,7 +28,7 @@ import { itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { WorldMap } from '../world/generateWorld';
 import { ahead } from '../world/ports';
-import { engineRoomFor } from './engine';
+import { currentStage, engineRoomFor } from './engine';
 import { Expedition, isImported, type Abroad, type AtHome } from './expedition';
 import type { Destination, Jam } from './logistics';
 import type { LastMinute } from './rates';
@@ -89,9 +95,12 @@ const isWaiting = (step: GuideStep | null): boolean =>
  */
 export function nextStep(view: GuideView): GuideStep {
   const { state, engine, core, insight, progress } = view;
-  const stage = ENGINE_STAGES[engine.stage];
+  const stage = currentStage(engine);
   const affordable = TECHNOLOGY_IDS.some(
-    (id) => !progress.technologies.includes(id) && TECHNOLOGIES[id].insight <= insight,
+    (id) =>
+      isOffered(rulesOf(progress), TECHNOLOGIES[id].rules) &&
+      !progress.technologies.includes(id) &&
+      TECHNOLOGIES[id].insight <= insight,
   );
   const research: GuideStep | null = affordable ? { kind: 'research', insight } : null;
   if (!stage) return research ?? { kind: 'done' };

@@ -15,7 +15,7 @@ import { MAP_SIZE } from '../world/generateWorld';
 import { firstSight, SEEN_ROW } from '../world/sight';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 8;
+const SAVE_VERSION = 9;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
@@ -77,6 +77,36 @@ const MIGRATIONS: Migrations = {
   7: (save) => {
     const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
     return { ...save, state: { ...state, look: 'cinder' } };
+  },
+  // Then games became journeys. Those of before keep their rules: one Engine for all 15 stages.
+  8: (save) => {
+    const buildings = z.array(z.looseObject({ type: z.string() }));
+    const planet = z.looseObject({ buildings });
+    const { state } = z
+      .looseObject({
+        state: z.looseObject({
+          planets: z.looseObject({ home: planet, frozen: planet.nullable() }),
+          statistics: z.looseObject({}),
+        }),
+      })
+      .parse(save);
+    const { home, frozen } = state.planets;
+    const untouched = (entry: z.infer<typeof planet>) => ({
+      ...entry,
+      buildings: entry.buildings.map((building) =>
+        building.type === 'engine' ? { ...building, from: 0, until: 15 } : building,
+      ),
+      taken: [],
+    });
+    return {
+      ...save,
+      state: {
+        ...state,
+        planets: { home: untouched(home), frozen: frozen && untouched(frozen) },
+        statistics: { ...state.statistics, lost: {} },
+        journey: null,
+      },
+    };
   },
 };
 
@@ -148,6 +178,8 @@ const building = z.discriminatedUnion('type', [
     ...located,
     type: z.literal('engine'),
     stage: whole,
+    from: whole,
+    until: whole,
     delivered: counts,
     totals: counts,
   }),
@@ -162,6 +194,30 @@ const planet = z.strictObject({
     ),
   corruption: z.array(z.strictObject({ x: whole, y: whole, reach: whole })),
   seen: z.array(z.string().regex(SEEN_ROW)).length(MAP_SIZE),
+  taken: z
+    .array(z.tuple([whole, whole]))
+    .refine(
+      (taken) => taken.every(([field], i) => field > (taken[i - 1]?.[0] ?? -1)),
+      'Fields must rise',
+    ),
+});
+
+const statistics = z.strictObject({
+  extracted: counts,
+  crafted: counts,
+  consumed: counts,
+  delivered: counts,
+  lost: counts,
+});
+
+const journey = z.strictObject({
+  place: whole,
+  countdown: whole.nullable(),
+  arrived: whole,
+  before: statistics,
+  left: z
+    .strictObject({ ticks: whole, extracted: counts, delivered: counts, cargo: counts })
+    .nullable(),
 });
 
 const stateSchema: z.ZodType<SimulationState> = z
@@ -173,12 +229,8 @@ const stateSchema: z.ZodType<SimulationState> = z
     nextId: whole,
     planets: z.strictObject({ home: planet, frozen: planet.nullable() }),
     technologies: z.array(z.enum(TECHNOLOGY_IDS)),
-    statistics: z.strictObject({
-      extracted: counts,
-      crafted: counts,
-      consumed: counts,
-      delivered: counts,
-    }),
+    statistics,
+    journey: journey.nullable(),
   })
   .refine(({ nextId, planets }) => {
     const ids = [planets.home, planets.frozen].flatMap(

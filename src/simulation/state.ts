@@ -118,8 +118,11 @@ export interface Barge {
 export type DeadEngineState = Base<'dead_engine'>;
 
 export interface EngineState extends Base<'engine'> {
-  /** Index into the stages; equal to their number once all are complete. */
+  /** Index into the stages; equal to `until` once all that it is fed are complete. */
   stage: number;
+  /** The stages that it is fed. `until` is not one of them. */
+  from: number;
+  until: number;
   /** Deliveries towards the current stage. */
   delivered: ItemCounts;
   /** Everything ever delivered. */
@@ -153,6 +156,8 @@ export interface Statistics {
   consumed: ItemCounts;
   /** Taken by the Engine. */
   delivered: ItemCounts;
+  /** Left behind on a planet that is no more. */
+  lost: ItemCounts;
 }
 
 /** Lies around a Demon Engine, and stays for a while after it is gone. */
@@ -172,6 +177,28 @@ export interface PlanetState {
   corruption: Corruption[];
   /** Which tiles were ever in sight, as in src/world/sight.ts. */
   seen: SeenRows;
+  /** How much was taken from each ore field, in ascending order of the fields. */
+  taken: [field: number, count: number][];
+}
+
+export interface Journey {
+  /** Index into the places in src/data/journey.ts. */
+  place: number;
+  /** Ticks until the planet is left, once that is decided. */
+  countdown: number | null;
+  /** The tick in which this planet was reached. */
+  arrived: number;
+  /** The statistics at that time. */
+  before: Statistics;
+  /** What the planet before this one gave. */
+  left: Farewell | null;
+}
+
+export interface Farewell {
+  ticks: number;
+  extracted: ItemCounts;
+  delivered: ItemCounts;
+  cargo: ItemCounts;
 }
 
 export interface State {
@@ -189,4 +216,6 @@ export interface State {
   /** Bought with Insight, oldest first. What the stages give is not stored, as it follows from them. */
   technologies: TechnologyId[];
   statistics: Statistics;
+  /** `null` under linked rules. */
+  journey: Journey | null;
 }

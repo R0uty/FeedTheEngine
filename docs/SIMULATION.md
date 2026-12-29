@@ -30,14 +30,27 @@ interface State {
   look: 'cinder' | 'green'; // what the home planet looks like. Nothing in the simulation depends on it
   nextId: number;            // shared, so no two buildings have the same ID on any planet
   planets: { home: PlanetState; frozen: PlanetState | null }; // null until the landing
-  statistics: Record<'extracted' | 'crafted' | 'consumed' | 'delivered', ItemCounts>;
+  statistics: Statistics;
   technologies: TechnologyId[]; // bought with Insight, in that order
+  journey: Journey | null;   // null: linked rules
+}
+
+type Statistics = Record<'extracted' | 'crafted' | 'consumed' | 'delivered' | 'lost', ItemCounts>;
+
+interface Journey {
+  place: number;             // index into PLACES in src/data/journey.ts
+  countdown: number | null;  // ticks until the planet is left
+  arrived: number;           // the tick when this planet was reached
+  before: Statistics;        // the statistics at that time
+  left: { ticks: number; extracted: ItemCounts; delivered: ItemCounts; cargo: ItemCounts } | null;
+                             // what the planet before this one gave
 }
 
 interface PlanetState {
   buildings: BuildingState[]; // ascending ID; at home, the Engine is ID 1 and the Core ID 2
   corruption: Corruption[];   // oldest first
   seen: string[];             // 256 rows of 64 hexadecimal digits, one bit for each tile
+  taken: [field: number, count: number][]; // from each ore field, ascending
 }
 
 // x and y are the middle in half tiles, reach is in 1/600 of a tile.
@@ -62,7 +75,9 @@ interface ConveyorState extends Base { // rotation = direction of travel
 }
 
 interface EngineState extends Base {
-  stage: number;             // equal to the number of stages once all are complete
+  stage: number;             // counted over all planets; equal to `until` once all here are complete
+  from: number;              // the stages that it is fed, as indexes
+  until: number;             // not included
   delivered: ItemCounts;     // towards the current stage
   totals: ItemCounts;        // ever
 }
@@ -90,10 +105,19 @@ The code is in `src/simulation/state.ts`.
 
 Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_recipe`, `low_power`, `no_power`, `starving`, `frozen` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
 
+`countdown`, `left`, `taken` and `lost` are created and saved, but nothing fills them yet.
+
+## Two sets of rules
+
+- A game is **linked** (`journey` is `null`) or a **journey**. A new game takes its rules from `Ground.rules`, linked if it names none. The app still starts only linked games. Saves from before version 9 are linked.
+- In a linked game, one Engine is fed all 15 stages. In a journey, the Engine of each planet is fed the stages of its place, from `from` to before `until`. After its last one, an Engine takes any number of what these stages asked for, and nothing else.
+- Buildings and technologies with a value for `rules` are offered only under these rules. Elsewhere they are refused with `locked`. The Barge Pad, the Heater, Deeper Holds and Banked Embers are for linked games. Without them, the first 12 stages give 18 Insight and the technologies cost 18.
+- The picture and the sound of an Engine go through all levels on each planet, by its share of `from` to `until`.
+
 ## Progression
 
-- What is open follows from `engine.stage` and `technologies` (`src/data/progression.ts`) and is never stored. The same goes for Insight: what the completed stages gave, less what the technologies cost.
-- The command `research` buys a technology. It is refused if the technology is known or the Insight does not suffice.
+- What is open follows from the rules, `engine.stage` and `technologies` (`src/data/progression.ts`) and is never stored. The same goes for Insight: what the completed stages gave, less what the technologies cost.
+- The command `research` buys a technology. It is refused if the technology is known, not offered (`locked`) or the Insight does not suffice.
 - Placing a building or choosing a recipe that is not open is refused with the reason `locked`. What already stands keeps working.
 - A technology that makes machines faster raises the work per tick to `floor(power * speedPercent / 100)`. One that makes coal last longer raises the energy of a piece at the moment it starts to burn.
 

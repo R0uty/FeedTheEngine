@@ -1,4 +1,5 @@
 import { BUILDINGS, STORAGE_CAPACITY } from '../data/buildings';
+import { ENGINE_STAGES } from '../data/engine';
 import { powerNeed } from '../data/power';
 import { RECIPES } from '../data/recipes';
 import {
@@ -10,6 +11,7 @@ import {
   type Rotation,
   type Tile,
 } from '../shared/building';
+import type { EngineProgress } from '../shared/hud';
 import type { Building } from '../simulation/simulation';
 import { ahead, outputPort } from '../world/ports';
 
@@ -133,6 +135,19 @@ export function stillFrame(building: Located, buildingAt: BuildingAt): string {
   }
 }
 
+/** There is a picture and a sound of the Engine for each. On every planet it goes through all. */
+const ENGINE_LEVELS = ENGINE_STAGES.length;
+
+type EngineStages = Pick<EngineProgress, 'stage' | 'from' | 'until'>;
+
+/** How much of what an Engine is fed here it has had, from 0 to 1. */
+export const engineShare = ({ stage, from, until }: EngineStages): number =>
+  (stage - from) / (until - from);
+
+/** Which picture shows it. 0 is the one before its first stage. */
+export const engineLevel = (engine: EngineStages): number =>
+  Math.round(engineShare(engine) * ENGINE_LEVELS);
+
 /** The picture of a building on its own, for the interface. */
 export const pictureOf = (type: BuildingType): string =>
   stillFrame({ type, x: 0, y: 0, rotation: 0 }, () => undefined);
@@ -155,7 +170,7 @@ export function frameOf(building: Building, source: Source, time: number, shape 
     case 'storage':
       return `storage-${Math.ceil((building.items.length / STORAGE_CAPACITY) * STORAGE_LEVELS)}`;
     case 'engine':
-      return `engine-${building.stage}`;
+      return `engine-${engineLevel(building)}`;
     case 'generator':
     case 'infernal_generator':
       return isWorking(building, source)

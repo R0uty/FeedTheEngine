@@ -245,6 +245,7 @@ export class SaveKeeper implements SaveControls {
         savedAt,
         tick: simulation.state.tick,
         stage: simulation.engineProgress.stage,
+        place: simulation.state.journey?.place,
         game: this.#game,
         ground: { seed: simulation.state.seed, map: simulation.state.map },
         problem: null,
@@ -281,8 +282,9 @@ export class SaveKeeper implements SaveControls {
 const inOrder = <T extends SaveInfo>(saves: readonly T[]): T[] =>
   [...saves].sort((a, b) => b.order - a.order);
 
-function infoOf({ key, order, savedAt, tick, stage, game, ground, problem }: SaveInfo): SaveInfo {
-  return { key, order, savedAt, tick, stage, game, ground, problem };
+function infoOf(save: SaveInfo): SaveInfo {
+  const { key, order, savedAt, tick, stage, place, game, ground, problem } = save;
+  return { key, order, savedAt, tick, stage, place, game, ground, problem };
 }
 
 /** Older saves do not say which game they belong to, so each may be one of its own. */

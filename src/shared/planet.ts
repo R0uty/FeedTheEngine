@@ -1,3 +1,5 @@
+import type { RuleSet } from './journey';
+
 /** Where the player can build. The first one is where every game starts. */
 export const PLANET_IDS = ['home', 'frozen'] as const;
 export type PlanetId = (typeof PLANET_IDS)[number];
@@ -10,6 +12,8 @@ export type MapKind = (typeof MAP_KINDS)[number];
 export interface Ground {
   seed: number;
   map: MapKind;
+  /** Of a new game. Linked unless said otherwise. */
+  rules?: RuleSet;
 }
 
 /** The numbers of round planets that a player can get or type in. */

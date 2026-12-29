@@ -1,6 +1,15 @@
 import { BUILDINGS, STARTING_STOCK } from '../data/buildings';
+import { ENGINE_STAGES } from '../data/engine';
+import { PLACES } from '../data/journey';
 import { LANDING_STOCK } from '../data/planets';
-import { bargeLoad, insightLeft, isRecipeOpen, type Progress } from '../data/progression';
+import {
+  bargeLoad,
+  insightLeft,
+  isOffered,
+  isRecipeOpen,
+  rulesOf,
+  type Progress,
+} from '../data/progression';
 import { RECIPES } from '../data/recipes';
 import { TECHNOLOGIES } from '../data/technologies';
 import { isBuildableType, isDemonType, type Placement, type PowerKind } from '../shared/building';
@@ -28,6 +37,7 @@ import type {
   MachineState,
   PlanetState,
   State,
+  Statistics,
 } from './state';
 
 export type Command =
@@ -200,12 +210,13 @@ export class Simulation {
   }
 
   get engineProgress(): EngineProgress {
-    return engineProgress(this.#engine);
+    return engineProgress(this.#engine, this.progress.place);
   }
 
   /** Completed stages and bought technologies. They decide what the player may use. */
   get progress(): Progress {
-    return { stage: this.#engine.stage, technologies: this.#state.technologies };
+    const { technologies, journey } = this.#state;
+    return { stage: this.#engine.stage, technologies, place: journey?.place ?? null };
   }
 
   /** What is left to spend on technologies. */
@@ -332,7 +343,12 @@ export class Simulation {
         barge: null,
       },
     ];
-    const state: PlanetState = { buildings, corruption: [], seen: firstSight(buildings) };
+    const state: PlanetState = {
+      buildings,
+      corruption: [],
+      seen: firstSight(buildings),
+      taken: [],
+    };
     this.#state.planets.frozen = state;
     this.#open(state);
     this.#linkPads();
@@ -437,6 +453,8 @@ export class Simulation {
         const { technologies } = this.#state;
         if (!isTechnologyId(technologyId)) return { ok: false, reason: 'not_found' };
         if (technologies.includes(technologyId)) return { ok: false, reason: 'already_known' };
+        if (!isOffered(rulesOf(this.progress), TECHNOLOGIES[technologyId].rules))
+          return { ok: false, reason: 'locked' };
         if (TECHNOLOGIES[technologyId].insight > this.insight)
           return { ok: false, reason: 'not_enough_insight' };
         technologies.push(technologyId);
@@ -451,13 +469,25 @@ function isLandingPad({ world: { padSite } }: Planet, { x, y }: BuildingState): 
   return x === padSite?.x && y === padSite.y;
 }
 
-function newState({ seed, map }: PlanetGround, world: WorldMap): State {
+const noStatistics = (): Statistics => ({
+  extracted: {},
+  crafted: {},
+  consumed: {},
+  delivered: {},
+  lost: {},
+});
+
+function newState({ seed, map, rules }: PlanetGround, world: WorldMap): State {
+  const first = rules === 'journey' ? PLACES[0] : undefined;
+  const { from, until } = first ?? { from: 0, until: ENGINE_STAGES.length };
   const engine: EngineState = {
     id: 1,
     type: 'engine',
     ...world.engineSite,
     rotation: 0,
-    stage: 0,
+    stage: from,
+    from,
+    until,
     delivered: {},
     totals: {},
   };
@@ -475,8 +505,14 @@ function newState({ seed, map }: PlanetGround, world: WorldMap): State {
     map,
     look: map === 'round' ? lookOf(seed) : 'cinder',
     nextId: 3,
-    planets: { home: { buildings, corruption: [], seen: firstSight(buildings) }, frozen: null },
+    planets: {
+      home: { buildings, corruption: [], seen: firstSight(buildings), taken: [] },
+      frozen: null,
+    },
     technologies: [],
-    statistics: { extracted: {}, crafted: {}, consumed: {}, delivered: {} },
+    statistics: noStatistics(),
+    journey: first
+      ? { place: 0, countdown: null, arrived: 0, before: noStatistics(), left: null }
+      : null,
   };
 }
