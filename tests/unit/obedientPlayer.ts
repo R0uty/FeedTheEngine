@@ -24,6 +24,7 @@ import { addItems, itemEntries, type ItemId } from '../../src/shared/items';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { Simulation, type Building } from '../../src/simulation/simulation';
 import { guideText } from '../../src/ui/guideText';
+import { explorer } from './explorer';
 import { build, coreOf, engineOf, run, SEED, ticks, type EditableState } from './factory';
 
 /**
@@ -39,7 +40,6 @@ export class ObedientPlayer {
   };
   /** Where the step that is obeyed takes place. */
   #on: PlanetId = 'home';
-  #column = 0;
   #patience = 0;
   /** Poles that the Core could not pay yet. */
   readonly #planned: { on: PlanetId; placement: Placement }[] = [];
@@ -70,6 +70,9 @@ export class ObedientPlayer {
     switch (step.kind) {
       case 'extract':
         this.#extract(step.building, step.item);
+        break;
+      case 'explore':
+        this.#build(explorer(this.#planet, step.from.at, step.direction));
         break;
       case 'build':
         this.#place(step.building, this.#freeGround(step.building));
@@ -185,19 +188,25 @@ export class ObedientPlayer {
     lines.set(item, (lines.get(item) ?? new Set()).add(to));
   }
 
-  /** Rows of open ground west of the Core, with room for poles between them. */
+  /** The nearest open ground, with room for poles between the buildings. */
   #freeGround(building: string): Tile {
     const type = building as BuildableType;
     // Demon Forges are larger than the grid, and better far from everything else.
     const large = BUILDINGS[type].size > 4;
-    for (let n = 0; ; n++) {
-      const i = large ? n : this.#column++;
-      const tile = large
-        ? { x: 60 + i * 8, y: 60 }
-        : { x: 62 + (i % 8) * 5, y: 110 + Math.floor(i / 8) * 5 };
-      const free = this.#planet.checkPlacements([{ type, ...tile, rotation: 0 }]);
+    const step = large ? 8 : 5;
+    const { world } = this.#planet;
+    const middle = 128;
+    const grid = Array.from({ length: Math.ceil(200 / step) }, (_, i) => 28 + i * step);
+    const away = ({ x, y }: Tile) => Math.hypot(x - middle, y - middle) * (large ? -1 : 1);
+    const tiles = grid.flatMap((y) => grid.map((x) => ({ x, y })));
+    for (const tile of tiles.sort((a, b) => away(a) - away(b))) {
+      const placement = { type, ...tile, rotation: 0 } as const;
+      // Ore is too good to be built over.
+      if (footprint(placement).some(({ x, y }) => world.depositAt(x, y))) continue;
+      const free = this.#planet.checkPlacements([placement]);
       if (free.ok || free.reason === 'cannot_afford') return tile;
     }
+    throw new Error(`No room for ${building}`);
   }
 
   #place(building: string, tile: Tile): void {

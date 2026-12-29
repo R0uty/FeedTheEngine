@@ -13,6 +13,7 @@ import {
   fill,
   line,
   machine,
+  openGame,
   run,
   sandbox,
   SEED,
@@ -55,7 +56,7 @@ describe('the Core', () => {
 
 describe('construction', () => {
   test('spends items, and demolishing gives all of them back', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = openGame(SEED);
     build(simulation, machine('extractor', 130, 107));
     expect(coreOf(simulation).stock).toEqual({ iron_plate: 90, stone: 45 });
     build(simulation, ...line([100, 100], [109, 100]));
@@ -66,7 +67,7 @@ describe('construction', () => {
   });
 
   test('is refused as a whole when the Core cannot pay for all of it', () => {
-    const simulation = new Simulation(SEED);
+    const simulation = openGame(SEED);
     const belt = line([10, 100], [110, 100]);
     expect(belt).toHaveLength(101);
     expect(simulation.checkPlacements(belt)).toMatchObject({ reason: 'cannot_afford' });

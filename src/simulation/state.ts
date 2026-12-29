@@ -5,6 +5,7 @@ import type {
   PoleType,
   Rotation,
 } from '../shared/building';
+import type { SeenRows } from '../world/sight';
 import type { ItemCounts, ItemId } from '../shared/items';
 import type { TechnologyId } from '../shared/technology';
 import type { MapKind } from '../shared/planet';
@@ -169,6 +170,8 @@ export interface PlanetState {
   buildings: BuildingState[];
   /** Oldest first. */
   corruption: Corruption[];
+  /** Which tiles were ever in sight, as in src/world/sight.ts. */
+  seen: SeenRows;
 }
 
 export interface State {

@@ -1,15 +1,30 @@
 import { z } from 'zod';
-import { DEMON_TYPES, GENERATOR_TYPES, MACHINE_TYPES, POLE_TYPES } from '../shared/building';
+import {
+  BUILDING_TYPES,
+  DEMON_TYPES,
+  GENERATOR_TYPES,
+  MACHINE_TYPES,
+  POLE_TYPES,
+} from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
 import { MAP_KINDS } from '../shared/planet';
 import type { SaveProblem } from '../shared/savesModel';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { SimulationState } from '../simulation/simulation';
+import { MAP_SIZE } from '../world/generateWorld';
+import { firstSight, SEEN_ROW } from '../world/sight';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 6;
+const SAVE_VERSION = 7;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
+
+/** As much of a planet of an earlier version as it takes to know what its buildings saw. */
+const stood = z.looseObject({
+  buildings: z.array(
+    z.looseObject({ type: z.enum(BUILDING_TYPES), x: z.number().int(), y: z.number().int() }),
+  ),
+});
 
 /** Each turns a save of its version into one of the next version. */
 const MIGRATIONS: Migrations = {
@@ -38,6 +53,25 @@ const MIGRATIONS: Migrations = {
   5: (save) => {
     const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
     return { ...save, state: { ...state, map: 'square' } };
+  },
+  // Then the ground was hidden until something stands near it. What was built has been seen.
+  6: (save) => {
+    const { state } = z
+      .looseObject({
+        state: z.looseObject({
+          planets: z.looseObject({ home: stood, frozen: stood.nullable() }),
+        }),
+      })
+      .parse(save);
+    const { home, frozen } = state.planets;
+    const seen = (planet: z.infer<typeof stood>) => ({
+      ...planet,
+      seen: firstSight(planet.buildings),
+    });
+    return {
+      ...save,
+      state: { ...state, planets: { home: seen(home), frozen: frozen && seen(frozen) } },
+    };
   },
 };
 
@@ -122,6 +156,7 @@ const planet = z.strictObject({
       'Building IDs must rise',
     ),
   corruption: z.array(z.strictObject({ x: whole, y: whole, reach: whole })),
+  seen: z.array(z.string().regex(SEEN_ROW)).length(MAP_SIZE),
 });
 
 const stateSchema: z.ZodType<SimulationState> = z

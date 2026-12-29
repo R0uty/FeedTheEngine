@@ -61,6 +61,10 @@ export class ViewedPlanet implements ToolWorld, WorldSource, ViewControls {
     return this.#planet.revision;
   }
 
+  get sightRevision() {
+    return this.#planet.sightRevision;
+  }
+
   get ground() {
     return this.#planet.ground;
   }
@@ -79,6 +83,7 @@ export class ViewedPlanet implements ToolWorld, WorldSource, ViewControls {
 
   // As functions of their own, since the renderer passes them on.
   readonly buildingAt = (x: number, y: number) => this.#planet.buildingAt(x, y);
+  readonly isSeen = (x: number, y: number) => this.#planet.isSeen(x, y);
   readonly buildingById = (id: number) => this.#planet.buildingById(id);
   readonly itemMovement = (id: number) => this.#planet.itemMovement(id);
   readonly powerOf = (id: number) => this.#planet.powerOf(id);

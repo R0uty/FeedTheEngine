@@ -36,7 +36,10 @@ export class SteadyGuide {
       shown &&
       shown.kind !== 'more_power' &&
       key !== JSON.stringify(shown) &&
-      (byRates(step) || (byRates(shown) && calm(step)))
+      (byRates(step) ||
+        // The way changes with everything the player builds. That is shown at once.
+        (step.kind === 'explore' && shown.kind !== 'explore') ||
+        (byRates(shown) && calm(step)))
     ) {
       if (this.#next?.key !== key) this.#next = { key, sinceMs: nowMs };
       if (nowMs - this.#next.sinceMs < HOLD_MS) return shown;

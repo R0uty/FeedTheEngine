@@ -14,6 +14,7 @@ import { isFuelled, isFuelPort, isPad } from './barges';
 import { isLit } from './cold';
 import type { Destination, Jam } from './logistics';
 import type { LastMinute } from './rates';
+import { EXPLORING, type Finding } from './search';
 import type { BuildingState, CoreState, GeneratorState, MachineState, PlanetState } from './state';
 
 /** The guide's advice about the frozen planet, from the first Barge Pad to a steady supply. */
@@ -31,6 +32,7 @@ export interface Abroad {
   isTravelling(item: ItemId, to: Where): boolean;
   isLinked(item: ItemId, to: Where): boolean;
   jam: Jam | null;
+  search(item: ItemId, type: BuildingType): Finding;
 }
 
 /** What it asks of the guide's knowledge about home. */
@@ -132,7 +134,11 @@ export class Expedition {
       return recipe ? sum + (recipe.output.count * TICKS_PER_MINUTE) / recipe.ticks : sum;
     }, 0);
     if (last.made < most * BUSY) return null;
-    return this.#pay(abroad, MINER, 1) ?? there({ kind: 'more', building: MINER, item });
+    return (
+      this.#explore(abroad, item) ??
+      this.#pay(abroad, MINER, 1) ??
+      there({ kind: 'more', building: MINER, item })
+    );
   }
 
   /** The means for the landing. What a new game starts with has to stay at home. */
@@ -140,6 +146,16 @@ export class Expedition {
     const cost: ItemCounts = { ...LANDING_STOCK };
     for (const [item, count] of itemEntries(STARTING_STOCK)) addItems(cost, item, count);
     return this.#atHome.afford(cost, 'landing');
+  }
+
+  /** Looking for a place to mine, or `null` if there is one in sight. */
+  #explore(abroad: Abroad, item: ItemId): GuideStep | null {
+    const { kind, ...clue } = abroad.search(item, MINER);
+    if (kind !== 'hidden' || !('from' in clue)) return null;
+    return (
+      this.#pay(abroad, 'conveyor', EXPLORING) ??
+      there({ kind: 'explore', item, building: MINER, ...clue })
+    );
   }
 
   #miners({ state }: Abroad, item: ItemId): MachineState[] {
@@ -154,10 +170,13 @@ export class Expedition {
     const { state, core, world, power, powerOf, isWarm } = abroad;
     const miners = this.#miners(abroad, item);
     if (miners.length === 0) {
+      const place = abroad.search(item, MINER);
       const site = world.distantDeposits[item as DistantDeposit][0] ?? core;
-      const way = directionTo(core, site);
+      const way = directionTo(core, place.kind === 'here' ? place.at : site);
       return (
-        this.#pay(abroad, MINER, 1) ?? there({ kind: 'extract', building: MINER, item, ...way })
+        this.#explore(abroad, item) ??
+        this.#pay(abroad, MINER, 1) ??
+        there({ kind: 'extract', building: MINER, item, ...way })
       );
     }
     // What nothing takes there keeps the barge, and with it everything else.

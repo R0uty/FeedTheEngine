@@ -10,6 +10,11 @@ export interface MenuControls {
   /** Whether a save can be opened. One that cannot is reported and set aside. */
   check(key: string): Promise<boolean>;
   randomPlanet(): number;
-  /** Paints the planet from far away, and says what it is like. */
-  survey(ground: Ground, canvas: HTMLCanvasElement): Character;
+  /** Shows the planet from far away until it is stopped, and says what it is like. */
+  survey(ground: Ground, canvas: HTMLCanvasElement): Survey;
+}
+
+export interface Survey {
+  readonly character: Character;
+  stop(): void;
 }

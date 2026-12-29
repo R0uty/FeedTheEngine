@@ -143,16 +143,21 @@ function Planet({
   const [seed, map] = [ground?.seed, ground?.map];
   const paint = useCallback(
     (canvas: HTMLCanvasElement | null) => {
-      if (canvas && seed !== undefined && map) setCharacter(survey({ seed, map }, canvas));
+      if (!canvas || seed === undefined || !map) return;
+      const { character, stop } = survey({ seed, map }, canvas);
+      setCharacter(character);
+      return stop;
     },
     [seed, map, survey],
   );
   return (
     <figure className="w-96 min-w-0 text-center">
       <canvas
+        // A canvas can be a globe or a flat picture, but not both in turn.
+        key={map}
         ref={paint}
         className={`aspect-square w-full ${ground ? '' : 'invisible'} ${
-          map === 'round' ? 'rounded-full shadow-[0_0_48px_#c8622a55]' : ''
+          map === 'round' ? '' : 'rounded-sm'
         }`}
       />
       <figcaption className="mt-6 h-10 text-bone/70">

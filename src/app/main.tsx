@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
 import { Sound } from '../game/sound';
-import { surveyPlanet } from '../game/planetPicture';
+import { survey } from '../game/survey';
 import { Tools } from '../game/tools';
 import { openSaveStore, type SaveStore } from '../saves/saveStore';
 import type { Choice } from '../shared/menu';
@@ -117,7 +117,8 @@ async function askInMenu(): Promise<Choice> {
             start: resolve,
             check: (key) => keeper.check(key),
             randomPlanet,
-            survey: surveyPlanet,
+            survey: (ground, canvas) =>
+              survey(ground, canvas, () => useSettingsStore.getState().calmEffects),
           }}
           saves={keeper}
           volume={volume}

@@ -27,6 +27,21 @@ const purpose = (what: Purpose): string => {
   return isPoleType(what) ? `${BUILDINGS[what].name}s` : named(what);
 };
 
+function exploreText(step: Extract<GuideStep, { kind: 'explore' }>): string {
+  const { item, building, from, direction, isFar, glimpsed } = step;
+  const { name, deposit } = ITEMS[item];
+  const what = deposit ?? name;
+  const { category, name: start } = BUILDINGS[from.type];
+  const origin =
+    category === 'landmark'
+      ? named(from.type)
+      : `the ${start} that stands ${from.distance} tiles ${from.direction} of ${step.on ? 'the Core' : 'the Engine'}`;
+  const none = glimpsed
+    ? `The ${what} in sight has no room for another ${BUILDINGS[building].name}.`
+    : `No ${what} has been found yet.`;
+  return `${none} The way to ${glimpsed ? 'more' : deposit ? 'one' : 'some'} leads ${isFar ? 'far ' : ''}${direction} from ${origin}. Build along it to uncover the ground.`;
+}
+
 /** What is true wherever the player looks. */
 const ANYWHERE: readonly GuideStep['kind'][] = ['research', 'feeding', 'done'];
 
@@ -42,6 +57,8 @@ function textOf(step: GuideStep, progress: Progress): string {
   switch (step.kind) {
     case 'extract':
       return `Place ${named(step.building)} on ${inGround(step.item)}, about ${step.distance} tiles ${step.direction} of ${step.on ? 'the Core' : 'the Engine'}.`;
+    case 'explore':
+      return exploreText(step);
     case 'build':
       if (step.building === 'barge_pad')
         return 'Build a Barge Pad. What the Engine wants next lies on another planet.';

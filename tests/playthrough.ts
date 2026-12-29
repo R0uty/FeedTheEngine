@@ -36,6 +36,15 @@ const place = (what: BuildableType, x: number, y: number, rotation: Rotation = E
 const research = (technology: TechnologyId): Action => ({ do: 'research', technology });
 const draw = (...points: Point[]): Action => ({ do: 'draw', points });
 
+/** The points of a line into the dark after its first one. Every part uncovers the next. */
+const far = ([x1, y1]: Point, [x2, y2]: Point): Point[] => {
+  const parts = Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) / 8);
+  return Array.from({ length: parts }, (_, i) => [
+    Math.round(x1 + ((x2 - x1) * (i + 1)) / parts),
+    Math.round(y1 + ((y2 - y1) * (i + 1)) / parts),
+  ]);
+};
+
 /** An extractor and the furnace it feeds. */
 const pair = (extractor: Point, furnace: Point, rotation: Rotation, ...between: Point[]) => [
   place('extractor', ...extractor, rotation),
@@ -387,10 +396,12 @@ export const PLAYTHROUGH: Chapter[] = [
     name: 'The Maw',
     stage: 10,
     actions: [
-      // Far in the west, where corruption meets little.
+      // Far in the west, where corruption meets little. Nobody has been there yet.
+      ...[102, 94, 86, 78, 71, 64, 57, 50].map((x) => place('conveyor', x, 108)),
       place('maw', 44, 106, SOUTH),
       place('splitter', 120, 153, WEST),
-      draw([120, 154], [120, 156], [62, 156], [62, 103], [46, 103], [46, 105]),
+      draw([120, 154], [120, 156], ...far([120, 156], [62, 156]), ...far([62, 156], [62, 103])),
+      draw([62, 103], [46, 103], [46, 105]),
     ],
   },
   {
@@ -398,15 +409,18 @@ export const PLAYTHROUGH: Chapter[] = [
     stage: 11,
     actions: [
       research('rationing'),
+      // Uncovers the ground for the forge.
+      draw([46, 111], ...far([46, 111], [46, 125])),
       place('demon_forge', 44, 126, SOUTH),
-      draw([46, 111], [46, 125]),
       place('splitter', 62, 124, NORTH),
       draw([61, 124], [49, 124], [49, 125]),
+      place('conveyor', 55, 143),
       place('extractor', 48, 144, WEST),
       place('extractor', 48, 146, WEST),
       draw([47, 147], [47, 143], [42, 143], [42, 124], [44, 124], [44, 125]),
       // Steel for the Engine, and on to the Core. Not beside the coal splitters: they would feed it.
-      draw([47, 132], [123, 132], [123, 124]),
+      // In parts that uncover the ground, but none may end on the line it crosses.
+      draw([47, 132], [54, 132], [66, 132], ...far([66, 132], [123, 132]), [123, 124]),
       ...[130, 128, 126].map((y) => place('splitter', 123, y, NORTH)),
       // The coal lies on corrupted ground.
       ...(
@@ -470,7 +484,8 @@ export const PLAYTHROUGH: Chapter[] = [
       // Coal for the Heater and the Generator. What they leave goes to the Core.
       draw([126, 126], [130, 126]),
       place('splitter', 128, 126, EAST),
-      draw([128, 127], [128, 157], [110, 157]),
+      // Every part uncovers the ground for the next.
+      draw([128, 127], [128, 157], ...far([128, 157], [110, 157])),
       place('conveyor', 110, 157, SOUTH),
       place('heater', 109, 158, SOUTH),
       place('splitter', 114, 157, WEST),

@@ -16,6 +16,7 @@ import {
   isDemonType,
   isMachineType,
   MACHINE_TYPES,
+  type BuildingType,
   type Located,
   type Placement,
   type PowerKind,
@@ -25,6 +26,7 @@ import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/i
 import type { PlanetId } from '../shared/planet';
 import type { WorldMap } from '../world/generateWorld';
 import { checkPlacements, footprint, placementCost, type PlacementCheck } from '../world/placement';
+import { Sight } from '../world/sight';
 import { stepHeater, Warmth } from './cold';
 import { contentsOf } from './contents';
 import { Ground, stepCorruption, type Doing } from './corruption';
@@ -32,6 +34,7 @@ import { inspectBuilding, toList } from './inspect';
 import { LogisticsNetwork, type Destination, type Jam } from './logistics';
 import { stepDemon, stepMachine } from './machines';
 import { PowerGrid, type PowerLine } from './power';
+import { Search, type Finding } from './search';
 import type {
   Barge,
   BuildingState,
@@ -52,11 +55,13 @@ export class Planet {
   readonly state: PlanetState;
   readonly core: CoreState;
   readonly #progress: () => Progress;
+  readonly #sight: Sight;
   readonly #byId = new Map<number, BuildingState>();
   readonly #byTile = new Map<number, BuildingState>();
   #network: LogisticsNetwork | null = null;
   #power: PowerGrid | null = null;
   #revision = 0;
+  #search: Search | null = null;
   /** For the power, which asks often. Known anew whenever `forget` is called. */
   #warmth: Warmth | null = null;
 
@@ -65,6 +70,7 @@ export class Planet {
     this.world = world;
     this.state = state;
     this.#progress = progress;
+    this.#sight = new Sight(state.seen);
     for (const building of state.buildings) this.#index(building);
     const core = state.buildings.find((building) => building.type === 'core');
     if (!core) throw new Error('The state has no Core');
@@ -81,6 +87,25 @@ export class Planet {
   get revision(): number {
     return this.#revision;
   }
+
+  /** Whether a tile was ever in sight. */
+  isSeen = (x: number, y: number): boolean => this.#sight.has(x, y);
+
+  /** Rises whenever more of the ground can be seen. */
+  get sightRevision(): number {
+    return this.#sight.revision;
+  }
+
+  /** Where such a building has room on a deposit of the item, as far as the player can know. */
+  search = (item: ItemId, type: BuildingType): Finding => {
+    this.#search ??= new Search({
+      world: this.world,
+      buildings: this.state.buildings,
+      isSeen: this.isSeen,
+      buildingAt: this.buildingAt,
+    });
+    return this.#search.find(item, type);
+  };
 
   /** What the Core holds. */
   get stock(): ItemCount[] {
@@ -173,6 +198,7 @@ export class Planet {
     const progress = this.#progress();
     return checkPlacements(
       this.world,
+      this.isSeen,
       this.buildingAt,
       this.core.stock,
       {
@@ -193,6 +219,8 @@ export class Planet {
     for (const [item, count] of itemEntries(this.placementCost(placements)))
       addItems(this.core.stock, item, -count);
     for (const placement of placements) this.#place(placement, newId);
+    this.#sight.uncover(placements);
+    this.#search = null;
   }
 
   /** With a full refund. */
@@ -321,6 +349,7 @@ export class Planet {
 
   #changed(): void {
     this.#revision += 1;
+    this.#search = null;
     this.#network = null;
     this.#power = null;
   }

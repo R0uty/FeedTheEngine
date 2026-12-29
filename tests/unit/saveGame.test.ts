@@ -13,6 +13,7 @@ const V3 = readFileSync('tests/fixtures/save-v3.json', 'utf8');
 const V4 = readFileSync('tests/fixtures/save-v4.json', 'utf8');
 const V5 = readFileSync('tests/fixtures/save-v5.json', 'utf8');
 const V6 = readFileSync('tests/fixtures/save-v6.json', 'utf8');
+const V7 = readFileSync('tests/fixtures/save-v7.json', 'utf8');
 
 function groundWithout(world: WorldMap, later: readonly string[]): string {
   let text = '';
@@ -46,7 +47,7 @@ describe('saves of earlier versions', () => {
     const simulation = openSave(V2);
     expect(engineOf(simulation).stage).toBe(6);
     expect(simulation.engineProgress.demand.map(({ item }) => item)).toContain('soul_essence');
-    expect(simulation.guide).toMatchObject({ kind: 'extract', item: 'soul_essence' });
+    expect(simulation.guide).toMatchObject({ kind: 'explore', item: 'soul_essence' });
     expect(simulation.state.technologies).toHaveLength(4);
     const before = engineOf(simulation).totals.resonator ?? 0;
     ticks(simulation, 1200);
@@ -101,6 +102,13 @@ describe('saves of earlier versions', () => {
     expect(simulation.world.terrainAt(0, 0)).toBeNull();
     const before = simulation.state.statistics.extracted.iron_ore ?? 0;
     expect(before).toBeGreaterThan(0);
+  });
+
+  test('an explored planet saved by version 7 opens with what was found still in sight', () => {
+    const simulation = openSave(V7);
+    // The building that found it is gone.
+    expect(simulation.planet('home')?.search('crystal', 'deep_extractor').kind).toBe('here');
+    expect(openSave(V6).planet('home')?.search('crystal', 'deep_extractor').kind).toBe('hidden');
   });
 
   test('a save of version 1 has the unlocks and the Insight of its stages', () => {

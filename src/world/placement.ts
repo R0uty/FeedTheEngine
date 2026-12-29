@@ -55,6 +55,7 @@ export function placementCost(
 /** The one place that decides what may be built. Both previews and commands use it. */
 export function checkPlacements(
   world: WorldMap,
+  isSeen: (x: number, y: number) => boolean,
   buildingAt: BuildingAt,
   stock: Readonly<ItemCounts>,
   isOpen: Access,
@@ -71,6 +72,8 @@ export function checkPlacements(
     const tiles = footprint(placement);
     if (!Number.isInteger(placement.x) || !Number.isInteger(placement.y)) return 'out_of_bounds';
     if (tiles.some(({ x, y }) => world.terrainAt(x, y) === null)) return 'out_of_bounds';
+    // Before anything that would tell what is there.
+    if (tiles.some(({ x, y }) => !isSeen(x, y))) return 'unseen';
     const deadly = tiles
       .map(({ x, y }) => world.terrainAt(x, y))
       .find((terrain) => terrain === 'lava' || terrain === 'chasm');

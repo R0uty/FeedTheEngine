@@ -36,7 +36,9 @@ export interface WorldMap {
   depositAt(x: number, y: number): DepositResource | null;
 }
 
-const SIZE = 256;
+/** Of the square that holds the map, also of a round one. In tiles. */
+export const MAP_SIZE = 256;
+const SIZE = MAP_SIZE;
 const CENTRE = SIZE / 2;
 const TERRAINS = {
   home: ['ash', 'rock', 'lava'],

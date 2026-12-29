@@ -19,6 +19,7 @@ import { TILE_SIZE } from '../shared/grid';
 import type { PlanetId } from '../shared/planet';
 import type { Building, Conveyor } from '../simulation/simulation';
 import type { WorldMap } from '../world/generateWorld';
+import { footprint } from '../world/placement';
 import { WorldCamera, type View } from './camera';
 import { WorldInput } from './input';
 import { poleArea, polesConnect } from '../world/power';
@@ -32,7 +33,9 @@ import { LightLayer } from './lightLayer';
 import { ambientColour, flakes, haze, lavaLights, type GroundLight } from './mood';
 import type { LoopLevels, Sound } from './sound';
 import { distance, machineLevel, SOUND_OF } from './soundMix';
-import { drawEdge } from './planetEdge';
+import { FarView } from './farView';
+import { Fog, FOG } from './fog';
+import { drawEdge, edgeRadius } from './planetEdge';
 import { startView } from './startView';
 import type { LoopName } from './synth';
 import type { Settings } from '../shared/settings';
@@ -51,6 +54,10 @@ export interface WorldSource {
   /** Which tiles are corrupted now. */
   readonly ground: { readonly key: string; tiles(): Tile[] };
   buildingAt(x: number, y: number): Building | undefined;
+  /** Whether a tile was ever in sight. */
+  isSeen(x: number, y: number): boolean;
+  /** Rises whenever more can be seen. */
+  readonly sightRevision: number;
   itemMovement(conveyorId: number): readonly number[];
   powerOf(id: number): number;
   isDelivering(generatorId: number): boolean;
@@ -72,6 +79,11 @@ export interface WorldSceneOptions {
   /** How far time has come towards the next tick, from 0 to 1. */
   tickFraction: () => number;
   settings: () => Pick<Settings, 'cameraSpeed' | 'calmEffects'>;
+}
+
+interface HiddenOre {
+  layer: Phaser.Tilemaps.TilemapLayer;
+  tiles: { x: number; y: number; picture: number }[];
 }
 
 interface Drawn {
@@ -179,6 +191,10 @@ export class WorldScene extends Phaser.Scene {
   #drawnRevision = -1;
   #overlay!: Phaser.GameObjects.Graphics;
   #input!: WorldInput;
+  #far!: FarView;
+  #fog!: Fog;
+  /** Ore that nobody has found yet, with its picture. Its layer does not know of it. */
+  readonly #hidden = new Map<PlanetId, HiddenOre>();
 
   constructor(options: WorldSceneOptions) {
     super('world');
@@ -187,6 +203,7 @@ export class WorldScene extends Phaser.Scene {
     this.#camera = new WorldCamera(
       options.source.world.size * TILE_SIZE,
       startView(options.source.world),
+      edgeRadius(options.source.world) !== null,
     );
   }
 
@@ -220,6 +237,8 @@ export class WorldScene extends Phaser.Scene {
     this.#light = new LightLayer(this, DEPTH.light);
     this.#wires = this.add.graphics().setDepth(DEPTH.wires);
     this.#overlay = this.add.graphics().setDepth(DEPTH.overlay);
+    this.#fog = new Fog(this, source.world);
+    this.#far = new FarView(element);
     this.#input = new WorldInput(
       element,
       this.#camera,
@@ -237,12 +256,24 @@ export class WorldScene extends Phaser.Scene {
     if (!this.#ground.has(id)) {
       // The ground covers everything and is drawn on the GPU as a single quad. That costs the same
       // for empty tiles, so the others, which are mostly empty, draw only what is in view.
-      const layers = Object.entries(groundLayers(world)).map(([texture, data]) =>
-        this.#createLayer(texture, data, texture === 'ground').setDepth(
-          // Corruption must not hide what lies in the ground.
-          texture === 'deposits' ? DEPTH.deposits : DEPTH.ground,
-        ),
+      const { ground, borders, deposits } = groundLayers(world);
+      const { isSeen } = this.#options.source;
+      const tiles: HiddenOre['tiles'] = [];
+      const found = deposits.map((row, y) =>
+        row.map((picture, x) => {
+          if (picture < 0 || isSeen(x, y)) return picture;
+          tiles.push({ x, y, picture });
+          return -1;
+        }),
       );
+      // Corruption must not hide what lies in the ground.
+      const layer = this.#createLayer('deposits', found, false).setDepth(DEPTH.deposits);
+      this.#hidden.set(id, { layer: layer as Phaser.Tilemaps.TilemapLayer, tiles });
+      const layers = [
+        this.#createLayer('ground', ground, true).setDepth(DEPTH.ground),
+        this.#createLayer('borders', borders, false).setDepth(DEPTH.ground),
+        layer,
+      ];
       const edge = drawEdge(this, world)?.setDepth(DEPTH.edge);
       this.#ground.set(id, edge ? [...layers, edge] : layers);
     }
@@ -286,7 +317,7 @@ export class WorldScene extends Phaser.Scene {
     return layer;
   }
 
-  override update(_time: number, elapsedMs: number): void {
+  override update(timeMs: number, elapsedMs: number): void {
     this.#syncPlanet();
     this.#camera.resize(this.scale.width, this.scale.height);
     this.#input.update(elapsedMs);
@@ -294,11 +325,24 @@ export class WorldScene extends Phaser.Scene {
     this.#updateHover();
     this.#options.tools.refresh();
 
+    this.cameras.main.setVisible(!this.#camera.isAfar);
+    if (this.#camera.isAfar) {
+      const { source, settings } = this.#options;
+      this.#far.frame(source.world, source.isSeen, this.#sight, timeMs, settings().calmEffects);
+      this.#noticeStage();
+      const time = this.#time;
+      this.#hum(time > (this.#lastTime ?? time), new Map(), false);
+      this.#lastTime = time;
+      return;
+    }
+    this.#far.hide();
+
     // Phaser zooms around the middle of the view, so the middle is scroll plus half the size.
     this.cameras.main
       .setZoom(this.#camera.zoom)
       .setScroll(this.#camera.x - this.scale.width / 2, this.#camera.y - this.scale.height / 2);
 
+    this.#syncFog();
     this.#syncBuildings();
     this.#syncCorruption();
     this.#noticeStage();
@@ -308,10 +352,28 @@ export class WorldScene extends Phaser.Scene {
     this.#drawOverlay();
   }
 
+  /** Changes whenever other ground is in sight. */
+  get #sight(): string {
+    const { id, sightRevision } = this.#options.source;
+    return `${id} ${sightRevision}`;
+  }
+
+  #syncFog(): void {
+    const { source } = this.#options;
+    if (!this.#fog.show(source.world, source.isSeen, this.#sight)) return;
+    const ore = this.#hidden.get(source.id);
+    if (!ore) return;
+    ore.tiles = ore.tiles.filter(({ x, y, picture }) => {
+      if (!source.isSeen(x, y)) return true;
+      ore.layer.putTileAt(picture, x, y);
+      return false;
+    });
+  }
+
   #updateHover(): void {
     const { source, tools } = this.#options;
     const pointer = this.#input.pointer;
-    if (!pointer) {
+    if (!pointer || this.#camera.isAfar) {
       tools.hover(null);
       return;
     }
@@ -423,6 +485,7 @@ export class WorldScene extends Phaser.Scene {
     this.#drawAir(from, to, time, calm);
     let smoking = 0;
     let engineInView = false;
+    const isTileSeen = (tile: Tile) => source.isSeen(tile.x, tile.y);
     const heard = new Map<LoopName, number>();
 
     for (const drawn of this.#sprites.values()) {
@@ -437,7 +500,8 @@ export class WorldScene extends Phaser.Scene {
         (y + size + margin) * TILE_SIZE > from.y &&
         (x - margin) * TILE_SIZE < to.x &&
         (y - margin) * TILE_SIZE < to.y;
-      const visible = inView(1);
+      // Only the dead Engine can stand where nobody has been.
+      const visible = inView(1) && (type !== 'dead_engine' || footprint(building).some(isTileSeen));
       if (body.visible !== visible) for (const image of images) image.setVisible(visible);
       if (visible) {
         const loop = working ? SOUND_OF[type] : undefined;
@@ -488,6 +552,7 @@ export class WorldScene extends Phaser.Scene {
           .setAlpha(spark.alpha);
     }
     for (const pool of pools) pool.end();
+    this.#light.cover(FOG);
     this.#light.end();
     this.#hum(passed > 0, heard, engineInView);
   }
@@ -506,9 +571,9 @@ export class WorldScene extends Phaser.Scene {
       this.#light.add(bank.x, bank.y, bank.radius, HAZE, bank.alpha, bank.frame);
     this.#flakes.begin();
     for (const flake of flakes(view, time, this.#camera.zoom, calm ? 0 : 110)) {
-      // None beyond the edge of the world.
+      // None beyond the edge of the world, nor in the dark.
       const tile = [Math.floor(flake.x / TILE_SIZE), Math.floor(flake.y / TILE_SIZE)] as const;
-      if (source.world.terrainAt(...tile) === null) continue;
+      if (!source.isSeen(...tile) || source.world.terrainAt(...tile) === null) continue;
       this.#flakes
         .next('spark', flake.x, flake.y)
         .setTint(FLAKES[source.id])

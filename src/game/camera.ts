@@ -19,8 +19,16 @@ export class WorldCamera {
   #x: number;
   #y: number;
   #level: number;
+  #isAfar = false;
+  readonly #canLeave: boolean;
 
-  constructor(worldSize: number, start: View = { x: worldSize / 2, y: worldSize / 2, zoom: 1 }) {
+  /** `canLeave` says whether there is a planet to be seen from afar, beyond the last zoom level. */
+  constructor(
+    worldSize: number,
+    start: View = { x: worldSize / 2, y: worldSize / 2, zoom: 1 },
+    canLeave = false,
+  ) {
+    this.#canLeave = canLeave;
     this.#worldSize = worldSize;
     this.#x = start.x;
     this.#y = start.y;
@@ -37,6 +45,11 @@ export class WorldCamera {
 
   get zoom(): View['zoom'] {
     return ZOOM_LEVELS[this.#level] ?? 1;
+  }
+
+  /** Whether the whole planet is in view. The place on the ground is kept meanwhile. */
+  get isAfar(): boolean {
+    return this.#isAfar;
   }
 
   get view(): View {
@@ -59,6 +72,7 @@ export class WorldCamera {
 
   /** Moves the view by a distance in screen pixels. */
   pan(dx: number, dy: number): void {
+    if (this.#isAfar) return;
     this.#x += dx / this.zoom;
     this.#y += dy / this.zoom;
     this.#clamp();
@@ -66,6 +80,14 @@ export class WorldCamera {
 
   /** Changes the zoom level while keeping the world point at this screen position in place. */
   zoomBy(levels: number, screenX: number, screenY: number): void {
+    if (this.#isAfar) {
+      this.#isAfar = levels <= 0;
+      return;
+    }
+    if (this.#canLeave && this.#level === 0 && levels < 0) {
+      this.#isAfar = true;
+      return;
+    }
     const before = this.toWorld(screenX, screenY);
     this.#level = Math.min(Math.max(this.#level + levels, 0), ZOOM_LEVELS.length - 1);
     const after = this.toWorld(screenX, screenY);

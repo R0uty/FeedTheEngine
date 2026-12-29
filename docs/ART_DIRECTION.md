@@ -53,6 +53,8 @@ Animation follows simulation state, so a stopped machine looks stopped.
 - Corruption lies on the ground as dark skin with thin red cracks. Terrain stays visible through it, and deposits lie on top.
 - Rime is lighter than Cinder and has no warm colour of its own, so everything warm there was brought by the player. The dead Engine has the build of the living one, without any light. Awakened Iron is the same grey with fire in a seam.
 - A round planet ends in a smooth edge: the ground falls into shade, then a thin line of air, orange on Cinder and blue on Rime, then black space with few stars. No tile that can be built on is cut.
+- From afar the planet is a ball, lit from the north-west like everything else, with a night side on which only lava glows. The Engine is the brightest point on it. What nobody has seen is darker.
+- Ground that was never in sight is nearly black. The dusk lies on the last tiles in sight, so that no hidden ore can lie in it unnoticed.
 - Ground repeats every four tiles, so nothing in ash or rock may catch the eye.
 - **Sounds are computed in code** by `src/game/synth.ts`: low, heavy and metallic, with a heartbeat for the Engine that is faster and fuller at every stage.
 - AI-generated concept images are reference, not finished sprites.

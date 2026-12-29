@@ -26,6 +26,7 @@ import { engineRoomFor } from './engine';
 import { Expedition, isImported, type Abroad, type AtHome } from './expedition';
 import type { Destination, Jam } from './logistics';
 import type { LastMinute } from './rates';
+import { EXPLORING, type Finding } from './search';
 import type {
   BuildingState,
   CoreState,
@@ -68,6 +69,7 @@ export interface GuideView {
   isLinked(item: ItemId, to: Where): boolean;
   /** An item that is stuck for good and holds up others. */
   jam: Jam | null;
+  search(item: ItemId, type: BuildingType): Finding;
   /** The frozen planet, once the player has landed there. */
   abroad: Abroad | null;
 }
@@ -320,26 +322,17 @@ class Chain implements AtHome {
     );
   }
 
-  /** Of what lies far away there are only two deposits, which can be full. */
+  /** Deposits can be full, wherever they are. */
   #hasRoom(type: BuildingType, item: ItemId): boolean {
-    const { world, buildingAt } = this.#view;
-    const { size, placement } = BUILDINGS[type];
-    const sites = Object.entries(world.distantDeposits).find(
-      ([resource]) => resource === item,
-    )?.[1];
-    if (placement !== 'deposit' || !sites) return true;
-    const reach = 8;
-    const fits = (left: number, top: number) => {
-      for (let y = top; y < top + size; y++)
-        for (let x = left; x < left + size; x++)
-          if (world.depositAt(x, y) !== item || buildingAt(x, y)) return false;
-      return true;
-    };
-    return sites.some(({ x, y }) => {
-      for (let top = y - reach; top <= y + reach; top++)
-        for (let left = x - reach; left <= x + reach; left++) if (fits(left, top)) return true;
-      return false;
-    });
+    return BUILDINGS[type].placement !== 'deposit' || this.#view.search(item, type).kind !== 'none';
+  }
+
+  /** Looking for a place for such a building, or `null` if there is one in sight. */
+  #explore(building: BuildingType, item: ItemId): GuideStep | null {
+    if (BUILDINGS[building].placement !== 'deposit') return null;
+    const { kind, ...clue } = this.#view.search(item, building);
+    if (kind !== 'hidden' || !('from' in clue)) return null;
+    return this.pay('conveyor', EXPLORING) ?? { kind: 'explore', item, building, ...clue };
   }
 
   /** Why an item that reached the Engine before no longer does. */
@@ -388,6 +381,7 @@ class Chain implements AtHome {
         return this.build(type, item);
       return (
         this.#idle(first.recipeId ?? '') ??
+        this.#explore(type, item) ??
         this.pay(type, 1) ?? { kind: 'more', building: type, item }
       );
     }
@@ -406,7 +400,7 @@ class Chain implements AtHome {
   /** Placing a building, or what is needed to pay for it. */
   build(building: BuildingType, item: ItemId | null): GuideStep {
     const { engine } = this.#view;
-    const missing = this.pay(building, 1);
+    const missing = (item && this.#explore(building, item)) ?? this.pay(building, 1);
     if (missing) return missing;
     if (BUILDINGS[building].placement !== 'deposit' || !item)
       return { kind: 'build', building, item };
@@ -414,7 +408,7 @@ class Chain implements AtHome {
       x: engine.x + BUILDINGS.engine.size / 2,
       y: engine.y + BUILDINGS.engine.size / 2,
     };
-    return { kind: 'extract', building, item, ...this.#way(centre, item) };
+    return { kind: 'extract', building, item, ...this.#way(centre, item, building) };
   }
 
   /** How to get what so many of a building cost, or `null` if the Core holds it. */
@@ -441,7 +435,10 @@ class Chain implements AtHome {
     return null;
   }
 
-  #way(from: Tile, item: ItemId) {
+  #way(from: Tile, item: ItemId, building: BuildingType) {
+    const place = this.#view.search(item, building);
+    if (place.kind === 'here') return directionTo(from, place.at);
+    // All of it is taken, so something has to make room.
     const { startDeposits, distantDeposits } = this.#view.world;
     const near = Object.entries(startDeposits).find(([resource]) => resource === item)?.[1];
     const far = Object.entries(distantDeposits).find(([resource]) => resource === item)?.[1][0];

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Tools } from '../../src/game/tools';
 import type { ToolModel } from '../../src/shared/tools';
+import { Simulation } from '../../src/simulation/simulation';
 import { STARTING_STOCK } from '../../src/data/buildings';
 import { placed, sandbox } from './factory';
 
@@ -373,4 +374,15 @@ describe('selecting and demolishing', () => {
     drag([108, 108], [108, 110]);
     expect(model()?.selected?.rotation).toBe(1);
   });
+});
+
+test('ore that nobody has found is not named, and cannot be built on', () => {
+  const simulation = new Simulation({ seed: 4, map: 'round' });
+  const [site] = simulation.world.distantDeposits.crystal;
+  if (!site) throw new Error('No Crystal');
+  let model: ToolModel | null = null;
+  const tools = new Tools(simulation, (next) => (model = next));
+  tools.chooseBuilding('extractor');
+  tools.hover(site);
+  expect(model).toMatchObject({ deposit: null, problem: 'unseen' });
 });

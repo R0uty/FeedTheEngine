@@ -17,12 +17,21 @@ type Point = readonly [number, number];
 
 export const PLENTY: ItemCounts = Object.fromEntries(ITEM_IDS.map((item) => [item, 1_000_000]));
 
+/** For tests that build far from the start and are not about what can be seen. */
+export const ALL_SEEN = Array.from({ length: 256 }, () => 'f'.repeat(64));
+
+/** A new game on the square map, with all of it in sight. */
+export const openGame = (seed: number): Simulation =>
+  editState(new Simulation(seed), (state) => {
+    state.planets.home.seen = ALL_SEEN;
+  });
+
 /**
  * A game whose Core can pay for anything, for tests that are not about costs. All stages are complete
  * unless said otherwise, so that every building is open.
  */
 export function sandbox(stage = ENGINE_STAGES.length, stock = PLENTY): Simulation {
-  return editState(new Simulation(SEED), (state) => {
+  return editState(openGame(SEED), (state) => {
     if (stage > 0) state.technologies = ['storage'];
     for (const building of state.planets.home.buildings) {
       if (building.type === 'core') building.stock = { ...stock };

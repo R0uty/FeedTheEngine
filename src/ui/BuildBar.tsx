@@ -18,6 +18,7 @@ const PROBLEMS: Record<
   string
 > = {
   out_of_bounds: 'Outside the map',
+  unseen: 'Not explored yet. Build at the edge of the dark to see further',
   lava: 'Cannot build on lava',
   chasm: 'Cannot build over a chasm',
   wrong_planet: 'Only of use where the cold stops machines',

@@ -109,6 +109,8 @@ export type PlacementProblem =
   /** The building is open, but not what lies in the ground. */
   | 'locked_deposit'
   | 'out_of_bounds'
+  /** Nobody has been near it, so nobody knows what is there. */
+  | 'unseen'
   | 'lava'
   | 'chasm'
   /** It has a use only on another planet. */

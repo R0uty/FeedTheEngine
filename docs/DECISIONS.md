@@ -203,6 +203,18 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 129 | The menu shows ground and lava, but no ore | Finding it is part of the game |
 | 130 | Tests with fixed places play on the old square map, which they store as a save before the page opens | The game needs no hidden way in for tests |
 
+## 2026-12-29: Globe and fog of war
+
+| # | Decision | Reason |
+|---|---|---|
+| 131 | The planet is a globe from afar, and the factory stays flat (owner) | A grid of squares does not fit on a ball, and conveyors need the grid |
+| 132 | The globe is a shader of about a hundred lines, not a 3D library | One ball needs no library. With a graphics card it keeps up with the screen. Without one, a frame takes about 24 ms at 1920 x 1080, half as long as the ground |
+| 133 | Ground has to be uncovered by building, and stays uncovered (owner) | Exploring becomes part of building the factory. There are no units to send |
+| 134 | The start uncovers 34 tiles, not the 30 first proposed | On round planets the first ores reach 33.2 tiles from the centre, measured on 250 of them |
+| 135 | The hint counts from the edge of the dark, along the way over land | Straight directions ended at the shore of a lava sea on three of twelve planets, and the hint never changed |
+| 136 | The fog is part of the small picture of the light | As a layer over the whole screen it seemed to cost much time without a graphics card. This way it costs nothing measurable |
+| 137 | Tests with fixed places mark everything as seen in their own save. The scripted player explores like a person | The game needs no switch to turn the fog off |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.

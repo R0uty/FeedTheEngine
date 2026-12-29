@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { TILE_SIZE } from '../shared/grid';
 import { SPRITES } from './imagePool';
 
 const KEY = 'light';
@@ -62,6 +63,16 @@ export class LightLayer {
       scale: (radius * scale * 2) / this.#texture.manager.getFrame(SPRITES, frame).width,
       // Many lights together stay warm. Added up, they would turn yellow.
       blendMode: Phaser.BlendModes.SCREEN,
+    });
+  }
+
+  /** Lays a picture of the whole map over the light so far, with one pixel for each tile. */
+  cover(texture: string): void {
+    const scale = this.#zoom / COARSE;
+    this.#texture.stamp(texture, undefined, 1 - this.#left * scale, 1 - this.#top * scale, {
+      originX: 0,
+      originY: 0,
+      scale: TILE_SIZE * scale,
     });
   }
 

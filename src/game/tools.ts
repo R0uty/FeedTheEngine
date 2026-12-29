@@ -17,7 +17,13 @@ import { planBeltLine, tilesBetween } from '../world/beltLine';
 /** The parts of the simulation that tools may use: queries and commands. */
 export type ToolWorld = Pick<
   Simulation,
-  'world' | 'buildingAt' | 'buildingById' | 'checkPlacements' | 'placementCost' | 'enqueue'
+  | 'world'
+  | 'isSeen'
+  | 'buildingAt'
+  | 'buildingById'
+  | 'checkPlacements'
+  | 'placementCost'
+  | 'enqueue'
 >;
 
 export interface Preview {
@@ -198,6 +204,7 @@ export class Tools implements ToolControls {
   /** Publishes the model if it changed. Also called every frame, as commands may change the world. */
   refresh(): void {
     const { preview } = this;
+    const hover = this.#hover;
     const model: ToolModel = {
       mode: this.#tool.mode,
       building: this.#tool.mode === 'build' ? this.#tool.building : null,
@@ -207,7 +214,7 @@ export class Tools implements ToolControls {
       cost: itemEntries(this.#world.placementCost(preview?.placements ?? []))
         .filter(([, count]) => count > 0)
         .map(([item, count]) => ({ item, count })),
-      deposit: this.#hover && this.#world.world.depositAt(this.#hover.x, this.#hover.y),
+      deposit: this.#isInSight ? this.#world.world.depositAt(hover?.x ?? -1, hover?.y ?? -1) : null,
     };
     const last = this.#published;
     const same =
@@ -229,6 +236,11 @@ export class Tools implements ToolControls {
     return building !== null && !isBuildableType(building.type);
   }
 
+  /** Whether the pointer is over ground that the player may know about. */
+  get #isInSight(): boolean {
+    return this.#hover !== null && this.#world.isSeen(this.#hover.x, this.#hover.y);
+  }
+
   #use(tool: Tool): void {
     this.#tool = tool;
     this.#dragStart = null;
@@ -236,7 +248,7 @@ export class Tools implements ToolControls {
   }
 
   #buildingUnderPointer(): Building | null {
-    if (!this.#hover) return null;
+    if (!this.#hover || !this.#isInSight) return null;
     return this.#world.buildingAt(this.#hover.x, this.#hover.y) ?? null;
   }
 

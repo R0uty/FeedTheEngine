@@ -23,6 +23,7 @@ import {
   ticks,
   tickUntil,
   type EditableState,
+  ALL_SEEN,
 } from './factory';
 
 const PAD = { x: 110, y: 126 };
@@ -64,6 +65,7 @@ function landed(stock: ItemCounts = PLENTY): Simulation {
   return editState(simulation, ({ planets }) => {
     for (const building of planets.frozen?.buildings ?? [])
       if (building.type === 'core') building.stock = { ...stock };
+    if (planets.frozen) planets.frozen.seen = ALL_SEEN;
   });
 }
 
@@ -558,4 +560,15 @@ describe('two planets in one game', () => {
     expect(simulation.buildingById(id)).toBeUndefined();
     expect(coreOf(simulation).stock.stone).toBe(before);
   });
+});
+
+test('Rime has its own fog, and the dead Engine does not give itself away', () => {
+  const simulation = ready();
+  expect(land(simulation)).toEqual({ ok: true });
+  const { isSeen, world, search } = frozen(simulation);
+  expect(isSeen(128, 128)).toBe(true);
+  expect(isSeen(world.engineSite.x + 4, world.engineSite.y + 4)).toBe(false);
+  const clue = search('still_iron', 'deep_extractor');
+  if (clue.kind === 'hidden') expect(clue.from.type).not.toBe('dead_engine');
+  expect(clue.kind).not.toBe('none');
 });

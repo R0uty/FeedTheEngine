@@ -11,6 +11,7 @@ import type { Ground as PlanetGround, PlanetId } from '../shared/planet';
 import { isTechnologyId } from '../shared/technology';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
 import type { PlacementCheck } from '../world/placement';
+import { firstSight } from '../world/sight';
 import { burnTrip, isFuelled, isPad, stepBarge } from './barges';
 import type { Ground } from './corruption';
 import { advanceEngine, engineProgress } from './engine';
@@ -78,6 +79,9 @@ export interface PlanetView extends Pick<
   | 'inspect'
   | 'isDelivering'
   | 'isWarm'
+  | 'isSeen'
+  | 'sightRevision'
+  | 'search'
   | 'warmth'
   | 'powerOf'
   | 'itemMovement'
@@ -160,6 +164,8 @@ export class Simulation {
 
   buildingAt = (x: number, y: number): Building | undefined => this.#home.buildingAt(x, y);
 
+  isSeen = (x: number, y: number): boolean => this.#home.isSeen(x, y);
+
   checkPlacements(placements: readonly Placement[]): PlacementCheck {
     return this.#home.checkPlacements(placements);
   }
@@ -225,6 +231,7 @@ export class Simulation {
       isTravelling: (item, to) => home.isTravelling(item, to),
       isLinked: (item, to) => home.isLinked(item, to),
       jam: home.jam,
+      search: home.search,
       abroad: this.#abroad,
     });
   }
@@ -243,6 +250,7 @@ export class Simulation {
       isTravelling: (item, to) => planet.isTravelling(item, to),
       isLinked: (item, to) => planet.isLinked(item, to),
       jam: planet.jam,
+      search: planet.search,
     };
   }
 
@@ -308,24 +316,22 @@ export class Simulation {
     );
     if (!padSite) throw new Error('No place to land');
     const newId = () => this.#state.nextId++;
-    const state: PlanetState = {
-      buildings: [
-        { id: newId(), type: 'dead_engine', ...engineSite, rotation: 0 },
-        { id: newId(), type: 'core', ...coreSite, rotation: 0, stock: { ...LANDING_STOCK } },
-        {
-          id: newId(),
-          type: 'barge_pad',
-          ...padSite,
-          rotation: 0,
-          partner: null,
-          fuel: {},
-          outgoing: [],
-          incoming: [],
-          barge: null,
-        },
-      ],
-      corruption: [],
-    };
+    const buildings: BuildingState[] = [
+      { id: newId(), type: 'dead_engine', ...engineSite, rotation: 0 },
+      { id: newId(), type: 'core', ...coreSite, rotation: 0, stock: { ...LANDING_STOCK } },
+      {
+        id: newId(),
+        type: 'barge_pad',
+        ...padSite,
+        rotation: 0,
+        partner: null,
+        fuel: {},
+        outgoing: [],
+        incoming: [],
+        barge: null,
+      },
+    ];
+    const state: PlanetState = { buildings, corruption: [], seen: firstSight(buildings) };
     this.#state.planets.frozen = state;
     this.#open(state);
     this.#linkPads();
@@ -461,12 +467,13 @@ function newState({ seed, map }: PlanetGround, world: WorldMap): State {
     rotation: 0,
     stock: { ...STARTING_STOCK },
   };
+  const buildings = [engine, core];
   return {
     tick: 0,
     seed,
     map,
     nextId: 3,
-    planets: { home: { buildings: [engine, core], corruption: [] }, frozen: null },
+    planets: { home: { buildings, corruption: [], seen: firstSight(buildings) }, frozen: null },
     technologies: [],
     statistics: { extracted: {}, crafted: {}, consumed: {}, delivered: {} },
   };

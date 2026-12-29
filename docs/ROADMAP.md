@@ -161,6 +161,22 @@ One new planet with a complete loop, instead of several with less.
 - Starting other games never costs the last autosave of an earlier one, up to five games back.
 - The benchmark still meets its targets, also on the planet with the most lava.
 
+## Globe and fog of war (after Milestone 9, asked for by the owner)
+
+- The menu shows the planet as a turning globe, made from its real map. Zooming out past the last step in a game shows it too
+- What lies far from the centre is hidden until something is built near it
+
+**Status: built 2026-12-29.** Played to the last stage by the test players only. Whether exploring is fun, and the distances, have to be judged by a person.
+
+**Acceptance criteria**
+- The same planet number gives the same globe. With calmer effects it stands still. There is no new library.
+- Zooming in again returns to the place that was in view. Nothing can be built by accident while the globe is shown.
+- At the start, the Engine, the Core and all four first ores can be seen, on every planet. Ore that was never in sight is never shown or named.
+- Nothing can be built on ground that was never in sight, and the reason is given. What was in sight once stays so, also after demolishing and loading.
+- The guide leads to the last stage on planets of every kind, and says where to explore when something was not found yet.
+- Older saves open, with the surroundings of all their buildings in sight.
+- The benchmark still meets its targets. Without a graphics card, the fog costs at most 2 ms per frame.
+
 ## Expansions
 
 | Milestone | Contents |

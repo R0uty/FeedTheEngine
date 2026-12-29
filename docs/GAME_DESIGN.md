@@ -115,6 +115,8 @@ Every new game has a planet of its own, and a Rime to go with it. Both follow fr
 - **The start** differs too. Iron lies 17 to 20 tiles from the centre and the other three 18 to 27, one on each side. The Core stands on the side of the iron.
 - **Always playable:** where lava would cut off something the Engine asks for, there is less of it.
 
+**Dark ground.** At the start, 34 tiles around the centre are in sight: the Engine, the Core and the first four ores, on every planet. Elsewhere rock and lava can be made out, but no ore. Every building uncovers the ground around it for good: conveyors, splitters, junctions and poles 8 tiles beyond their own, all others 14. Nothing can be built where nobody has seen the ground. Rime has its own dark, around the landing. When something is needed that was not found yet, the guide gives a direction and never a distance. There are no scouts. These distances are first values, to be judged by playing.
+
 Games begun before there were round planets stay on their square map of 256 x 256 tiles, which was the same for everyone.
 
 ## Demon Engines and corruption
@@ -238,7 +240,7 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 | Input | Action |
 |---|---|
 | WASD / arrows, middle-drag | Move the camera |
-| Wheel | Zoom towards the pointer |
+| Wheel | Zoom towards the pointer. Past the furthest step out, the whole planet |
 | 1 to 9, 0, E, F, G, T, V, B, N, C, H | Choose a building |
 | M | Look at the other planet |
 | R / Shift+R | Rotate, or flip the bend while drawing |

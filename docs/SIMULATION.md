@@ -36,6 +36,7 @@ interface State {
 interface PlanetState {
   buildings: BuildingState[]; // ascending ID; at home, the Engine is ID 1 and the Core ID 2
   corruption: Corruption[];   // oldest first
+  seen: string[];             // 256 rows of 64 hexadecimal digits, one bit for each tile
 }
 
 // x and y are the middle in half tiles, reach is in 1/600 of a tile.
@@ -123,6 +124,14 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - On a frozen planet, an ordinary machine works only if its whole footprint lies in the square of one Heater that burns: its own 2 x 2 tiles and 7 more to every side. Two squares that each cover a part do not add up. Otherwise its status is `frozen`: it makes no progress, draws no power and keeps what it holds.
 - A Heater burns one coal in 240 ticks, always, and holds two pieces besides. The coal counts as `consumed` when it starts to burn.
 - What is warm is derived (`Warmth` in `src/simulation/cold.ts`) and never stored.
+
+## What was in sight
+
+- `seen` only grows. A new map starts with a circle around its middle. Every building placed uncovers a circle around its own middle: its half width and the reach in `src/data/sight.ts`, compared in half tiles, so that all numbers are whole.
+- `place_buildings` is refused with `unseen` if any tile of the list was not in sight before the command. This is checked before anything that would tell what lies there.
+- The dead Engine on Rime uncovers nothing.
+- A save from before version 7 gets the circle of the start and those of all its buildings.
+- The guide's step `explore` never says where a deposit is. It names the building nearest to where the way over land leaves the ground in sight, tells how to find that one from the Engine or the Core, and gives one of eight directions from there. Whoever builds that way always comes closer, also around lava. Tests follow it on twelve planets.
 
 ## Two planets
 

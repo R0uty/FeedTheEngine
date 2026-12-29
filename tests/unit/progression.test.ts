@@ -7,7 +7,6 @@ import { TECHNOLOGIES } from '../../src/data/technologies';
 import { BUILDABLE_TYPES } from '../../src/shared/building';
 import { ITEM_IDS, itemEntries, type ItemId } from '../../src/shared/items';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
-import { Simulation } from '../../src/simulation/simulation';
 import {
   at,
   build,
@@ -15,6 +14,7 @@ import {
   engineOf,
   machine,
   machineAt,
+  openGame,
   run,
   sandbox,
   SEED,
@@ -130,7 +130,7 @@ describe('in the game', () => {
   });
 
   test('completing a stage opens the next buildings at once', () => {
-    const simulation = editState(new Simulation(SEED), (state) => {
+    const simulation = editState(openGame(SEED), (state) => {
       for (const b of state.planets.home.buildings)
         if (b.type === 'engine') b.delivered = { iron_plate: 100 };
     });

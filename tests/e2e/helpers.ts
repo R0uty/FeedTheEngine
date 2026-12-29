@@ -1,12 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 import { serializeSave } from '../../src/saves/saveGame';
 import type { SaveRecord } from '../../src/saves/saveStore';
-import { Simulation } from '../../src/simulation/simulation';
+import { openGame as onOpenGround } from '../unit/factory';
 
 export const VIEW = { width: 1280, height: 720 };
 export const TILE = 64;
 
-/** Untouched, on the old square map, which the tests know their way on. */
+/** Untouched, on the old square map, which the tests know their way on. All of it is in sight. */
 const FRESH: SaveRecord = {
   key: 'auto-1',
   order: 1,
@@ -14,7 +14,7 @@ const FRESH: SaveRecord = {
   tick: 0,
   stage: 0,
   problem: null,
-  text: serializeSave(new Simulation(1).state, 0),
+  text: serializeSave(onOpenGround(1).state, 0),
 };
 
 /** Stores the fresh game if there is no save at all, before the game itself is opened. */

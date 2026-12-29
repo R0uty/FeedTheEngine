@@ -1,5 +1,6 @@
 import type { Rotation } from '../shared/building';
 import { Simulation, type SimulationState } from '../simulation/simulation';
+import { firstSight } from '../world/sight';
 import type { BuildingState, MachineState, State } from '../simulation/state';
 
 // The factory of the performance targets in docs/ARCHITECTURE.md: 1,000 machines at work and 10,000
@@ -86,5 +87,7 @@ export function benchmarkFactory(): SimulationState {
     for (let dx = 27; dx > 0; dx--) belt(x + dx, y + 1, 2, next());
     belt(x, y + 1, 3, next());
   }
+  const { home } = state.planets;
+  home.seen = firstSight(home.buildings);
   return state;
 }

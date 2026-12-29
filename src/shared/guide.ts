@@ -27,6 +27,23 @@ export function directionTo(from: Tile, to: Tile): { distance: number; direction
   };
 }
 
+/** What the player may know about something that was not found yet. */
+export interface Clue {
+  /** The building nearest to where the way over land leaves the ground in sight. */
+  from: {
+    type: BuildingType;
+    at: Tile;
+    /** From the Engine, or from the Core where there is none, so that a person can find it. */
+    distance: number;
+    direction: Direction;
+  };
+  /** From there to that place. */
+  direction: Direction;
+  isFar: boolean;
+  /** Whether some of it is in sight, but without room. */
+  glimpsed: boolean;
+}
+
 /** The next useful thing to do, on the home planet unless said otherwise. */
 export type GuideStep = Step & { on?: Exclude<PlanetId, 'home'> };
 
@@ -40,6 +57,8 @@ type Step =
       distance: number;
       direction: Direction;
     }
+  /** Uncover the ground, as the building has no place in sight on a deposit of the item. */
+  | ({ kind: 'explore'; item: ItemId; building: BuildingType } & Clue)
   /** Place the building, to make the item if there is one. */
   | { kind: 'build'; building: BuildingType; item: ItemId | null }
   | { kind: 'choose_recipe'; building: BuildingType; recipeId: string }

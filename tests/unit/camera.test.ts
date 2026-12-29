@@ -83,4 +83,37 @@ describe('WorldCamera', () => {
     camera.resize(1600, 600);
     expect(camera.toWorld(96, 0).x).toBe(0);
   });
+
+  describe('with a planet to be seen from afar', () => {
+    const start = { x: 3000, y: 4000, zoom: 0.5 } as const;
+    const round = () => {
+      const camera = new WorldCamera(WORLD, start, true);
+      camera.resize(1280, 720);
+      return camera;
+    };
+
+    test('zooming out past the last level shows it, and zooming in leads back', () => {
+      const camera = round();
+      camera.zoomBy(-1, 900, 100);
+      expect(camera.isAfar).toBe(false);
+      const before = camera.view;
+      camera.zoomBy(-1, 900, 100);
+      expect(camera.isAfar).toBe(true);
+      camera.zoomBy(-1, 900, 100);
+      camera.pan(500, 500);
+      camera.zoomBy(1, 10, 10);
+      expect(camera.isAfar).toBe(false);
+      expect(camera.view).toEqual(before);
+    });
+
+    test('looking at another world stays as far away', () => {
+      const camera = round();
+      camera.zoomBy(-1, 0, 0);
+      camera.zoomBy(-1, 0, 0);
+      camera.show({ x: 8000, y: 8000, zoom: 1 });
+      expect(camera.isAfar).toBe(true);
+      camera.zoomBy(1, 0, 0);
+      expect(camera.view).toEqual({ x: 8000, y: 8000, zoom: 1 });
+    });
+  });
 });
