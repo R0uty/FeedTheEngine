@@ -223,6 +223,8 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 **Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. When an item waits before a building that never takes it, and what that building needs waits behind it, the line names the item and the place. It can be switched off, and nothing else waits for it.
 
+**The manual** explains the loop, the stages of the Engine and every tool, with what each costs, needs and makes. It opens from the menu and, during a game, from the bar at the top. It shows everything from the start, with what opens it, as the build bar does. The game goes on behind it.
+
 **Settings:** volume, interface size, camera speed, calmer effects and the guide. They belong to the browser, not to a save.
 
 ## Interface
@@ -250,3 +252,4 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 | X | Demolish mode |
 | Q | Pick the building under the pointer |
 | Space | Pause |
+| F1 | Open or close the manual. Esc closes it too, and the arrows scroll it |

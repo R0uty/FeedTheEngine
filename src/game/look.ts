@@ -5,6 +5,7 @@ import {
   isDemonType,
   isGeneratorType,
   isMachineType,
+  type BuildingType,
   type Located,
   type Rotation,
   type Tile,
@@ -131,6 +132,10 @@ export function stillFrame(building: Located, buildingAt: BuildingAt): string {
       return `${type}-still`;
   }
 }
+
+/** The picture of a building on its own, for the interface. */
+export const pictureOf = (type: BuildingType): string =>
+  stillFrame({ type, x: 0, y: 0, rotation: 0 }, () => undefined);
 
 /**
  * How a building looks now. `time` is in ticks, with fractions. Machines turn with their progress, so

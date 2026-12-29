@@ -242,6 +242,17 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 153 | Ore is one field across all tiles of a deposit, cut off exactly at its border | Whole clusters on each tile showed the grid. A softer edge would hide where an Extractor finds ore |
 | 154 | Colours of some items are changed on the way: iron paler, steel bluer, the light of Refined Essence pale green. Snow is darker and rock lighter than painted | At 24 pixels, coal, iron and steel were alike. Snow as bright as painted would outshine every fire |
 
+## 2026-12-29: The manual
+
+| # | Decision | Reason |
+|---|---|---|
+| 155 | A manual in the game explains the loop and every tool (owner). It is not the tutorial of Milestone 10 | It is there to look things up. The line above the build bar still names the next step |
+| 156 | It is called the manual | "The guide" is that line above the build bar, in the code and in these documents |
+| 157 | It opens in the menu and during a game, where the game goes on behind it | Questions come up while building. The other panels do not stop the game either |
+| 158 | It shows everything from the start, with what opens it | The build bar shows every building from the start as well. Hiding them in one place only would be odd |
+| 159 | It does not say how much a conveyor carries | That number is in the simulation, not in `src/data`, and a copy in the text could go out of date |
+| 160 | Its key in a game is F1 | It is the usual key for help, and most letters have a use |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.

@@ -5,12 +5,14 @@ import type { SaveControls, SaveInfo } from '../shared/savesModel';
 import type { SettingsControls } from '../shared/settings';
 import type { VolumeControls } from '../shared/volume';
 import { Button } from './Button';
+import { Manual } from './Manual';
+import type { PictureOf } from './Sprite';
 import { ORES, planetName, TERRAINS } from './planetText';
 import { progressOf, SaveList, SaveNoticeBar } from './Saves';
 import { useSavesStore } from './savesStore';
 import { SettingsPanel } from './SettingsPanel';
 
-type Page = 'start' | 'new' | 'load' | 'settings';
+type Page = 'start' | 'new' | 'load' | 'manual' | 'settings';
 
 /** Shown before there is a game. Nothing runs and nothing is saved behind it. */
 export function Menu({
@@ -18,14 +20,22 @@ export function Menu({
   saves: saveControls,
   settings,
   volume,
+  pictureOf,
 }: {
   controls: MenuControls;
   saves: Pick<SaveControls, 'dismissNotice'>;
   settings: SettingsControls;
   volume: VolumeControls;
+  pictureOf: PictureOf;
 }) {
   const { saves } = useSavesStore();
   const [page, setPage] = useState<Page>('start');
+  // Whoever closes the manual with the keyboard goes on from the item that opened it.
+  const [fromManual, setFromManual] = useState(false);
+  const show = (next: Page) => {
+    setFromManual(page === 'manual');
+    setPage(next);
+  };
   // Kept as text, so that it can be empty while the player types.
   const [number, setNumber] = useState(() => String(controls.randomPlanet()));
   const newest = saves.find(({ problem }) => !problem);
@@ -44,7 +54,15 @@ export function Menu({
         <h1 className="mb-4 text-shadow-[0_0_0.75rem_black] text-3xl font-semibold tracking-widest uppercase">
           Feed The Engine
         </h1>
-        <div className="panel min-h-0 w-116 overflow-y-auto p-3">
+        {page === 'manual' && (
+          <Manual
+            className="h-168 min-h-0 w-200 max-w-[calc(100%-1.5rem)] p-1"
+            pictureOf={pictureOf}
+            closeLabel="Back"
+            onClose={() => show('start')}
+          />
+        )}
+        <div className="panel min-h-0 w-116 overflow-y-auto p-3" hidden={page === 'manual'}>
           {page === 'start' && (
             <nav className="flex flex-col gap-2" aria-label="Menu">
               {newest && (
@@ -57,13 +75,20 @@ export function Menu({
                   Continue
                 </Entry>
               )}
-              <Entry onClick={() => setPage('new')} note="On a planet of its own">
+              <Entry onClick={() => show('new')} note="On a planet of its own">
                 New game
               </Entry>
-              <Entry onClick={() => setPage('load')} disabled={saves.length === 0}>
+              <Entry onClick={() => show('load')} disabled={saves.length === 0}>
                 Load
               </Entry>
-              <Entry onClick={() => setPage('settings')}>Settings</Entry>
+              <Entry
+                autoFocus={fromManual}
+                onClick={() => show('manual')}
+                note="How it works, and every tool"
+              >
+                Manual
+              </Entry>
+              <Entry onClick={() => show('settings')}>Settings</Entry>
             </nav>
           )}
           {page === 'new' && (
@@ -109,8 +134,8 @@ export function Menu({
           {page === 'settings' && (
             <SettingsPanel className="w-full" controls={settings} volume={volume} />
           )}
-          {page !== 'start' && (
-            <Button className="mt-6" onClick={() => setPage('start')}>
+          {page !== 'start' && page !== 'manual' && (
+            <Button className="mt-6" onClick={() => show('start')}>
               Back
             </Button>
           )}
@@ -129,6 +154,7 @@ function Entry({
   children: string;
   onClick: () => void;
   disabled?: boolean;
+  autoFocus?: boolean;
 }) {
   return (
     <Button className="flex items-baseline gap-4 px-4 py-2 text-left text-base" {...props}>

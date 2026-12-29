@@ -201,6 +201,21 @@ One new planet with a complete loop, instead of several with less.
 - `npm run art` draws all sheets again without the packs.
 - Water, shore, moss and rock can be told apart at every zoom and with calmer effects, and from ground that was never in sight.
 
+## The manual (after Milestone 9, asked for by the owner)
+
+- Pages in the game that explain the loop, the stages of the Engine and every tool, opened from the menu and during a game. This is not the tutorial of Milestone 10
+
+**Status: built 2026-12-29.**
+
+**Acceptance criteria**
+- The menu has an item for it, and so does the bar at the top of a game. It opens and closes with the mouse and with the keyboard.
+- Every building that can be built has a page with its picture, what it is for, how to use it, and its key, cost, size, power, recipes and when it opens. So has demolishing. A test fails if a building has none.
+- Every number, cost, recipe and unlock on it is worked out from `src/data`.
+- What is not open yet is shown, with what opens it.
+- It is easy to read at 1024 x 640 with the largest interface, and at every larger size. The index stays in reach while a page scrolls.
+- In a game, Esc closes it and leaves the tool in hand. The arrow keys scroll it. All other keys go on working.
+- It loads only the pictures of the page that is open. There is no new library, and the simulation is unchanged.
+
 ## Expansions
 
 | Milestone | Contents |

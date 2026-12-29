@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
+import { pictureOf } from '../game/look';
 import { Sound } from '../game/sound';
 import { Tools } from '../game/tools';
 import { openSaveStore, type SaveStore } from '../saves/saveStore';
@@ -122,6 +123,7 @@ async function askInMenu(): Promise<Choice> {
           saves={keeper}
           volume={volume}
           settings={settings}
+          pictureOf={pictureOf}
         />
       </StrictMode>,
     );
@@ -183,6 +185,7 @@ root.render(
       volume={volume}
       settings={settings}
       research={research}
+      pictureOf={pictureOf}
     />
   </StrictMode>,
 );

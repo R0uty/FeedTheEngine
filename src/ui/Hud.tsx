@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PLANETS } from '../data/planets';
 import type { PowerKind } from '../shared/building';
 import { PLANET_IDS } from '../shared/planet';
@@ -16,15 +16,19 @@ import { useHudStore } from './hudStore';
 import { Confirm, SaveNoticeBar, SavesPanel } from './Saves';
 import { useSavesStore } from './savesStore';
 import { InsightPanel } from './InsightPanel';
+import { Manual } from './Manual';
 import { SettingsPanel } from './SettingsPanel';
+import type { PictureOf } from './Sprite';
 import { StockBar } from './StockBar';
 import { Inspector } from './Inspector';
+import { useProgress } from './useProgress';
 
 interface PanelControls {
   saves: SaveControls;
   volume: VolumeControls;
   settings: SettingsControls;
   research: ResearchControls;
+  pictureOf: PictureOf;
 }
 
 export function Hud({
@@ -44,7 +48,7 @@ export function Hud({
   );
 }
 
-type Panel = 'insight' | 'saves' | 'settings';
+type Panel = 'insight' | 'saves' | 'settings' | 'manual';
 
 function TopBar({
   clock,
@@ -53,16 +57,29 @@ function TopBar({
   volume,
   settings,
   research,
+  pictureOf,
 }: { clock: ClockControls; view: ViewControls } & PanelControls) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const toggle = (name: Panel) => setPanel(panel === name ? null : name);
+  const progress = useProgress();
   const insight = useHudStore((hud) => hud.insight);
   const tick = useHudStore((hud) => hud.tick);
   const paused = useHudStore((hud) => hud.paused);
   const speed = useHudStore((hud) => hud.speed);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'F1') return;
+      // Browsers open their own help with it.
+      event.preventDefault();
+      if (!event.repeat) setPanel((open) => (open === 'manual' ? null : 'manual'));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
-    <header className="pointer-events-auto flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 border-b border-bronze/50 bg-iron/95 px-3 py-0.5 whitespace-nowrap">
+    <header className="pointer-events-auto relative flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 border-b border-bronze/50 bg-iron/95 px-3 py-0.5 whitespace-nowrap">
       <h1 className="font-semibold tracking-widest uppercase">Feed The Engine</h1>
       <PlanetSwitch view={view} />
       <EngineStatus />
@@ -88,6 +105,9 @@ function TopBar({
           <Button aria-expanded={panel === 'settings'} onClick={() => toggle('settings')}>
             Settings
           </Button>
+          <Button title="F1" aria-expanded={panel === 'manual'} onClick={() => toggle('manual')}>
+            Manual
+          </Button>
           {panel === 'insight' && <InsightPanel controls={research} />}
           {panel === 'saves' && <SavesPanel controls={saves} />}
           {panel === 'settings' && <SettingsPanel controls={settings} volume={volume} />}
@@ -107,6 +127,16 @@ function TopBar({
           ))}
         </div>
       </div>
+      {/* Wider than the others, so its place follows from the whole bar and not from the buttons. */}
+      {panel === 'manual' && (
+        <Manual
+          className="absolute top-full right-2 z-10 mt-1 h-[min(40rem,calc(100vh-14rem))] w-184 max-w-[calc(100%-1rem)] whitespace-normal"
+          pictureOf={pictureOf}
+          progress={progress}
+          closeLabel="Close"
+          onClose={() => setPanel(null)}
+        />
+      )}
     </header>
   );
 }
