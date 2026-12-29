@@ -2,20 +2,29 @@ import { expect, test } from 'vitest';
 import { FIELD, GATE } from '../../src/data/journey';
 import { parseSave, serializeSave } from '../../src/saves/saveGame';
 import { nextNumber } from '../../src/simulation/departure';
+import { FIFTH } from '../../src/simulation/guide';
 import { Simulation } from '../../src/simulation/simulation';
 import { FieldMap } from '../../src/world/fields';
 import { play, TICKS_PER_MINUTE, whatIsStuck } from '../play';
 import { JOURNEY } from '../playthrough';
 import { engineOf, expectAccountsToBalance, hash, SEED, ticks } from './factory';
 
-/** Five seconds of game time for each press of the mouse, about what a person takes. */
+/**
+ * Five seconds of game time for each press of the mouse. That is an assumption, nobody was timed, and
+ * the lower bound of 60 minutes below rests on it.
+ */
 const PAUSE = 100;
+
+const inMinutes = (ticks: number) => (ticks / TICKS_PER_MINUTE).toFixed(1);
 
 /** Notes when something happens for the first time on a planet. */
 class Watched extends Simulation {
   readonly log: string[] = [];
   /** In ticks since the arrival. */
   readonly #when = new Map<string, number>();
+  #stage = 0;
+  /** When the stage that is being fed began, in ticks since the start of the game. */
+  #since = 0;
 
   override tick(): void {
     super.tick();
@@ -34,15 +43,22 @@ class Watched extends Simulation {
     const { tick, journey } = this.state;
     const here = tick - (journey?.arrived ?? 0);
     this.#when.set(key, here);
-    this.log.push(`${(here / TICKS_PER_MINUTE).toFixed(1)} min on ${key}${more()}`);
+    this.log.push(`${inMinutes(tick)} min (${inMinutes(here)} on the planet): ${key}${more()}`);
   }
 
   #watch(): void {
     const { progress, state, world, ground } = this;
     const planet = progress.place === 0 ? 'Cinder' : 'Barrow';
     const stock = () => `, the Core holds ${JSON.stringify(this.stock)}`;
-    this.#note(planet, 'arrived', stock);
-    this.#note(planet, `stage ${progress.stage} complete`, stock);
+    if (!this.#when.has(`${planet}: arrived`)) {
+      this.#note(planet, 'arrived', stock);
+      [this.#stage, this.#since] = [progress.stage, state.tick];
+    }
+    if (progress.stage !== this.#stage) {
+      const took = inMinutes(state.tick - this.#since);
+      [this.#stage, this.#since] = [progress.stage, state.tick];
+      this.#note(planet, `stage ${progress.stage} complete`, () => ` in ${took} min${stock()}`);
+    }
     // The rest only once a second, as it looks at everything.
     if (state.tick % 20 > 0) return;
     const taken = new Map(state.planets.home.taken);
@@ -50,7 +66,7 @@ class Watched extends Simulation {
       const holds = tiles * FIELD.perTile;
       const left = holds - (taken.get(key) ?? 0);
       const field = `${item} at ${key % world.size}, ${Math.floor(key / world.size)}`;
-      if (5 * left < holds) this.#note(planet, `${field} runs low`);
+      if (FIFTH * left < holds) this.#note(planet, `${field} runs low`);
       if (left === 0) this.#note(planet, `${field} is empty`);
     }
     for (const building of state.planets.home.buildings) {

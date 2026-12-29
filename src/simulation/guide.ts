@@ -59,7 +59,7 @@ const PATIENCE = 5;
 /** Machines that get this much of their work done are busy. */
 const BUSY = 0.85;
 /** A field with less than one part in so many runs low. */
-const FIFTH = 5;
+export const FIFTH = 5;
 /** The front item of a conveyor waits here. */
 const AT_THE_END = 256;
 

@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
+import { GATE } from '../../src/data/journey';
 import { PLANETS } from '../../src/data/planets';
 import { TECHNOLOGIES } from '../../src/data/technologies';
 import { startView } from '../../src/game/startView';
@@ -12,6 +13,7 @@ import {
   type Rotation,
 } from '../../src/shared/building';
 import { nextNumber } from '../../src/simulation/departure';
+import { FIFTH } from '../../src/simulation/guide';
 import { Simulation } from '../../src/simulation/simulation';
 import { generateWorld } from '../../src/world/generateWorld';
 import { play } from '../play';
@@ -29,6 +31,12 @@ import { dragWorld, nextFrames, openGame, RIME_START, START, TILE, untilRunning 
 import { DOMINION, prepare, RESONANCE, SOULSTEEL, stage4 } from './savedGame';
 
 const SEED = 1;
+/**
+ * On a busy computer the game falls behind its 4x speed, down to 1x. These end only what hangs: parts
+ * that were still being fed have taken 30 minutes in all, and more than 15 for one wait.
+ */
+const WAIT_MS = 30 * 60_000;
+const PART_MS = 75 * 60_000;
 
 interface View {
   width: number;
@@ -41,6 +49,18 @@ interface View {
 }
 
 const toNumber = (text: string) => Number(text.replaceAll(',', ''));
+
+/** The numbers in a text of the interface, which has a moment to appear. Without them, waiting is no use. */
+async function readNumbers(where: Locator, pattern: RegExp): Promise<number[]> {
+  let numbers: number[] = [];
+  await expect(async () => {
+    const text = (await where.textContent({ timeout: 1000 })) ?? '';
+    const found = pattern.exec(text);
+    expect(found, `${pattern} in "${text}"`).not.toBeNull();
+    numbers = found?.slice(1).map(toNumber) ?? [];
+  }).toPass({ timeout: 10_000 });
+  return numbers;
+}
 
 /** Plays chapters at 4x speed. Afterwards `finished` stands on the Engine's panel. */
 async function playWithMouse(
@@ -137,11 +157,10 @@ async function playWithMouse(
     await follow(tile);
     await moveTo(...tile);
     const share = async () => {
-      const [, left, holds] =
-        /: ([\d,]+) of ([\d,]+)/.exec((await status.textContent()) ?? '') ?? [];
-      return left && holds ? toNumber(left) / toNumber(holds) : 1;
+      const [left = NaN, holds = NaN] = await readNumbers(status, /: ([\d,]+) of ([\d,]+)/);
+      return left / holds;
     };
-    await expect.poll(share, { timeout: 900_000, intervals: [500] }).toBeLessThan(0.2);
+    await expect.poll(share, { timeout: WAIT_MS, intervals: [500] }).toBeLessThan(1 / FIFTH);
   };
 
   const act = async (action: Action) => {
@@ -178,12 +197,16 @@ async function playWithMouse(
     } else if (action.do === 'depart') {
       await select(action.gate);
       const inspector = page.getByLabel('Selected building');
+      const gate = inspector.getByTestId('building-status');
+      await expect(gate).toHaveText(/^(Not built up|Built|Full)/);
+      await expect(gate).toHaveText(/^(Built|Full)/, { timeout: WAIT_MS });
       const cargo = async () => {
-        const text = (await inspector.textContent()) ?? '';
-        return toNumber(/Cargo([\d,]+) \/ 1,000/.exec(text)?.[1] ?? '0');
+        const [count = NaN, room] = await readNumbers(inspector, /Cargo([\d,]+) \/ ([\d,]+)/);
+        expect(room, 'what the Gate has room for').toBe(GATE.cargo);
+        return count;
       };
       await expect
-        .poll(cargo, { timeout: 900_000, intervals: [1000] })
+        .poll(cargo, { timeout: WAIT_MS, intervals: [1000] })
         .toBeGreaterThanOrEqual(action.cargo);
       // The Engine is in the middle of every planet.
       await select([128, 128]);
@@ -233,13 +256,13 @@ async function playWithMouse(
   for (const { name, stage, low, actions } of chapters) {
     // Chapters start at a stage or later.
     const later = [...ENGINE_STAGES.slice(stage).map((entry) => entry.name), 'not satisfied'];
-    await expect(engine).toContainText(new RegExp(later.join('|')), { timeout: 900_000 });
+    await expect(engine).toContainText(new RegExp(later.join('|')), { timeout: WAIT_MS });
     if (low) await untilLow(low);
     for (const action of actions) await act(action);
     log(`${name}: built`);
     await page.screenshot({ path: `test-results/playthrough-${name.replaceAll(' ', '-')}.png` });
   }
-  await expect(engine).toContainText(finished, { timeout: 900_000 });
+  await expect(engine).toContainText(finished, { timeout: WAIT_MS });
   log(`${finished}: reached`);
   await page.screenshot({ path: `test-results/playthrough-end-${chapters.length}.png` });
   expect(problems).toEqual([]);
@@ -248,20 +271,20 @@ async function playWithMouse(
 // At 4x speed this takes many minutes, so it only runs with `npm run test:playthrough`. Each
 // part starts from the save that the one before would end with, so that they can run at the same time.
 test('a game with the mouse, from the start to the end of stage 6 @slow', async ({ page }) => {
-  test.setTimeout(30 * 60_000);
+  test.setTimeout(PART_MS);
   const view = { width: 1600, height: 1000, centre: { x: 128.5, y: 127 } };
   await playWithMouse(page, TO_RESONANCE, view, 'Exhumation');
 });
 
 test('a game with the mouse, from stage 7 to the end of stage 9 @slow', async ({ context }) => {
-  test.setTimeout(30 * 60_000);
+  test.setTimeout(PART_MS);
   await prepare(context, [stage4(100, 'auto-1', RESONANCE)]);
   const view = { width: 1600, height: 1400, centre: { x: 145.5, y: 158 } };
   await playWithMouse(await context.newPage(), TO_SOULSTEEL, view, 'The Binding');
 });
 
 test('a game with the mouse, from stage 10 to the end of stage 12 @slow', async ({ context }) => {
-  test.setTimeout(30 * 60_000);
+  test.setTimeout(PART_MS);
   await prepare(context, [stage4(100, 'auto-1', SOULSTEEL)]);
   const view = { width: 2300, height: 1200, centre: { x: 100, y: 130 } };
   await playWithMouse(await context.newPage(), TO_DOMINION, view, 'Landfall');
@@ -270,7 +293,7 @@ test('a game with the mouse, from stage 10 to the end of stage 12 @slow', async 
 test('a game with the mouse, on two planets to the end of the last stage @slow', async ({
   context,
 }) => {
-  test.setTimeout(30 * 60_000);
+  test.setTimeout(PART_MS);
   await prepare(context, [stage4(100, 'auto-1', DOMINION)]);
   const view = {
     width: 1600,
@@ -296,7 +319,7 @@ const journeyRecord = (simulation: Simulation) => ({
 test('a journey with the mouse, from the start until Cinder has nothing more to ask @slow', async ({
   context,
 }) => {
-  test.setTimeout(45 * 60_000);
+  test.setTimeout(PART_MS);
   await prepare(context, [journeyRecord(newJourney())]);
   await playWithMouse(await context.newPage(), TO_THE_GATE, JOURNEY_VIEW, 'not satisfied');
 });
@@ -304,7 +327,7 @@ test('a journey with the mouse, from the start until Cinder has nothing more to 
 test('a journey with the mouse, through the Gate to the end of stage 7 @slow', async ({
   context,
 }) => {
-  test.setTimeout(45 * 60_000);
+  test.setTimeout(PART_MS);
   const simulation = newJourney();
   play(simulation, () => undefined, TO_THE_GATE, 100, 6);
   await prepare(context, [journeyRecord(simulation)]);

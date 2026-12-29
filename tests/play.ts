@@ -4,6 +4,7 @@ import { ENGINE_STAGES } from '../src/data/engine';
 import { Tools } from '../src/game/tools';
 import type { Rotation, Tile } from '../src/shared/building';
 import type { ToolModel } from '../src/shared/tools';
+import { FIFTH } from '../src/simulation/guide';
 import type { Simulation } from '../src/simulation/simulation';
 import { PLAYTHROUGH, type Action, type Chapter } from './playthrough';
 
@@ -168,7 +169,7 @@ export function play(
         () => {
           tools.hover({ x: low[0], y: low[1] });
           const field = tools.pointedField;
-          return field !== null && 5 * field.left < field.holds;
+          return field !== null && FIFTH * field.left < field.holds;
         },
         () => `the field at ${low.join(', ')} to run low`,
       );
