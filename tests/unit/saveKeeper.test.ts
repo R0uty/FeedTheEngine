@@ -35,6 +35,26 @@ class MemoryStore implements SaveStore {
   }
 }
 
+/** As in the browser: a save of a hidden page is also put aside, and the next start stores it. */
+class LeavingStore extends MemoryStore {
+  hidden = false;
+  full = false;
+  aside: SaveRecord | null = null;
+  override put = (record: SaveRecord): Promise<undefined> => {
+    if (this.hidden) this.aside = record;
+    if (this.full) return Promise.reject(new Error('Full'));
+    this.records.set(record.key, record);
+    this.aside = null;
+    return Promise.resolve(undefined);
+  };
+  recover() {
+    const { aside } = this;
+    const newest = Math.max(0, ...[...this.records.values()].map(({ order }) => order));
+    if (aside && aside.order > newest) this.records.set(aside.key, aside);
+    this.aside = null;
+  }
+}
+
 let ids = 1;
 
 function keeperOf(
@@ -691,6 +711,44 @@ describe('leaving a planet', () => {
       expect(await ask(store, text)).toBe('stored');
       await playOn(next.keeper, next.simulation, 1);
       expect(await ask(store, text)).toBe('over');
+    });
+
+    test('is not over because the old planet was recovered after its saves had failed', async () => {
+      const store = new LeavingStore();
+      const almost = editState(over, (state) => {
+        if (state.journey) state.journey.countdown = 1;
+      });
+      const one = await start(store, carry(almost));
+      store.full = store.hidden = true;
+      ticks(one.simulation, 1);
+      expect(await one.keeper.autosave()).toBe(false);
+      store.hidden = false;
+      const text = await leaveIt(one.keeper, one.carried);
+      store.full = false;
+      store.recover();
+      const recovered = store.newest;
+      expect(recovered.place).toBe(0);
+      expect(await ask(store, text)).toBe('new');
+      const next = await start(store, open(text));
+      expect(hash(next.simulation)).toBe(hash(new Simulation(parseSave(text.text).state)));
+      expect(next.simulation.state.journey?.place).toBe(1);
+      // Continue leads to the new planet from here on.
+      expect(store.newest.place).toBe(1);
+      expect(store.newest.order).toBeGreaterThan(recovered.order);
+    });
+
+    test('is over if the player went back and played on, however early that is', async () => {
+      const store = new MemoryStore();
+      const early = await start(store, carry(built));
+      await early.keeper.saveBeforeLeaving();
+      const late = editState(over, (state) => void (state.tick += 5000));
+      const one = await start(store, carry(late));
+      const text = await leaveIt(one.keeper, one.carried);
+      const back = await start(store, { kind: 'load', key: 'departure' });
+      await playOn(back.keeper, back.simulation, 3);
+      expect(back.simulation.state.tick).toBeLessThan(late.state.tick);
+      expect(await ask(store, text)).toBe('over');
+      expect((await start(store)).simulation.state.tick).toBe(back.simulation.state.tick);
     });
 
     test('is not over because of a later save that cannot be opened', async () => {

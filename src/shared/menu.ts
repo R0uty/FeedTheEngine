@@ -13,8 +13,8 @@ export interface Carried {
   readonly text: string;
   readonly game: string | undefined;
   /**
-   * The `order` of the newest save when it was handed over. Saves of the same game above it were made
-   * after the arrival.
+   * The highest `order` of any save when it was handed over, also of one that failed. Saves of the same
+   * game above it were made after the arrival.
    */
   readonly newest?: number | undefined;
 }

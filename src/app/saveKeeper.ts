@@ -58,6 +58,8 @@ export class SaveKeeper implements SaveControls {
   #hasCarriedOn = false;
   /** The newest save that the page before knew of. This one may have no storage to look at. */
   #newestBefore = 0;
+  /** The highest order given to a save, stored or not. The next start may recover one that failed. */
+  #highestTried = 0;
 
   constructor(options: Options) {
     this.#options = options;
@@ -241,7 +243,7 @@ export class SaveKeeper implements SaveControls {
         this.#options.handOver({
           text: serializeSave(state, this.#options.now()),
           game: this.#game,
-          newest: Math.max(this.#newest, this.#newestBefore),
+          newest: Math.max(this.#newest, this.#newestBefore, this.#highestTried),
         });
       } catch (error) {
         if (!isSaved || !key) throw error;
@@ -380,6 +382,7 @@ export class SaveKeeper implements SaveControls {
         ground: { seed: game.seed, map: game.map },
         problem: null,
       };
+      this.#highestTried = Math.max(this.#highestTried, info.order);
       // Noted before it is done, so that another save meanwhile takes another slot.
       this.#saves = [...this.#saves.filter((save) => save.key !== key), info];
       this.#savedState = state;
