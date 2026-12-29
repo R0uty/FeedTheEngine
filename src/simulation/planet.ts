@@ -217,6 +217,8 @@ export class Planet {
   /** What `place_buildings` would answer now, for previews. */
   checkPlacements(placements: readonly Placement[]): PlacementCheck {
     const progress = this.#progress();
+    // Asked for a few buildings only, and then for many tiles.
+    let ground: Ground | null = null;
     return checkPlacements(
       this.world,
       this.isSeen,
@@ -225,6 +227,8 @@ export class Planet {
       {
         building: (type) => isBuildingOpen(type, progress),
         recipe: (recipeId) => isRecipeOpen(recipeId, progress),
+        isCorrupted: (x, y) => (ground ??= this.ground).isCorrupted(x, y),
+        has: (type) => this.state.buildings.some((building) => building.type === type),
       },
       placements,
     );
@@ -360,6 +364,8 @@ export class Planet {
         const barge: Barge | null = this.id === 'home' ? { at: 'home', left: 0, cargo: [] } : null;
         return { ...base, type, partner: null, fuel: {}, outgoing: [], incoming: [], barge };
       }
+      case 'gate':
+        return { ...base, type, built: {}, cargo: {}, kit: {} };
       default: {
         const deposit =
           BUILDINGS[type].machine?.recipeFrom === 'deposit' ? this.world.depositAt(x, y) : null;

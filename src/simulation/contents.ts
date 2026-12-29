@@ -26,6 +26,8 @@ export function contentsOf(building: BuildingState): [ItemId, number][] {
     }
     case 'core':
       return itemEntries(building.stock);
+    case 'gate':
+      return [building.built, building.cargo, building.kit].flatMap(itemEntries);
     case 'power_pole':
     case 'infernal_pole':
     case 'ward':

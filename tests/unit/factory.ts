@@ -184,6 +184,10 @@ export function expectAccountsToBalance(
         ...(building.barge?.cargo ?? []),
       ])
         add(item);
+    } else if (building.type === 'gate') {
+      addAll(building.built);
+      addAll(building.cargo);
+      addAll(building.kit);
     } else if ('fuel' in building) addAll(building.fuel);
     else if (building.type === 'core') addAll(building.stock);
     else if ('recipeId' in building) {

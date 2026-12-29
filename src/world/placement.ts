@@ -13,10 +13,13 @@ import {
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
 import type { WorldMap } from './generateWorld';
 
-/** What the player's progress allows. */
+/** What the player's progress and the state of the planet allow. */
 export interface Access {
   building(type: BuildableType): boolean;
   recipe(recipeId: string): boolean;
+  isCorrupted(x: number, y: number): boolean;
+  /** Whether one stands on this planet. */
+  has(type: BuildableType): boolean;
 }
 
 export type PlacementCheck =
@@ -62,13 +65,15 @@ export function checkPlacements(
   placements: readonly Placement[],
 ): PlacementCheck {
   const claimed = new Set<number>();
-  const problemWith = (placement: Placement): PlacementProblem | null => {
+  const problemWith = (placement: Placement, index: number): PlacementProblem | null => {
     const { type } = placement;
     // What already stands may still be turned, whatever is open.
     if (!isOpen.building(type) && buildingAt(placement.x, placement.y)?.type !== type)
       return 'locked';
-    const { onlyOn } = BUILDINGS[type];
+    const { onlyOn, single } = BUILDINGS[type];
     if (onlyOn && onlyOn !== world.planet) return 'wrong_planet';
+    const isAnother = () => placements.slice(0, index).some((earlier) => earlier.type === type);
+    if (single && (isOpen.has(type) || isAnother())) return 'only_one';
     const tiles = footprint(placement);
     if (!Number.isInteger(placement.x) || !Number.isInteger(placement.y)) return 'out_of_bounds';
     if (tiles.some(({ x, y }) => world.terrainAt(x, y) === null)) return 'out_of_bounds';
@@ -93,11 +98,16 @@ export function checkPlacements(
       if (recipe === null) return 'needs_deposit';
       if (!isOpen.recipe(recipe)) return 'locked_deposit';
     }
+    if (
+      BUILDINGS[type].placement === 'corrupted' &&
+      !tiles.every(({ x, y }) => isOpen.isCorrupted(x, y))
+    )
+      return 'needs_corruption';
     return null;
   };
 
   for (const [index, placement] of placements.entries()) {
-    const reason = problemWith(placement);
+    const reason = problemWith(placement, index);
     if (reason) return { ok: false, reason, index };
   }
   const missing = itemEntries(placementCost(buildingAt, placements)).some(

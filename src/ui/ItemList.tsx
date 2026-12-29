@@ -1,4 +1,7 @@
+import { BUILDINGS } from '../data/buildings';
+import { GATE } from '../data/journey';
 import { ITEMS } from '../data/resources';
+import type { BuildableType } from '../shared/building';
 import type { ItemCount } from '../shared/hud';
 import { itemEntries, type ItemCounts } from '../shared/items';
 
@@ -21,3 +24,9 @@ export function describeItems(counts: ItemCounts): string {
     .map(([item, count]) => `${count} ${ITEMS[item].name}`)
     .join(', ');
 }
+
+/** What a building costs, and how that is paid if not from the Core. */
+export const describeCost = (type: BuildableType): string =>
+  type === 'gate'
+    ? `${describeItems(GATE.cost)}, by conveyor`
+    : describeItems(BUILDINGS[type].cost);

@@ -1,4 +1,4 @@
-import type { ItemCounts } from '../shared/items';
+import { itemEntries, type ItemCounts } from '../shared/items';
 
 /** A planet of the journey. */
 export interface Place {
@@ -28,6 +28,10 @@ export const GATE: { readonly cost: Readonly<ItemCounts>; readonly cargo: 1000 }
   cost: { steel: 200, resonator: 100, relay: 200 },
   cargo: 1000,
 };
+
+/** Whether a Gate with these parts has all that it costs. */
+export const isBuiltUp = (parts: Readonly<ItemCounts>): boolean =>
+  itemEntries(GATE.cost).every(([item, needed]) => (parts[item] ?? 0) >= needed);
 
 /** How much ore lies below each tile, and how fast it still comes when all of that is gone. */
 export const FIELD: { readonly perTile: 100; readonly emptyPercent: 10 } = {

@@ -114,6 +114,15 @@ export interface Barge {
   cargo: ItemId[];
 }
 
+/** The way to the next planet. */
+export interface GateState extends Base<'gate'> {
+  /** What it is made of, as far as that has arrived. */
+  built: ItemCounts;
+  cargo: ItemCounts;
+  /** The starter kit from the Core. Empty until the countdown. */
+  kit: ItemCounts;
+}
+
 /** What lies on the second planet. Nothing can be done with it but to break pieces off around it. */
 export type DeadEngineState = Base<'dead_engine'>;
 
@@ -144,6 +153,7 @@ export type BuildingState =
   | WardState
   | HeaterState
   | PadState
+  | GateState
   | DeadEngineState
   | EngineState
   | CoreState;

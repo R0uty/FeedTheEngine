@@ -120,6 +120,7 @@ test('there is a picture for everything the game asks for', () => {
       demon_forge: 8,
       ward: 8,
       heater: 6,
+      gate: 8,
     }).flatMap(([type, frames]) => [`${type}-still`, ...upTo(frames).map((i) => `${type}-${i}`)]),
     ...[1, 2, 3, 4, 5, 6, 7].flatMap((shape) =>
       upTo(4).flatMap((rotation) => upTo(16).map((i) => `belt-${shape}-${rotation}-${i}`)),

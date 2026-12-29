@@ -77,6 +77,7 @@ test('a machine at work looks different from a stopped one, and moves', () => {
     'ward',
     'maw',
     'demon_forge',
+    'gate',
   ];
   for (const type of kinds) {
     // Half a round later than the still picture, or a drill would look the same.

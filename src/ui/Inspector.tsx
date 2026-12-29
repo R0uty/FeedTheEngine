@@ -114,6 +114,8 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
           </Row>
         </>
       );
+    case 'gate':
+      return <Gate gate={inspection} />;
     case 'pad':
       return <Pad pad={inspection} />;
     case 'core':
@@ -226,6 +228,41 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
         </>
       );
   }
+}
+
+/** What it still lacks, and then what it holds. */
+function Gate({ gate }: { gate: Extract<Inspection, { kind: 'gate' }> }) {
+  const isBuilt = gate.built.every(({ count, needed }) => count >= needed);
+  return (
+    <>
+      <Row label="Status">
+        <span data-testid="building-status">
+          {!isBuilt
+            ? 'Not built up: lead its parts to any side. It takes nothing else.'
+            : gate.count < gate.capacity
+              ? 'Built. It takes any item as cargo, on every side.'
+              : 'Full. It takes no more.'}
+        </span>
+      </Row>
+      <Row label="Parts">
+        <ul className="tabular-nums">
+          {gate.built.map(({ item, count, needed }) => (
+            <li key={item}>
+              {ITEMS[item].name} {count} / {needed}
+            </li>
+          ))}
+        </ul>
+      </Row>
+      {isBuilt && (
+        <Row label="Cargo">
+          <span className="tabular-nums">
+            {gate.count.toLocaleString('en')} / {gate.capacity.toLocaleString('en')}
+          </span>
+          <ItemList items={gate.cargo} />
+        </Row>
+      )}
+    </>
+  );
 }
 
 type PadInspection = Extract<Inspection, { kind: 'pad' }>;

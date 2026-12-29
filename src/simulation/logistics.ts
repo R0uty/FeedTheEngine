@@ -5,6 +5,7 @@ import { addItems, ITEM_IDS, itemEntries, type ItemId } from '../shared/items';
 import { ahead, inputPorts, outputPort } from '../world/ports';
 import { engineRoomFor, feedEngine } from './engine';
 import { isImported } from './expedition';
+import { feedGate, gateRoomFor, isGateBuilt } from './gate';
 import { acceptItem, usesItem } from './machines';
 import { RECIPES } from '../data/recipes';
 import { acceptBargeFuel, acceptCargo, isFuelPort } from './barges';
@@ -15,6 +16,7 @@ import type {
   ConveyorState,
   CoreState,
   EngineState,
+  GateState,
   GeneratorState,
   HeaterState,
   JunctionState,
@@ -32,7 +34,14 @@ const SPACING = 64;
 const SPEED = 16;
 
 type Receiver =
-  MachineState | StorageState | GeneratorState | HeaterState | PadState | EngineState | CoreState;
+  | MachineState
+  | StorageState
+  | GeneratorState
+  | HeaterState
+  | PadState
+  | GateState
+  | EngineState
+  | CoreState;
 
 /** Where an item can go next. */
 type Target =
@@ -146,6 +155,7 @@ export class LogisticsNetwork {
         }
         case 'engine':
         case 'core':
+        case 'gate':
           return { kind: 'receiver', receiver: building, port: 0 };
         default: {
           const port = inputPorts(building).findIndex(
@@ -210,7 +220,10 @@ export class LogisticsNetwork {
     return leadsTo(from, item, to);
   }
 
-  /** The first jam there is. The Engine takes other items at each stage, so it is not looked at. */
+  /**
+   * The first jam there is. The Engine takes other items at each stage, and a Gate takes all of them
+   * once it is built up, so nothing is stuck there for good.
+   */
   jam(): Jam | null {
     for (const [id, node] of this.#belts) {
       const to = this.#jamAt(node.ready(), [node.out]);
@@ -229,6 +242,7 @@ export class LogisticsNetwork {
 
   #jamAt(item: ItemId | null, outs: readonly (Target | null)[]): Omit<Jam, 'holder'> | null {
     if (item === null || outs.some((out) => out && wants(out, item))) return null;
+    if (outs.some((out) => out?.kind === 'receiver' && out.receiver.type === 'gate')) return null;
     for (const out of outs) {
       if (out?.kind !== 'receiver' || out.receiver.type === 'engine') continue;
       const { receiver, port } = out;
@@ -477,6 +491,8 @@ function receive(
   switch (receiver.type) {
     case 'engine':
       return feedEngine(receiver, item, statistics);
+    case 'gate':
+      return feedGate(receiver, item);
     case 'core':
       addItems(receiver.stock, item, 1);
       return true;
@@ -518,13 +534,15 @@ function leadsTo(from: readonly (Target | null)[], item: ItemId, to: Destination
   return false;
 }
 
-/** Whether a target takes the item, now or later. */
+/** Whether a target takes the item, now or once there is room. */
 export function wants(target: Target, item: ItemId): boolean {
   if (target.kind !== 'receiver') return true;
   const { receiver, port } = target;
   switch (receiver.type) {
     case 'engine':
       return engineRoomFor(receiver, item) > 0;
+    case 'gate':
+      return isGateBuilt(receiver) || gateRoomFor(receiver, item) > 0;
     case 'core':
     case 'storage':
       return true;

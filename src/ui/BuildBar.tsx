@@ -1,7 +1,12 @@
 import { BUILDINGS } from '../data/buildings';
 import { extractionRecipe } from '../data/recipes';
 import { DEPOSIT_RESOURCES, ITEMS } from '../data/resources';
-import { buildingOpenedBy, isBuildingOpen, recipeOpenedBy } from '../data/progression';
+import {
+  buildingOpenedBy,
+  isBuildingOffered,
+  isBuildingOpen,
+  recipeOpenedBy,
+} from '../data/progression';
 import { BUILD_KEYS, BUILDABLE_TYPES, isMachineType } from '../shared/building';
 import type { FieldLevel } from '../shared/hud';
 import type { ItemId } from '../shared/items';
@@ -10,7 +15,7 @@ import type { ToolControls, ToolModel } from '../shared/tools';
 import { Button } from './Button';
 import { GuideLine } from './GuideLine';
 import { fieldText, opensWhen } from './guideText';
-import { describeItems } from './ItemList';
+import { describeCost, describeItems } from './ItemList';
 import { useHudStore } from './hudStore';
 import { useToolStore } from './toolStore';
 import { useProgress } from './useProgress';
@@ -25,6 +30,8 @@ const PROBLEMS: Record<
   wrong_planet: 'Only of use where the cold stops machines',
   occupied: 'Something is already here',
   needs_deposit: 'Place it fully on one deposit, such as iron ore, the light grey rocks',
+  needs_corruption: 'All of its ground has to be corrupted',
+  only_one: 'This planet has a Gate',
   cannot_afford: 'The Core does not hold enough',
   crosses_conveyor: 'Conveyors can only cross straight, over a junction',
   not_removable: 'This cannot be demolished',
@@ -107,10 +114,10 @@ export function BuildBar({ tools }: { tools: ToolControls }) {
         {CATEGORIES.map((category) => (
           <div key={category} role="group" aria-label={category} className="flex gap-1">
             {BUILDABLE_TYPES.map((type, i) =>
-              BUILDINGS[type].category === category ? (
+              BUILDINGS[type].category === category && isBuildingOffered(type, progress) ? (
                 <Button
                   key={type}
-                  title={`${BUILDINGS[type].description} Costs ${describeItems(BUILDINGS[type].cost)}.${
+                  title={`${BUILDINGS[type].description} Costs ${describeCost(type)}.${
                     isBuildingOpen(type, progress) ? '' : ` ${opensWhen(buildingOpenedBy(type))}.`
                   }`}
                   className={isBuildingOpen(type, progress) ? '' : 'border-dashed text-bone/50'}

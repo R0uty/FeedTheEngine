@@ -19,7 +19,7 @@ Dark, monumental, industrial. Gothic structures, ancient foundries, volcanic gro
 | Dark bronze | Machinery |
 | Oxidised copper | Pipes and infrastructure |
 | Furnace orange | Heat and active production |
-| Blood red | Corruption and infernal energy only: infernal generators, poles, wires and forges at work, Demon Engines, Fettered Cores and corrupted ground. Not the Engine |
+| Blood red | Corruption and infernal energy only: infernal generators, poles, wires and forges at work, Demon Engines, the Demon Gate once it is built, Fettered Cores and corrupted ground. Not the Engine |
 | Bone white | Highlights and text |
 | Pale grey-green | Soul Essence and what is made from it, in jars, cartridges and seams, the light of Wards, and the Engine from stage 7 |
 | Cold blue | Advanced technology: Crystal, what is made from it, and the Engine from stage 5. On Rime, ice |
@@ -43,11 +43,13 @@ Each has a purpose you can recognise from its silhouette at minimum zoom: extrac
 
 **Nothing but a Demon Engine may look like a face or a figure.** Two lit windows above an opening are enough to make one, so look at every new machine at half size. No cog as an emblem.
 
+**The Demon Gate** is a ring of black iron, chained at four corners, with twelve equal horns around a middle that leads down. The middle is black until the Gate is built up, then dark red and darkest in its centre, and it breathes slower than anything else. It is drawn from solid shapes until there is a painting of it.
+
 Animation follows simulation state, so a stopped machine looks stopped.
 
 ## Production
 
-- **Buildings, conveyors, items, ore and ground are painted. Marks and effects are drawn from solid shapes in code** by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes both to the sheets in `public/assets`; never edit those by hand.
+- **Buildings, conveyors, items, ore and ground are painted. Marks, effects and the Demon Gate are drawn from solid shapes in code** by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes both to the sheets in `public/assets`; never edit those by hand.
 - **Painted buildings** lie in `tools/art/painted`, one to three pictures each. `tools/art/paintedSprites.ts` makes the frames from them: fires flicker between the dark and the lit picture, wheels, cogs and drills turn, crates fill a Storage, and the Engine lights up part by part over its fifteen stages.
 - **Conveyors are laid from painted parts** by `tools/art/paintedBelts.ts`: the tread of the painted junction and the riveted frame of the painted Storage, along every way that items take. Every second chevron is brighter, so that the direction shows from afar. Splitters and junctions are solid shapes with painted grain and pale arrows. Whole paintings of them would have to come with bends and merges in four directions, join without a gap, and show their arrows at 64 pixels.
 - A new picture of a building may move its chimney or fire. Smoke, light, sparks and wires start at the places in `src/game/effects.ts`, so measure them again.

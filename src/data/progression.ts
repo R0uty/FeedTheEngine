@@ -6,6 +6,7 @@ import { BARGE } from './barges';
 import { BUILDINGS, HEATER } from './buildings';
 import { CORRUPTION } from './corruption';
 import { ENGINE_STAGES } from './engine';
+import { PLACES } from './journey';
 import type { Opens } from './opens';
 import { RECIPES, recipesOf, type Recipe } from './recipes';
 import { TECHNOLOGIES } from './technologies';
@@ -60,8 +61,18 @@ function isOpen(opened: OpenedBy, { stage, technologies }: Progress): boolean {
   return opened.by === 'start' || technologies.includes(opened.technology);
 }
 
+/** Whether a building is part of the game on this planet, open or not. */
+export function isBuildingOffered(
+  type: BuildableType,
+  { place }: Pick<Progress, 'place'>,
+): boolean {
+  const { rules, leadsOn } = BUILDINGS[type];
+  if (leadsOn && place !== null && !PLACES[place + 1]) return false;
+  return isOffered(rulesOf({ place }), rules);
+}
+
 export const isBuildingOpen = (type: BuildableType, progress: Progress): boolean =>
-  isOffered(rulesOf(progress), BUILDINGS[type].rules) && isOpen(buildingOpenedBy(type), progress);
+  isBuildingOffered(type, progress) && isOpen(buildingOpenedBy(type), progress);
 
 export const isRecipeOpen = (recipeId: string, progress: Progress): boolean =>
   isOffered(rulesOf(progress), RECIPES[recipeId]?.rules) &&

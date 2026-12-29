@@ -10,9 +10,10 @@ import {
 } from '../data/buildings';
 import { CORRUPTION, GROWTH_PER_TICK, PARTS_PER_TILE } from '../data/corruption';
 import { ENGINE_STAGES, firstOre } from '../data/engine';
+import { GATE } from '../data/journey';
 import { LANDING_STOCK, PLANETS } from '../data/planets';
 import { mayNeed, powerNeed } from '../data/power';
-import { buildingOpenedBy, recipeOpenedBy } from '../data/progression';
+import { buildingOpenedBy, isBuildingOffered, recipeOpenedBy } from '../data/progression';
 import { RECIPES, recipesOf, recipeUsing, type Recipe } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import { sightOf } from '../data/sight';
@@ -28,7 +29,7 @@ import {
 import { itemEntries, type ItemId } from '../shared/items';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import { opensWhen } from './guideText';
-import { describeItems } from './ItemList';
+import { describeCost, describeItems } from './ItemList';
 
 // The words of the manual. Whatever `src/data` knows is read from there and never typed here.
 
@@ -145,6 +146,12 @@ export const HOW_TO_USE: Readonly<Record<BuildableType, readonly string[]>> = {
     `There is no ${COAL} on ${PLANETS.frozen.name}. Bring it by barge.`,
     'Conveyors, generators, poles, Barge Pads and Demon Engines do not feel the cold.',
   ],
+  gate: [
+    'Place it where all of its ground is corrupted. Placing it costs nothing, and there can be one on each planet.',
+    `Lead ${describeItems(GATE.cost)} to it by conveyor, on any side. Until it has them all, it takes nothing else.`,
+    `Then it takes up to ${GATE.cargo.toLocaleString('en')} items of any kind as cargo. When it is full, the conveyors wait.`,
+    'Demolish it, and the Core gets back all that was brought to it.',
+  ],
 };
 
 export const DEMOLISH = {
@@ -221,10 +228,10 @@ function portFact(type: BuildableType): Fact | null {
 
 /** What `src/data` says about a building, apart from its recipes. */
 export function factsOf(type: BuildableType): Fact[] {
-  const { cost, size, onlyOn } = BUILDINGS[type];
+  const { size, onlyOn, rules } = BUILDINGS[type];
   const facts: (Fact | null)[] = [
     { label: 'Key', text: BUILD_KEYS[BUILDABLE_TYPES.indexOf(type)] ?? '' },
-    { label: 'Cost', text: describeItems(cost) },
+    { label: 'Cost', text: describeCost(type) },
     { label: 'Size', text: size === 1 ? '1 tile' : square(size) },
     { label: 'Power', text: powerFact(type) },
     fuelFact(type),
@@ -237,6 +244,7 @@ export function factsOf(type: BuildableType): Fact[] {
     portFact(type),
     { label: 'Uncovers', text: `The ground ${sightOf(type)} tiles around it` },
     onlyOn ? { label: 'Planet', text: `Only on ${PLANETS[onlyOn].name}` } : null,
+    rules === 'journey' ? { label: 'Game', text: 'Only in a journey' } : null,
     { label: 'Opens', text: opensWhen(buildingOpenedBy(type)).replace(/^Opens? /, '') },
   ];
   return facts.filter((fact) => fact !== null);
@@ -355,11 +363,12 @@ export interface ManualStage {
   readonly insight: number;
 }
 
+/** The manual tells of linked planets only. */
 export const stageRows = (): ManualStage[] =>
   ENGINE_STAGES.map(({ name, demand, opens, insight }) => ({
     name,
     demand: describeItems(demand),
-    buildings: opens.buildings,
+    buildings: opens.buildings.filter((type) => isBuildingOffered(type, { place: null })),
     recipes: opens.recipes.map((id) => RECIPES[id]?.name ?? id),
     insight,
   }));

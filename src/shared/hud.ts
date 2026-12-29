@@ -128,6 +128,16 @@ export type Inspection =
       /** Whether the first landing can start from here. `null` once it is done. */
       landing: 'ready' | 'no_fuel' | 'cannot_afford' | null;
     }
+  | {
+      kind: 'gate';
+      id: number;
+      /** What it is made of. It takes cargo once all of that has arrived. */
+      built: { item: ItemId; count: number; needed: number }[];
+      cargo: ItemCount[];
+      /** How many items of cargo it holds. */
+      count: number;
+      capacity: number;
+    }
   | { kind: 'engine'; id: number }
   | { kind: 'dead_engine'; id: number };
 

@@ -47,7 +47,7 @@ export const ENGINE_STAGES: readonly EngineStage[] = z
     {
       name: 'Resonance',
       demand: { resonator: 150, relay: 150 },
-      opens: { recipes: ['extract_soul_essence'] },
+      opens: { buildings: ['gate'], recipes: ['extract_soul_essence'] },
       insight: 2,
     },
     {

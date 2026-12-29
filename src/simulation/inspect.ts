@@ -1,4 +1,5 @@
 import { generatorOf, STORAGE_CAPACITY, WARD } from '../data/buildings';
+import { GATE } from '../data/journey';
 import type { ConveyorStatus, Inspection, ItemCount } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import { contentsOf } from './contents';
@@ -6,6 +7,7 @@ import type { Ground } from './corruption';
 import type { Fields } from './fields';
 import { isFuelled } from './barges';
 import { isLit, type Warmth } from './cold';
+import { cargoCount } from './gate';
 import { BARGE } from '../data/barges';
 import { TILE_LENGTH, wants, type LogisticsNetwork } from './logistics';
 import { isDrill, machineStatus, recipeOf } from './machines';
@@ -41,6 +43,19 @@ export function inspectBuilding(
       return { kind: 'heater', id, lit: isLit(building), fuel: toList(building.fuel) };
     case 'barge_pad':
       return inspectPad(building, load);
+    case 'gate':
+      return {
+        kind: 'gate',
+        id,
+        built: toList(GATE.cost).map(({ item, count: needed }) => ({
+          item,
+          count: building.built[item] ?? 0,
+          needed,
+        })),
+        cargo: toList(building.cargo),
+        count: cargoCount(building),
+        capacity: GATE.cargo,
+      };
     case 'core':
       return { kind: 'core', id, stock: toList(building.stock) };
     case 'conveyor':

@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { BUILDINGS } from '../data/buildings';
 import { ENGINE_STAGES, stageBefore, type EngineStage } from '../data/engine';
 import { PLACES } from '../data/journey';
-import { isOffered, rulesOf } from '../data/progression';
+import { isBuildingOffered } from '../data/progression';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
-import type { RuleSet } from '../shared/journey';
 import { Button } from './Button';
 import { useHudStore } from './hudStore';
 import { ItemList } from './ItemList';
@@ -35,7 +34,7 @@ export function EngineStatus() {
               ? `Stage ${stage + 1} of ${last}: ${next.name}`
               : 'It has taken all it asked for. It still accepts more.'}
           </p>
-          {next && <p className="mt-2">{rewardText(next, rulesOf({ place }))}</p>}
+          {next && <p className="mt-2">{rewardText(next, place)}</p>}
           <p className="mt-2 text-bone/70">Delivered in total</p>
           <ItemList items={totals} />
         </div>
@@ -44,11 +43,11 @@ export function EngineStatus() {
   );
 }
 
-/** What completing a stage gives. */
-function rewardText({ opens, insight }: EngineStage, rules: RuleSet): string {
+/** What completing a stage gives on this planet of a journey, or under linked rules. */
+export function rewardText({ opens, insight }: EngineStage, place: number | null): string {
   const names = [
     ...opens.buildings
-      .filter((type) => isOffered(rules, BUILDINGS[type].rules))
+      .filter((type) => isBuildingOffered(type, { place }))
       .map((type) => BUILDINGS[type].name),
     ...opens.recipes.map((id) => RECIPES[id]?.name),
   ];

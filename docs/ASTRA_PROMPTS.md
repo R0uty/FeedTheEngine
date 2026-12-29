@@ -1,6 +1,6 @@
 # Prompts for ChatGPT Astra
 
-All of these pictures were made and are in the game since 2026-12-29. The prompts stay for making one again, or more in the same style. Visual rules: `ART_DIRECTION.md`.
+All of these pictures but those of the Demon Gate were made and are in the game since 2026-12-29. The prompts stay for making one again, or more in the same style. Visual rules: `ART_DIRECTION.md`.
 
 | Priority | What | Pictures |
 |---|---|---|
@@ -9,6 +9,7 @@ All of these pictures were made and are in the game since 2026-12-29. The prompt
 | 3 | Ground of the ash planet | 3 |
 | 4 | Ground of the ice planet, Rime | 3 |
 | 5 | Corrupted ground | 1 |
+| 6 | The Demon Gate. **Still to be made** | 2 |
 
 Warning signs, port arrows, smoke and sparks stay in code: they have to be simple and readable.
 
@@ -84,3 +85,20 @@ Square, at least 1024 x 1024, not transparent.
 `corruption.png`, square, at least 1024 x 1024, not transparent.
 
 > Seamless repeating texture of dark, skin-like ground with thin glowing red cracks, seen from straight above, even lighting.
+
+## 6. The Demon Gate
+
+Two pictures, 1024 x 1024, transparent background. The second is made from the first in the same conversation, so that nothing moves between them.
+
+| File | State |
+|---|---|
+| `sprites/central/gate.png` | dark, not built |
+| `sprites/central/gate_lit.png` | lit, built |
+
+> One single building, centred, filling the width of the picture, seen from above at a slight angle, on a square black iron slab. A great lying ring of riveted black iron with bands of dull rust. Twelve equal curved horns of black steel with bone tips stand evenly around the ring and lean inwards. Thick chains tie the ring to four squat iron blocks at the corners. In the middle of each side is a low iron apron. Inside the ring a wide round shaft leads down, completely black. No glow anywhere. Nothing that looks like a face, a mouth, an eye or a figure. No symbols.
+
+Then, for the lit one:
+
+> The same picture, unchanged in every outline. Now the inside of the shaft glows dark blood red with thin brighter cracks, brightest at the rim and black in the centre, and thin red seams glow in the ring. A faint red light falls on the horns and the ring. No fire, no orange.
+
+`npm run art:painted` takes them once `PAINTINGS` in `tools/art/paintedSprites.ts` has an entry `gate`, 6 tiles wide, with the measured bounds of the picture, and `paintedSprites()` makes its eight frames from both states. Until then the game shows the one drawn in code.

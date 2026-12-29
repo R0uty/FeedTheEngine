@@ -90,6 +90,7 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 | Ward | 2 x 2 | 300 kW infernal, always | 20 steel, 2 fettered core | M8 |
 | Barge Pad | 4 x 4 | none; its barge burns 10 refined essence per round trip | 100 steel, 50 cog, 50 relay | M9 |
 | Heater | 2 x 2 | burns 5 coal per minute, always | 20 iron plate, 10 copper plate | M9 |
+| Demon Gate | 6 x 6 | none | free to place; 200 steel, 100 resonator, 200 relay by conveyor | journey |
 | The Core | 4 x 4 | none | pre-placed | M3 |
 | The Engine | 8 x 8 | none | pre-placed | M2 |
 
@@ -102,6 +103,7 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 - **Demon Forge:** makes steel from ore, without furnaces in between.
 - **Ward:** keeps corruption away from the ground up to 5 tiles beyond its own on every side, 12 x 12 in all, while it has any infernal power.
 - **Barge Pad and Heater:** see [Rime](#rime). A Heater can only be built there.
+- **Demon Gate:** in a journey only, see [The Demon Gate](#the-demon-gate).
 - **Storage:** holds 200 items of any type, first in, first out. It is a buffer and does not supply construction.
 - **Generator:** one coal holds 3,600 kJ, so full load burns 15 coal per minute. One coal extractor supports two generators.
 - **Power Pole:** connects to poles up to 7 tiles away along each axis and serves buildings touching the 5 x 5 area around it. All poles that could serve the same building are therefore connected, so a building never belongs to two networks.
@@ -135,6 +137,16 @@ The Maw and the Demon Forge are **Demon Engines**. They do the work of many mach
 - Corruption never destroys, stops or steals anything.
 
 So the player chooses: build Demon Engines far away and lead long conveyors to them, or close by and hold the ground with Wards.
+
+## The Demon Gate
+
+In a journey, stage 6 opens it on every planet but the last. It takes 6 x 6 tiles, and there can be only one on each planet. It stands only where **all of its ground is corrupted,** which makes corruption something the player wants, once. After six stages the Engine corrupts enough ground for it on every planet.
+
+- **It is built up by conveyor,** from any side, like a stage of the Engine: 200 steel, 100 resonator and 200 relay. Placing it costs nothing. Until it has all of them it refuses everything else.
+- **Then it takes cargo:** up to 1,000 items of any kind, from any side. When it is full, the conveyors wait.
+- Demolishing it returns its parts and its cargo to the Core.
+
+The build bar shows only what the rules of the game offer on this planet: no Gate in a game with linked planets or on the last planet of a journey, no Barge Pad and Heater in a journey. Their keys do nothing there. The values are in `src/data/journey.ts`.
 
 ## Rime
 
@@ -179,7 +191,7 @@ The Engine stands in the centre of the map and is fed by belts from any side. It
 | 3. The Mechanism | 150 cog, 150 relay | Arc Furnace | 2 |
 | 4. Iron Will | 300 steel | Deep Extractor, the resonator recipe | 2 |
 | 5. The Deep | 200 crystal, 100 steel | | 2 |
-| 6. Resonance | 150 resonator, 150 relay | Deep Extractors may open mass graves | 2 |
+| 6. Resonance | 150 resonator, 150 relay | Deep Extractors may open mass graves; in a journey, the Demon Gate | 2 |
 | 7. Exhumation | 200 soul essence, 100 resonator | Soul Forge | 1 |
 | 8. Refinement | 200 refined essence, 150 steel | Infernal Generator, Infernal Pole, the soulsteel recipe | 1 |
 | 9. Soulsteel | 150 soulsteel, 150 resonator | The fettered core recipe | 2 |
@@ -247,7 +259,7 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 |---|---|
 | WASD / arrows, middle-drag | Move the camera |
 | Wheel | Zoom towards the pointer. Past the furthest step out, the whole planet |
-| 1 to 9, 0, E, F, G, T, V, B, N, C, H | Choose a building |
+| 1 to 9, 0, E, F, G, T, V, B, N, C, H, L | Choose a building |
 | M | Look at the other planet |
 | R / Shift+R | Rotate, or flip the bend while drawing |
 | Left click / drag | Place or select / draw a belt line |

@@ -96,6 +96,11 @@ interface PadState extends Base {
   incoming: ItemId[];        // arrived, oldest first
   barge: { at: 'home' | 'going' | 'there' | 'returning'; left: number; cargo: ItemId[] } | null; // at home only
 }
+interface GateState extends Base {
+  built: ItemCounts;         // parts that have arrived
+  cargo: ItemCounts;
+  kit: ItemCounts;           // the starter kit; nothing fills it yet
+}
 // Poles, Wards and the dead Engine have only the base fields.
 ```
 
@@ -112,6 +117,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - A game is **linked** (`journey` is `null`) or a **journey**. A new game takes its rules from `Ground.rules`, linked if it names none. The app still starts only linked games. Saves from before version 9 are linked.
 - In a linked game, one Engine is fed all 15 stages. In a journey, the Engine of each planet is fed the stages of its place, from `from` to before `until`. After its last one, an Engine takes any number of what these stages asked for, and nothing else.
 - Buildings, recipes and technologies with a value for `rules` are offered only under these rules. Elsewhere they are refused with `locked`. The Barge Pad, the Heater, Deeper Holds, Banked Embers and the three recipes with Still Iron are for linked games. Without them, the first 12 stages give 18 Insight and the technologies cost 18.
+- A building with `leadsOn` is offered only where another place follows. `isBuildingOffered` decides all of this, also for the build bar and the keys.
 - Ore runs out in a journey only, see [Ore fields](#ore-fields).
 - The picture and the sound of an Engine go through all levels on each planet, by its share of `from` to `until`.
 
@@ -138,6 +144,14 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - The status `exhausted` comes after everything that stops a machine and before `low_power`.
 - `Search` leaves out empty fields, unless there is no other place left for the machine.
 - A save that took from a field that does not exist, or more than one holds, is damaged.
+
+## The Demon Gate
+
+- `place_buildings` refuses it with `needs_corruption` unless every tile of its footprint is corrupted at that moment, Wards considered. What happens to the ground later does not matter to it.
+- A building with `single` is refused with `only_one` if one stands on the planet or comes earlier in the same list.
+- It takes items on every edge tile. While `built` lacks anything of `GATE.cost`, it accepts only that, into `built`. The item after the last part is cargo, and may arrive in the same tick. It accepts any item into `cargo` until that holds `GATE.cargo`.
+- A conveyor before a full Gate is `waiting`. One with an item that it does not take while it is being built up is `refused`, but never counts as a jam for the guide: the Gate will take that item later.
+- Whether it is built follows from `built` and is not stored. Its parts, cargo and kit count as `present`, and demolishing returns all three to the Core.
 
 ## Demon Engines
 
@@ -190,7 +204,7 @@ Machines exchange items only through ports, which rotate with the building. At r
 | Demon Forge, 6 x 6 | 0, 3 and 5 | 2 |
 | Barge Pad, 4 x 4 | 0 and 3; at home, 3 takes only fuel | 1 |
 
-A building without inputs or outputs omits those ports. The Core and the Engine accept items on every edge tile. An item enters a machine when a belt, splitter or junction points into an input port. Two machines placed side by side do not exchange items directly. Machine outputs do feed a splitter or junction beside them.
+A building without inputs or outputs omits those ports. The Core, the Engine and the Demon Gate accept items on every edge tile. An item enters a machine when a belt, splitter or junction points into an input port. Two machines placed side by side do not exchange items directly. Machine outputs do feed a splitter or junction beside them.
 
 ## Belts
 
@@ -248,6 +262,7 @@ A splitter or junction releases its item before the belt feeding it is processed
 - Rotation of footprints and ports; placement rejection reasons
 - Belt throughput of 300 per minute over a long line, backpressure and release, even merging and splitting
 - Item accounting: `extracted + crafted + starting stock = consumed + delivered + spent on standing buildings + present`, where `present` includes the Core's stock and the inputs of unfinished crafts. Fuel counts as `consumed` when a generator converts it to stored energy
+- The Demon Gate: where it can stand, that there is only one, building it up, cargo to the last item, demolishing, and saving in between
 - Demon Engines: eating, starving, and that nothing is lost. Corruption: spreading, staying, receding, Wards with and without power, and saving in between
 - The landing and its refusals; barges with and without fuel, room, cargo and partner; the cold with and without Heaters; and that two planets lose nothing and save in between
 - Power shortage slows machines in proportion; separate networks stay separate

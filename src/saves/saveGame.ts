@@ -158,6 +158,13 @@ const building = z.discriminatedUnion('type', [
   z.strictObject({ ...located, type: z.enum([...POLE_TYPES, 'ward']) }),
   z.strictObject({ ...located, type: z.literal('core'), stock: counts }),
   z.strictObject({ ...located, type: z.literal('dead_engine') }),
+  z.strictObject({
+    ...located,
+    type: z.literal('gate'),
+    built: counts,
+    cargo: counts,
+    kit: counts,
+  }),
   z.strictObject({ ...located, type: z.literal('heater'), fuel: counts, left: whole }),
   z.strictObject({
     ...located,

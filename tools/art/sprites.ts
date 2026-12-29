@@ -898,6 +898,95 @@ function demonForge(phase: number, working: boolean): Scene {
   };
 }
 
+/**
+ * A ring of black iron with horns all around, chained to its ground. What it closes is dark until it
+ * is built up. The horns are many and alike, and stand in a circle, so that no two make a face.
+ */
+function gate(phase: number, built: boolean): Scene {
+  const s = 6 * T;
+  const c = s / 2;
+  const breath = 0.5 - 0.5 * Math.cos(phase * 2 * Math.PI);
+  const around = (r: number, a: number, z: number): Vec => [
+    c + Math.cos(a) * r,
+    c + Math.sin(a) * r,
+    z,
+  ];
+  const pit = column([c, c, -2], 112, 60, PIT);
+  // Darkest in the middle: it leads down, and nobody sees how far.
+  const depth: Material = built
+    ? {
+        ...blood(0.9),
+        color: [172, 24, 30],
+        shine: 0,
+        grime: 0,
+        pattern: cracked(
+          19,
+          (x, y) => (0.6 + 0.6 * breath) * (0.05 + (Math.hypot(x - c, y - c) / 112) ** 2.2),
+          0.12 * Math.sin(phase * 2 * Math.PI),
+        ),
+      }
+    : { ...PIT, color: [24, 20, 21], grime: 0.8 };
+  return {
+    parts: [
+      ...slab(6).map((part) => without(part, pit)),
+      column([c, c, -2], 113, 1, depth),
+      // Two steps down to it, then the ring itself.
+      column([c, c, 0], 116, 9, DARK, { hole: 98, round: 2 }),
+      column([c, c, 4], 121, 18, BLACK_STEEL, { hole: 107, round: 2 }),
+      column([c, c, 4], 150, 34, plated(BLACK_IRON, 10), { top: 144, hole: 114, round: 4 }),
+      ring([c, c, 34], 120, 4, RUST),
+      ring([c, c, 33], 140, 4, RUST),
+      // Seams of the ring, which glow once it is built.
+      ...steps(12).flatMap((i): Part[] => {
+        const a = (i * Math.PI) / 6;
+        return [
+          plank(around(119, a, 35), around(141, a, 35), 6, 3, DARK),
+          bar(around(122, a, 38.5), around(138, a, 38.5), 1.8, built ? blood(0.9) : PIT),
+        ];
+      }),
+      // Twelve horns that lean out and curl back over the ring.
+      ...steps(12).flatMap((i): Part[] => {
+        const a = (i * Math.PI) / 6 + Math.PI / 12;
+        return [
+          column(around(131, a, 30), 13, 45, BLACK_IRON, { top: 11, round: 2 }),
+          ring(around(131, a, 45), 10, 2.6, RUST),
+          // Narrower towards the tip.
+          ...steps(8).map((j) => {
+            const at = (t: number) => around(131 + 26 * t - 44 * t * t, a, 42 + 56 * t);
+            return bar(at(j / 8), at((j + 1) / 8), 10 - j * 1.1, j < 6 ? BLACK_STEEL : BONE);
+          }),
+        ];
+      }),
+      // Blocks at the corners hold it down.
+      ...steps(4).flatMap((q) =>
+        [
+          box([8, 8, 4], [58, 58, 30], { ...BLACK_IRON, pattern: seams(16, 0.55) }, 4),
+          box([12, 12, 29], [54, 54, 35], RUST, 2),
+          column([33, 33, 34], 13, 50, plated(BLACK_IRON, 7), { top: 11 }),
+          ring([33, 33, 44], 14, 3.4, BRONZE),
+          ...chain([52, 28, 42], [140, 74, 38], 12, 6),
+          ...chain([28, 52, 42], [74, 140, 38], 12, 6),
+          ...chain([44, 44, 42], [92, 92, 38], 6, 6),
+        ].map((part) => turned(part, q, c, c)),
+      ),
+      // Aprons in the middle of each side, where conveyors arrive.
+      ...steps(4).flatMap((q) =>
+        [
+          box([c - 44, 6, 4], [c + 44, 36, 12], { ...DARK, pattern: seams(22, 0.5) }, 2),
+          ...[-1, 1].map((d) => box([c + d * 50 - 5, 4, 4], [c + d * 50 + 5, 40, 22], RUST, 2)),
+        ].map((part) => turned(part, q, c, c)),
+      ),
+    ],
+    lamps: built
+      ? steps(12).map((i) => ({
+          at: around(108, (i * Math.PI) / 6, 44),
+          color: BLOOD,
+          reach: 34 + 12 * breath,
+        }))
+      : [],
+  };
+}
+
 /** A pale stone in a turning ring. A quarter turn looks like the start again. */
 function ward(phase: number, working: boolean): Scene {
   const c = T;
@@ -1862,6 +1951,7 @@ export function allSprites(): Sprite[] {
     ...moving('infernal_generator', 3, 44, 6, infernalGenerator),
     ...moving('maw', 5, 28, 12, maw),
     ...moving('demon_forge', 6, 48, 8, demonForge),
+    ...moving('gate', 6, 16, 8, gate),
     ...moving('ward', 2, 16, 8, ward),
     ...steps(5).map((level) => of(`storage-${level}`, 2 * T, 28, storage(level))),
     of('power_pole', T, 24, powerPole()),

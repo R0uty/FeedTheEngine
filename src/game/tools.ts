@@ -1,4 +1,5 @@
 import { BUILDINGS } from '../data/buildings';
+import { isBuildingOffered } from '../data/progression';
 import {
   isBuildableType,
   isMachineType,
@@ -19,6 +20,7 @@ import { planBeltLine, tilesBetween } from '../world/beltLine';
 export type ToolWorld = Pick<
   Simulation,
   | 'world'
+  | 'progress'
   | 'fields'
   | 'isSeen'
   | 'buildingAt'
@@ -120,6 +122,8 @@ export class Tools implements ToolControls {
   }
 
   chooseBuilding(building: BuildableType): void {
+    // Its key is there under all rules.
+    if (!isBuildingOffered(building, this.#world.progress)) return;
     const putAway = this.#tool.mode === 'build' && this.#tool.building === building;
     this.#use(putAway ? { mode: 'select' } : { mode: 'build', building });
   }

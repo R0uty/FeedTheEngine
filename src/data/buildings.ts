@@ -20,7 +20,8 @@ const buildingSchema = z.strictObject({
   category: z.enum(['logistics', 'production', 'power', 'landmark']),
   /** Side length of the square footprint, in tiles. */
   size: z.number().int().positive(),
-  placement: z.enum(['ground', 'deposit']),
+  /** What its whole footprint has to be. */
+  placement: z.enum(['ground', 'deposit', 'corrupted']),
   /** Rows of the west (input) and east (output) sides that have a port, at rotation 0. */
   ports: z.strictObject({ inputs: z.array(row), output: row.nullable() }),
   /** Paid from the Core, and refunded in full. */
@@ -57,6 +58,10 @@ const buildingSchema = z.strictObject({
   onlyOn: z.enum(PLANET_IDS).optional(),
   /** The only rules under which it is offered. */
   rules: z.enum(RULE_SETS).optional(),
+  /** There can be only one on each planet. */
+  single: z.boolean().optional(),
+  /** Of use only where another planet of the journey follows. */
+  leadsOn: z.boolean().optional(),
   /** Keeps corruption away. `reach` is how many tiles beyond its own on every side. */
   ward: z
     .strictObject({
@@ -269,6 +274,20 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       heater: { fuel: 'coal', ticks: 240, reach: 7 },
       onlyOn: 'frozen',
       rules: 'linked',
+    },
+    // It costs what is in src/data/journey.ts, but that comes by conveyor.
+    gate: {
+      name: 'Demon Gate',
+      description:
+        'Built up by conveyor, then loaded with cargo. Stands only on corrupted ground. One for each planet.',
+      category: 'logistics',
+      size: 6,
+      placement: 'corrupted',
+      ports: NO_PORTS,
+      cost: {},
+      rules: 'journey',
+      single: true,
+      leadsOn: true,
     },
     engine: {
       name: 'The Engine',

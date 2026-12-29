@@ -49,12 +49,13 @@ export const BUILDABLE_TYPES = [
   'ward',
   'barge_pad',
   'heater',
+  'gate',
 ] as const;
 export type BuildableType = (typeof BUILDABLE_TYPES)[number];
 
 /** The key that chooses each of the buildable types. */
 // prettier-ignore
-export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E', 'F', 'G', 'T', 'V', 'B', 'N', 'C', 'H'] as const;
+export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E', 'F', 'G', 'T', 'V', 'B', 'N', 'C', 'H', 'L'] as const;
 
 export const BUILDING_TYPES = [...BUILDABLE_TYPES, 'engine', 'core', 'dead_engine'] as const;
 export type BuildingType = (typeof BUILDING_TYPES)[number];
@@ -117,4 +118,8 @@ export type PlacementProblem =
   | 'wrong_planet'
   | 'occupied'
   | 'needs_deposit'
+  /** Some of its ground is clean. */
+  | 'needs_corruption'
+  /** There is one on this planet already. */
+  | 'only_one'
   | 'cannot_afford';

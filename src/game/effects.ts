@@ -82,6 +82,7 @@ const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
   maw: [{ x: T * 2.5, y: T * 2.5 - 10, radius: 300, strength: 0.4 }],
   demon_forge: [{ x: T * 3, y: T * 3 + 23, radius: 360, strength: 0.4 }],
   heater: [{ x: T, y: T + 12, radius: 300, strength: 0.34 }],
+  gate: [{ x: T * 3, y: T * 3, radius: 330, strength: 0.4 }],
   ward: [{ x: T, y: T - 22, radius: 80, strength: 0.3 }],
 };
 

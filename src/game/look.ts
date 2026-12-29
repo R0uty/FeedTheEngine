@@ -1,5 +1,6 @@
 import { BUILDINGS, STORAGE_CAPACITY } from '../data/buildings';
 import { ENGINE_STAGES } from '../data/engine';
+import { isBuiltUp } from '../data/journey';
 import { powerNeed } from '../data/power';
 import { RECIPES } from '../data/recipes';
 import {
@@ -42,6 +43,7 @@ const FRAMES = {
   demon_forge: 8,
 } as const;
 const WARD_FRAMES = 8;
+const GATE_FRAMES = 8;
 const HEATER_FRAMES = 6;
 const GENERATOR_FRAMES = 6;
 const BELT_FRAMES = 16;
@@ -95,6 +97,7 @@ export function markerOf(
 export function isWorking(building: Building, source: Source): boolean {
   if (building.type === 'ward') return source.powerOf(building.id) > 0;
   if (building.type === 'heater') return building.left > 0;
+  if (building.type === 'gate') return isBuiltUp(building.built);
   if (source.isFrozen?.(building)) return false;
   if (isGeneratorType(building.type)) return source.isDelivering(building.id);
   if (!isMachineType(building.type) || !('crafting' in building)) return false;
@@ -107,6 +110,7 @@ export function isWorking(building: Building, source: Source): boolean {
 export function lightOf(building: Building): 'fire' | 'lamp' | 'pale' | 'infernal' {
   if (building.type === 'core') return 'lamp';
   if (building.type === 'infernal_generator' || isDemonType(building.type)) return 'infernal';
+  if (building.type === 'gate') return 'infernal';
   if (building.type === 'ward') return 'pale';
   if (building.type !== 'soul_forge') return 'fire';
   return powerNeed(building).kind === 'infernal' ? 'infernal' : 'pale';
@@ -180,6 +184,11 @@ export function frameOf(building: Building, source: Source, time: number, shape 
       return isWorking(building, source)
         ? `ward-${Math.floor(time / 4) % WARD_FRAMES}`
         : 'ward-still';
+    case 'gate':
+      // Slower than anything else that breathes.
+      return isWorking(building, source)
+        ? `gate-${Math.floor(time / 8) % GATE_FRAMES}`
+        : 'gate-still';
     case 'junction':
     case 'power_pole':
     case 'infernal_pole':
