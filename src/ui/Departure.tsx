@@ -55,7 +55,10 @@ export function Overload({ tools }: { tools: ToolControls }) {
   if (journey.countdown !== null)
     return (
       <Frame>
-        <p>The Engine is overloaded. This cannot be stopped. The Gate takes cargo until the end.</p>
+        <p>
+          The Engine is overloaded. This cannot be stopped. The Gate takes cargo until the end, as
+          long as it has room.
+        </p>
       </Frame>
     );
   return (

@@ -206,7 +206,7 @@ const HOW_TO_USE: Readonly<Record<BuildableType, Text | Readonly<Record<RuleSet,
     'An item that it does not take yet blocks its conveyor, and with it the parts behind. Do not mix items on one conveyor before the Gate is built up.',
     'The Engine goes on taking what its stages asked for, and the parts of the Gate are among that. What a conveyor brings to the Engine does not reach the Gate.',
     `Then it takes up to ${CARGO} items of any kind as cargo. When it is full, the conveyors wait. Cargo arrives in the Core of the next planet. It pays for construction.`,
-    'Demolish it, and the Core gets back all that was brought to it. Once the Engine is overloaded, it can no longer be demolished.',
+    'Demolish it, and its parts and its cargo go to the Core. The Core has no output, so another Gate has to be built up and loaded from the factory again. Once the Engine is overloaded, it can no longer be demolished.',
   ],
 };
 
@@ -223,7 +223,7 @@ export const DEMOLISH = {
 
 export const demolishText = (rules: RuleSet): Text => [
   'Click a building, or drag over several.',
-  'The Core gets back all that the building cost, and all that was in it. A mistake costs nothing.',
+  `The Core gets back all that the building cost, and all that was in it.${rules === 'linked' ? ' A mistake costs nothing.' : ''}`,
   ...(rules === 'linked'
     ? [
         `The Engine and the Core cannot be demolished, nor the Barge Pad that the landing leaves on ${PLANETS.frozen.name}.`,
@@ -231,6 +231,7 @@ export const demolishText = (rules: RuleSet): Text => [
       ]
     : [
         'The Engine and the Core cannot be demolished, nor the Demon Gate once the Engine is overloaded.',
+        'A Demon Gate is dear to lose: its parts and its cargo go to the Core as well. The Core has no output, so they pay for construction, but reach no other Gate.',
         'Ground that was uncovered stays so. The corruption of a Demon Engine stays where it is for a while. That of the Engine never goes away.',
         'What was taken from a field does not come back.',
       ]),
@@ -412,7 +413,7 @@ export function leavingSections(): Section[] {
       title: '3. Overload the Engine',
       text: [
         `Click the Engine and choose to overload it. That takes a starter kit from the Core: ${describeItems(STARTER_KIT)}. While the Core holds less, the Engine cannot be overloaded.`,
-        `${COUNTDOWN_TICKS / TICKS_PER_SECOND} seconds of game time later, the planet is gone. The countdown cannot be stopped. A pause only holds it. Until the end the factory works, and the Gate takes cargo.`,
+        `${COUNTDOWN_TICKS / TICKS_PER_SECOND} seconds of game time later, the planet is gone. The countdown cannot be stopped. A pause only holds it. Until the end the factory works, and the Gate takes cargo as long as it has room.`,
       ],
     },
     {

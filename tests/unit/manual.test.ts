@@ -110,6 +110,11 @@ describe('the manual of a journey', () => {
     const text = howToUse('gate', 'journey').join(' ');
     expect(text).toContain('200 Relay, 200 Steel, 100 Resonator');
     expect(text).toContain('blocks its conveyor');
+    // Demolishing one that is loaded is dear.
+    expect(text).toContain('The Core has no output');
+    expect(demolishText('journey').join(' ')).toContain('The Core has no output');
+    expect(demolishText('journey').join(' ')).not.toContain('costs nothing');
+    expect(demolishText('linked').join(' ')).toContain('A mistake costs nothing.');
     expect(text).toContain('The Engine goes on taking');
     expect(text).toContain('1,000 items');
     expect(text).toContain('but the last');

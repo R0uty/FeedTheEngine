@@ -60,6 +60,8 @@ const buildingSchema = z.strictObject({
   rules: z.enum(RULE_SETS).optional(),
   /** There can be only one on each planet. */
   single: z.boolean().optional(),
+  /** The same on every side, so it does not face anywhere. */
+  allSides: z.boolean().optional(),
   /** Of use only where another planet of the journey follows. */
   leadsOn: z.boolean().optional(),
   /** Keeps corruption away. `reach` is how many tiles beyond its own on every side. */
@@ -287,6 +289,7 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       cost: {},
       rules: 'journey',
       single: true,
+      allSides: true,
       leadsOn: true,
     },
     engine: {

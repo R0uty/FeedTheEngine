@@ -2,7 +2,7 @@ import { BUILDINGS } from '../data/buildings';
 import { isBuildingOpen, type OpenedBy, type Progress } from '../data/progression';
 import { BARGE } from '../data/barges';
 import { ENGINE_STAGES } from '../data/engine';
-import { FIELD } from '../data/journey';
+import { FIELD, PLACES } from '../data/journey';
 import { PLANETS } from '../data/planets';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
@@ -149,11 +149,13 @@ function textOf(step: GuideStep, progress: Progress): string {
     case 'overload':
       return `The Demon Gate is full. Click the Engine and overload it to leave the planet.`;
     case 'leaving':
-      return 'The Engine is overloaded. The Demon Gate takes cargo until the end.';
+      return 'The Engine is overloaded. The Demon Gate takes cargo until the end, as long as it has room.';
     case 'feeding':
       return 'The Engine is being fed. More machines feed it faster.';
-    case 'done':
-      return 'The Engine has all it asked for. It still accepts more.';
+    case 'done': {
+      const here = progress.place === null ? undefined : PLACES[progress.place];
+      return `The Engine has all it asked for. It still accepts more.${here ? ` No Gate leads on from ${here.name}.` : ''}`;
+    }
   }
 }
 

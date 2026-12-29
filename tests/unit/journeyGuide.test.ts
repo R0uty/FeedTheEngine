@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { COUNTDOWN_TICKS, FIELD, GATE, STARTER_KIT } from '../../src/data/journey';
+import { COUNTDOWN_TICKS, FIELD, GATE, PLACES, STARTER_KIT } from '../../src/data/journey';
 import type { Placement } from '../../src/shared/building';
 import type { GuideStep } from '../../src/shared/guide';
 import type { ItemCounts, ItemId } from '../../src/shared/items';
@@ -87,6 +87,12 @@ describe('on planet 2', () => {
       for (const b of state.planets.home.buildings) if (b.type === 'engine') b.stage = 12;
     });
     expect(simulation.guide).toEqual({ kind: 'done' });
+    expect(textOf(simulation)).toBe(
+      `The Engine has all it asked for. It still accepts more. No Gate leads on from ${PLACES.at(-1)?.name}.`,
+    );
+    expect(guideText({ kind: 'done' }, { ...simulation.progress, place: null })).toBe(
+      'The Engine has all it asked for. It still accepts more.',
+    );
   });
 });
 
@@ -197,6 +203,8 @@ describe('after stage 6', () => {
     for (const left of [COUNTDOWN_TICKS, 0]) {
       expect(simulation.state.journey?.countdown).toBe(left);
       expect(simulation.guide).toEqual({ kind: 'leaving' });
+      // A full one takes no more.
+      expect(textOf(simulation)).toContain('until the end, as long as it has room.');
       ticks(simulation, left);
     }
     ticks(simulation, 1);

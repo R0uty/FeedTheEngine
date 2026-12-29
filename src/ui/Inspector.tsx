@@ -50,7 +50,7 @@ export function Inspector({ tools }: { tools: ToolControls }) {
   const selected = useToolStore((tool) => tool.selected);
   const inspection = useHudStore((hud) => hud.inspection);
   if (!selected) return null;
-  const { name, description } = BUILDINGS[selected.type];
+  const { name, description, category, allSides } = BUILDINGS[selected.type];
 
   return (
     // Between the bars, however many lines they take.
@@ -71,7 +71,7 @@ export function Inspector({ tools }: { tools: ToolControls }) {
               {selected.x}, {selected.y}
             </span>
           </Row>
-          {BUILDINGS[selected.type].category !== 'landmark' && (
+          {category !== 'landmark' && !allSides && (
             <Row label="Facing">
               <span data-testid="facing">{FACING[selected.rotation]}</span>
             </Row>

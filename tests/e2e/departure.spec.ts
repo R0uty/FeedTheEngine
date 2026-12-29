@@ -7,7 +7,7 @@ import type { ItemCounts } from '../../src/shared/items';
 import type { Simulation } from '../../src/simulation/simulation';
 import { generateWorld } from '../../src/world/generateWorld';
 import { editState, PLENTY, run } from '../unit/factory';
-import { corrupted, editGate, withGate } from '../unit/gateSite';
+import { corrupted, editGate, gateOf, withGate } from '../unit/gateSite';
 import { continueGame, nextFrames, openGame, openMenu, TILE, untilRunning } from './helpers';
 import { database, openQuietPage, prepare, tickOf } from './savedGame';
 
@@ -61,15 +61,27 @@ const bring = (page: Page, simulation: Simulation, game = 'it', newest = 0) =>
 const withoutDatabase = (page: Page) =>
   page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
 
-async function selectEngine(page: Page): Promise<void> {
+/** Selects what covers a corner of tiles. The view has to be the one that a game begins with. */
+async function select(page: Page, x: number, y: number): Promise<void> {
   const start = startView(generateWorld(SEED, 'home', 'round'));
   const size = TILE * start.zoom;
-  await page.mouse.click(
-    640 + 128 * size - start.x * start.zoom,
-    360 + 128 * size - start.y * start.zoom,
-  );
+  // From the middle of the view, which is pulled over if the place is too far out.
+  let [right, down] = [x * size - start.x * start.zoom, y * size - start.y * start.zoom];
+  while (Math.abs(right) > 380 || Math.abs(down) > 200) {
+    const [dx, dy] = [right, down].map((way) => Math.max(-200, Math.min(200, way))) as [
+      number,
+      number,
+    ];
+    await page.mouse.move(640, 360);
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(640 - dx, 360 - dy, { steps: 4 });
+    await page.mouse.up({ button: 'middle' });
+    [right, down] = [right - dx, down - dy];
+  }
+  await page.mouse.click(640 + right, 360 + down);
   await nextFrames(page);
 }
+const selectEngine = (page: Page) => select(page, 128, 128);
 
 const hide = (page: Page, hidden: boolean) =>
   page.evaluate((value) => {
@@ -157,6 +169,20 @@ test('the Engine is overloaded, Cinder is gone, and loading brings it back', asy
   await expect(place(page)).toHaveText('Barrow');
   await expect(report(page)).toHaveCount(0);
   expect(problems).toEqual([]);
+});
+
+test('a Gate faces nowhere', async ({ context }) => {
+  const game = ready();
+  await prepare(context, [record(game)]);
+  const page = await context.newPage();
+  await openMenu(page);
+  await continueGame(page);
+  const { x, y } = gateOf(game);
+  await select(page, x + 3, y + 3);
+  const inspector = page.getByRole('complementary', { name: 'Selected building' });
+  await expect(inspector).toContainText('Demon Gate');
+  await expect(inspector.getByTestId('position')).toHaveText(`${x}, ${y}`);
+  await expect(inspector.getByTestId('facing')).toHaveCount(0);
 });
 
 test('a double click does not answer the question, and what the Core lacks is named', async ({
