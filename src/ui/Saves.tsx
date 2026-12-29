@@ -49,7 +49,7 @@ export function describeNotice(notice: SaveNotice): string {
     case 'save_failed':
       return 'The game could not be saved. The storage of the browser may be full.';
     case 'cannot_keep':
-      return 'The save after the departure has no place of its own yet, as the storage of the browser may be full. It is not overwritten.';
+      return 'The last save of the planet you left has no place of its own yet, as the storage of the browser may be full. It is not overwritten.';
     case 'cannot_carry_on':
       return 'This browser does not open the next planet. Nothing that was saved is lost. Try again, or reload the page and load a save.';
     case 'unavailable':
@@ -168,10 +168,14 @@ export function SaveList({
       )}
       {arrivals.length > 0 && (
         <>
-          <Heading>Planets you had reached when you went back to an earlier save</Heading>
+          <Heading>Planets you left by loading another save</Heading>
           <ul>
             {arrivals.map((save) => (
-              <Row key={save.key} name="After the departure" save={save}>
+              <Row
+                key={save.key}
+                name={save.place ? 'After the departure' : 'Played again'}
+                save={save}
+              >
                 {action(save)}
               </Row>
             ))}

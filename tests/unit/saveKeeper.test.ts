@@ -827,6 +827,59 @@ describe('leaving a planet', () => {
       expect(again.simulation.state).toMatchObject({ tick: reached, journey: { place: 1 } });
     });
 
+    test('and going on to the next planet keeps the old one that was played again', async () => {
+      const store = new MemoryStore();
+      const reached = await leaveFor(store, await start(store, carry(built)));
+      const back = await goBack(store);
+      await playOn(back.keeper, back.simulation, 5);
+      const replayed = back.simulation.state.tick;
+      const next = await goBack(store, back.read().saves.find(isArrival)?.key);
+      expect(next.simulation.state).toMatchObject({ tick: reached, journey: { place: 1 } });
+      await playOn(next.keeper, next.simulation, 5);
+      const kept = next.read().saves.filter((save) => isArrival(save) && save.place === 0);
+      expect(kept).toMatchObject([{ tick: replayed, game: 'mine' }]);
+      // Neither way costs the other planet, and there are no copies.
+      const again = await goBack(store, kept[0]?.key);
+      expect(again.simulation.state).toMatchObject({ tick: replayed, journey: { place: 0 } });
+      await playOn(again.keeper, again.simulation, 5);
+      expect(again.read().saves.filter(isArrival)).toMatchObject([
+        { tick: next.simulation.state.tick, place: 1 },
+        { tick: replayed, place: 0 },
+      ]);
+    });
+
+    test('an old planet that could not be kept is not replaced, and tried again', async () => {
+      const store = new MemoryStore();
+      await leaveFor(store, await start(store, carry(built)));
+      const back = await goBack(store);
+      await playOn(back.keeper, back.simulation, 3);
+      const replayed = back.simulation.state.tick;
+      const { move } = store;
+      store.move = () => Promise.reject(new Error('Full'));
+      const next = await goBack(store, back.read().saves.find(isArrival)?.key);
+      expect(next.read().notice).toEqual({ kind: 'cannot_keep' });
+      await playOn(next.keeper, next.simulation, 5);
+      const cinders = () =>
+        [...store.records.values()].filter(({ place }) => place === 0).map(({ tick }) => tick);
+      expect(cinders()).toContain(replayed);
+      store.move = move;
+      await playOn(next.keeper, next.simulation, 5);
+      expect(next.read().notice).toBeNull();
+      expect(cinders()).toContain(replayed);
+    });
+
+    test('a departure without going back keeps nothing but the save before it', async () => {
+      const store = new MemoryStore();
+      const first = await start(store, carry(built));
+      await playOn(first.keeper, first.simulation, 3);
+      await leaveFor(store, first, 1);
+      // The page is loaded again while autosaves of the old planet are still there.
+      const next = await start(store);
+      expect(next.simulation.state.journey?.place).toBe(1);
+      await playOn(next.keeper, next.simulation, 5);
+      expect(next.read().saves.filter(isArrival)).toEqual([]);
+    });
+
     test('from any earlier save, not only that before the departure', async () => {
       const store = new MemoryStore();
       const first = await start(store, carry(built));

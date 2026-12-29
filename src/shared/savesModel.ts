@@ -12,8 +12,8 @@ export const departureSlots = (game: string | undefined) => [
 ];
 export const isDeparture = ({ key }: SaveInfo): boolean => key.startsWith(DEPARTURE_SLOT);
 /**
- * A later planet of a game in which the player went back to an earlier save. There is no limit on their
- * number, as each takes a departure.
+ * Another planet of a game, which the player left by loading a save. There is no limit on their number,
+ * as each planet has one and reaching it takes a departure.
  */
 export const arrivalSlot = (game: string, order: number) => `left-${game}-${order}`;
 export const isArrival = ({ key }: Pick<SaveInfo, 'key'>): boolean =>
@@ -59,7 +59,7 @@ export type SaveNotice =
   /** The chosen save could not be opened. The current game goes on. */
   | { kind: 'unreadable'; problem: SaveProblem }
   | { kind: 'save_failed' }
-  /** A later planet could not be moved out of the way of the autosaves, which now go around it. */
+  /** Another planet could not be moved out of the way of the autosaves, which now go around it. */
   | { kind: 'cannot_keep' }
   /** The next planet could neither be saved nor handed to the page that starts again. */
   | { kind: 'cannot_carry_on' }

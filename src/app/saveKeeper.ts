@@ -60,11 +60,13 @@ export class SaveKeeper implements SaveControls {
   /** Which game is played. */
   #game: string | undefined;
   #hasCarriedOn = false;
+  /** The order of the save that was opened. What was saved later was left by loading that one. */
+  #opened = Infinity;
   /** The newest save that the page before knew of. This one may have no storage to look at. */
   #newestBefore = 0;
   /** The highest order given to a save, stored or not. The next start may recover one that failed. */
   #highestTried = 0;
-  /** Slots with a later planet that could not be moved out of them. Nothing may be saved there. */
+  /** Slots with another planet that could not be moved out of them. Nothing may be saved there. */
   readonly #blocked = new Set<string>();
   #isKeeping = false;
 
@@ -130,7 +132,9 @@ export class SaveKeeper implements SaveControls {
       this.#game = this.#options.newId();
     }
     this.#simulation = simulation;
-    await this.#keepOthers(await this.#keepPlanets(records, this.#game, simulation.state.journey));
+    await this.#keepOthers(
+      await this.#keepPlanets(records, this.#game, simulation.state.journey, this.#opened),
+    );
     if (this.#hasCarriedOn && !records.some(({ text }) => stateIn(text) === this.#savedState)) {
       // The page before could not save it. If this one cannot either, the player has to know.
       this.#savedState = '';
@@ -180,7 +184,7 @@ export class SaveKeeper implements SaveControls {
       if (!AUTO_SLOTS.includes(record.key) || !this.#isUsable(record.key) || done.has(game))
         continue;
       done.add(game);
-      records = await this.#keepPlanets(records, game, journeyIn(record.text));
+      records = await this.#keepPlanets(records, game, journeyIn(record.text), record.order);
       const left = LEFT_SLOTS.map((key) => this.#find(key));
       const same = left.find((save) => save && gameOf(save) === game);
       if (NOTHING_BUILT.test(record.text) || (same && same.order > record.order)) continue;
@@ -207,14 +211,17 @@ export class SaveKeeper implements SaveControls {
   }
 
   /**
-   * Whoever goes back to an earlier save plays the same game, so its autosaves would replace the planets
-   * reached since. The last save of each of them moves to a place of its own. `journey` is where the
-   * game goes on. Returns the records as they are then.
+   * Whoever loads a save of another planet plays the same game, so its autosaves would replace the
+   * planet that was left. The last save of each such planet moves to a place of its own: of all that
+   * come later in the journey, and of earlier ones if they were played after the save that was opened.
+   * Others were left by a departure, which has a save of its own. `journey` is where the game goes on,
+   * and `opened` the order of its save. Returns the records as they are then.
    */
   async #keepPlanets(
     records: readonly SaveRecord[],
     game: string | undefined,
     journey: Journey | null,
+    opened: number,
   ): Promise<readonly SaveRecord[]> {
     if (!this.#store || !game || !journey) return records;
     let now = records;
@@ -222,7 +229,8 @@ export class SaveKeeper implements SaveControls {
     for (const record of inOrder(records)) {
       const isReplaced = [...AUTO_SLOTS, ...LEFT_SLOTS].includes(record.key);
       if (!isReplaced || gameOf(record) !== game || !this.#isUsable(record.key)) continue;
-      if (record.place === undefined || record.place < journey.place) continue;
+      if (record.place === undefined) continue;
+      if (record.place < journey.place && record.order < opened) continue;
       const there = journeyIn(record.text);
       if (!there || done.has(planetOf(there))) continue;
       const kept = records.find((entry) => {
@@ -246,7 +254,7 @@ export class SaveKeeper implements SaveControls {
           { ...infoOf(moved), ground: groundOf(moved.text) },
         ];
       } catch (error) {
-        console.warn('Could not keep a later planet', error);
+        console.warn('Could not keep another planet', error);
         if (this.#blocked.has(record.key)) continue;
         this.#blocked.add(record.key);
         this.#notice ??= { kind: 'cannot_keep' };
@@ -263,10 +271,10 @@ export class SaveKeeper implements SaveControls {
       return;
     this.#isKeeping = true;
     try {
-      await this.#keepPlanets(await this.#store.list(), this.#game, journey);
+      await this.#keepPlanets(await this.#store.list(), this.#game, journey, this.#opened);
       this.#publish();
     } catch (error) {
-      console.warn('Could not look for later planets', error);
+      console.warn('Could not look for other planets', error);
     } finally {
       this.#isKeeping = false;
     }
@@ -394,6 +402,7 @@ export class SaveKeeper implements SaveControls {
         this.#savedState = stateIn(record.text);
         opened = infoOf(record);
         this.#game = gameOf(record);
+        this.#opened = record.order;
         this.#hasCarriedOn = record.key === CARRIED;
         break;
       } catch (error) {
