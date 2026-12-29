@@ -355,7 +355,8 @@ export class SaveKeeper implements SaveControls {
     } catch (error) {
       console.warn('Could not save', error);
       [this.#saves, this.#savedState] = before;
-      this.#notice = { kind: 'save_failed' };
+      // That one says as much, and offers the only way on.
+      if (this.#notice?.kind !== 'cannot_carry_on') this.#notice = { kind: 'save_failed' };
       this.#publish();
       return false;
     }

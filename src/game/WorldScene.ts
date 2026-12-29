@@ -395,8 +395,8 @@ export class WorldScene extends Phaser.Scene {
       this.#sight,
       timeMs,
       settings().calmEffects,
-      // Whoever was there already does not come from the ground.
-      farewell && this.#camera.isAfar ? { ...farewell, zoom: 1 } : farewell,
+      farewell,
+      this.#camera.isAfar,
     );
     if (farewell) return;
     this.#noticeStage();

@@ -575,18 +575,26 @@ describe('leaving a planet', () => {
   test('stays, says so and can try again if the browser keeps neither', async () => {
     const store = new MemoryStore();
     const put = store.put;
-    const { keeper, read, leftFor, carried } = await start(store, carry(over), false);
+    const almost = editState(over, (state) => {
+      if (state.journey) state.journey.countdown = 1;
+    });
+    const { keeper, simulation, read, leftFor, carried } = await start(store, carry(almost), false);
     store.put = () => Promise.reject(new Error('Full'));
+    ticks(simulation, 1);
     await keeper.carryOn();
     expect([leftFor, carried]).toEqual([[], []]);
     expect(read().notice).toEqual({ kind: 'cannot_carry_on' });
-    // The end of the countdown is still there to be opened, and to be saved.
+    // A save that fails meanwhile must not take the way on from the player.
+    await keeper.autosave();
+    expect(read().notice).toEqual({ kind: 'cannot_carry_on' });
     expect(keys(store)).toEqual(['auto-1']);
-    expect((await start(store)).simulation.isLeaving).toBe(true);
     store.put = put;
+    // The end of the countdown can be saved again, and leads on.
+    await keeper.autosave();
+    expect((await start(store)).simulation.isLeaving).toBe(true);
     await keeper.carryOn();
     expect(leftFor).toEqual([store.newest.key]);
-    isLanded(store.newest.text);
+    expect(store.newest).toMatchObject({ place: 1, tick: simulation.state.tick + 1 });
   });
 
   test('does nothing before the countdown is over', async () => {
