@@ -154,7 +154,7 @@ export function coreOf(simulation: Simulation) {
 /** An Engine past its last stage takes any number of what it ever asked for. */
 export const FED_UP = ENGINE_STAGES.length;
 
-/** Every item that ever existed is somewhere. Works that out without help from the simulation. */
+/** Every item that ever existed is somewhere, or was left on a planet that is no more. Works that out without help from the simulation. */
 export function expectAccountsToBalance(
   simulation: Simulation,
   start: ItemCounts = STARTING_STOCK,
@@ -197,10 +197,10 @@ export function expectAccountsToBalance(
       if (building.crafting) addAll(RECIPES[building.recipeId ?? '']?.inputs ?? {});
     }
   }
-  const { extracted, crafted, consumed, delivered } = statistics;
+  const { extracted, crafted, consumed, delivered, lost } = statistics;
   for (const item of ITEM_IDS) {
     const made = (start[item] ?? 0) + (extracted[item] ?? 0) + (crafted[item] ?? 0);
-    const gone = (consumed[item] ?? 0) + (delivered[item] ?? 0);
+    const gone = (consumed[item] ?? 0) + (delivered[item] ?? 0) + (lost[item] ?? 0);
     if (made !== gone + (present[item] ?? 0))
       throw new Error(`${item}: made ${made}, used ${gone}, present ${present[item]}`);
   }

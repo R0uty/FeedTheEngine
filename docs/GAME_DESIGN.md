@@ -145,6 +145,7 @@ In a journey, stage 6 opens it on every planet but the last. It takes 6 x 6 tile
 - **It is built up by conveyor,** from any side, like a stage of the Engine: 200 steel, 100 resonator and 200 relay. Placing it costs nothing. Until it has all of them it refuses everything else.
 - **Then it takes cargo:** up to 1,000 items of any kind, from any side. When it is full, the conveyors wait.
 - Demolishing it returns its parts and its cargo to the Core.
+- **Then the Engine can be overloaded.** That takes a starter kit from the Core into the Gate: 500 iron plate, 200 copper plate, 200 steel, 100 cog, 50 relay and 50 stone. 60 seconds later the planet is gone. The factory works until then, but the Gate can no longer be demolished. The kit, the cargo and all knowledge arrive on the next planet. Everything else is lost.
 
 The build bar shows only what the rules of the game offer on this planet: no Gate in a game with linked planets or on the last planet of a journey, no Barge Pad and Heater in a journey. Their keys do nothing there. The values are in `src/data/journey.ts`.
 
@@ -177,7 +178,7 @@ Everything is built from **the Core**, the manufactorum's surviving heart. It st
 - The game starts with 100 iron plates and 50 stone in the Core.
 - The starting area always has iron, copper, coal and stone within 30 tiles of the map's centre, and no lava. The innermost 12 tiles have no deposits, leaving room for the Core and the Engine.
 
-**This makes a dead end impossible.** Core stock plus the value of standing buildings never falls, except by the landing, which moves some of it to Rime and is refused unless the starting stock remains. That stock pays for an iron line back to the Core: an extractor, a furnace and up to 90 belts. Basic extraction and smelting need no power, so a blackout cannot lock the player out either. Test the invariant, and keep it when changing costs.
+**This makes a dead end impossible.** Core stock plus the value of standing buildings never falls, except by the landing, which moves some of it to Rime and is refused unless the starting stock remains, and by leaving a planet, which is refused without the starter kit. The kit holds more than the starting stock. The starting stock pays for an iron line back to the Core: an extractor, a furnace and up to 90 belts. Basic extraction and smelting need no power, so a blackout cannot lock the player out either. Test the invariant, and keep it when changing costs.
 
 ## The Engine
 

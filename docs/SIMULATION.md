@@ -4,11 +4,11 @@ Values for content (recipes, costs, sizes) are in `GAME_DESIGN.md`. This file de
 
 ## Tick order
 
-1. Apply queued commands in the order received. While paused, only this step runs, once per frame, and the tick counter does not advance.
+1. Apply queued commands in the order received. If the countdown stood at 0 when the tick began, they are refused, the planet is left, and nothing else happens: see [Leaving a planet](#leaving-a-planet). While paused, only this step runs, once per frame, and the tick counter does not advance.
 2. Power: compute supply, demand and satisfaction for each network.
 3. Machines: advance crafts, finish into output buffers, start new crafts. Demon Engines eat. The ground and the ore fields are as they were at the start of the tick. Then corruption spreads or recedes.
 4. Logistics: move belts, splitters and junctions; hand items to and from machines.
-5. Engine: check the stage. Update statistics.
+5. Engine: check the stage. Update statistics. Then lower the countdown, if there is one.
 6. Increase the tick counter.
 
 Steps 2 to 4 run for one planet after the other, home first. Heaters burn in step 3, before the machines. Barges move after both planets, before step 5.
@@ -27,7 +27,7 @@ interface State {
   tick: number;
   seed: number;              // the maps are generated from this, see ARCHITECTURE.md
   map: 'square' | 'round';   // square only in games from before there were round planets
-  look: 'cinder' | 'green'; // what the home planet looks like. Nothing in the simulation depends on it
+  look: 'cinder' | 'green';  // what the home planet looks like. Nothing in the simulation depends on it
   nextId: number;            // shared, so no two buildings have the same ID on any planet
   planets: { home: PlanetState; frozen: PlanetState | null }; // null until the landing
   statistics: Statistics;
@@ -39,15 +39,15 @@ type Statistics = Record<'extracted' | 'crafted' | 'consumed' | 'delivered' | 'l
 
 interface Journey {
   place: number;             // index into PLACES in src/data/journey.ts
-  countdown: number | null;  // ticks until the planet is left
+  countdown: number | null;  // ticks until the planet is left; null until that is decided
   arrived: number;           // the tick when this planet was reached
-  before: Statistics;        // the statistics at that time
+  before: Statistics;        // the statistics at that time, with what was lost on the way
   left: { ticks: number; extracted: ItemCounts; delivered: ItemCounts; cargo: ItemCounts } | null;
                              // what the planet before this one gave
 }
 
 interface PlanetState {
-  buildings: BuildingState[]; // ascending ID; at home, the Engine is ID 1 and the Core ID 2
+  buildings: BuildingState[]; // ascending ID; on the first planet, the Engine is ID 1 and the Core ID 2
   corruption: Corruption[];   // oldest first
   seen: string[];             // 256 rows of 64 hexadecimal digits, one bit for each tile
   taken: [field: number, count: number][]; // from each ore field, ascending
@@ -99,7 +99,7 @@ interface PadState extends Base {
 interface GateState extends Base {
   built: ItemCounts;         // parts that have arrived
   cargo: ItemCounts;
-  kit: ItemCounts;           // the starter kit; nothing fills it yet
+  kit: ItemCounts;           // the starter kit, during the countdown only
 }
 // Poles, Wards and the dead Engine have only the base fields.
 ```
@@ -109,8 +109,6 @@ interface GateState extends Base {
 The code is in `src/simulation/state.ts`.
 
 Footprint, power draw, recipes and buffer limits belong to the definition, not the state. A status such as `working`, `no_input`, `output_full`, `no_recipe`, `low_power`, `no_power`, `exhausted`, `starving`, `frozen` or `disabled` is **derived**, never stored, so it cannot disagree with the facts.
-
-`countdown`, `left` and `lost` are created and saved, but nothing fills them yet.
 
 ## Two sets of rules
 
@@ -152,6 +150,16 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - It takes items on every edge tile. While `built` lacks anything of `GATE.cost`, it accepts only that, into `built`. The item after the last part is cargo, and may arrive in the same tick. It accepts any item into `cargo` until that holds `GATE.cargo`.
 - A conveyor before a full Gate is `waiting`. One with an item that it does not take while it is being built up is `refused`, but the guide does not call it a jam, because the Gate takes that item once it is built up. If the missing parts are behind that item on the only conveyor that brings them, it stays stuck until the player clears it, and the guide does not say so yet.
 - Whether it is built follows from `built` and is not stored. Its parts, cargo and kit count as `present`, and demolishing returns all three to the Core.
+
+## Leaving a planet
+
+- The command `overload` is refused with `already_leaving`, `last_place` (also under linked rules), `no_gate` while no Gate is built up, or `cannot_afford` while the Core lacks anything of `STARTER_KIT`. Otherwise it moves the kit from the Core into `kit` of the Gate, where nothing can spend it, and sets `countdown` to `COUNTDOWN_TICKS`.
+- The countdown cannot be stopped. The factory goes on, and the Gate takes cargo until the last tick. It cannot be demolished (`not_removable`); everything else can. While paused, the countdown stands still.
+- At 0, every command is refused with `already_leaving`, also while paused, because what it names is on the old planet. The next tick only leaves: the state becomes `depart(state)` (`src/simulation/departure.ts`), which changes nothing of the state it is given.
+- `depart` adds everything on the planet but the kit and the cargo to `lost`: what the buildings cost and what they hold, with the parts of the Gate and the inputs of unfinished crafts. Fuel and feed that are being burnt or digested were `consumed` already.
+- `tick` rises by one. `nextId`, `technologies` and `statistics` go on. The next planet is round, and its number follows from that of the last (`nextNumber`). It has nothing but its Engine, fed the stages of the next place, and its Core with the kit and the cargo. `journey.before` is a copy of the statistics, and `journey.left` says what the planet just left gave.
+- The rates of the last minute begin anew.
+- A save is damaged if its Gate holds more than it can, if the kit in it is not `STARTER_KIT` during a countdown and nothing otherwise, if there is a second Gate, or if a countdown has no built Gate, no place to go to or too many ticks.
 
 ## Demon Engines
 
@@ -261,8 +269,9 @@ A splitter or junction releases its item before the belt feeding it is processed
 - Ore fields: taking, sharing the last ore, an empty field, demolishing, saving in between, and linked games that never run out
 - Rotation of footprints and ports; placement rejection reasons
 - Belt throughput of 300 per minute over a long line, backpressure and release, even merging and splitting
-- Item accounting: `extracted + crafted + starting stock = consumed + delivered + spent on standing buildings + present`, where `present` includes the Core's stock and the inputs of unfinished crafts. Fuel counts as `consumed` when a generator converts it to stored energy
+- Item accounting: `extracted + crafted + starting stock = consumed + delivered + lost + spent on standing buildings + present`, where `present` includes the Core's stock and the inputs of unfinished crafts. Fuel counts as `consumed` when a generator converts it to stored energy
 - The Demon Gate: where it can stand, that there is only one, building it up, cargo to the last item, demolishing, and saving in between
+- Leaving: the refusals, the kit and the last cargo, what is lost, the next planet, commands that come too late, and saving at any moment of the countdown
 - Demon Engines: eating, starving, and that nothing is lost. Corruption: spreading, staying, receding, Wards with and without power, and saving in between
 - The landing and its refusals; barges with and without fuel, room, cargo and partner; the cold with and without Heaters; and that two planets lose nothing and save in between
 - Power shortage slows machines in proportion; separate networks stay separate

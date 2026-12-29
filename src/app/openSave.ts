@@ -1,8 +1,10 @@
-import { PLACES } from '../data/journey';
+import { COUNTDOWN_TICKS, GATE, PLACES, STARTER_KIT } from '../data/journey';
 import { RECIPES } from '../data/recipes';
 import { isMachineType } from '../shared/building';
+import { itemEntries, type ItemCounts } from '../shared/items';
 import { parseSave, SaveError } from '../saves/saveGame';
 import { PLANET_IDS } from '../shared/planet';
+import { cargoCount, isGateBuilt } from '../simulation/gate';
 import { Simulation, type PlanetView } from '../simulation/simulation';
 import { footprint } from '../world/placement';
 
@@ -28,10 +30,32 @@ function checkFactory(simulation: Simulation): void {
   if (journey && !PLACES[journey.place]) throw new Error('No journey leads there');
   if (insight < 0 || new Set(technologies).size < technologies.length)
     throw new Error('The technologies cost more Insight than there was');
+  checkGate(state);
   for (const id of PLANET_IDS) {
     const planet = simulation.planet(id);
     if (planet) checkPlanet(planet);
   }
+}
+
+/** The countdown needs a Gate to end well, and only then does the Gate hold the kit. */
+function checkGate({ journey, planets }: Simulation['state']): void {
+  const [gate, another] = planets.home.buildings.filter((entry) => entry.type === 'gate');
+  if (another) throw new Error('There can only be one Gate');
+  const countdown = journey?.countdown ?? null;
+  const isBuilt = gate !== undefined && isGateBuilt(gate);
+  if (countdown !== null) {
+    const leadsOn = journey && PLACES[journey.place + 1];
+    if (!isBuilt || !leadsOn || countdown > COUNTDOWN_TICKS)
+      throw new Error('Nobody can have decided to leave');
+  }
+  if (!gate) return;
+  const { built, kit } = gate;
+  const isMadeOf = itemEntries(built).every(([item, count]) => count <= (GATE.cost[item] ?? 0));
+  if (!isMadeOf || cargoCount(gate) > (isBuilt ? GATE.cargo : 0))
+    throw new Error('The Gate holds more than it can');
+  const listed = (counts: Readonly<ItemCounts>) => JSON.stringify(itemEntries(counts));
+  if (listed(kit) !== listed(countdown === null ? {} : STARTER_KIT))
+    throw new Error('The Gate holds another kit than it should');
 }
 
 function checkPlanet({ state, world, buildingAt }: PlanetView): void {

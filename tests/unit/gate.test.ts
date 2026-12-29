@@ -1,17 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import { PARTS_PER_TILE } from '../../src/data/corruption';
-import { engineReach, GATE, PLACES } from '../../src/data/journey';
+import { GATE, PLACES } from '../../src/data/journey';
 import { isBuildingOffered, isBuildingOpen } from '../../src/data/progression';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { frameOf, isWorking } from '../../src/game/look';
 import { Tools } from '../../src/game/tools';
 import { parseSave, serializeSave } from '../../src/saves/saveGame';
-import type { Placement } from '../../src/shared/building';
 import { itemEntries, type ItemCounts, type ItemId } from '../../src/shared/items';
 import type { ToolModel } from '../../src/shared/tools';
 import { feedGate, gateRoomFor, isGateBuilt } from '../../src/simulation/gate';
 import { Simulation } from '../../src/simulation/simulation';
-import type { GateState } from '../../src/simulation/state';
 import { rewardText } from '../../src/ui/EngineStatus';
 import { ahead } from '../../src/world/ports';
 import { footprint } from '../../src/world/placement';
@@ -22,80 +19,25 @@ import {
   editState,
   expectAccountsToBalance,
   hash,
-  PLENTY,
   run,
   sandbox,
   ticks,
-  type EditableState,
 } from './factory';
-
-const CENTRE = 128;
-const REACH = engineReach(6);
-
-/** A journey after stage 6, with the ground corrupted as far as it will be. */
-function corrupted(seed = 5, reach = REACH, stock = PLENTY): Simulation {
-  return editState(new Simulation({ seed, map: 'round', rules: 'journey' }), (state) => {
-    for (const b of state.planets.home.buildings) {
-      if (b.type === 'engine') b.stage = 6;
-      if (b.type === 'core') b.stock = { ...stock };
-    }
-    state.planets.home.corruption = [
-      { x: 2 * CENTRE, y: 2 * CENTRE, reach: reach * PARTS_PER_TILE },
-    ];
-  });
-}
-
-const gateAt = (x: number, y: number): Placement => ({ type: 'gate', x, y, rotation: 0 });
-const place = (simulation: Simulation, ...placements: Placement[]) =>
-  run(simulation, { type: 'place_buildings', placements });
-
-/** Where a Gate can stand with so much free ground on every side. */
-function siteFor(simulation: Simulation, room = 0): { x: number; y: number } | null {
-  const far = Math.ceil(REACH);
-  for (let y = CENTRE - far; y <= CENTRE + far; y++)
-    for (let x = CENTRE - far; x <= CENTRE + far; x++) {
-      if (!simulation.checkPlacements([gateAt(x, y)]).ok) continue;
-      const around = Array.from({ length: (6 + 2 * room) ** 2 }, (_, i) => ({
-        type: 'conveyor' as const,
-        x: x - room + (i % (6 + 2 * room)),
-        y: y - room + Math.floor(i / (6 + 2 * room)),
-        rotation: 0 as const,
-      }));
-      const check = simulation.checkPlacements(around);
-      if (room === 0 || check.ok || check.reason === 'cannot_afford') return { x, y };
-    }
-  return null;
-}
-
-function withGate(simulation = corrupted()) {
-  const site = siteFor(simulation, 2);
-  if (!site) throw new Error('No room for a Gate');
-  build(simulation, gateAt(site.x, site.y));
-  return { simulation, site };
-}
-
-function gateOf(simulation: { state: Simulation['state'] }): GateState {
-  const gate = simulation.state.planets.home.buildings.find(({ type }) => type === 'gate');
-  if (gate?.type !== 'gate') throw new Error('No Gate');
-  return gate as GateState;
-}
-
-const editGate = (simulation: Simulation, edit: (gate: GateState, state: EditableState) => void) =>
-  editState(simulation, (state) => {
-    edit(gateOf({ state } as unknown as Simulation), state);
-  });
+import {
+  beside,
+  CENTRE,
+  corrupted,
+  editGate,
+  gateAt,
+  gateOf,
+  place,
+  REACH,
+  siteFor,
+  withGate,
+} from './gateSite';
 
 const total = (counts: ItemCounts) =>
   itemEntries(counts).reduce((sum, [, count]) => sum + count, 0);
-
-/** The four tiles beside a Gate, with the way into it: from the north, east, south and west. */
-const beside = ({ x, y }: { x: number; y: number }) =>
-  [
-    { x: x + 2, y: y - 1, rotation: 1 },
-    { x: x + 6, y: y + 3, rotation: 2 },
-    { x: x + 4, y: y + 6, rotation: 3 },
-    { x: x - 1, y: y + 1, rotation: 0 },
-  ] as const;
 
 describe('placing a Gate', () => {
   test('stands only on ground that is all corrupted', () => {
@@ -140,6 +82,50 @@ describe('placing a Gate', () => {
     const { simulation } = withGate(corrupted(5, REACH, {}));
     expect(gateOf(simulation)).toMatchObject({ built: {}, cargo: {}, kit: {} });
     expect(coreOf(simulation).stock).toEqual({});
+  });
+
+  test('says first that the ground was never seen, and only then that it is not corrupted', () => {
+    const simulation = corrupted(5, 0);
+    const at = (seen: boolean) => {
+      for (let x = CENTRE - 60; x < CENTRE + 60; x++) {
+        const { ok, reason } = { reason: null, ...simulation.checkPlacements([gateAt(x, CENTRE)]) };
+        const inSight = footprint(gateAt(x, CENTRE)).every((tile) =>
+          simulation.isSeen(tile.x, tile.y),
+        );
+        if (!ok && inSight === seen && reason !== 'occupied') return reason;
+      }
+      return null;
+    };
+    expect(at(false)).toBe('unseen');
+    expect(at(true)).toBe('needs_corruption');
+  });
+
+  test('a Ward that has power makes the ground unsuitable', () => {
+    const { simulation: held, site } = withGate();
+    // The Gate only kept the place free, with room for these beside it.
+    run(held, { type: 'remove_building', id: gateOf(held).id });
+    const withWard = (fuel: ItemCounts) =>
+      editState(held, (state) => {
+        const add = (type: 'ward' | 'infernal_pole', x: number, y: number) =>
+          state.planets.home.buildings.push({ id: state.nextId++, type, x, y, rotation: 0 });
+        add('ward', site.x - 2, site.y);
+        add('infernal_pole', site.x - 1, site.y + 2);
+        state.planets.home.buildings.push({
+          id: state.nextId++,
+          type: 'infernal_generator',
+          x: site.x - 1,
+          y: site.y + 3,
+          rotation: 0,
+          fuel,
+          energy: 0,
+        });
+      });
+    const beyond = gateAt(site.x + 2, site.y);
+    expect(held.checkPlacements([beyond])).toEqual({ ok: true });
+    expect(withWard({}).checkPlacements([beyond])).toEqual({ ok: true });
+    expect(withWard({ refined_essence: 2 }).checkPlacements([beyond])).toMatchObject({
+      reason: 'needs_corruption',
+    });
   });
 
   test('is not offered on the last planet', () => {
@@ -247,6 +233,38 @@ describe('a Gate', () => {
       count: 1000,
       capacity: 1000,
     });
+  });
+
+  test.each<[string, ItemId, ItemCounts, ItemCounts]>([
+    ['the last part', 'steel', { ...GATE.cost, steel: 199, relay: 199 }, {}],
+    ['the last cargo', 'coal', { ...GATE.cost }, { stone: 999 }],
+  ])('takes only one of several that come in the same tick: %s', (_, item, built, cargo) => {
+    const { simulation, site } = withGate();
+    const belts = beside(site);
+    build(simulation, ...belts.map((at) => ({ type: 'conveyor' as const, ...at })));
+    const ready = editGate(simulation, (gate, state) => {
+      Object.assign(gate, { built, cargo });
+      for (const b of state.planets.home.buildings)
+        if (b.type === 'conveyor') b.items = [{ item, pos: 256, from: 0 }];
+    });
+    const waiting = () => belts.filter(({ x, y }) => beltItems(ready, x, y).length > 0).length;
+    ready.tick();
+    expect(waiting()).toBe(3);
+    ticks(ready, 20);
+    expect(waiting()).toBe(3);
+    const gate = gateOf(ready);
+    expect(total(gate.built) + total(gate.cargo)).toBe(total(built) + total(cargo) + 1);
+    expect(gate.built.steel).toBe(200);
+  });
+
+  test('gives back what has arrived when demolished before it is built up', () => {
+    const { simulation } = withGate(corrupted(5, REACH, {}));
+    const half = editGate(simulation, (gate) => {
+      gate.built = { steel: 120, relay: 3 };
+    });
+    expect(run(half, { type: 'remove_building', id: gateOf(half).id })).toEqual({ ok: true });
+    expect(coreOf(half).stock).toEqual({ steel: 120, relay: 3 });
+    expectAccountsToBalance(half, { steel: 120, relay: 3 });
   });
 
   test('gives everything back when demolished', () => {

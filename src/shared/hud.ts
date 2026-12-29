@@ -141,6 +141,9 @@ export type Inspection =
   | { kind: 'engine'; id: number }
   | { kind: 'dead_engine'; id: number };
 
+/** Why the Engine cannot be overloaded now. */
+export type DepartureProblem = 'no_gate' | 'cannot_afford' | 'already_leaving' | 'last_place';
+
 /** Small summary of the game for React. Published at most 5 times per second. */
 export interface HudModel {
   tick: number;

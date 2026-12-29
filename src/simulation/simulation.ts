@@ -25,6 +25,7 @@ import type { PlacementCheck } from '../world/placement';
 import { firstSight } from '../world/sight';
 import { burnTrip, isFuelled, isPad, stepBarge } from './barges';
 import type { Ground } from './corruption';
+import { depart, departureProblem, newPlanet, overload, type DepartureProblem } from './departure';
 import { advanceEngine, engineProgress } from './engine';
 import type { Abroad } from './expedition';
 import type { FieldsView } from './fields';
@@ -34,7 +35,6 @@ import type { PowerLine } from './power';
 import { RateMeter } from './rates';
 import type {
   BuildingState,
-  CoreState,
   EngineState,
   MachineState,
   PlanetState,
@@ -52,7 +52,9 @@ export type Command =
   /** Only for machines whose recipe the player chooses. */
   | { type: 'set_recipe'; id: number; recipeId: string }
   /** Buys a technology with Insight. */
-  | { type: 'research'; technologyId: string };
+  | { type: 'research'; technologyId: string }
+  /** Starts the countdown after which the planet is left through its Gate. */
+  | { type: 'overload' };
 
 export type CommandResult =
   | PlacementCheck
@@ -69,8 +71,8 @@ export type CommandResult =
         | 'not_enough_insight'
         | 'not_a_pad'
         | 'no_fuel'
-        | 'cannot_afford'
-        | 'already_landed';
+        | 'already_landed'
+        | DepartureProblem;
     };
 
 type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
@@ -119,11 +121,12 @@ interface QueuedCommand {
  * those of the home planet.
  */
 export class Simulation {
-  readonly #state: State;
+  // `#settle` sets them, and sets them anew whenever a planet is left.
+  #state!: State;
   readonly #planets = new Map<PlanetId, Planet>();
-  readonly #home: Planet;
-  readonly #engine: EngineState;
-  readonly #meter = new RateMeter();
+  #home!: Planet;
+  #engine!: EngineState;
+  #meter!: RateMeter;
   #queue: QueuedCommand[] = [];
 
   /**
@@ -133,21 +136,20 @@ export class Simulation {
   constructor(from: number | PlanetGround | SimulationState) {
     const start: PlanetGround | SimulationState =
       typeof from === 'number' ? { seed: from, map: 'square' } : from;
-    const world = generateWorld(start.seed, 'home', start.map);
-    this.#state = 'planets' in start ? (structuredClone(start) as State) : newState(start, world);
-    this.#home = new Planet(
-      'home',
-      world,
-      this.#state.planets.home,
-      () => this.progress,
-      this.#rules,
-    );
-    this.#planets.set('home', this.#home);
-    if (this.#state.planets.frozen) this.#open(this.#state.planets.frozen);
+    this.#settle('planets' in start ? (structuredClone(start) as State) : newState(start));
+  }
+
+  /** Goes on from a state, with nothing left of an earlier one. */
+  #settle(state: State): void {
+    this.#state = state;
+    this.#planets.clear();
+    this.#home = this.#open('home', state.planets.home);
+    if (state.planets.frozen) this.#open('frozen', state.planets.frozen);
     const { engine } = this.#home;
     if (!engine) throw new Error('The state has no Engine');
     this.#engine = engine;
-    this.#meter.watch(this.#state, this.#home.core.stock);
+    this.#meter = new RateMeter();
+    this.#meter.watch(state, this.#home.core.stock);
   }
 
   /** From the state alone, as the planets need it before there is an Engine to ask for progress. */
@@ -238,6 +240,22 @@ export class Simulation {
     return { stage: this.#engine.stage, technologies, place: journey?.place ?? null };
   }
 
+  /** Whether the Engine can be overloaded, and the ticks that are left once it was. */
+  get departure(): {
+    readonly problem: DepartureProblem | null;
+    readonly countdown: number | null;
+  } {
+    return {
+      problem: departureProblem(this.#state, this.#home.core.stock),
+      countdown: this.#state.journey?.countdown ?? null,
+    };
+  }
+
+  /** Whether the next tick leaves the planet. It does nothing else. */
+  get isLeaving(): boolean {
+    return this.#state.journey?.countdown === 0;
+  }
+
   /** What is left to spend on technologies. */
   get insight(): number {
     return insightLeft(this.progress);
@@ -308,18 +326,24 @@ export class Simulation {
   /** The order of steps is part of the rules: docs/SIMULATION.md. */
   tick(): void {
     this.applyCommands();
+    if (this.isLeaving) {
+      this.#settle(depart(this.#state));
+      return;
+    }
     for (const planet of this.#planets.values()) planet.step(this.#state.statistics);
     this.#stepBarges();
     advanceEngine(this.#engine);
+    const { journey } = this.#state;
+    if (journey?.countdown) journey.countdown -= 1;
     this.#state.tick += 1;
     this.#forget();
     this.#meter.watch(this.#state, this.#home.core.stock);
   }
 
-  #open(state: PlanetState): Planet {
-    const world = generateWorld(this.#state.seed, 'frozen', this.#state.map);
-    const planet = new Planet('frozen', world, state, () => this.progress, this.#rules);
-    this.#planets.set('frozen', planet);
+  #open(id: PlanetId, state: PlanetState): Planet {
+    const world = generateWorld(this.#state.seed, id, this.#state.map);
+    const planet = new Planet(id, world, state, () => this.progress, this.#rules);
+    this.#planets.set(id, planet);
     return planet;
   }
 
@@ -369,7 +393,7 @@ export class Simulation {
       taken: [],
     };
     this.#state.planets.frozen = state;
-    this.#open(state);
+    this.#open('frozen', state);
     this.#linkPads();
   }
 
@@ -408,7 +432,15 @@ export class Simulation {
   }
 
   #apply(command: Command): CommandResult {
+    // What it names stands on a planet that is about to be gone.
+    if (this.isLeaving) return { ok: false, reason: 'already_leaving' };
     switch (command.type) {
+      case 'overload': {
+        const { problem } = this.departure;
+        if (problem) return { ok: false, reason: problem };
+        overload(this.#state, this.#home.core.stock);
+        return { ok: true };
+      }
       case 'place_buildings': {
         const planet = this.#planets.get(command.planet ?? 'home');
         if (!planet) return { ok: false, reason: 'not_found' };
@@ -421,7 +453,8 @@ export class Simulation {
         const planet = this.#planetOf(command.id);
         const building = planet?.buildingById(command.id);
         if (!planet || !building) return { ok: false, reason: 'not_found' };
-        if (!isBuildableType(building.type) || isLandingPad(planet, building))
+        const isWayOut = building.type === 'gate' && this.departure.countdown !== null;
+        if (!isBuildableType(building.type) || isLandingPad(planet, building) || isWayOut)
           return { ok: false, reason: 'not_removable' };
         planet.demolish(building);
         this.#linkPads();
@@ -496,38 +529,17 @@ const noStatistics = (): Statistics => ({
   lost: {},
 });
 
-function newState({ seed, map, rules }: PlanetGround, world: WorldMap): State {
+function newState({ seed, map, rules }: PlanetGround): State {
   const first = rules === 'journey' ? PLACES[0] : undefined;
-  const { from, until } = first ?? { from: 0, until: ENGINE_STAGES.length };
-  const engine: EngineState = {
-    id: 1,
-    type: 'engine',
-    ...world.engineSite,
-    rotation: 0,
-    stage: from,
-    from,
-    until,
-    delivered: {},
-    totals: {},
-  };
-  const core: CoreState = {
-    id: 2,
-    type: 'core',
-    ...world.coreSite,
-    rotation: 0,
-    stock: { ...STARTING_STOCK },
-  };
-  const buildings = [engine, core];
+  const stages = first ?? { from: 0, until: ENGINE_STAGES.length };
+  const home = newPlanet(generateWorld(seed, 'home', map), stages, 1, { ...STARTING_STOCK });
   return {
     tick: 0,
     seed,
     map,
     look: map === 'round' ? lookOf(seed) : 'cinder',
     nextId: 3,
-    planets: {
-      home: { buildings, corruption: [], seen: firstSight(buildings), taken: [] },
-      frozen: null,
-    },
+    planets: { home, frozen: null },
     technologies: [],
     statistics: noStatistics(),
     journey: first
