@@ -50,8 +50,12 @@ interface View {
 
 const toNumber = (text: string) => Number(text.replaceAll(',', ''));
 
-/** The numbers in a text of the interface, which has a moment to appear. Without them, waiting is no use. */
-async function readNumbers(where: Locator, pattern: RegExp): Promise<number[]> {
+/**
+ * The numbers at each # in a text of the interface, which has a moment to appear. Without them,
+ * waiting is no use. Another number can follow without a space, as in "1,00046 Cog".
+ */
+async function readNumbers(where: Locator, form: string): Promise<number[]> {
+  const pattern = new RegExp(form.replaceAll('#', String.raw`(\d{1,3}(?:,\d{3})*)`));
   let numbers: number[] = [];
   await expect(async () => {
     const text = (await where.textContent({ timeout: 1000 })) ?? '';
@@ -157,7 +161,7 @@ async function playWithMouse(
     await follow(tile);
     await moveTo(...tile);
     const share = async () => {
-      const [left = NaN, holds = NaN] = await readNumbers(status, /: ([\d,]+) of ([\d,]+)/);
+      const [left = NaN, holds = NaN] = await readNumbers(status, ': # of #');
       return left / holds;
     };
     await expect.poll(share, { timeout: WAIT_MS, intervals: [500] }).toBeLessThan(1 / FIFTH);
@@ -201,7 +205,7 @@ async function playWithMouse(
       await expect(gate).toHaveText(/^(Not built up|Built|Full)/);
       await expect(gate).toHaveText(/^(Built|Full)/, { timeout: WAIT_MS });
       const cargo = async () => {
-        const [count = NaN, room] = await readNumbers(inspector, /Cargo([\d,]+) \/ ([\d,]+)/);
+        const [count = NaN, room] = await readNumbers(inspector, 'Cargo# / #');
         expect(room, 'what the Gate has room for').toBe(GATE.cargo);
         return count;
       };
