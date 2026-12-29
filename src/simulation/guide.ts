@@ -183,7 +183,7 @@ export function nextStep(view: GuideView): GuideStep {
     const step = chain.make(item);
     // While one thing is on its way, there may be something to do for the next.
     if (isWaiting(step)) waiting ??= step;
-    else if (step) return step;
+    else if (step) return named(step);
     else if (!goal.had(item)) {
       const lead = chain.lead(item, goal.to, goal.is);
       if (lead.kind === 'lead') return lead;
@@ -223,7 +223,7 @@ export function nextStep(view: GuideView): GuideStep {
   const held = research ?? chain.ward() ?? waiting;
   if (held) return held;
   const field = chain.field();
-  if (field && !field.isLast) return field;
+  if (field && !('isLast' in field)) return field;
   const [part] = wanted;
   if (!stage && gate && part)
     return {
@@ -293,6 +293,8 @@ class Chain implements AtHome {
   readonly #open = new Set<ItemId>();
   /** Items whose makers `slowest` has judged. */
   readonly #followed = new Set<ItemId>();
+  /** While it looks for what is too slow, what that costs is only waited for. */
+  #isJudging = false;
 
   constructor(view: GuideView) {
     this.#view = view;
@@ -545,12 +547,15 @@ class Chain implements AtHome {
   }
 
   /** What to say of the fields that are worked, the emptiest first. */
-  field(): Extract<GuideStep, { kind: 'field_low' | 'field_empty' }> | null {
-    const { fields } = this.#view;
+  field(): Extract<GuideStep, { kind: 'field_low' | 'field_empty' | 'explore' }> | null {
+    const { core, fields } = this.#view;
     if (!fields) return null;
     const worked = this.#machines
       .filter((machine) => machine.enabled && isDrill(machine))
-      .flatMap(({ x, y }) => fields.level(x, y) ?? []);
+      .flatMap(({ x, y, type }) => {
+        const level = fields.level(x, y);
+        return level ? [{ ...level, type }] : [];
+      });
     const isGood = ({ left, holds }: FieldLevel) => left * FIFTH > holds;
     const [worst] = worked
       .filter(({ item, left, holds }) => {
@@ -559,8 +564,12 @@ class Chain implements AtHome {
       })
       .sort((a, b) => a.left / a.holds - b.left / b.holds);
     if (!worst) return null;
-    const { item, left, holds } = worst;
+    const { item, left, holds, type } = worst;
     const last = fields.levels(item).some(isGood) ? {} : { isLast: true as const };
+    if (left === 0 && !last.isLast && (core.stock[item] ?? 0) <= PLENTY) {
+      const way = this.#explore(type, item);
+      if (way?.kind === 'explore') return way;
+    }
     return left > 0
       ? { kind: 'field_low', item, left, holds, ...last }
       : { kind: 'field_empty', item, ...last };
@@ -607,37 +616,47 @@ class Chain implements AtHome {
   /** What the Core lacks for the departure, or what holds that up. */
   kit(): GuideStep | null {
     const step = this.afford(STARTER_KIT, 'departure');
+    if (step?.kind === 'more') return { ...step, to: 'departure' };
     if (step?.kind !== 'supply' && step?.kind !== 'collect') return step;
     // What the factory itself lacks comes first.
     if (step.building !== 'departure') return step;
+    const cause = this.#behind(step);
+    if (!cause) return step;
+    return cause.kind === 'more' ? { ...cause, to: 'departure' } : cause;
+  }
+
+  /** What to do about something the Core gets too slowly, or `null` if it is enough to wait. */
+  #behind(step: Extract<GuideStep, { kind: 'supply' | 'collect' }>): GuideStep | null {
     const { item, have, needed } = step;
     const last = this.#view.lastMinute(item);
-    if (!last) return step;
+    if (!last || this.#isJudging) return null;
     const stored = Math.max(0, last.stored);
     // Without a line to the Core, that is what to say.
     const isLate = needed - have > stored * PATIENCE && (step.kind === 'collect' || stored > 0);
-    const cause = isLate
-      ? ((stored === 0 ? this.stalled(item, 'core') : null) ??
-        this.power() ??
-        this.slowest(item, 'core'))
-      : null;
-    if (!cause || isWaiting(cause)) return step;
-    return cause.kind === 'more' ? { ...cause, to: 'departure' } : cause;
+    if (!isLate) return null;
+    this.#isJudging = true;
+    const cause =
+      (stored === 0 ? this.stalled(item, 'core') : null) ??
+      this.power() ??
+      this.slowest(item, 'core');
+    this.#isJudging = false;
+    return isWaiting(cause) ? null : cause;
   }
 
   /** The same for any cost. */
   afford(cost: Readonly<ItemCounts>, building: Purpose): GuideStep | null {
-    const { core, state } = this.#view;
+    const { core, state, fields } = this.#view;
     for (const [part, needed] of itemEntries(cost)) {
       const have = core.stock[part] ?? 0;
       if (have >= needed) continue;
       const step = this.#open.has(part) ? { kind: 'recycle' as const, building } : this.make(part);
       if (step) return step;
-      return made(state, part) > 0
-        ? this.arrives(part, isCore)
-          ? { kind: 'collect', item: part, have, needed, building }
-          : { kind: 'supply', item: part, have, needed, building }
-        : { kind: 'recycle', building };
+      if (made(state, part) === 0) return { kind: 'recycle', building };
+      if (!this.arrives(part, isCore))
+        return { kind: 'supply', item: part, have, needed, building };
+      const wait = { kind: 'collect', item: part, have, needed, building } as const;
+      // Where ore runs out, a line that stands may bring next to nothing. `kit` looks for itself.
+      return (fields && building !== 'departure' ? this.#behind(wait) : null) ?? wait;
     }
     return null;
   }

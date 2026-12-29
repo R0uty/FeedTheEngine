@@ -470,6 +470,9 @@ describe('what blocks a Gate', () => {
 const IRON = 105 * 256 + 130;
 const HOLDS = 39 * FIELD.perTile;
 const { all } = new FieldMap(new Simulation(SEED).world);
+/** The iron field in the south of the square map has lava on all sides. */
+const isInLava = (key: number) =>
+  key % 256 >= 105 && key % 256 <= 115 && key >> 8 >= 176 && key >> 8 <= 186;
 
 /** A journey on the square map that feeds iron plates from one Extractor to the Engine. */
 function foundry(edit: (state: EditableState) => void, seen = true): Simulation {
@@ -516,6 +519,34 @@ describe('a field that is worked', () => {
     expect(textOf(empty)).toBe(
       'A field of Iron Ore is exhausted. It still gives 10% of the speed. More machines, or another field, make up for it.',
     );
+  });
+
+  test('names the way to a fuller one while none is in sight', () => {
+    const blind = (edit: (state: EditableState) => void = () => undefined, iron = 300) =>
+      foundry((state) => {
+        withIron(0)(state);
+        underWay(state);
+        for (const b of state.planets.home.buildings)
+          if (b.type === 'core') b.stock.iron_ore = iron;
+        edit(state);
+      }, false);
+    const empty = blind();
+    expect(empty.guide).toMatchObject({
+      ...{ kind: 'explore', item: 'iron_ore', building: 'extractor' },
+      ...{ direction: 'west', glimpsed: true, exhausted: true },
+    });
+    expect(textOf(empty)).toContain('The way to more leads far west from');
+    // Not while the Core has plenty of it.
+    const rich = blind(undefined, 301);
+    expect(rich.guide).toEqual({ kind: 'field_empty', item: 'iron_ore' });
+    // The only one left lies in lava, where nobody can build.
+    const closed = blind((state) => {
+      state.planets.home.taken = all
+        .filter(({ item, key }) => item === 'iron_ore' && !isInLava(key))
+        .map(({ key, tiles }) => [key, tiles * FIELD.perTile]);
+    });
+    expect(all.some(({ item, key }) => item === 'iron_ore' && isInLava(key))).toBe(true);
+    expect(closed.guide.kind).toBe('field_empty');
   });
 
   test('has no fuller one beside it once all run low', () => {
