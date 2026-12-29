@@ -83,8 +83,8 @@ export interface GuideView {
   isLinked(item: ItemId, to: Where): boolean;
   /** An item that is stuck for good and holds up others. */
   jam: Jam | null;
-  /** What keeps the Gate from being built up. */
-  gateBlocker: ItemId | null;
+  /** What keeps the Gate from being built up. A search, so it is only made when it matters. */
+  gateBlocker(): ItemId | null;
   /** What is left of the ore. `null` under linked rules, where it never runs out. */
   fields: Fields | null;
   search(item: ItemId, type: BuildingType): Finding;
@@ -152,14 +152,15 @@ export function nextStep(view: GuideView): GuideStep {
 
   const blocker = stage && blockedBy(view);
   if (blocker) return { kind: 'blocked', item: blocker };
-  if (!stage && view.gateBlocker) return { kind: 'blocked', item: view.gateBlocker, to: 'gate' };
+  const gate = state.planets.home.buildings.find(
+    (building): building is GateState => building.type === 'gate',
+  );
+  const refused = !stage && gate && !isGateBuilt(gate) ? view.gateBlocker() : null;
+  if (refused) return { kind: 'blocked', item: refused, to: 'gate' };
   const jammed = jammedBy(view);
   if (jammed) return jammed;
 
   const chain = new Chain(view);
-  const gate = state.planets.home.buildings.find(
-    (building): building is GateState => building.type === 'gate',
-  );
   if (!stage && !gate) return { kind: 'gate' };
   if (!stage && gate && isGateBuilt(gate)) {
     const kit = chain.kit();
@@ -219,17 +220,19 @@ export function nextStep(view: GuideView): GuideStep {
     if (isWaiting(step)) waiting ??= step;
     else if (step) return named(step);
   }
+  const held = research ?? chain.ward() ?? waiting;
+  if (held) return held;
   const field = chain.field();
-  if (field?.isBetterElsewhere) return research ?? field.step;
+  if (field && !field.isLast) return field;
   const [part] = wanted;
   if (!stage && gate && part)
-    waiting ??= {
+    return {
       kind: 'build_up',
       item: part,
       have: gate.built[part] ?? 0,
       needed: GATE.cost[part] ?? 0,
     };
-  return research ?? chain.ward() ?? waiting ?? field?.step ?? { kind: 'feeding' };
+  return field ?? { kind: 'feeding' };
 }
 
 /** On this planet, as nothing that was made on another one still stands. */
@@ -542,7 +545,7 @@ class Chain implements AtHome {
   }
 
   /** What to say of the fields that are worked, the emptiest first. */
-  field(): { step: GuideStep; isBetterElsewhere: boolean } | null {
+  field(): Extract<GuideStep, { kind: 'field_low' | 'field_empty' }> | null {
     const { fields } = this.#view;
     if (!fields) return null;
     const worked = this.#machines
@@ -557,10 +560,10 @@ class Chain implements AtHome {
       .sort((a, b) => a.left / a.holds - b.left / b.holds);
     if (!worst) return null;
     const { item, left, holds } = worst;
-    return {
-      step: left > 0 ? { kind: 'field_low', item, left, holds } : { kind: 'field_empty', item },
-      isBetterElsewhere: fields.levels(item).some(isGood),
-    };
+    const last = fields.levels(item).some(isGood) ? {} : { isLast: true as const };
+    return left > 0
+      ? { kind: 'field_low', item, left, holds, ...last }
+      : { kind: 'field_empty', item, ...last };
   }
 
   /** Placing a building, or what is needed to pay for it. */

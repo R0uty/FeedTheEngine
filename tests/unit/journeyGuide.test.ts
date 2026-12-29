@@ -1,10 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { COUNTDOWN_TICKS, FIELD, GATE, STARTER_KIT } from '../../src/data/journey';
 import type { Placement } from '../../src/shared/building';
 import type { GuideStep } from '../../src/shared/guide';
 import type { ItemCounts, ItemId } from '../../src/shared/items';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { Fields } from '../../src/simulation/fields';
+import { LogisticsNetwork } from '../../src/simulation/logistics';
 import { Search } from '../../src/simulation/search';
 import { Simulation } from '../../src/simulation/simulation';
 import { guideText } from '../../src/ui/guideText';
@@ -447,6 +448,22 @@ describe('what blocks a Gate', () => {
     ticks(full, 100);
     expect(full.guide.kind).not.toBe('blocked');
   });
+
+  test('is looked for only when it matters, and only for the parts the Gate lacks', () => {
+    const blocker = vi.spyOn(LogisticsNetwork.prototype, 'gateBlocker');
+    const travelling = vi.spyOn(LogisticsNetwork.prototype, 'isTravelling');
+    try {
+      expect(foundry(() => undefined).guide.kind).not.toBe('blocked');
+      expect(loaded(GATE.cost, ['cog']).guide.kind).not.toBe('blocked');
+      expect(blocker).not.toHaveBeenCalled();
+      const simulation = loaded(most, ['cog', 'relay']);
+      travelling.mockClear();
+      expect(simulation.guide.kind).toBe('blocked');
+      expect(new Set(travelling.mock.calls.map(([item]) => item))).toEqual(new Set(['relay']));
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 /** The iron field by the start of the square map. */
@@ -499,6 +516,47 @@ describe('a field that is worked', () => {
     expect(textOf(empty)).toBe(
       'A field of Iron Ore is exhausted. It still gives 10% of the speed. More machines, or another field, make up for it.',
     );
+  });
+
+  test('has no fuller one beside it once all run low', () => {
+    const everywhere = (left: number) =>
+      foundry((state) => {
+        underWay(state);
+        state.planets.home.taken = all
+          .filter(({ item }) => item === 'iron_ore')
+          .map(({ key, tiles }) => [key, tiles * FIELD.perTile - left]);
+      });
+    const low = everywhere(100);
+    expect(low.guide).toMatchObject({ kind: 'field_low', item: 'iron_ore', isLast: true });
+    expect(textOf(low)).toBe(
+      'A field of Iron Ore runs low: 100 of 3,900 left. Exhausted, it gives 10% of the speed. More machines make up for it.',
+    );
+    expect(textOf(everywhere(0))).toBe(
+      'A field of Iron Ore is exhausted. It still gives 10% of the speed. More machines make up for it.',
+    );
+  });
+
+  test('comes after corruption that slows a machine down', () => {
+    const start = foundry((state) => {
+      withIron(100)(state);
+      underWay(state);
+      state.technologies = TECHNOLOGY_IDS.slice(0, 10);
+      // Appetite, with only iron plates missing.
+      for (const b of state.planets.home.buildings)
+        if (b.type === 'engine')
+          Object.assign(b, {
+            stage: 10,
+            from: 6,
+            until: 12,
+            delivered: { fettered_core: 100, iron_plate: 1490 },
+          });
+      if (state.journey) state.journey.place = 1;
+    });
+    expect(start.guide).toMatchObject({ kind: 'field_low' });
+    const slowed = editState(start, (state) => {
+      state.planets.home.corruption = [{ x: 256, y: 256, reach: 22 * 600 }];
+    });
+    expect(slowed.guide).toEqual({ kind: 'ward', building: 'extractor' });
   });
 
   test('is no longer named once a machine works a better one', () => {

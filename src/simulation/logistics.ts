@@ -252,11 +252,15 @@ export class LogisticsNetwork {
   gateBlocker(): ItemId | null {
     const isGate: Destination = ({ type }) => type === 'gate';
     const refused = new Map<Place, ItemId>();
+    const gates = new Set<GateState>();
     const check = (place: Place, outs: readonly (Target | null)[]) => {
       const item = place.ready();
       if (item === null || outs.some((out) => out && wants(out, item))) return;
-      if (outs.some((out) => out?.kind === 'receiver' && isGate(out.receiver, out.port)))
+      for (const out of outs) {
+        if (out?.kind !== 'receiver' || out.receiver.type !== 'gate') continue;
         refused.set(place, item);
+        gates.add(out.receiver);
+      }
     };
     for (const node of this.#belts.values()) check(node, [node.out]);
     for (const buffer of this.#bufferOrder) check(buffer, buffer.outs);
@@ -266,7 +270,9 @@ export class LogisticsNetwork {
       const without = new Set(closed);
       return this.isTravelling(part, isGate, without) || this.isLinked(part, isGate, without);
     };
-    for (const part of ITEM_IDS) {
+    // The searches go through all conveyors, so only for what is missing.
+    const parts = ITEM_IDS.filter((item) => [...gates].some((gate) => gateRoomFor(gate, item) > 0));
+    for (const part of parts) {
       if (comes(part, places)) continue;
       for (const [place, item] of refused)
         if (

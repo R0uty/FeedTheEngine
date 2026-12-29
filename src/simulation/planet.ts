@@ -215,7 +215,7 @@ export class Planet {
   }
 
   /** What keeps a Gate from being built up. */
-  get gateBlocker(): ItemId | null {
+  gateBlocker(): ItemId | null {
     return this.#links.gateBlocker();
   }
 

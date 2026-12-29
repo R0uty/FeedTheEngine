@@ -112,9 +112,16 @@ type Step =
   | { kind: 'on_the_way'; item: ItemId; to: BuildingType }
   | { kind: 'research'; insight: number }
   /** A field that is worked holds less than a fifth, and no machine works a better one. */
-  | { kind: 'field_low'; item: ItemId; left: number; holds: number }
+  | {
+      kind: 'field_low';
+      item: ItemId;
+      left: number;
+      holds: number;
+      /** Set if no field of the item on this planet holds more than a fifth. */
+      isLast?: true;
+    }
   /** The same, but nothing is left of it. */
-  | { kind: 'field_empty'; item: ItemId }
+  | { kind: 'field_empty'; item: ItemId; isLast?: true }
   /** Place the Gate. */
   | { kind: 'gate' }
   /** The Gate lacks some of the item, and gets it. */
