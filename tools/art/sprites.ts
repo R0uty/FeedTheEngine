@@ -2,6 +2,7 @@ import { ENGINE_STAGES } from '../../src/data/engine.ts';
 import type { DepositResource } from '../../src/data/resources.ts';
 import { POWER_KINDS, type PowerKind } from '../../src/shared/building.ts';
 import type { ItemId } from '../../src/shared/items.ts';
+import { paintedSprites } from './paintedSprites.ts';
 import {
   ball,
   bar,
@@ -1854,7 +1855,8 @@ export function allSprites(): Sprite[] {
     of(`${name}-still`, tiles * T, above, build(0, false)),
     ...steps(frames).map((i) => of(`${name}-${i}`, tiles * T, above, build(i / frames, true))),
   ];
-  return [
+  const painted = paintedSprites();
+  const drawn = [
     ...moving('extractor', 2, 40, 12, extractor),
     ...moving('furnace', 2, 40, 6, furnace),
     ...moving('assembler', 3, 44, 16, assembler),
@@ -1903,4 +1905,6 @@ export function allSprites(): Sprite[] {
       of(`item-${item}`, ITEM_SIZE, 4, { parts: ITEMS[item] }),
     ),
   ];
+  // What is painted takes the place of what is drawn from shapes.
+  return drawn.map((sprite) => ({ ...sprite, ...painted.get(sprite.name) }));
 }

@@ -31,40 +31,33 @@ export interface Glow {
 }
 
 const T = TILE_SIZE;
+/** The four towers of the Engine, between their horns. */
 const STACKS = [
-  [43, -21],
-  [T * 8 - 43, -21],
-  [43, T * 8 - 107],
-  [T * 8 - 43, T * 8 - 107],
+  [75, 56],
+  [436, 56],
+  [75, 395],
+  [436, 395],
 ] as const;
 
+// Measured on the painted buildings: see tools/art/paintedSprites.ts.
 const SMOKE: Partial<Record<BuildingType, Smoke>> = {
-  furnace: { from: [[64, -16]], size: 1.05, life: 90, puffs: 5 },
+  furnace: { from: [[103, -3]], size: 1.05, life: 90, puffs: 5 },
   arc_furnace: {
     from: [
-      [20, -34],
-      [172, -34],
+      [62, 72],
+      [130, 72],
     ],
     size: 0.75,
     life: 80,
     puffs: 4,
   },
-  generator: { from: [[108, -24]], size: 0.8, life: 80, puffs: 4 },
-  heater: { from: [[64, -14]], size: 0.6, life: 60, puffs: 3 },
+  generator: { from: [[112, -5]], size: 0.8, life: 80, puffs: 4 },
+  heater: { from: [[63, -26]], size: 0.6, life: 60, puffs: 3 },
   engine: { from: STACKS, size: 2.6, life: 190, puffs: 7 },
-  infernal_generator: {
-    from: [
-      [24, -26],
-      [168, -26],
-    ],
-    size: 0.6,
-    life: 80,
-    puffs: 3,
-  },
   demon_forge: {
     from: [
-      [58, -54],
-      [T * 6 - 58, -54],
+      [38, 6],
+      [344, 6],
     ],
     size: 1.1,
     life: 90,
@@ -73,23 +66,23 @@ const SMOKE: Partial<Record<BuildingType, Smoke>> = {
 };
 
 const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
-  furnace: [{ x: 64, y: 112, radius: 105, strength: 0.46 }],
-  extractor: [{ x: 64, y: 80, radius: 60, strength: 0.14 }],
-  arc_furnace: [{ x: 96, y: 92, radius: 190, strength: 0.42 }],
-  generator: [{ x: 102, y: 110, radius: 60, strength: 0.3 }],
+  furnace: [{ x: 64, y: 105, radius: 105, strength: 0.46 }],
+  extractor: [{ x: 64, y: 70, radius: 60, strength: 0.14 }],
+  arc_furnace: [{ x: 96, y: 88, radius: 190, strength: 0.42 }],
+  generator: [{ x: 64, y: 58, radius: 75, strength: 0.3 }],
   engine: [
-    { x: T * 4, y: T * 4 - 12, radius: 620, strength: 0.5 },
+    { x: T * 4, y: T * 4 - 10, radius: 620, strength: 0.5 },
     // The heart itself: nothing in the world is brighter.
-    { x: T * 4, y: T * 4 - 24, radius: 230, strength: 0.6 },
+    { x: T * 4, y: T * 4 - 10, radius: 230, strength: 0.6 },
   ],
   // The Core never goes out, so a new game does not begin in the dark.
-  core: [{ x: T * 2, y: T * 2 - 40, radius: 400, strength: 0.34 }],
-  soul_forge: [{ x: 96, y: 70, radius: 130, strength: 0.28 }],
-  infernal_generator: [{ x: 96, y: 88, radius: 190, strength: 0.36 }],
-  maw: [{ x: T * 2.5, y: T * 2.5, radius: 300, strength: 0.4 }],
-  demon_forge: [{ x: T * 3, y: T * 3 - 20, radius: 360, strength: 0.4 }],
-  heater: [{ x: T, y: T, radius: 300, strength: 0.34 }],
-  ward: [{ x: T, y: T - 30, radius: 80, strength: 0.3 }],
+  core: [{ x: T * 2, y: T * 2 - 20, radius: 400, strength: 0.34 }],
+  soul_forge: [{ x: 96, y: 105, radius: 130, strength: 0.28 }],
+  infernal_generator: [{ x: 96, y: 76, radius: 190, strength: 0.36 }],
+  maw: [{ x: T * 2.5, y: T * 2.5 - 10, radius: 300, strength: 0.4 }],
+  demon_forge: [{ x: T * 3, y: T * 3 + 23, radius: 360, strength: 0.4 }],
+  heater: [{ x: T, y: T + 12, radius: 300, strength: 0.34 }],
+  ward: [{ x: T, y: T - 22, radius: 80, strength: 0.3 }],
 };
 
 const SPARKS: Partial<
@@ -97,7 +90,7 @@ const SPARKS: Partial<
 > = {
   arc_furnace: { x: 96, y: 88, reach: 60, count: 7 },
   engine: { x: T * 4, y: T * 4 - 10, reach: 190, count: 22 },
-  demon_forge: { x: T * 3, y: T * 5, reach: 90, count: 10 },
+  demon_forge: { x: T * 3, y: T * 4, reach: 90, count: 10 },
 };
 
 const fraction = (value: number) => value - Math.floor(value);
@@ -197,5 +190,5 @@ export function bargeAbove(
   return { height: (Math.max(flown, 0) / FLIGHT) ** 2 };
 }
 
-/** Where wires meet a pole: at the top of its mast. */
-export const poleTop = ({ x, y }: Tile) => ({ x: (x + 0.5) * T, y: (y + 0.5) * T - 39 });
+/** Where wires meet a pole: at the insulators, or the red stone, near its top. */
+export const poleTop = ({ x, y }: Tile) => ({ x: (x + 0.5) * T, y: (y + 0.5) * T - 46 });

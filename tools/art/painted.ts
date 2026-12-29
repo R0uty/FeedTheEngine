@@ -2,11 +2,20 @@
 // Needs ImageMagick. The originals are large and are not part of the repository.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PAINTED_PATTERN } from '../../src/game/ground.ts';
 import { TILE_SIZE } from '../../src/shared/grid.ts';
 import { paintedGroundSheet } from './ground.ts';
+import {
+  heightOf,
+  PAINTINGS,
+  SOURCES,
+  sourceFile,
+  UNITS,
+  type Painting,
+} from './paintedSprites.ts';
+import { toPng } from './png.ts';
 
 const OUT = 'public/assets';
 
@@ -75,3 +84,35 @@ for (const { from, to, light } of GROUNDS) {
   );
   console.log(`${target}: ${Math.round(statSync(target).size / 1024)} KB`);
 }
+
+// Buildings, cut to what is painted and made as small as their frames need. `npm run art` goes on
+// from there, so it does not need the pack.
+let buildings = 0;
+for (const [name, painting] of Object.entries<Painting>(PAINTINGS)) {
+  const states = Object.entries(painting.files);
+  if (!states.every(([, file]) => existsSync(join(pack, file)))) {
+    console.log(`${name} is not whole in this pack, so it stays as it is`);
+    continue;
+  }
+  mkdirSync(SOURCES, { recursive: true });
+  const [x, y, w, h] = painting.bounds;
+  const width = painting.width * painting.detail;
+  const height = heightOf(painting) * painting.detail;
+  for (const [state, file] of states) {
+    const change = ['-resize', `${UNITS}x${UNITS}`, '-background', 'none', '-extent'];
+    const offset = [x, y].map((value) => (value < 0 ? `${value}` : `+${value}`)).join('');
+    const raw = execFileSync(
+      'magick',
+      [join(pack, file), ...change, `${w}x${h}${offset}`, '-resize', `${width}x${height}!`].concat([
+        '-depth',
+        '8',
+        'rgba:-',
+      ]),
+      { maxBuffer: width * height * 4 + 1 },
+    );
+    const pixels = new Uint8ClampedArray(raw);
+    writeFileSync(sourceFile(name, state), toPng({ width, height, pixels }));
+  }
+  buildings++;
+}
+if (buildings) console.log(`${buildings} buildings are in ${SOURCES}. Now run: npm run art`);

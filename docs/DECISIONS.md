@@ -228,6 +228,16 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 144 | Water is lava to the simulation. Only pictures, light and words differ | The maps, the guide and every test of them stay valid |
 | 145 | Painted ground is shown at half its size and repeats every eight tiles. Its water is lighter than painted | At full size the sheet would take four times the memory. Water as dark as delivered looked like ground that nobody has seen |
 
+## 2026-12-29: Painted buildings
+
+| # | Decision | Reason |
+|---|---|---|
+| 146 | Buildings are painted by ChatGPT Astra. This replaces 56 for them | The owner made a pack of them. Items, effects and conveyors stay drawn from shapes |
+| 147 | Conveyors, splitters and junctions of the pack are not used | It has one straight conveyor, and the game needs 28 kinds. At 64 pixels the arrows of the splitter cannot be read, and both leave gaps to the conveyors |
+| 148 | Frames are made from the painted stills in code, under the names used before | The pack has no movement, and a machine has to show whether it works. The rules for which picture is shown did not change |
+| 149 | Small copies of the painted buildings are in the repository, 8 MB. This changes 140 for them | Otherwise nobody without the pack could draw the sheets again |
+| 150 | The Infernal Generator has no smoke any more | The painted one has no chimney. Its red core shows that it works |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.

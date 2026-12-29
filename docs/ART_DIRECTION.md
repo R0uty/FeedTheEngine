@@ -39,7 +39,7 @@ Keep saturation low. Red must mean something when it appears. Status must not re
 
 ## Machines
 
-Each has a purpose you can recognise from its silhouette at minimum zoom: extractors drill, furnaces burn, assemblers move, generators turn. Demon Engines look alive and held by force: jaws, ribs, horns and chains, without blood or bodies. Tall stacks, thin spires, thick pipes, chains and round arches tie them together, but each keeps its own outline: an Extractor has a rope drum, only what burns has a barred arch.
+Each has a purpose you can recognise from its silhouette at minimum zoom: extractors drill, furnaces burn, assemblers move, generators turn. Demon Engines look alive and held by force: jaws, ribs, horns and chains, without blood or bodies. Tall stacks, thin spires, thick pipes, chains and round arches tie them together, but each keeps its own outline: an Extractor has a rope drum, only what burns has a lit barred arch.
 
 **Nothing but a Demon Engine may look like a face or a figure.** Two lit windows above an opening are enough to make one, so look at every new machine at half size. No cog as an emblem.
 
@@ -47,8 +47,11 @@ Animation follows simulation state, so a stopped machine looks stopped.
 
 ## Production
 
-- **Sprites are described as solid shapes in code** and drawn by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes the sheets to `public/assets`; never edit those by hand.
-- `tools/art/sprites.ts` holds buildings, items and effects, `tools/art/ground.ts` the ground. `src/game/look.ts` and `src/game/ground.ts` choose which picture is shown.
+- **Buildings are painted, everything else is drawn from solid shapes in code** by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes both to the sheets in `public/assets`; never edit those by hand.
+- **Painted buildings** lie in `tools/art/painted`, one to three pictures each. `tools/art/paintedSprites.ts` makes the frames from them: fires flicker between the dark and the lit picture, wheels, cogs and drills turn, crates fill a Storage, and the Engine lights up part by part over its fifteen stages.
+- **Conveyors, splitters and junctions stay drawn.** Painted ones have to come with bends and merges in four directions, join without a gap, and show their arrows at 64 pixels.
+- A new picture of a building may move its chimney or fire. Smoke, light, sparks and wires start at the places in `src/game/effects.ts`, so measure them again.
+- `tools/art/sprites.ts` holds items, effects, conveyors and the shapes that buildings fall back to without a painting, `tools/art/ground.ts` the ground. `src/game/look.ts` and `src/game/ground.ts` choose which picture is shown.
 - The brightest thing on screen is the Engine, once it burns. Lava, ore and items stay below it.
 - Corruption lies on the ground as dark skin with thin red cracks. Terrain stays visible through it, and deposits lie on top.
 - **A planet can be green** in place of ash and lava: moss, mossy rock and still, dark teal water with a pale line along the shore. Nothing on it glows but what the player burns. Its air is pale green, and pollen drifts in place of ash. `src/game/scenery.ts` names the looks, and every table of colours has an entry for each.
@@ -58,7 +61,7 @@ Animation follows simulation state, so a stopped machine looks stopped.
 - Ground that was never in sight is nearly black. The dusk lies on the last tiles in sight, so that no hidden ore can lie in it unnoticed.
 - Ground repeats every four tiles, painted ground every eight, so nothing in it may catch the eye.
 - **Sounds are computed in code** by `src/game/synth.ts`: low, heavy and metallic, with a heartbeat for the Engine that is faster and fuller at every stage.
-- **Painted pictures** come in packs from the owner, made with ChatGPT Astra. `npm run art:painted <folder>` turns them into the files of the game; `tools/art/painted.ts` lists them. The style is smooth, dark and lit by fire, never pixel art. Look at each one at the size it has in the game, and for rule 11 in `AGENTS.md`, before it goes in. Other generated images are reference, not finished sprites.
+- **Painted pictures** come in packs from the owner, made with ChatGPT Astra. `npm run art:painted <folder>` turns them into the files of the game; `tools/art/painted.ts` lists them, and `PAINTINGS` in `tools/art/paintedSprites.ts` the buildings, after which `npm run art` follows. The style is smooth, dark and lit by fire, never pixel art. Look at each one at the size it has in the game, and for rule 11 in `AGENTS.md`, before it goes in. Other generated images are reference, not finished sprites.
 - **The menu** shows the painted Engine on the right, and the text stands on the dark left of the picture. Another picture has to leave the same room.
 - **Panels** are iron plates in a bronze frame (`panel` in the same file). The bars at the top and bottom stay plain: they are too thin for the corners.
 - Record the source and licence of every asset in `public/assets/CREDITS.md`.

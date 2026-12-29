@@ -1,7 +1,7 @@
 // Draws everything the game shows into public/assets: `npm run art`. With names, as in
 // `npm run art furnace core`, only those are drawn anew and the rest comes from the last run.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import {
@@ -131,6 +131,9 @@ function pack(pictures: { name: string; picture: Picture }[]): void {
       })),
     };
   });
+  // Sheets of an earlier run that needed more of them.
+  for (let i = sheets.length; existsSync(`${OUT}/sprites-${i}.png`); i++)
+    rmSync(`${OUT}/sprites-${i}.png`);
   writeFileSync(`${OUT}/sprites.json`, JSON.stringify({ textures }) + '\n');
   console.log(`${pictures.length} pictures on ${sheets.length} sheets`);
 }
