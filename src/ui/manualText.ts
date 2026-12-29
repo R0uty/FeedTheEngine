@@ -458,7 +458,7 @@ export function loopSections(rules: RuleSet): Section[] {
     {
       title: '3. Feed the Engine',
       text: [
-        `Lead a conveyor into the Engine, from any side. Its first stage, ${first.name}, asks for ${describeItems(first.demand)}.`,
+        `Lead a conveyor into the Engine, from any side. ${isLinked ? 'Its first stage' : 'The first stage of all'}, ${first.name}, asks for ${describeItems(first.demand)}.`,
         'It takes only what its stage still needs. Anything else waits on the conveyor and blocks it. Nothing is lost, and there is no penalty for feeding slowly.',
       ],
     },

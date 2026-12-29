@@ -101,6 +101,8 @@ describe('the manual of a journey', () => {
     // Of the stages that a journey has.
     expect(loop).toContain('all stages together give 18,');
     expect(loop).toContain('After stage 12');
+    // The Engine of Barrow begins with another one.
+    expect(loop).toContain('The first stage of all, Ignition,');
     expect(demolishText('journey').join(' ')).toContain('That of the Engine never goes away');
   });
 
