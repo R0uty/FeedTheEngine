@@ -434,7 +434,7 @@ export class Simulation {
   }
 
   #apply(command: Command): CommandResult {
-    // What it names stands on a planet that is about to be gone.
+    // The tick and the new page both lead to the next planet, and must give the same state.
     if (this.isLeaving) return { ok: false, reason: 'already_leaving' };
     switch (command.type) {
       case 'overload': {

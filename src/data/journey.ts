@@ -1,5 +1,9 @@
 import { itemEntries, type ItemCounts } from '../shared/items';
 
+// Saves are checked against these values when they are opened. After a smaller field, another cost of the
+// Gate, less cargo, another kit, a shorter countdown or other stages, running games count as damaged,
+// unless a migration comes with the change.
+
 /** A planet of the journey. */
 export interface Place {
   readonly name: string;

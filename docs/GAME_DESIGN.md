@@ -21,7 +21,7 @@ Every new game is a journey: strip a planet, leave it through a Gate, blow it up
 
 - **Two things push the player on.** [Ore runs out](#resources), and [the Engine corrupts the ground around it](#demon-engines-and-corruption). Both first drive the factory outwards and in the end off the planet.
 - **Stages, Insight and technologies are counted over the whole journey.** What is open stays open.
-- **Not offered:** Barge Pad, Heater, Deeper Holds, Banked Embers and stages 13 to 15. A journey does not reach Rime yet.
+- **Not offered:** Barge Pad, Heater, Deeper Holds, Banked Embers, stages 13 to 15 and all recipes of Still Iron and Awakened Iron. A journey does not reach Rime yet.
 
 **Linked games** are those begun before there were journeys. They keep their rules: ore without end, all 15 stages at the Engine on Cinder, and [Rime](#rime) linked to it by barge. They have no Demon Gate. What holds for one kind of game only is marked as such below.
 
@@ -72,10 +72,10 @@ In a journey, they do. All tiles of one resource that touch by a side are a **fi
 | 1 refined essence | 2 soul essence | Soul Forge, 300 kW | 80 | 15 |
 | 1 soulsteel | 1 refined essence, 2 steel | Soul Forge, 900 kW infernal | 80 | 15 |
 | 1 fettered core | 2 soulsteel, 1 resonator, 1 refined essence | Soul Forge, 900 kW infernal | 120 | 10 |
-| 1 still iron | none | Deep Extractor | 60 | 20 |
-| 1 awakened iron | 2 still iron, 1 fettered core | Soul Forge, 900 kW infernal | 120 | 10 |
+| 1 still iron (linked games only) | none | Deep Extractor | 60 | 20 |
+| 1 awakened iron (linked games only) | 2 still iron, 1 fettered core | Soul Forge, 900 kW infernal | 120 | 10 |
 | 5 ore, coal or stone | none | Maw | 40 | 150 |
-| 5 crystal, soul essence or still iron | none | Maw | 60 | 100 |
+| 5 crystal, soul essence or still iron (linked games only) | none | Maw | 60 | 100 |
 | 1 steel | 3 iron ore, 1 coal | Demon Forge | 20 | 60 |
 
 One extractor supplies one furnace. One belt carries the output of ten.
@@ -198,7 +198,7 @@ Everything is built from **the Core**, the foundry's surviving heart. It stands 
 
 **There must be no dead end.** Test this, and keep it when changing costs.
 
-- **Building never ruins anyone.** While a planet is played, Core stock plus the value of standing buildings never falls. The only exception is the landing on Rime, which moves some of it there and is refused unless the starting stock remains.
+- **Building never ruins anyone.** While a planet is played, Core stock plus the value of standing buildings never falls. There are two exceptions. The landing on Rime moves some of it there and is refused unless the starting stock remains. The overload moves the starter kit from the Core into the Gate, for the next planet.
 - **The starting stock is enough to begin:** an extractor, a furnace and up to 90 belts, so an iron line back to the Core. Basic extraction and smelting need no power, so a blackout cannot lock the player out either.
 - **In a journey, an empty field still gives a tenth.** So everything a planet asks for can still be made there, only slowly.
 - **Leaving a planet writes off its factory,** and is refused without the starter kit, which holds more than the starting stock.
