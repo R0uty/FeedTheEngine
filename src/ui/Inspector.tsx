@@ -62,18 +62,19 @@ export function Inspector({ tools, pictureOf }: { tools: ToolControls; pictureOf
         aria-label="Selected building"
         className="pointer-events-auto absolute top-2 right-2 max-h-[calc(100%-1rem)] w-60 overflow-y-auto panel p-1 [scrollbar-color:var(--color-bronze)_transparent]"
       >
-        <h2 className="border-b border-bronze/50 pb-1 text-center font-title text-[1.25em]">
-          {name}
-        </h2>
-        <div className="mt-2 flex items-center gap-2">
-          <Sprite name={pictureOf(selected.type)} size={4} />
-          <p className="text-bone/70">{description}</p>
+        {/* Side by side: the lower this is, the less of the map it covers. */}
+        <div className="flex items-center gap-2">
+          <Sprite name={pictureOf(selected.type)} size={3.5} />
+          <div>
+            <h2 className="font-title text-[1.15em]">{name}</h2>
+            <p className="text-bone/70">{description}</p>
+          </div>
         </div>
         {/* Above the cargo, which may be a long list. */}
         {selected.type === 'gate' && (
           <p className="mt-1">Cargo arrives in the Core. It pays for construction.</p>
         )}
-        <dl className="mt-2 border-t border-bronze/50 pt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
+        <dl className="mt-1 border-t border-bronze/50 pt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
           <Row label="Position">
             <span data-testid="position">
               {selected.x}, {selected.y}
