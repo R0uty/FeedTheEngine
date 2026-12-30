@@ -18,7 +18,7 @@ import { startView } from './startView';
 import type { WorldSceneOptions } from './WorldScene';
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/`;
-/** How many smaller copies of a sheet are made. None of the others, which show no flicker. */
+/** How many smaller copies a sheet gets, against flicker when zoomed out. The others get none. */
 const SMALLER: Readonly<Record<string, number>> = {
   'borders.png': 12,
   'corruption.png': 11,

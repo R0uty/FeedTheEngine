@@ -90,8 +90,8 @@ interface Size {
 }
 const vec2 = ({ width, height }: Size) => `vec2(${width}, ${height})`;
 
-// Sizes are written into it. Without a graphics card, reading them as uniforms or from the textures
-// would take a fifth of the time that the ground does.
+// All sizes are written into the shader. Read as uniforms or from the textures, they would make the
+// ground take a fifth longer without a graphics card.
 function fragmentShader(map: Size, sheets: readonly Size[]): string {
   const picture = (layer: number, size: Size, at: string) =>
     `picture(cells[${layer}], sheets[${layer}], ${vec2(size)}, ${at})`;
