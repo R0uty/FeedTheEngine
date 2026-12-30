@@ -3,6 +3,7 @@ import { TILE_SIZE } from '../shared/grid';
 import type { WorldMap } from '../world/generateWorld';
 import { hashUnit } from '../world/noise';
 import { COLORS } from './colors';
+import type { ShapeList } from './render/shapes';
 import type { Scenery } from './scenery';
 
 // Where a round planet ends: shade towards its edge, a thin layer of air, and stars.
@@ -52,28 +53,24 @@ export function stars(world: WorldMap): Star[] {
   }).filter(({ x, y }) => Math.hypot(x - side / 2, y - side / 2) > edge + 4 * TILE_SIZE);
 }
 
-/** Draws all of it once. `null` for a square map. */
-export function drawEdge(
-  scene: Phaser.Scene,
+/** Adds all of it. Nothing for a square map. */
+export function addEdge(
+  shapes: Pick<ShapeList, 'triangle' | 'rect'>,
   world: WorldMap,
   scenery: Scenery,
-): Phaser.GameObjects.Graphics | null {
+): void {
   const edge = edgeRadius(world);
-  if (edge === null) return null;
+  if (edge === null) return;
   const middle = (world.size * TILE_SIZE) / 2;
-  const graphics = scene.add.graphics();
   /** From one opacity at the inner side to another at the outer one. */
   const ring = (inner: number, outer: number, colour: number, from: number, to = from) => {
     const at = (radius: number, i: number) => {
       const angle = (i / SEGMENTS) * 2 * Math.PI;
-      return [middle + radius * Math.cos(angle), middle + radius * Math.sin(angle)] as const;
+      return { x: middle + radius * Math.cos(angle), y: middle + radius * Math.sin(angle) };
     };
-    // A triangle takes the first three opacities, one for each corner.
     for (let i = 0; i < SEGMENTS; i++) {
-      graphics.fillGradientStyle(colour, colour, colour, colour, from, to, to, to);
-      graphics.fillTriangle(...at(inner, i), ...at(outer, i), ...at(outer, i + 1));
-      graphics.fillGradientStyle(colour, colour, colour, colour, from, to, from, from);
-      graphics.fillTriangle(...at(inner, i), ...at(outer, i + 1), ...at(inner, i + 1));
+      shapes.triangle(at(inner, i), at(outer, i), at(outer, i + 1), colour, [from, to, to]);
+      shapes.triangle(at(inner, i), at(outer, i + 1), at(inner, i + 1), colour, [from, to, from]);
     }
   };
   const air = AIR[scenery];
@@ -83,7 +80,28 @@ export function drawEdge(
   ring(edge - 8, edge + 14, air, 0.7);
   ring(edge + 14, edge + 1.5 * TILE_SIZE, air, 0.45, 0.16);
   ring(edge + 1.5 * TILE_SIZE, edge + 5 * TILE_SIZE, air, 0.16, 0);
-  for (const { x, y, size, alpha } of stars(world))
-    graphics.fillStyle(STAR, alpha).fillRect(x, y, size, size);
+  for (const { x, y, size, alpha } of stars(world)) shapes.rect(x, y, size, size, STAR, alpha);
+}
+
+/** Draws all of it once. `null` for a square map. */
+export function drawEdge(
+  scene: Phaser.Scene,
+  world: WorldMap,
+  scenery: Scenery,
+): Phaser.GameObjects.Graphics | null {
+  if (edgeRadius(world) === null) return null;
+  const graphics = scene.add.graphics();
+  addEdge(
+    {
+      triangle(a, b, c, colour, [first, second, third]) {
+        // A triangle takes the first three opacities, one for each corner.
+        graphics.fillGradientStyle(colour, colour, colour, colour, first, second, third, third);
+        graphics.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+      },
+      rect: (x, y, w, h, colour, alpha) => graphics.fillStyle(colour, alpha).fillRect(x, y, w, h),
+    },
+    world,
+    scenery,
+  );
   return graphics;
 }

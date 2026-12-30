@@ -44,6 +44,31 @@ export function fogOf({ size, terrainAt }: WorldMap, isSeen: IsSeen): Uint8Clamp
   return dark;
 }
 
+function paint(picture: ImageData, world: WorldMap, isSeen: IsSeen): void {
+  fogOf(world, isSeen).forEach((dark, i) => {
+    picture.data.set(COLOUR, i * 4);
+    picture.data[i * 4 + 3] = dark;
+  });
+}
+
+/** A picture of the dark with one pixel for each tile, for the light pass to lay over its light. */
+export class Dark {
+  readonly picture: ImageData;
+  #shown = '';
+
+  constructor({ size }: WorldMap) {
+    this.picture = new ImageData(size, size);
+  }
+
+  /** `key` changes whenever more can be seen. Says whether the picture did. */
+  show(world: WorldMap, isSeen: IsSeen, key: string): boolean {
+    if (key === this.#shown) return false;
+    this.#shown = key;
+    paint(this.picture, world, isSeen);
+    return true;
+  }
+}
+
 export const FOG = 'fog';
 
 /** A picture of the fog with one pixel for each tile. The light layer lays it over its light. */
@@ -63,10 +88,7 @@ export class Fog {
     this.#shown = key;
     const { size } = world;
     const picture = this.#texture.context.createImageData(size, size);
-    fogOf(world, isSeen).forEach((dark, i) => {
-      picture.data.set(COLOUR, i * 4);
-      picture.data[i * 4 + 3] = dark;
-    });
+    paint(picture, world, isSeen);
     this.#texture.context.putImageData(picture, 0, 0);
     this.#texture.refresh();
     return true;

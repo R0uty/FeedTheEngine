@@ -76,4 +76,12 @@ export class Context {
           : { width: Number(image.width), height: Number(image.height) };
     return { texture, ...size };
   }
+
+  /** Puts another picture of the same size in a texture that has no smaller copies. */
+  update({ texture }: Texture, image: TexImageSource): void {
+    const { gl } = this;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  }
 }

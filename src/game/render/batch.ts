@@ -129,7 +129,7 @@ const BLENDS = {
   normal: ['ONE', 'ONE_MINUS_SRC_ALPHA'],
   add: ['ONE', 'ONE'],
   screen: ['ONE', 'ONE_MINUS_SRC_COLOR'],
-  multiply: ['DST_COLOR', 'ZERO'],
+  multiply: ['DST_COLOR', 'ONE_MINUS_SRC_ALPHA'],
 } as const;
 
 /** The sizes of the four attributes of the vertex shader, in the order of the packed numbers. */
