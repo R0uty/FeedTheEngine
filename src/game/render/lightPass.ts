@@ -104,6 +104,8 @@ export class LightPass {
     this.#projection = projection;
     this.#ambient = ambient;
     this.#cover = null;
+    // A frame that broke off leaves its lights behind.
+    this.#lights.clear();
   }
 
   /** `frame` is a round picture that is as wide as `radius` says, whatever its own size. */

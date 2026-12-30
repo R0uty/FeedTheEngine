@@ -9,3 +9,6 @@ export const COLORS = {
   /** Infernal power only. */
   blood: '#b3242c',
 } as const;
+
+/** A colour of the palette as 0xRRGGBB. */
+export const hex = (color: string): number => Number.parseInt(color.slice(1), 16);

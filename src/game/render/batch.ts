@@ -93,31 +93,35 @@ layout(location = 3) in float sheet;
 out vec2 uv;
 out vec4 tint;
 flat out int onSheet;
+flat out float level;
 void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   onSheet = int(sheet + 0.5);
   uv = (part.xy + corner * part.zw) / sheetSizes[onSheet];
   tint = colour;
+  // Pixels of the sheet for one of the canvas. Pictures keep their proportions, so it is the same in
+  // both directions and all over the picture.
+  level = log2(part.z * viewSize.x / (place.z * view.z * viewPixels.x));
   gl_Position = onScreen(place.xy + corner * place.zw);
 }
 `;
 
-// A sampler can only be picked by a constant, and derivatives inside a branch are undefined.
+// A sampler can only be picked by a constant. Inside a branch the level is undefined unless it is given,
+// and giving the derivatives instead would cost much more without a graphics card.
 const fragmentShader = (sheets: number) => `#version 300 es
 precision highp float;
 uniform sampler2D sheets[${sheets}];
 in vec2 uv;
 in vec4 tint;
 flat in int onSheet;
+flat in float level;
 out vec4 result;
 void main() {
-  vec2 dx = dFdx(uv);
-  vec2 dy = dFdy(uv);
   vec4 texel = vec4(0.0);
   switch (onSheet) {
 ${Array.from(
   { length: sheets },
-  (_, i) => `    case ${i}: texel = textureGrad(sheets[${i}], uv, dx, dy); break;`,
+  (_, i) => `    case ${i}: texel = textureLod(sheets[${i}], uv, level); break;`,
 ).join('\n')}
   }
   result = texel * tint;
@@ -155,10 +159,6 @@ export class Batch {
       gl.getUniformLocation(this.#program, 'sheets'),
       sheets.map((_, unit) => unit),
     );
-    gl.uniform2fv(
-      gl.getUniformLocation(this.#program, 'sheetSizes'),
-      sheets.flatMap(({ width, height }) => [width, height]),
-    );
     this.#buffer = gl.createBuffer();
     this.#array = gl.createVertexArray();
     gl.bindVertexArray(this.#array);
@@ -173,6 +173,11 @@ export class Batch {
     this.#packer.add(name, x, y, look);
   }
 
+  /** Drops what was added. */
+  clear(): void {
+    this.#packer.clear();
+  }
+
   /** Draws what was added into the bound framebuffer and viewport, then is empty again. */
   draw(projection: Projection): void {
     const gl = this.#gl;
@@ -180,6 +185,10 @@ export class Batch {
     if (count === 0) return;
     gl.useProgram(this.#program);
     setProjection(gl, this.#program, projection);
+    gl.uniform2fv(
+      gl.getUniformLocation(this.#program, 'sheetSizes'),
+      this.#sheets.flatMap(({ width, height }) => [width, height]),
+    );
     this.#sheets.forEach(({ texture }, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, texture);

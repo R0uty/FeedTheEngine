@@ -1,0 +1,246 @@
+import { TILE_SIZE } from '../shared/grid';
+import type { PlanetId } from '../shared/planet';
+import { Brushes, BuildingsView } from './buildingsView';
+import { WorldCamera, type View } from './camera';
+import { COLORS, hex } from './colors';
+import { Dark } from './fog';
+import { SHEETS } from './ground';
+import { WorldInput } from './input';
+import { addEdge } from './planetEdge';
+import { PlanetGround } from './planetGround';
+import { readAtlas } from './render/atlas';
+import { Context, type Texture } from './render/context';
+import { GroundPass } from './render/groundPass';
+import { canvasSize, type Projection } from './render/projection';
+import { Shapes } from './render/shapes';
+import type { Scenery } from './scenery';
+import { startView } from './startView';
+import type { WorldSceneOptions } from './WorldScene';
+
+const ASSETS = `${import.meta.env.BASE_URL}assets/`;
+/** How many smaller copies of a sheet are made. None of the others, which show no flicker. */
+const SMALLER: Readonly<Record<string, number>> = {
+  'borders.png': 12,
+  'corruption.png': 11,
+  'deposits.png': 11,
+};
+const SMALLER_SPRITES = 11;
+
+/** The files that the world is drawn from. `null` stands for one that could not be loaded. */
+interface Pictures {
+  atlas: ReturnType<typeof readAtlas>;
+  /** In the order of the atlas. */
+  sprites: (HTMLImageElement | null)[];
+  ground: ReadonlyMap<string, HTMLImageElement | null>;
+}
+
+/** Everything that is on the GPU, so that it can be made anew from what is not. */
+interface OnGpu {
+  context: Context;
+  sheets: ReadonlyMap<string, Texture>;
+  ground: GroundPass;
+  brushes: Brushes;
+  planets: Map<PlanetId, { edge: Shapes; dark: Texture }>;
+}
+
+/** What is kept of a planet that has been in view. */
+interface Planet {
+  ground: PlanetGround;
+  dark: Dark;
+  /** Where the camera was when the other one came into view. */
+  view: View;
+}
+
+/** Whatever cannot be loaded is missing in the picture, and the rest is drawn. */
+async function load<T>(file: string, read: (address: string) => Promise<T>): Promise<T | null> {
+  try {
+    return await read(ASSETS + file);
+  } catch (error) {
+    console.error(`Could not load ${file}.`, error);
+    return null;
+  }
+}
+
+async function readImage(address: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = address;
+  await image.decode();
+  return image;
+}
+
+async function readJson(address: string): Promise<unknown> {
+  const response = await fetch(address);
+  if (!response.ok) throw new Error(`Status ${response.status}`);
+  return response.json();
+}
+
+async function loadPictures(scenery: Scenery): Promise<Pictures> {
+  // Rime may come into view later. Which looks there are besides is known from the start.
+  const sheets = [SHEETS.rime, SHEETS[scenery]].flatMap(({ ground, borders }) => [ground, borders]);
+  const files = [...new Set([...sheets, 'corruption.png', 'deposits.png'])];
+  const [atlas, ...images] = await Promise.all([
+    load('sprites.json', async (address) => readAtlas(await readJson(address))),
+    ...files.map((file) => load(file, readImage)),
+  ]);
+  return {
+    atlas: atlas ?? { images: [], frames: new Map() },
+    sprites: await Promise.all((atlas?.images ?? []).map((file) => load(file, readImage))),
+    ground: new Map(files.map((file, i) => [file, images[i] ?? null])),
+  };
+}
+
+/** The planet on the screen: draws it, and follows mouse and keys. */
+export class WorldView {
+  readonly #options: WorldSceneOptions;
+  readonly #canvas = document.createElement('canvas');
+  readonly #camera: WorldCamera;
+  readonly #buildings: BuildingsView;
+  readonly #planets = new Map<PlanetId, Planet>();
+  /** The one in view. */
+  #planet: PlanetId;
+  #input: WorldInput | null = null;
+  #onGpu: OnGpu | null = null;
+  #lastMs: number | null = null;
+
+  constructor(options: WorldSceneOptions) {
+    this.#options = options;
+    const { element, source } = options;
+    this.#planet = source.id;
+    this.#camera = new WorldCamera(source.world.size * TILE_SIZE, startView(source.world));
+    this.#buildings = new BuildingsView(options);
+    Object.assign(this.#canvas.style, { display: 'block', width: '100%', height: '100%' });
+    this.#canvas.style.background = COLORS.iron;
+    element.append(this.#canvas);
+    void this.#open();
+  }
+
+  async #open(): Promise<void> {
+    const { element, source, tools, togglePause, switchPlanet, settings } = this.#options;
+    this.#onGpu = this.#putOnGpu(await loadPictures(source.scenery));
+    // Until now, the mouse did nothing here.
+    this.#input = new WorldInput(
+      element,
+      this.#camera,
+      tools,
+      togglePause,
+      () => this.#updateHover(),
+      () => settings().cameraSpeed / 100,
+      switchPlanet,
+    );
+    requestAnimationFrame((nowMs) => {
+      this.#frame(nowMs);
+      // Said to whoever cannot see it.
+      element.ariaBusy = 'false';
+    });
+  }
+
+  /** Makes everything on the GPU. The planets follow when they are in view. */
+  #putOnGpu({ atlas, sprites, ground }: Pictures): OnGpu {
+    const context = new Context(this.#canvas);
+    const texture = (image: HTMLImageElement | null, smaller: number) =>
+      image ? context.texture(image, smaller) : context.texture(new ImageData(1, 1), 0);
+    // Without the atlas there are none, but the shaders need one.
+    const sheets = (sprites.length > 0 ? sprites : [null]).map((image) =>
+      texture(image, SMALLER_SPRITES),
+    );
+    return {
+      context,
+      sheets: new Map(
+        [...ground].map(([file, image]) => [file, texture(image, SMALLER[file] ?? 0)]),
+      ),
+      ground: new GroundPass(context),
+      brushes: new Brushes(context, atlas.frames, sheets),
+      planets: new Map(),
+    };
+  }
+
+  #frame(nowMs: number): void {
+    // First of all, so that a frame that breaks off is not the last one.
+    requestAnimationFrame((next) => this.#frame(next));
+    const elapsedMs = nowMs - (this.#lastMs ?? nowMs);
+    this.#lastMs = nowMs;
+
+    const planet = this.#syncPlanet();
+    const { clientWidth: width, clientHeight: height } = this.#options.element;
+    this.#camera.resize(width, height);
+    this.#input?.update(elapsedMs);
+    // The camera may have moved under a still pointer.
+    this.#updateHover();
+    this.#options.tools.refresh();
+    if (this.#onGpu) this.#draw(this.#onGpu, planet, width, height);
+  }
+
+  /** The planet in view. Another one is shown where the camera last was. */
+  #syncPlanet(): Planet {
+    const { id, world, scenery, isSeen } = this.#options.source;
+    const last = this.#planets.get(this.#planet);
+    if (id === this.#planet && last) return last;
+    if (last) last.view = this.#camera.view;
+    this.#planet = id;
+    const known = this.#planets.get(id);
+    const planet = known ?? {
+      ground: new PlanetGround(world, scenery, isSeen),
+      dark: new Dark(world),
+      view: startView(world),
+    };
+    this.#planets.set(id, planet);
+    this.#camera.show(planet.view);
+    return planet;
+  }
+
+  #draw(onGpu: OnGpu, { ground, dark }: Planet, width: number, height: number): void {
+    const { source } = this.#options;
+    const { gl } = onGpu.context;
+    const { x: left, y: top } = this.#camera.toWorld(0, 0);
+    // One pixel of the canvas for each CSS pixel.
+    const projection: Projection = { left, top, zoom: this.#camera.zoom, width, height, ratio: 1 };
+    const size = canvasSize(projection);
+    // Setting it, even to what it is, empties the canvas.
+    if (this.#canvas.width !== size.width) this.#canvas.width = size.width;
+    if (this.#canvas.height !== size.height) this.#canvas.height = size.height;
+
+    const isNewInSight = dark.show(source.world, source.isSeen, String(source.sightRevision));
+    if (isNewInSight) ground.reveal(source.isSeen);
+    ground.showSpent(source.fields, source.sightRevision);
+    ground.corrupt(source.ground, source.tick);
+    const planet = this.#planetOnGpu(onGpu, dark);
+    if (isNewInSight) onGpu.context.update(planet.dark, dark.picture);
+
+    gl.viewport(0, 0, size.width, size.height);
+    const space = hex(COLORS.iron);
+    gl.clearColor((space >> 16) / 255, ((space >> 8) & 0xff) / 255, (space & 0xff) / 255, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const layers = ground.layers.flatMap(({ sheet, tiles }) => {
+      const texture = onGpu.sheets.get(sheet);
+      return texture ? [{ sheet: texture, tiles }] : [];
+    });
+    onGpu.ground.draw(layers, projection);
+    planet.edge.draw(projection);
+    this.#buildings.draw(onGpu.brushes, projection, planet.dark);
+  }
+
+  /** What only this planet needs. */
+  #planetOnGpu({ context, planets }: OnGpu, dark: Dark) {
+    const { id, world, scenery } = this.#options.source;
+    const known = planets.get(id);
+    if (known) return known;
+    const edge = new Shapes(context);
+    addEdge(edge, world, scenery);
+    const made = { edge, dark: context.texture(dark.picture, 0) };
+    planets.set(id, made);
+    return made;
+  }
+
+  #updateHover(): void {
+    const { source, tools } = this.#options;
+    const pointer = this.#input?.pointer;
+    if (!pointer) {
+      tools.hover(null);
+      return;
+    }
+    const at = this.#camera.toWorld(pointer.x, pointer.y);
+    const x = Math.floor(at.x / TILE_SIZE);
+    const y = Math.floor(at.y / TILE_SIZE);
+    tools.hover(source.world.terrainAt(x, y) === null ? null : { x, y });
+  }
+}

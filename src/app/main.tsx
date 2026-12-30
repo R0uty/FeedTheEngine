@@ -1,6 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
+import { WorldView } from '../game/WorldView';
+import type { WorldSceneOptions } from '../game/WorldScene';
 import { PLACES } from '../data/journey';
 import { drawPlanet } from '../game/planetDiscs';
 import { pictureOf } from '../game/look';
@@ -213,7 +215,7 @@ const tools: Tools = new Tools(
 );
 
 const world = requireElement('world');
-const game = createWorldView({
+const worldOptions: WorldSceneOptions = {
   element: world,
   source: viewed,
   sound,
@@ -223,7 +225,11 @@ const game = createWorldView({
   tickFraction: () => loop.tickFraction,
   settings: () => useSettingsStore.getState(),
   farewell: () => farewell?.now ?? null,
-});
+};
+/** During development only: `?renderer=own` draws with the renderer that is being built. */
+const isOwn = import.meta.env.DEV && new URLSearchParams(location.search).get('renderer') === 'own';
+const game = isOwn ? null : createWorldView(worldOptions);
+if (isOwn) new WorldView(worldOptions);
 root.render(
   <StrictMode>
     <Hud
@@ -283,7 +289,7 @@ function leavePlanet(): void {
   );
 }
 
-if (import.meta.env.DEV && location.search === '?benchmark') {
+if (import.meta.env.DEV && game && location.search === '?benchmark') {
   void import('../game/spriteBenchmark').then(({ startSpriteBenchmark }) =>
     startSpriteBenchmark(game),
   );

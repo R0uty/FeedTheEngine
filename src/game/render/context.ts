@@ -7,6 +7,8 @@ export interface Texture {
 /** The canvas's WebGL 2. After a lost context everything made with it must be made anew. */
 export class Context {
   readonly gl: WebGL2RenderingContext;
+  /** By their source. */
+  readonly #programs = new Map<string, WebGLProgram>();
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
@@ -20,16 +22,20 @@ export class Context {
     this.gl = gl;
   }
 
+  /** Compiled only once, so whoever uses it must set all of its uniforms that may differ. */
   program(vertex: string, fragment: string): WebGLProgram {
     const { gl } = this;
+    const source = vertex + fragment;
+    const known = this.#programs.get(source);
+    if (known) return known;
     const program = gl.createProgram();
-    for (const [type, source] of [
+    for (const [type, text] of [
       [gl.VERTEX_SHADER, vertex],
       [gl.FRAGMENT_SHADER, fragment],
     ] as const) {
       const shader = gl.createShader(type);
       if (!shader) throw new Error('No shader: the context is lost.');
-      gl.shaderSource(shader, source);
+      gl.shaderSource(shader, text);
       gl.compileShader(shader);
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
         throw new Error(`Shader: ${gl.getShaderInfoLog(shader)}`);
@@ -42,6 +48,7 @@ export class Context {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       throw new Error(`Program: ${gl.getProgramInfoLog(program)}`);
     }
+    this.#programs.set(source, program);
     return program;
   }
 

@@ -84,30 +84,40 @@ void main() {
 }
 `;
 
-const fragmentShader = (layers: number) => `#version 300 es
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+const vec2 = ({ width, height }: Size) => `vec2(${width}, ${height})`;
+
+// Sizes are written into it. Without a graphics card, reading them as uniforms or from the textures
+// would take a fifth of the time that the ground does.
+function fragmentShader(map: Size, sheets: readonly Size[]): string {
+  const picture = (layer: number, size: Size, at: string) =>
+    `picture(cells[${layer}], sheets[${layer}], ${vec2(size)}, ${at})`;
+  const [lowest, ...others] = sheets;
+  return `#version 300 es
 precision highp float;
 ${UNDER_SCREEN}
 // The cells of all layers, the lowest in the first channel.
 uniform highp usampler2D tiles;
-uniform sampler2D sheets[${layers}];
+uniform sampler2D sheets[${sheets.length}];
 uniform float level;
 out vec4 result;
 
 uvec4 cellsAt(ivec2 tile) {
-  if (any(lessThan(tile, ivec2(0))) || any(greaterThanEqual(tile, textureSize(tiles, 0))))
-    return uvec4(0u);
+  // Those before the first are very large as numbers without a sign.
+  if (any(greaterThanEqual(uvec2(tile), u${vec2(map)}))) return uvec4(0u);
   return texelFetch(tiles, tile, 0);
 }
 
 // The colour of a cell at a place on its tile. That place jumps from tile to tile, where the driver
 // would guess a wrong level and draw thin lines.
-vec4 picture(uint cell, sampler2D sheet, vec2 at) {
+vec4 picture(uint cell, sampler2D sheet, vec2 size, vec2 at) {
   int number = int(cell & 0x7fffu) - 1;
   vec2 corner = vec2(number % ${GROUND_COLUMNS}, number / ${GROUND_COLUMNS});
   vec2 place = corner * ${TILE + 2 * GROUND_GAP}.0 + ${GROUND_GAP}.0 + at;
-  vec4 colour = textureLod(sheet, place / vec2(textureSize(sheet, 0)), level);
-  if ((cell & 0x8000u) != 0u) colour.rgb *= vec3(${SPENT});
-  return colour;
+  return textureLod(sheet, place / size, level);
 }
 
 void main() {
@@ -117,51 +127,51 @@ void main() {
   if (cells.r == 0u) discard;
   vec2 at = world - tile * ${TILE}.0;
 
-  // The lowest layer has no gaps. Within half a pixel of the next tile the two are mixed, or their
-  // edge would show. A corner is mixed with one of its neighbours only.
-  vec2 inner = clamp(at, 0.5, ${TILE}.0 - 0.5);
-  result = picture(cells.r, sheets[0], inner);
-  vec2 over = at - inner;
-  vec2 side = abs(over.x) >= abs(over.y) ? vec2(sign(over.x), 0.0) : vec2(0.0, sign(over.y));
-  float share = max(abs(over.x), abs(over.y));
-  if (share > 0.0) {
-    uint next = cellsAt(ivec2(tile + side)).r;
-    vec2 there = inner - side * ${TILE - 1}.0;
-    if (next != 0u) result = mix(result, picture(next, sheets[0], there), share);
-  }
-
-  // The other layers end sharply. A pixel less than half a pixel from the next tile shows a share of
-  // both, or all such edges would jump at once while the view moves. As a loop, this costs less
-  // without a graphics card than as a branch.
-  vec2 far = min(at, ${TILE}.0 - at) * view.z * viewPixels.x / viewSize.x;
+  // A pixel at the edge of a tile shows a share of the next one too. The lowest layer has no gaps, but
+  // its tiles are mixed within half a pixel of the map, or their edge would show. The others end
+  // sharply, but less than half a pixel of the screen from the edge both tiles count, or all such edges
+  // would jump at once while the view moves. A corner is mixed with one of its neighbours only. All of
+  // it in one loop, as every other branch costs time without a graphics card.
+  vec2 far = min(at, ${TILE}.0 - at);
   vec2 to = sign(at - ${TILE / 2}.0) * (far.x <= far.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
-  float beyond = max(0.5 - min(far.x, far.y), 0.0);
-  vec4 lowest = result;
-  result = vec4(0.0);
-  int count = beyond > 0.0 ? 2 : 1;
+  float nearest = min(far.x, far.y);
+  float under = max(0.5 - nearest, 0.0);
+  float over = max(0.5 - nearest * view.z * viewPixels.x / viewSize.x, 0.0);
+  vec4 lowest = vec4(0.0);
+  vec4 above = vec4(0.0);
+  int count = max(under, over) > 0.0 ? 2 : 1;
   for (int i = 0; i < count; i++) {
     if (i == 1) {
       cells = cellsAt(ivec2(tile + to));
       at -= to * ${TILE}.0;
     }
-    vec4 colour = lowest;
-${Array.from({ length: layers - 1 }, (_, i) => {
-  const layer = i + 1;
-  return `    if (cells[${layer}] != 0u) {
-      vec4 above = picture(cells[${layer}], sheets[${layer}], at);
-      colour = above + colour * (1.0 - above.a);
-    }`;
-}).join('\n')}
-    result += colour * (i == 0 ? 1.0 - beyond : beyond);
+    if (cells.r != 0u) {
+      vec2 inner = clamp(at, 0.5, ${TILE}.0 - 0.5);
+      lowest += ${lowest ? picture(0, lowest, 'inner') : 'vec4(0.0)'} * (i == 0 ? 1.0 - under : under);
+    }
+    vec4 colour = vec4(0.0);
+${others
+  .map(
+    (size, i) => `    if (cells[${i + 1}] != 0u) {
+      vec4 next = ${picture(i + 1, size, 'at')};
+      if ((cells[${i + 1}] & 0x8000u) != 0u) next.rgb *= vec3(${SPENT});
+      colour = next + colour * (1.0 - next.a);
+    }`,
+  )
+  .join('\n')}
+    above += colour * (i == 0 ? 1.0 - over : over);
   }
+  // Beyond the map there is no ground to mix with, so what there is counts in full.
+  result = above + lowest * ((1.0 - above.a) / max(lowest.a, 0.001));
 }
 `;
+}
 
 /** The ground, all its layers at once: one rectangle over the screen that looks up each pixel. */
 export class GroundPass {
   readonly #context: Context;
-  /** By the number of layers. */
-  readonly #programs = new Map<number, WebGLProgram>();
+  /** By the sizes of the map and of the sheets. */
+  readonly #programs = new Map<string, WebGLProgram>();
   /** Without attributes, as the vertex shader counts the corners. */
   readonly #array: WebGLVertexArrayObject;
   #tiles: WebGLTexture | null = null;
@@ -175,11 +185,12 @@ export class GroundPass {
 
   /**
    * Draws one to four layers, from below, into the bound framebuffer and viewport. All grids have
-   * the same size. The lowest layer is opaque, and nothing is drawn where it has no tile.
+   * the same size. The lowest layer is opaque and never darkened, and nothing is drawn where it has
+   * no tile.
    */
   draw(layers: readonly { sheet: Texture; tiles: TileGrid }[], projection: Projection): void {
     const { gl } = this.#context;
-    const program = this.#program(layers.length);
+    const program = this.#program(layers);
     gl.useProgram(program);
     setProjection(gl, program, projection);
     // Only sheets with smaller copies heed it.
@@ -198,19 +209,23 @@ export class GroundPass {
     gl.bindVertexArray(null);
   }
 
-  #program(layers: number): WebGLProgram {
-    const known = this.#programs.get(layers);
+  #program(layers: readonly { sheet: Texture; tiles: TileGrid }[]): WebGLProgram {
+    const { length } = layers;
+    const [lowest] = layers;
+    if (!lowest || length > MOST_LAYERS) throw new RangeError(`${length} layers of ground`);
+    const sheets = layers.map(({ sheet }) => sheet);
+    const key = [lowest.tiles, ...sheets].map(vec2).join();
+    const known = this.#programs.get(key);
     if (known) return known;
-    if (layers < 1 || layers > MOST_LAYERS) throw new RangeError(`${layers} layers of ground`);
     const { gl } = this.#context;
-    const program = this.#context.program(vertexShader, fragmentShader(layers));
+    const program = this.#context.program(vertexShader, fragmentShader(lowest.tiles, sheets));
     gl.useProgram(program);
     gl.uniform1iv(
       gl.getUniformLocation(program, 'sheets'),
-      Array.from({ length: layers }, (_, unit) => unit),
+      sheets.map((_, unit) => unit),
     );
     gl.uniform1i(gl.getUniformLocation(program, 'tiles'), MOST_LAYERS);
-    this.#programs.set(layers, program);
+    this.#programs.set(key, program);
     return program;
   }
 
