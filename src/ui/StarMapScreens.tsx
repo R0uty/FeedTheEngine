@@ -5,13 +5,15 @@ import type { SaveControls } from '../shared/savesModel';
 import { Button } from './Button';
 import { useHudStore } from './hudStore';
 import { describeItems } from './ItemList';
-import { SaveNoticeBar } from './Saves';
+import { MenuButton, SaveNoticeBar } from './Saves';
 import { StarMap } from './StarMap';
 
 /** Of a game: its system, and which of the planets is played. */
 export interface Whereabouts {
   readonly system: StarSystem;
   readonly planet: number;
+  /** Whether there is a way from here to another one. */
+  readonly leadsOn: boolean;
 }
 
 const SCREEN = 'star-map pointer-events-auto flex h-full flex-col gap-3 p-6 text-sm select-none';
@@ -80,9 +82,9 @@ export function NextPlanet({
   sky,
   saves,
   land,
-}: Whereabouts & {
+}: Omit<Whereabouts, 'leadsOn'> & {
   sky: Sky;
-  saves: Pick<SaveControls, 'dismissNotice'>;
+  saves: SaveControls;
   land: (planet: number) => void;
 }) {
   const cargo = useHudStore((hud) => hud.journey?.cargo) ?? [];
@@ -90,7 +92,10 @@ export function NextPlanet({
   return (
     <main aria-label="Next planet" className={SCREEN}>
       <SaveNoticeBar saves={saves} />
-      <h1 className="font-title text-2xl">Where to go next</h1>
+      <div className="flex items-center">
+        <h1 className="mr-auto font-title text-2xl">Where to go next</h1>
+        <MenuButton saves={saves} />
+      </div>
       <StarMap
         system={system}
         here={planet}
@@ -112,6 +117,7 @@ export function NextPlanet({
 export function StarMapPanel({
   system,
   planet,
+  leadsOn,
   sky,
   onClose,
 }: Whereabouts & { sky: Sky; onClose: () => void }) {
@@ -146,8 +152,9 @@ export function StarMapPanel({
         }
       >
         <p className="w-60 shrink-0 text-bone/70">
-          Once this planet is gone, you choose where to go. The Demon Gate takes up to{' '}
-          {GATE.cargo.toLocaleString('en')} items along, so pack for the planet you want.
+          {leadsOn
+            ? `Once this planet is gone, you choose where to go. The Demon Gate takes up to ${GATE.cargo.toLocaleString('en')} items along, so pack for the planet you want.`
+            : 'No Gate leads on from this planet.'}
         </p>
       </StarMap>
     </section>

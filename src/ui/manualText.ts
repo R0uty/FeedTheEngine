@@ -375,7 +375,7 @@ const endText = (stages: number) =>
 const corruptionSection = (): Section => ({
   title: '6. Stay ahead of the corruption',
   text: [
-    `Once the Engine has completed a stage on a planet, it corrupts the ground: up to ${engineReach(1)} tiles from its middle, and ${engineReach(2) - engineReach(1)} more with every further stage. This spreads one tile in ${SECONDS_PER_TILE} seconds and never recedes. No technology holds it back.`,
+    `Once the Engine has completed a stage on a planet, it corrupts the ground: up to ${engineReach(1)} tiles from its middle, and ${engineReach(2) - engineReach(1)} more with every further stage, or ${engineReach(2, 'quiet') - engineReach(1, 'quiet')} on a ${KINDS.quiet.name} planet. This spreads one tile in ${SECONDS_PER_TILE} seconds and never recedes. No technology holds it back.`,
     `Ordinary machines on corrupted ground work at ${CORRUPTION.machinePercent}% speed. Conveyors, generators and the Core do not mind it. Build further out. Much later, ${nameOf('ward')}s keep it away.`,
   ],
 });

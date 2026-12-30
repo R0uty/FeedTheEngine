@@ -151,7 +151,7 @@ body {
 
 /* A planet or a star. Larger where the map has the whole window. */
 .planet-disc {
-  width: min(6rem, 14vh);
+  width: min(6rem, 10vh);
   aspect-ratio: 1;
 }
 .star-map .planet-disc {

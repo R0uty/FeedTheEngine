@@ -159,6 +159,12 @@ test('the Engine is overloaded, Cinder is gone, and loading brings it back', asy
   await expect(report(page)).toContainText('640 items and the starter kit');
   await report(page).getByRole('button', { name: 'Close' }).click();
   await expect(report(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Star map' }).click();
+  const map = page.getByRole('region', { name: 'Star map' });
+  await expect(map.getByRole('button', { name: 'Cinder' })).toContainText('Written off');
+  await expect(map).toContainText('No Gate leads on from this planet.');
+  await expect(map).not.toContainText('Once this planet is gone');
+  await map.getByRole('button', { name: 'Close' }).click();
 
   await page.getByRole('button', { name: 'Saves' }).click();
   const before = page.getByRole('listitem').filter({ hasText: 'Before the departure' });
@@ -282,7 +288,13 @@ test('a page closed or hidden while the planet breaks up gets there later', asyn
   // A tab in the background draws nothing. Time must not run on without anyone to see it.
   await hide(page, true);
   await hide(page, false);
-  await expect(page.getByRole('main', { name: 'Next planet' })).toBeVisible({ timeout: 40_000 });
+  const map = page.getByRole('main', { name: 'Next planet' });
+  await expect(map).toBeVisible({ timeout: 40_000 });
+  // The choice can wait, and there is a way out of it.
+  await map.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(map).toBeVisible({ timeout: 40_000 });
   await page.close({ runBeforeUnload: true });
 
   // Closed again before the choice.

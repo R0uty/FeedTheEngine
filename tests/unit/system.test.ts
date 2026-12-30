@@ -4,6 +4,7 @@ import { FIELD } from '../../src/data/journey';
 import { engineReach, KINDS, perTile } from '../../src/data/kinds';
 import { openSave } from '../../src/app/openSave';
 import { serializeSave } from '../../src/saves/saveGame';
+import type { Placement } from '../../src/shared/building';
 import { PLANET_KINDS, STARS, type PlanetKind } from '../../src/shared/planet';
 import { Fields } from '../../src/simulation/fields';
 import { Simulation } from '../../src/simulation/simulation';
@@ -12,7 +13,7 @@ import { FieldMap } from '../../src/world/fields';
 import { generateWorld } from '../../src/world/generateWorld';
 import { groundIn, makeSystem, starOf, systemAround } from '../../src/world/system';
 import { build, editState, machine, PLENTY, ticks } from './factory';
-import { siteFor } from './gateSite';
+import { gateAt, siteFor } from './gateSite';
 
 const numbers = Array.from({ length: 300 }, (_, i) => 1 + i * 3331);
 const indexOf = (system: ReturnType<typeof makeSystem>, kind: PlanetKind) =>
@@ -144,6 +145,64 @@ describe('old corruption', () => {
     if (!scar) throw new Error('No scar');
     expect(simulation.ground.isCorrupted(scar.x / 2, (scar.y - 1) / 2)).toBe(true);
     expect(gameOn('ordinary').state.planets.home.corruption).toEqual([]);
+  });
+
+  /** On the second planet, with everything open, seen and paid for. */
+  const veteran = (stage = 12) =>
+    editState(gameOn('scarred'), (state) => {
+      state.planets.home.seen = Array.from({ length: 256 }, () => 'f'.repeat(64));
+      const isSecond = stage > 6;
+      if (state.journey) state.journey.place = isSecond ? 1 : 0;
+      for (const b of state.planets.home.buildings) {
+        if (b.type === 'core') b.stock = { ...PLENTY };
+        if (b.type === 'engine')
+          Object.assign(b, { stage, from: isSecond ? 6 : 0, until: isSecond ? 12 : 6 });
+      }
+    });
+  /** Where all of this has room, seen from the middle of a patch. */
+  const roomOnScar = (simulation: Simulation, layout: readonly Placement[]) => {
+    for (const { x, y } of simulation.world.scars)
+      for (let dx = -8; dx <= 8; dx++)
+        for (let dy = -8; dy <= 8; dy++) {
+          const placed = layout.map((entry) => ({
+            ...entry,
+            x: entry.x + x / 2 + dx,
+            y: entry.y + (y - 1) / 2 + dy,
+          }));
+          if (simulation.checkPlacements(placed).ok) return placed;
+        }
+    throw new Error('No room on any patch');
+  };
+
+  test('is ground for a Gate', () => {
+    const simulation = veteran(6);
+    expect(simulation.checkPlacements(roomOnScar(simulation, [gateAt(0, 0)])).ok).toBe(true);
+  });
+
+  test('is held back by a Ward, and is there again without power', () => {
+    const start = veteran();
+    const placed = roomOnScar(start, [
+      { type: 'ward', x: 0, y: 0, rotation: 0 },
+      { type: 'infernal_generator', x: 0, y: 4, rotation: 0 },
+      { type: 'infernal_pole', x: -1, y: 3, rotation: 0 },
+    ]);
+    const [ward] = placed;
+    if (!ward) throw new Error('No Ward');
+    build(start, ...placed);
+    const withFuel = (count: number) =>
+      editState(start, (state) => {
+        for (const b of state.planets.home.buildings)
+          if (b.type === 'infernal_generator') b.fuel = count ? { refined_essence: count } : {};
+      });
+    const [held, dark] = [withFuel(2), withFuel(0)];
+    ticks(held, 1);
+    ticks(dark, 1);
+    expect(held.ground.isCorrupted(ward.x, ward.y)).toBe(false);
+    expect(dark.ground.isCorrupted(ward.x, ward.y)).toBe(true);
+    // That of the Engine comes after it.
+    expect(held.state.planets.home.corruption.slice(0, 6)).toEqual(
+      start.state.planets.home.corruption,
+    );
   });
 
   test('survives saving, and slows a machine on it', () => {

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
+import { PLACES } from '../data/journey';
 import { drawPlanet } from '../game/planetDiscs';
 import { pictureOf } from '../game/look';
 import { Sound } from '../game/sound';
@@ -245,7 +246,11 @@ function whereabouts(): Whereabouts | null {
   const { journey } = simulation.state;
   // A copy, as the game changes its own.
   return (
-    journey && { system: structuredClone(journey.system) as StarSystem, planet: journey.planet }
+    journey && {
+      system: structuredClone(journey.system) as StarSystem,
+      planet: journey.planet,
+      leadsOn: !!PLACES[journey.place + 1],
+    }
   );
 }
 

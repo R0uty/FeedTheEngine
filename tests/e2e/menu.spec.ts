@@ -110,6 +110,28 @@ test('the star map can be looked at during a game', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('the star map fits in a small window with the largest text', async ({ page }) => {
+  await openMenu(page);
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Largest' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: /^New game/ }).click();
+  await page.getByLabel('System number').fill('4');
+  // It has the most to say.
+  const scarred = makeSystem(4).planets.find(({ kind }) => kind === 'scarred');
+  await planets(page).getByRole('button', { name: scarred?.name }).click();
+  const traits = page.getByRole('region', { name: 'Selected planet' }).getByRole('listitem');
+  await expect(traits).toHaveCount(4);
+  await expect(traits.last()).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: `Land on ${scarred?.name}` }).click();
+  await untilRunning(page);
+  await page.getByRole('button', { name: 'Star map' }).click();
+  await expect(traits).toHaveCount(4);
+  await expect(traits.last()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+});
+
 test('the way to the menu saves the game, and Continue goes on with it', async ({ page }) => {
   const problems = await openMenu(page);
   const { name } = await startPlanet(page, 4);

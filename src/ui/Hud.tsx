@@ -16,8 +16,7 @@ import { Icon } from './Icon';
 import { Countdown, Summary } from './Departure';
 import { EngineStatus } from './EngineStatus';
 import { useHudStore } from './hudStore';
-import { Confirm, SaveNoticeBar, SavesPanel } from './Saves';
-import { useSavesStore } from './savesStore';
+import { MenuButton, SaveNoticeBar, SavesPanel } from './Saves';
 import { InsightPanel } from './InsightPanel';
 import { Manual } from './Manual';
 import { SettingsPanel } from './SettingsPanel';
@@ -199,16 +198,6 @@ function TopBar({
         />
       )}
     </header>
-  );
-}
-
-/** Back to the start. Asks first only if the game would be lost, as nothing can be saved. */
-function MenuButton({ saves }: { saves: SaveControls }) {
-  const enabled = useSavesStore((model) => model.enabled);
-  return enabled ? (
-    <Button onClick={() => void saves.toMenu()}>Menu</Button>
-  ) : (
-    <Confirm label="Menu" question="Lose this game?" disabled={false} act={() => saves.toMenu()} />
   );
 }
 

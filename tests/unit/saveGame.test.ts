@@ -18,6 +18,8 @@ const V7 = readFileSync('tests/fixtures/save-v7.json', 'utf8');
 const V8 = readFileSync('tests/fixtures/save-v8.json', 'utf8');
 /** A factory on a Cinder whose first fields are empty, 400 ticks before the planet is left. */
 const V9 = readFileSync('tests/fixtures/save-v9.json', 'utf8');
+/** A factory on a Scarred planet, the second of its journey. */
+const V10 = readFileSync('tests/fixtures/save-v10.json', 'utf8');
 /** A factory on both planets, and the same one 2,400 ticks later, both from version 8. */
 const V8_FACTORY = readFileSync('tests/fixtures/save-v8-factory.json', 'utf8');
 const V8_FACTORY_LATER = readFileSync('tests/fixtures/save-v8-factory-later.json', 'utf8');
@@ -141,6 +143,22 @@ describe('saves of earlier versions', () => {
     expect(simulation.state.journey).toMatchObject({ place: 1, countdown: null });
     expect(coreOf(simulation).stock).toMatchObject({ iron_plate: 500, resonator: 151 });
     expect(engineOf(simulation)).toMatchObject({ from: 6, stage: 6 });
+  });
+
+  test('a factory on the second planet of a system saved by version 10 opens and runs', () => {
+    const simulation = openSave(V10);
+    const { journey } = simulation.state;
+    expect(journey).toMatchObject({ place: 1, planet: 1, countdown: null });
+    expect(journey?.system.number).toBe(48213);
+    expect(journey?.system.planets.map(({ isGone }) => isGone)).toEqual([
+      ...[true, false, false, false, false, false],
+    ]);
+    expect(simulation.world.kind).toBe('scarred');
+    expect(engineOf(simulation)).toMatchObject({ from: 6, stage: 9 });
+    expect(simulation.state.planets.home.corruption.length).toBeGreaterThan(6);
+    const { tick } = simulation.state;
+    ticks(simulation, 400);
+    expect(simulation.state.tick).toBe(tick + 400);
   });
 
   test('a factory saved by version 8 plays on as it did then', () => {
