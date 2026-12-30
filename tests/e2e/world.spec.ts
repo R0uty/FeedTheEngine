@@ -188,11 +188,11 @@ test('a conveyor line of over 50 tiles with corners lands exactly as drawn', asy
   expect(problems).toEqual([]);
 });
 
-/** Red, green and blue of a part of the picture, on average. */
-const meanColour = (page: Page, picture: string, [x, y, w, h]: [number, number, number, number]) =>
+/** Red, green and blue of a part of a picture, on average. */
+const meanColour = (page: Page, address: string, [x, y, w, h]: [number, number, number, number]) =>
   page.evaluate(
-    async ([base64, x, y, w, h]) => {
-      const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
+    async ([address, x, y, w, h]) => {
+      const blob = await (await fetch(address)).blob();
       const context = new OffscreenCanvas(w, h).getContext('2d');
       if (!context) throw new Error('No 2D context');
       context.drawImage(await createImageBitmap(blob), -x, -y);
@@ -201,8 +201,36 @@ const meanColour = (page: Page, picture: string, [x, y, w, h]: [number, number, 
         (c) => data.reduce((sum, value, i) => (i % 4 === c ? sum + value : sum), 0) / (w * h),
       );
     },
-    [picture, x, y, w, h] as const,
+    [address, x, y, w, h] as const,
   );
+
+/** The same of the middle of a picture on the sprite sheets. */
+const meanOfSprite = async (page: Page, name: string, inset: number): Promise<number[]> => {
+  const { image, frame } = await page.evaluate(async (name) => {
+    const { textures } = (await (await fetch('/assets/sprites.json')).json()) as {
+      textures: {
+        image: string;
+        frames: { filename: string; frame: { x: number; y: number; w: number; h: number } }[];
+      }[];
+    };
+    for (const { image, frames } of textures) {
+      const found = frames.find(({ filename }) => filename === name);
+      if (found) return { image, frame: found.frame };
+    }
+    throw new Error(`No picture named ${name}`);
+  }, name);
+  const { x, y, w, h } = frame;
+  const part = [x + inset, y + inset, w - 2 * inset, h - 2 * inset] as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  return meanColour(page, `/assets/${image}`, part);
+};
+
+/** The address of a photo. */
+const picture = async (page: Page) => `data:image/png;base64,${await photo(page)}`;
 
 test('light falls on what stands in the world, but not on what the tools show', async ({
   page,
@@ -215,18 +243,41 @@ test('light falls on what stands in the world, but not on what the tools show', 
   // The Core shines, and nothing else does.
   const byTheCore = corner(124, 117);
   const inTheDark = corner(146, 112);
+  const inset = 4;
+  /** How red the middle of a tile is, without the outline around it. */
+  const red = async ([left, top]: readonly [number, number]) => {
+    const side = size - 2 * inset;
+    const [red = 0] = await meanColour(page, await picture(page), [
+      left + inset,
+      top + inset,
+      side,
+      side,
+    ]);
+    return red;
+  };
+  const pointAt = ([left, top]: readonly [number, number]) =>
+    page.mouse.move(left + size / 2, top + size / 2);
+
+  await leaveWorld(page);
+  const ground = await red(inTheDark);
   await page.keyboard.press('1');
+  await pointAt(inTheDark);
+  const planned = await red(inTheDark);
   for (const [left, top] of [byTheCore, inTheDark])
     await page.mouse.click(left + size / 2, top + size / 2);
   await page.keyboard.press('Escape');
   await leaveWorld(page);
-  const built = await photo(page);
-  const [lit = 0] = await meanColour(page, built, [...byTheCore, size, size]);
-  const [dark = 0] = await meanColour(page, built, [...inTheDark, size, size]);
+  const lit = await red(byTheCore);
+  const dark = await red(inTheDark);
+  const [own = 0] = await meanOfSprite(page, 'belt-1-0-0', inset / START.zoom);
+  // About three quarters of the light is left where nothing shines.
+  expect(dark / own).toBeLessThan(0.85);
   expect(lit / dark).toBeGreaterThan(1.15);
+  // What is about to be built is drawn at 0.65 over the ground, and not darkened.
+  expect(Math.abs(planned - (0.65 * own + 0.35 * ground))).toBeLessThan(1);
 
-  await page.mouse.move(inTheDark[0] + size / 2, inTheDark[1] + size / 2);
-  const edge = await meanColour(page, await photo(page), [...inTheDark, size, 2]);
+  await pointAt(inTheDark);
+  const edge = await meanColour(page, await picture(page), [...inTheDark, size, 2]);
   // Bone, exactly as in the palette.
   [228, 220, 203].forEach((value, i) => expect(Math.abs((edge[i] ?? 0) - value)).toBeLessThan(2));
   expect(problems).toEqual([]);

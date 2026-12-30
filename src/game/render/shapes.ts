@@ -101,19 +101,20 @@ out vec4 tint;
 out vec2 at;
 flat out vec4 box;
 void main() {
+  int vertex = gl_VertexID & 3;
   box = size;
   at = vec2(0.0);
   vec2 world;
   float alpha = alphas.x;
   if (size.w < 0.0) {
     // The fourth corner lies on the third.
-    int corner = min(gl_VertexID, 2);
+    int corner = min(vertex, 2);
     world = corner == 0 ? place.xy : corner == 1 ? place.zw : size.xy;
     alpha = alphas[corner];
   } else {
     // One pixel larger, as the edge is smoothed on both of its sides.
     float pixel = viewSize.x / (viewPixels.x * view.z);
-    vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+    vec2 corner = vec2(vertex & 1, vertex >> 1) * 2.0 - 1.0;
     at = corner * (size.xy + size.z + pixel);
     world = place.xy + place.zw * at.x + vec2(-place.w, place.z) * at.y;
   }
@@ -163,9 +164,18 @@ void main() {
 /** The sizes of the attributes of the vertex shader, in the order of the packed numbers. */
 const PARTS = [4, 4, 3, 3] as const;
 
+/** The numbers of each shape once for each of its corners. */
+function fourTimes(shapes: Float32Array, count: number): Float32Array {
+  const corners = new Float32Array(count * 4 * STRIDE);
+  for (let from = 0, to = 0; from < count * STRIDE; from += STRIDE)
+    for (let corner = 0; corner < 4; corner++)
+      for (let i = 0; i < STRIDE; i++) corners[to++] = shapes[from + i] ?? 0;
+  return corners;
+}
+
 /** Lines, rectangles, circles and triangles. They stay until they are cleared. */
 export class Shapes extends ShapeList {
-  readonly #gl: WebGL2RenderingContext;
+  readonly #context: Context;
   readonly #program: WebGLProgram;
   readonly #buffer: WebGLBuffer;
   readonly #array: WebGLVertexArrayObject;
@@ -175,7 +185,7 @@ export class Shapes extends ShapeList {
   constructor(context: Context) {
     super();
     const { gl } = context;
-    this.#gl = gl;
+    this.#context = context;
     this.#program = context.program(vertexShader, fragmentShader);
     this.#buffer = gl.createBuffer();
     this.#array = gl.createVertexArray();
@@ -184,7 +194,6 @@ export class Shapes extends ShapeList {
     let offset = 0;
     PARTS.forEach((size, location) => {
       gl.enableVertexAttribArray(location);
-      gl.vertexAttribDivisor(location, 1);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, STRIDE * 4, offset);
       offset += size * 4;
     });
@@ -193,19 +202,19 @@ export class Shapes extends ShapeList {
 
   /** Draws all of them into the bound framebuffer and viewport. */
   draw(projection: Projection): void {
-    const gl = this.#gl;
+    const { gl } = this.#context;
     if (this.count === 0) return;
     if (this.#sent !== this.revision) {
       this.#sent = this.revision;
       gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, this.data, gl.DYNAMIC_DRAW, 0, this.count * STRIDE);
+      gl.bufferData(gl.ARRAY_BUFFER, fourTimes(this.data, this.count), gl.DYNAMIC_DRAW);
     }
     gl.useProgram(this.#program);
     setProjection(gl, this.#program, projection);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.#array);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+    this.#context.drawQuads(0, this.count);
     gl.bindVertexArray(null);
   }
 }

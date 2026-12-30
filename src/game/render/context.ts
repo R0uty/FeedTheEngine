@@ -9,6 +9,9 @@ export class Context {
   readonly gl: WebGL2RenderingContext;
   /** By their source. */
   readonly #programs = new Map<string, WebGLProgram>();
+  /** Which vertices make the triangles of `drawQuads`, and for how many of them. */
+  readonly #corners: WebGLBuffer;
+  #quads = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
@@ -20,6 +23,27 @@ export class Context {
     });
     if (!gl) throw new Error('WebGL 2 is not available.');
     this.gl = gl;
+    this.#corners = gl.createBuffer();
+  }
+
+  /**
+   * Draws rectangles from the bound vertex array. Each has four vertices: upper left, upper right,
+   * lower left, lower right. Not as instances: without a graphics card each instance costs about as
+   * much as a draw call of its own.
+   */
+  drawQuads(first: number, count: number): void {
+    const { gl } = this;
+    // The vertex array remembers this buffer, but a new one does not know it yet.
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.#corners);
+    if (first + count > this.#quads) {
+      this.#quads = Math.max(first + count, this.#quads * 2, 1024);
+      const corners = [0, 1, 2, 2, 1, 3];
+      const indices = new Uint32Array(this.#quads * 6);
+      for (let i = 0; i < indices.length; i++)
+        indices[i] = Math.floor(i / 6) * 4 + (corners[i % 6] ?? 0);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    }
+    gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_INT, first * 6 * 4);
   }
 
   /** Compiled only once, so whoever uses it must set all of its uniforms that may differ. */

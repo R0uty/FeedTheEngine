@@ -132,18 +132,13 @@ export class LightPass {
   }
 
   /**
-   * Paints the light and multiplies it over the world. Leaves the framebuffer, the viewport and the
-   * blending as they were.
+   * Paints the light and multiplies it over the world, which is on the canvas and fills it. Asks the
+   * GPU for nothing, as the answer would be waited for in every frame.
    */
   end(): void {
     const gl = this.#gl;
     const projection = this.#projection;
     if (!projection) return;
-    const target = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
-    const viewport = gl.getParameter(gl.VIEWPORT) as Int32Array;
-    const isBlending = gl.isEnabled(gl.BLEND);
-    const source = gl.getParameter(gl.BLEND_SRC_RGB) as number;
-    const destination = gl.getParameter(gl.BLEND_DST_RGB) as number;
     const light = coarse(projection);
     const { width, height } = canvasSize(light);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.#framebuffer);
@@ -164,8 +159,9 @@ export class LightPass {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-    gl.viewport(viewport[0] ?? 0, viewport[1] ?? 0, viewport[2] ?? 0, viewport[3] ?? 0);
+    const canvas = canvasSize(projection);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(this.#lay);
     gl.uniform2f(gl.getUniformLocation(this.#lay, 'screen'), projection.width, projection.height);
     gl.uniform2f(gl.getUniformLocation(this.#lay, 'light'), width, height);
@@ -173,8 +169,6 @@ export class LightPass {
     gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);
-    gl.blendFunc(source, destination);
-    if (!isBlending) gl.disable(gl.BLEND);
   }
 
   /** Expects the framebuffer to be bound. */

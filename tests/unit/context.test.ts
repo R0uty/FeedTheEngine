@@ -4,7 +4,7 @@ import { Batch } from '../../src/game/render/batch';
 import { Context } from '../../src/game/render/context';
 import { LightPass } from '../../src/game/render/lightPass';
 import type { Projection } from '../../src/game/render/projection';
-import { Shapes } from '../../src/game/render/shapes';
+import { Shapes, STRIDE as SHAPE } from '../../src/game/render/shapes';
 
 // Node has no WebGL. This stands in for it: it draws nothing, but writes down what it is asked.
 
@@ -19,7 +19,7 @@ function pretend() {
           ? name
           : (...args: unknown[]) => {
               calls.push({ name, args });
-              return name === 'getParameter' ? [0, 0, 800, 600] : { name };
+              return { name };
             },
     },
   );
@@ -30,7 +30,7 @@ function pretend() {
     count: (name: string) => calls.filter((call) => call.name === name).length,
     /** How many pictures or shapes each call drew. */
     drawn: () =>
-      calls.filter(({ name }) => name === 'drawArraysInstanced').map(({ args }) => args[3]),
+      calls.filter(({ name }) => name === 'drawElements').map(({ args }) => Number(args[1]) / 6),
   };
 }
 
@@ -83,4 +83,63 @@ it('multiplies a picture so that its transparent parts leave the world as it is'
     ['DST_COLOR', 'ONE_MINUS_SRC_ALPHA'],
   ]);
   expect(drawn()).toEqual([1, 1]);
+});
+
+it('draws each run of a batch from where it starts', () => {
+  const { context, argsOf } = pretend();
+  const batch = new Batch(context, frames, sheets);
+  for (const blend of ['normal', 'normal', 'add'] as const) batch.add('glow', 0, 0, { blend });
+  batch.draw(projection);
+  // Six corners of four bytes for each picture.
+  expect(argsOf('drawElements')).toEqual([
+    ['TRIANGLES', 12, 'UNSIGNED_INT', 0],
+    ['TRIANGLES', 6, 'UNSIGNED_INT', 48],
+  ]);
+});
+
+it('knows the corners of as many pictures as are drawn, and sends them only when there are more', () => {
+  const { context, argsOf } = pretend();
+  const sent = () =>
+    argsOf('bufferData')
+      .filter(([target]) => target === 'ELEMENT_ARRAY_BUFFER')
+      .map(([, indices]) => indices as Uint32Array);
+  context.drawQuads(0, 1);
+  context.drawQuads(1, 3);
+  expect(sent()).toHaveLength(1);
+  // The two triangles meet between the upper right and the lower left corner.
+  expect(Array.from(sent()[0]?.subarray(0, 12) ?? [])).toEqual([
+    0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7,
+  ]);
+  context.drawQuads(30_000, 1);
+  expect(sent()).toHaveLength(2);
+  expect(sent()[1]?.at(30_000 * 6 + 5)).toBe(30_000 * 4 + 3);
+});
+
+it('gives the GPU each shape four times, once for each corner', () => {
+  const { context, argsOf, drawn } = pretend();
+  const shapes = new Shapes(context);
+  shapes.circle(1, 2, 3, 0xffffff);
+  shapes.circle(4, 5, 6, 0xffffff);
+  shapes.draw(projection);
+  const numbers = argsOf('bufferData').find(([target]) => target === 'ARRAY_BUFFER')?.[1];
+  const xs = Array.from(numbers as Float32Array).filter((_, i) => i % SHAPE === 0);
+  expect(xs).toEqual([1, 1, 1, 1, 4, 4, 4, 4]);
+  expect(drawn()).toEqual([2]);
+});
+
+it('paints the light apart, then lays it over the whole canvas', () => {
+  const { context, argsOf, count } = pretend();
+  const light = new LightPass(context, frames, sheets);
+  light.begin({ ...projection, ratio: 1.5 }, 0);
+  light.add(0, 0, 10, 0xffffff, 1);
+  light.end();
+  const [apart, canvas] = argsOf('bindFramebuffer').map(([, framebuffer]) => framebuffer);
+  expect(apart).toBeTruthy();
+  expect(canvas).toBeNull();
+  expect(argsOf('viewport')).toEqual([
+    [0, 0, 102, 77],
+    [0, 0, 1200, 900],
+  ]);
+  // The answer would be waited for, in every frame.
+  expect(count('getParameter')).toBe(0);
 });
