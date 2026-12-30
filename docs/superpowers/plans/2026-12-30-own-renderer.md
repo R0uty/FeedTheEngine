@@ -73,7 +73,7 @@ class Batch { // pictures in the order in which they are added; what it packs is
 
 - [ ] Tests: every frame of `public/assets/sprites.json` is read with its sheet; a broken atlas is refused, and so is a trimmed or turned picture; `toScreen` agrees with `WorldCamera.toWorld` there and back at all zoom levels.
 - [ ] One quad for each picture, drawn as instances. The instance says which of the sheets it is on, and all sheets are bound at once, so a new draw call is needed only when the blend changes. The shader takes its derivatives before it picks the sheet.
-- [ ] Alpha is premultiplied. Blends: normal `ONE, ONE_MINUS_SRC_ALPHA`; add `ONE, ONE`; screen `ONE, ONE_MINUS_SRC_COLOR`; multiply `DST_COLOR, ZERO`.
+- [ ] Alpha is premultiplied. Blends: normal `ONE, ONE_MINUS_SRC_ALPHA`; add `ONE, ONE`; screen `ONE, ONE_MINUS_SRC_COLOR`; multiply `DST_COLOR, ONE_MINUS_SRC_ALPHA`.
 - [ ] Sprites use smaller copies of the sheet between levels, as today.
 - [ ] An unknown name is reported once with `console.error` and left out. A test proves that the next picture is still drawn.
 - [ ] A page in the scratchpad draws real sprites with every blend, tint, alpha and scale at 0.25x to 2x. There is no GL error, and someone has looked at the screenshot.
@@ -110,6 +110,7 @@ class Shapes { line(points: readonly Point[], width, colour, alpha?): void; rect
 
 - [ ] The light is painted at one pixel for eight of the screen, with `screen`, then the dark over it, then all of it is multiplied over the world, exactly as `LightLayer` does. The step of eight is in CSS pixels.
 - [ ] `Shapes` keeps what it was given until `clear()`. There is one for the edge of each planet, one for the wires and one for the overlay; only the last is filled anew for every frame.
+- [ ] `batch.ts` multiplies with `DST_COLOR, ONE_MINUS_SRC_ALPHA`, as Phaser does, so that what is transparent changes nothing.
 - [ ] Edges of shapes are as smooth as today.
 - [ ] `fogOf`, `edgeRadius` and `stars` stay as they are, so their tests do too. Only what draws them changes. The old classes stay beside the new code until task 6, as the game still uses them.
 - [ ] A page in the scratchpad draws light over the ground of task 3, with the dark on top, and every shape. No GL error, and someone has looked at the screenshots.
