@@ -42,7 +42,7 @@ type Tool = { mode: 'select' } | { mode: 'demolish' } | { mode: 'build'; buildin
 
 /**
  * Turns pointer and keyboard actions, given in tiles, into simulation commands.
- * Knows nothing of pixels, Phaser or React.
+ * Knows nothing of pixels, WebGL or React.
  */
 export class Tools implements ToolControls {
   readonly #world: ToolWorld;

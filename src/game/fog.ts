@@ -1,4 +1,3 @@
-import type Phaser from 'phaser';
 import type { WorldMap } from '../world/generateWorld';
 import { hashUnit } from '../world/noise';
 
@@ -65,32 +64,6 @@ export class Dark {
     if (key === this.#shown) return false;
     this.#shown = key;
     paint(this.picture, world, isSeen);
-    return true;
-  }
-}
-
-export const FOG = 'fog';
-
-/** A picture of the fog with one pixel for each tile. The light layer lays it over its light. */
-export class Fog {
-  readonly #texture: Phaser.Textures.CanvasTexture;
-  #shown = '';
-
-  constructor(scene: Phaser.Scene, { size }: WorldMap) {
-    const texture = scene.textures.createCanvas(FOG, size, size);
-    if (!texture) throw new Error('No room for the fog');
-    this.#texture = texture;
-  }
-
-  /** `key` changes whenever more can be seen. Says whether it did. */
-  show(world: WorldMap, isSeen: IsSeen, key: string): boolean {
-    if (key === this.#shown) return false;
-    this.#shown = key;
-    const { size } = world;
-    const picture = this.#texture.context.createImageData(size, size);
-    paint(picture, world, isSeen);
-    this.#texture.context.putImageData(picture, 0, 0);
-    this.#texture.refresh();
     return true;
   }
 }

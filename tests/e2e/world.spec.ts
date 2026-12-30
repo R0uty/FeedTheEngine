@@ -188,6 +188,50 @@ test('a conveyor line of over 50 tiles with corners lands exactly as drawn', asy
   expect(problems).toEqual([]);
 });
 
+/** Red, green and blue of a part of the picture, on average. */
+const meanColour = (page: Page, picture: string, [x, y, w, h]: [number, number, number, number]) =>
+  page.evaluate(
+    async ([base64, x, y, w, h]) => {
+      const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
+      const context = new OffscreenCanvas(w, h).getContext('2d');
+      if (!context) throw new Error('No 2D context');
+      context.drawImage(await createImageBitmap(blob), -x, -y);
+      const { data } = context.getImageData(0, 0, w, h);
+      return [0, 1, 2].map(
+        (c) => data.reduce((sum, value, i) => (i % 4 === c ? sum + value : sum), 0) / (w * h),
+      );
+    },
+    [picture, x, y, w, h] as const,
+  );
+
+test('light falls on what stands in the world, but not on what the tools show', async ({
+  page,
+}) => {
+  const problems = await openGame(page);
+  await holdStill(page);
+  const size = TILE * START.zoom;
+  const corner = (x: number, y: number) =>
+    [VIEW.width / 2 + (x - START.x) * size, VIEW.height / 2 + (y - START.y) * size] as const;
+  // The Core shines, and nothing else does.
+  const byTheCore = corner(124, 117);
+  const inTheDark = corner(146, 112);
+  await page.keyboard.press('1');
+  for (const [left, top] of [byTheCore, inTheDark])
+    await page.mouse.click(left + size / 2, top + size / 2);
+  await page.keyboard.press('Escape');
+  await leaveWorld(page);
+  const built = await photo(page);
+  const [lit = 0] = await meanColour(page, built, [...byTheCore, size, size]);
+  const [dark = 0] = await meanColour(page, built, [...inTheDark, size, size]);
+  expect(lit / dark).toBeGreaterThan(1.15);
+
+  await page.mouse.move(inTheDark[0] + size / 2, inTheDark[1] + size / 2);
+  const edge = await meanColour(page, await photo(page), [...inTheDark, size, 2]);
+  // Bone, exactly as in the palette.
+  [228, 220, 203].forEach((value, i) => expect(Math.abs((edge[i] ?? 0) - value)).toBeLessThan(2));
+  expect(problems).toEqual([]);
+});
+
 test('explains itself when WebGL is missing', async ({ page }) => {
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;

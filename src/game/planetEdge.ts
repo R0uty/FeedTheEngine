@@ -1,8 +1,7 @@
-import type Phaser from 'phaser';
 import { TILE_SIZE } from '../shared/grid';
 import type { WorldMap } from '../world/generateWorld';
 import { hashUnit } from '../world/noise';
-import { COLORS } from './colors';
+import { COLORS, hex } from './colors';
 import type { ShapeList } from './render/shapes';
 import type { Scenery } from './scenery';
 
@@ -19,8 +18,8 @@ const AIR: Readonly<Record<Scenery, number>> = {
   green: 0x86a890,
   rime: 0x7fb0e0,
 };
-const SPACE = Number.parseInt(COLORS.iron.slice(1), 16);
-const STAR = Number.parseInt(COLORS.bone.slice(1), 16);
+const SPACE = hex(COLORS.iron);
+const STAR = hex(COLORS.bone);
 
 /** In pixels from the middle of the map. `null` for a square map. */
 export function edgeRadius({ radius, size, terrainAt }: WorldMap): number | null {
@@ -81,27 +80,4 @@ export function addEdge(
   ring(edge + 14, edge + 1.5 * TILE_SIZE, air, 0.45, 0.16);
   ring(edge + 1.5 * TILE_SIZE, edge + 5 * TILE_SIZE, air, 0.16, 0);
   for (const { x, y, size, alpha } of stars(world)) shapes.rect(x, y, size, size, STAR, alpha);
-}
-
-/** Draws all of it once. `null` for a square map. */
-export function drawEdge(
-  scene: Phaser.Scene,
-  world: WorldMap,
-  scenery: Scenery,
-): Phaser.GameObjects.Graphics | null {
-  if (edgeRadius(world) === null) return null;
-  const graphics = scene.add.graphics();
-  addEdge(
-    {
-      triangle(a, b, c, colour, [first, second, third]) {
-        // A triangle takes the first three opacities, one for each corner.
-        graphics.fillGradientStyle(colour, colour, colour, colour, first, second, third, third);
-        graphics.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
-      },
-      rect: (x, y, w, h, colour, alpha) => graphics.fillStyle(colour, alpha).fillRect(x, y, w, h),
-    },
-    world,
-    scenery,
-  );
-  return graphics;
 }

@@ -1,8 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
-import { WorldView } from '../game/WorldView';
-import type { WorldViewOptions } from '../game/worldSource';
 import { PLACES } from '../data/journey';
 import { drawPlanet } from '../game/planetDiscs';
 import { pictureOf } from '../game/look';
@@ -54,9 +52,6 @@ if (!document.createElement('canvas').getContext('webgl')) {
   throw new Error('WebGL is not available');
 }
 
-/** Benchmarks always run on the same square map. */
-const BENCHMARK_SEED = 1;
-
 const sky: Sky = {
   system: makeSystem,
   star: starOf,
@@ -73,8 +68,11 @@ const AUTOSAVE_MS = 60_000;
 /** Which save to open after the page starts again. */
 const OPEN_KEY = 'open-save';
 
-/** During development only. Benchmarks neither load nor save, or they would replace a real game. */
-const benchmark = import.meta.env.DEV && location.search.startsWith('?benchmark');
+/**
+ * `?benchmark=factory` opens the large factory of the benchmark, during development only. It neither
+ * loads nor saves, or it would replace a real game.
+ */
+const benchmark = import.meta.env.DEV && location.search === '?benchmark=factory';
 
 let store: SaveStore | null = null;
 let reason: SaveNotice = { kind: 'unavailable' };
@@ -165,7 +163,6 @@ async function askInMenu(): Promise<Choice> {
   });
 }
 
-/** `?benchmark=factory` opens the large factory of the benchmark. */
 const simulation = !benchmark
   ? await keeper.start(
       carried
@@ -174,11 +171,7 @@ const simulation = !benchmark
           ? { kind: 'load', key: requested }
           : await askInMenu(),
     )
-  : new Simulation(
-      location.search === '?benchmark=factory'
-        ? (await import('./benchmarkFactory')).benchmarkFactory()
-        : BENCHMARK_SEED,
-    );
+  : new Simulation((await import('./benchmarkFactory')).benchmarkFactory());
 // If it was not stored, not before it is open: until then, starting the page once more has to find it.
 if (carried) forgetCarried();
 /** What is seen of the end of a planet, once it has come. */
@@ -215,7 +208,7 @@ const tools: Tools = new Tools(
 );
 
 const world = requireElement('world');
-const worldOptions: WorldViewOptions = {
+createWorldView({
   element: world,
   source: viewed,
   sound,
@@ -225,11 +218,7 @@ const worldOptions: WorldViewOptions = {
   tickFraction: () => loop.tickFraction,
   settings: () => useSettingsStore.getState(),
   farewell: () => farewell?.now ?? null,
-};
-/** During development only: `?renderer=own` draws with the renderer that is being built. */
-const isOwn = import.meta.env.DEV && new URLSearchParams(location.search).get('renderer') === 'own';
-const game = isOwn ? null : createWorldView(worldOptions);
-if (isOwn) new WorldView(worldOptions);
+});
 root.render(
   <StrictMode>
     <Hud
@@ -286,12 +275,6 @@ function leavePlanet(): void {
     <StrictMode>
       <FarewellScreen name={useHudStore.getState().journey?.name ?? ''} saves={keeper} />
     </StrictMode>,
-  );
-}
-
-if (import.meta.env.DEV && game && location.search === '?benchmark') {
-  void import('../game/spriteBenchmark').then(({ startSpriteBenchmark }) =>
-    startSpriteBenchmark(game),
   );
 }
 

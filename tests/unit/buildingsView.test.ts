@@ -190,6 +190,8 @@ it('sounds once for all that is built, turned or gone, but not for what a game o
   const turned = Object.assign(conveyor(2, 5, 5), { rotation: 1 });
   expect(change(furnace(1, 2, 2), turned, conveyor(3, 6, 5))).toEqual(['place']);
   expect(change(furnace(1, 2, 2))).toEqual(['demolish']);
+  // Something changed, but all buildings stay.
+  expect(change(furnace(1, 2, 2))).toEqual([]);
   // Something else in its place, as when a conveyor line crosses another.
   expect(change(conveyor(4, 2, 2))).toEqual(['place']);
   source.id = 'frozen';
