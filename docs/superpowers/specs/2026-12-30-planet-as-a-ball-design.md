@@ -11,7 +11,7 @@ The owner, 2026-12-30: the planet should be 3D inside the game itself, so that i
 - The land that can be built on is a belt around the planet, with a wild cap at each pole.
 - After trying the trial: go on with it.
 
-Everything else below is a proposal.
+Everything else below is a proposal. The owner asked for this before playing the star system and the Research Lab to their exit criteria. Those stay open and do not block this.
 
 ## Goals
 
@@ -53,20 +53,42 @@ It is the same after a departure. Time stands still until the landing.
 
 | Told in words | From | What it means |
 |---|---|---|
-| Nearest crystal | in sight, near, far, very far | Needed from stage 5. Measured: usually 39 to 97 tiles |
+| Nearest crystal | in sight, near, far, very far | Needed from stage 5. Usually 26 to 65 tiles |
 | Nearest mass grave | the same words | Needed from stage 7 |
 | Room | open, some lava, tight | How far conveyors must go around |
 | Old corruption | none near, near | Only on Rich and Scarred planets. Slows machines, but the Gate can stand on it |
 
 No direction is given, only how far. So the choice matters, and there is still something to find.
 
+### More crystal and graves
+
+A ring is longer than a disc is wide. With two fields of each, as on an ordinary planet today, the second one would usually lie 104 to 185 tiles from the landing. Today none is further than 56 (crystal) or 84 (graves). So the belt gets twice as many:
+
+| Kind | Crystal fields | Mass graves |
+|---|---|---|
+| Ordinary, Rich, Quiet | 4 (today 2) | 4 (today 2) |
+| Crystal | 8 (today 4) | 4 (today 2) |
+| Burial | 4 (today 2) | 8 (today 4) |
+| Scarred | 8 (today 4) | 8 (today 4) |
+
+They are spread evenly around the planet. All else about the kinds stays, and "twice as many as elsewhere" stays true. Distances in tiles, for one place in ten / half / nine in ten / the worst:
+
+| | Nearest | Second |
+|---|---|---|
+| Four fields | 26 / 43 / 65 / 153 | 57 / 79 / 105 / 206 |
+| Eight fields | 23 / 34 / 51 / 89 | 36 / 51 / 68 / 113 |
+
+The worst places are told as "very far", and "Choose for me" never picks them.
+
 ### Always playable
 
 - **The planet does not depend on the place,** except for the first four ore fields. These are laid around the landing by today's rules: iron 17 to 20 tiles away, the others 18 to 27, one on each side. Other basic fields that would lie within 48 tiles are left out. The player never saw them, so nothing seems to move.
-- **A place is allowed** if the Engine and the Core have free ground, all four first fields fit, and at least two crystal fields and two mass graves can be reached over land.
-- **At least 15% of every belt is allowed.** Where lava leaves less, the planet is made again with less of it, as the generator does now.
+- **A place is allowed** if the Engine and the Core have free ground, all four first fields fit, no crystal field or mass grave lies under any of these, the middle of old corruption is at least 26 tiles away, and at least two crystal fields and two mass graves can be reached over land.
+- **At least 15% of the belt is allowed,** and at least 10% on Scarred planets. Where lava leaves less, the planet is made again with less of it, as the generator does now.
 
-Measured with a sketch of this generator on 300 planets: the worst offered 15% and the middle one 21%. Making a planet took about 1 ms and judging every fourth tile of it about 9 ms. A first idea, to leave all ore where it falls, offered only 1 to 3%, and nothing at all on some planets. The sketch left out old corruption, so that has to be measured again.
+Measured with a sketch of this generator, 150 planets for each kind, one tile in 16 judged as a landing place. The middle planet offered 16 to 18%. All reached 15% but Scarred ones: 24 of 150 did not. That 10% is enough for those is not proven yet. If it is not, they get six fields of each instead of eight. Making a planet takes about 1 ms and judging it about 10 ms.
+
+A first idea, to leave all ore where it falls, offered only 1 to 3%, and nothing at all on some planets.
 
 ## Moving and building
 
@@ -91,8 +113,9 @@ Measured with a sketch of this generator on 300 planets: the worst offered 15% a
 
 **One new renderer in place of Phaser.** This needs the owner's word, as Phaser is part of the agreed stack.
 
-- Phaser draws flat pictures only. It could be kept for old games, with a second renderer for the ball. Then every new building and effect would have to be made twice, for good.
-- So one renderer of our own in WebGL 2 draws both. Flat and ball differ only in where a point of the map lies on the screen. The trial has the core of it in about 250 lines. It makes the game about 1.5 MB smaller to load.
+- Phaser has no way to bend its pictures over a ball. It can make room for drawing code of our own, but then all of the drawing would be ours anyway: ground, buildings, items, light and dark. Phaser would only be the frame around it.
+- So one renderer of our own in WebGL 2 draws both. Flat and ball differ only in where a point of the map lies on the screen. The trial has the core of it in about 250 lines. The game gets about 1.5 MB smaller to load.
+- **If the owner wants to keep Phaser,** the ball is drawn by our own code inside it, and Phaser goes on drawing the old flat maps. It works, but every new building and effect then has to be made twice.
 - The price: `WorldScene` and six files around it, about 1,500 lines, are rewritten. This is the riskiest part, so it comes first and alone.
 
 **In the simulation**
@@ -101,16 +124,18 @@ Measured with a sketch of this generator on 300 planets: the worst offered 15% a
 - Noise repeats every 384 tiles. This needs scales that divide 384, so the numbers for lava and rock shift a little.
 - The save version rises to 12.
 
-**The ground** is drawn in one pass that looks up the tile for each pixel, as the globe does now. Drawing each tile on its own, as the trial does, gave only 10 to 15 frames a second without a graphics card.
+**The ground** is drawn in one pass that looks up the tile for each pixel, as the globe does now. Buildings, items and lights out of view are left out. Both matter without a graphics card: there the trial, which does neither, ran at 29 frames a second with bare ground and at 10 to 15 with a factory.
 
 ## Slices
 
-**1. The new renderer.** The game looks and plays as it does today, without Phaser. No ball yet.
+**0.** The trial in `trial/` is deleted. It was never committed.
+
+**1. The new renderer.** The game looks and plays as it does today, without Phaser. **There is no ball to see yet.**
 - Screenshots of the same saves before and after look alike, and every browser test passes.
 - The benchmark is no slower than now, with and without a graphics card.
 
 **2. The ball.** Belt, landing, camera, dark, farewell and star map, all at once, because half of it cannot be played.
-- On 300 systems, every planet offers at least 15% of its belt, also with old corruption.
+- On 300 systems, every planet offers at least the share above, with old corruption, and holds all fields that its kind promises.
 - The test player that only follows the guide leaves each of the six kinds from "Choose for me", and from the worst allowed place that the tests find.
 - A conveyor around the planet carries items without losing any. Power, corruption, sight and hints are tested across the meeting point.
 - The scripted game with the mouse chooses a place, lands, and builds across the meeting point.
@@ -123,9 +148,10 @@ Measured with a sketch of this generator on 300 planets: the worst offered 15% a
 ## Calls made here, for the owner to check
 
 1. Phaser goes. **This is the one that needs a clear yes.**
-2. The first four ores always lie near the landing. The choice is about crystal, graves, room and corruption.
-3. How far crystal and graves are is told before landing, but not where.
-4. Tilt is allowed up to 35 degrees.
-5. Older games stay flat.
+2. **Twice as many crystal fields and mass graves on every kind of planet.** This changes the balance: there is more of both, but further apart.
+3. The first four ores always lie near the landing. The choice is about crystal, graves, room and corruption.
+4. How far crystal and graves are is told before landing, but not where.
+5. Tilt is allowed up to 35 degrees.
+6. Older games stay flat.
 
 **Left to the builder:** names, keys for the tilt, the exact words and limits for near and far, what the caps look like in detail, and the order of work within a slice.
