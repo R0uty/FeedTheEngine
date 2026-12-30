@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import type { MenuControls } from '../shared/menu';
-import { PLANET_NUMBERS, type Ground } from '../shared/planet';
 import type { SaveControls, SaveInfo } from '../shared/savesModel';
 import type { SettingsControls } from '../shared/settings';
 import type { VolumeControls } from '../shared/volume';
 import { Button } from './Button';
 import { Manual } from './Manual';
 import type { PictureOf } from './Sprite';
-import { ORES, planetName, TERRAINS } from './planetText';
+import { whereOf } from './planetText';
 import { progressOf, SaveList, SaveNoticeBar } from './Saves';
 import { useSavesStore } from './savesStore';
 import { SettingsPanel } from './SettingsPanel';
+import type { DrawPlanet } from './StarMap';
+import { NewGame } from './StarMapScreens';
 
 type Page = 'start' | 'new' | 'load' | 'manual' | 'settings';
 
@@ -21,12 +22,14 @@ export function Menu({
   settings,
   volume,
   pictureOf,
+  drawPlanet,
 }: {
   controls: MenuControls;
   saves: Pick<SaveControls, 'dismissNotice' | 'remove'>;
   settings: SettingsControls;
   volume: VolumeControls;
   pictureOf: PictureOf;
+  drawPlanet: DrawPlanet;
 }) {
   const { saves } = useSavesStore();
   const [page, setPage] = useState<Page>('start');
@@ -36,16 +39,20 @@ export function Menu({
     setFromManual(page === 'manual');
     setPage(next);
   };
-  // Kept as text, so that it can be empty while the player types.
-  const [number, setNumber] = useState(() => String(controls.randomPlanet()));
   const newest = saves.find(({ problem }) => !problem);
-  const seed = Number(number);
-  const valid = /^\d+$/.test(number) && seed >= PLANET_NUMBERS.least && seed <= PLANET_NUMBERS.most;
-  const fresh: Ground | undefined = valid ? { seed, map: 'round', rules: 'journey' } : undefined;
-  const character = fresh && controls.describe(fresh.seed);
   const load = async (save: SaveInfo) => {
     if (await controls.check(save.key)) controls.start({ kind: 'load', key: save.key });
   };
+
+  if (page === 'new')
+    return (
+      <NewGame
+        randomSystem={() => controls.randomSystem()}
+        drawPlanet={drawPlanet}
+        start={(ground) => controls.start({ kind: 'new', ground })}
+        back={() => show('start')}
+      />
+    );
 
   return (
     <div className="menu pointer-events-auto flex h-full flex-col overflow-hidden text-sm text-bone select-none">
@@ -72,14 +79,12 @@ export function Menu({
                 {newest && (
                   <Entry
                     onClick={() => controls.start({ kind: 'continue' })}
-                    note={[progressOf(newest), newest.ground && planetName(newest.ground)]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    note={[progressOf(newest), whereOf(newest)].filter(Boolean).join(' · ')}
                   >
                     Continue
                   </Entry>
                 )}
-                <Entry onClick={() => show('new')} note="On a planet of its own">
+                <Entry onClick={() => show('new')} note="In a star system of its own">
                   New game
                 </Entry>
                 <Entry onClick={() => show('load')} disabled={saves.length === 0}>
@@ -94,42 +99,6 @@ export function Menu({
                 </Entry>
                 <Entry onClick={() => show('settings')}>Settings</Entry>
               </nav>
-            )}
-            {page === 'new' && (
-              <form
-                aria-label="New game"
-                className="flex flex-col gap-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (fresh) controls.start({ kind: 'new', ground: fresh });
-                }}
-              >
-                <label className="flex items-center gap-2">
-                  <span className="mr-auto">Planet number</span>
-                  <input
-                    className="w-24 border border-bronze bg-charcoal px-2 py-1 text-right tabular-nums"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    maxLength={6}
-                    value={number}
-                    onChange={(event) => setNumber(event.target.value.trim())}
-                  />
-                  <Button onClick={() => setNumber(String(controls.randomPlanet()))}>
-                    Another
-                  </Button>
-                </label>
-                {character && (
-                  <p>{`${TERRAINS[character.look][character.terrain]}, ${ORES[character.ore]}`}</p>
-                )}
-                <p className="text-bone/70">
-                  {valid
-                    ? 'The same number always gives the same planet.'
-                    : `A whole number from ${PLANET_NUMBERS.least} to ${PLANET_NUMBERS.most}.`}
-                </p>
-                <Button type="submit" look="entry" disabled={!valid}>
-                  Start
-                </Button>
-              </form>
             )}
             {page === 'load' && (
               <SaveList

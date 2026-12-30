@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
+import { drawPlanet } from '../game/planetDiscs';
 import { pictureOf } from '../game/look';
 import { Sound } from '../game/sound';
 import { Tools } from '../game/tools';
@@ -8,15 +9,16 @@ import { Farewell } from '../game/farewell';
 import { openSaveStore, type SaveStore } from '../saves/saveStore';
 import type { Choice } from '../shared/menu';
 import type { SaveNotice } from '../shared/savesModel';
-import { PLANET_NUMBERS } from '../shared/planet';
+import { PLANET_NUMBERS, type StarSystem } from '../shared/planet';
 import type { Settings, SettingsControls } from '../shared/settings';
 import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { Simulation } from '../simulation/simulation';
-import { characterOf, lookOf } from '../world/character';
+import { groundIn, makeSystem } from '../world/system';
 import { FarewellScreen } from '../ui/Departure';
 import { Hud } from '../ui/Hud';
 import { Menu } from '../ui/Menu';
+import { NextPlanet, type Whereabouts } from '../ui/StarMapScreens';
 import { useHudStore } from '../ui/hudStore';
 import { useSavesStore } from '../ui/savesStore';
 import { useSettingsStore } from '../ui/settingsStore';
@@ -51,7 +53,7 @@ if (!document.createElement('canvas').getContext('webgl')) {
 /** Benchmarks always run on the same square map. */
 const BENCHMARK_SEED = 1;
 
-const randomPlanet = () => {
+const randomNumber = () => {
   const { least, most } = PLANET_NUMBERS;
   return least + Math.floor(Math.random() * (most - least + 1));
 };
@@ -72,9 +74,15 @@ if (!benchmark) {
 const keeper = new SaveKeeper({
   store,
   reason,
-  fresh: () => ({ seed: randomPlanet(), map: 'round', rules: 'journey' }),
+  fresh: () => {
+    const system = makeSystem(randomNumber());
+    return groundIn(
+      system,
+      system.planets.findIndex(({ kind }) => kind === 'ordinary'),
+    );
+  },
   now: Date.now,
-  newId: () => `${Date.now()}-${randomPlanet()}`,
+  newId: () => `${Date.now()}-${randomNumber()}`,
   publish: (model) => useSavesStore.setState(model),
   leave: (target) => {
     if (target) sessionStorage.setItem(OPEN_KEY, target);
@@ -133,13 +141,13 @@ async function askInMenu(): Promise<Choice> {
           controls={{
             start: resolve,
             check: (key) => keeper.check(key),
-            randomPlanet,
-            describe: (seed) => ({ ...characterOf(seed, 'home'), look: lookOf(seed) }),
+            randomSystem: randomNumber,
           }}
           saves={keeper}
           volume={volume}
           settings={settings}
           pictureOf={pictureOf}
+          drawPlanet={drawPlanet}
         />
       </StrictMode>,
     );
@@ -164,7 +172,7 @@ const simulation = !benchmark
 if (carried) forgetCarried();
 /** What is seen of the end of a planet, once it has come. */
 let farewell: Farewell | null = null;
-let isCarryingOn = false;
+let isChoosing = false;
 const viewed = new ViewedPlanet(simulation, () => {
   tools.leave();
   loop.publishNow();
@@ -218,12 +226,38 @@ root.render(
       settings={settings}
       research={research}
       pictureOf={pictureOf}
+      drawPlanet={drawPlanet}
+      whereabouts={whereabouts()}
       summary={keeper.hasCarriedOn ? summaryOf(simulation.state) : null}
     />
   </StrictMode>,
 );
 
-/** The countdown is over: the planet breaks up, and then the page starts again on the next one. */
+function whereabouts(): Whereabouts | null {
+  const { journey } = simulation.state;
+  // A copy, as the game changes its own.
+  return (
+    journey && { system: structuredClone(journey.system) as StarSystem, planet: journey.planet }
+  );
+}
+
+/** The planet is no more. The page starts again on the one that the player chooses. */
+function chooseNext(): void {
+  const where = whereabouts();
+  if (!where) return;
+  root.render(
+    <StrictMode>
+      <NextPlanet
+        {...where}
+        drawPlanet={drawPlanet}
+        saves={keeper}
+        land={(planet) => void keeper.carryOn(planet)}
+      />
+    </StrictMode>,
+  );
+}
+
+/** The countdown is over: the planet breaks up, and then the player chooses the next one. */
 function leavePlanet(): void {
   farewell = new Farewell(useSettingsStore.getState().calmEffects);
   tools.leave();
@@ -231,11 +265,7 @@ function leavePlanet(): void {
   void keeper.autosave();
   root.render(
     <StrictMode>
-      <FarewellScreen
-        name={useHudStore.getState().journey?.name ?? ''}
-        saves={keeper}
-        carryOn={() => void keeper.carryOn()}
-      />
+      <FarewellScreen name={useHudStore.getState().journey?.name ?? ''} saves={keeper} />
     </StrictMode>,
   );
 }
@@ -261,9 +291,9 @@ function onFrame(nowMs: number): void {
   loop.frame(nowMs);
   // Not before the scene can show it.
   if (world.ariaBusy === 'false') farewell?.frame(nowMs);
-  if (farewell?.isOver && !isCarryingOn) {
-    isCarryingOn = true;
-    void keeper.carryOn();
+  if (farewell?.isOver && !isChoosing) {
+    isChoosing = true;
+    chooseNext();
   }
   requestAnimationFrame(onFrame);
 }

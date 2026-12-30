@@ -1,7 +1,7 @@
 import type { PowerKind } from './building';
 import type { GuideStep } from './guide';
 import type { ItemId } from './items';
-import type { Look, PlanetId } from './planet';
+import type { Look, PlanetId, PlanetKind } from './planet';
 import type { TechnologyId } from './technology';
 
 export const SPEEDS = [1, 2, 4] as const;
@@ -144,11 +144,16 @@ export type Inspection =
 /** Why the Engine cannot be overloaded now. */
 export type DepartureProblem = 'no_gate' | 'cannot_afford' | 'already_leaving' | 'last_place';
 
+/** Why the player cannot go to a planet of the system. */
+export type ChoiceProblem = 'not_leaving' | 'not_a_planet' | 'planet_gone';
+
 /** Where a journey stands. */
 export interface JourneyStatus {
-  /** Index of the planet. */
+  /** How many planets were left. */
   place: number;
+  /** Of the planet. */
   name: string;
+  kind: PlanetKind;
   /** Ticks until the planet is left, or `null` until that is decided. */
   countdown: number | null;
   problem: DepartureProblem | null;

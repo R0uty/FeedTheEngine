@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { COUNTDOWN_TICKS, FIELD, GATE, PLACES, STARTER_KIT } from '../../src/data/journey';
+import { COUNTDOWN_TICKS, FIELD, GATE, STARTER_KIT } from '../../src/data/journey';
 import type { Placement } from '../../src/shared/building';
 import type { GuideStep } from '../../src/shared/guide';
 import type { ItemCounts, ItemId } from '../../src/shared/items';
@@ -88,7 +88,7 @@ describe('on planet 2', () => {
     });
     expect(simulation.guide).toEqual({ kind: 'done' });
     expect(textOf(simulation)).toBe(
-      `The Engine has all it asked for. It still accepts more. No Gate leads on from ${PLACES.at(-1)?.name}.`,
+      'The Engine has all it asked for. It still accepts more. No Gate leads on from this planet.',
     );
     expect(guideText({ kind: 'done' }, { ...simulation.progress, place: null })).toBe(
       'The Engine has all it asked for. It still accepts more.',

@@ -16,10 +16,11 @@ import {
   type SaveProblem,
   type SavesModel,
 } from '../shared/savesModel';
-import { depart } from '../simulation/departure';
+import { choiceProblem, depart } from '../simulation/departure';
 import { Simulation, type SimulationState } from '../simulation/simulation';
-import type { Journey } from '../simulation/state';
 import { openSave } from './openSave';
+
+type Journey = NonNullable<SimulationState['journey']>;
 
 const AUTO_SLOTS = ['auto-1', 'auto-2', 'auto-3'];
 
@@ -320,14 +321,14 @@ export class SaveKeeper implements SaveControls {
     return this.#write(own?.key ?? free, false);
   }
 
-  /** Goes on to the next planet once the countdown is over. The one that is drawn stays as it is. */
-  async carryOn(): Promise<void> {
+  /** Goes to a planet of the system once the countdown is over. The game that is drawn stays as it is. */
+  async carryOn(planet: number): Promise<void> {
     const simulation = this.#simulation;
-    if (this.#left || !simulation?.isLeaving) return;
+    if (this.#left || !simulation || choiceProblem(simulation.state, planet)) return;
     // From now on, nothing may save the old planet over the new one.
     this.#left = true;
     try {
-      const state = depart(simulation.state);
+      const state = depart(simulation.state, planet);
       const key = this.#oldestAutosave(null);
       const isSaved = await this.#keep(key, state, false);
       try {
@@ -479,6 +480,7 @@ export class SaveKeeper implements SaveControls {
     const state = stateIn(text);
     if (onlyIfChanged && state === this.#savedState) return true;
 
+    const here = game.journey?.system.planets[game.journey.planet];
     const before = [this.#saves, this.#savedState] as const;
     try {
       if (!key) throw new Error('No free slot');
@@ -491,6 +493,7 @@ export class SaveKeeper implements SaveControls {
           game.planets.home.buildings.find((building) => building.type === 'engine')?.stage ?? 0,
         place: game.journey?.place,
         game: this.#game,
+        at: here && { name: here.name, system: game.journey?.system.number ?? 0 },
         ground: { seed: game.seed, map: game.map },
         problem: null,
       };
@@ -529,8 +532,8 @@ const inOrder = <T extends SaveInfo>(saves: readonly T[]): T[] =>
   [...saves].sort((a, b) => b.order - a.order);
 
 function infoOf(save: SaveInfo): SaveInfo {
-  const { key, order, savedAt, tick, stage, place, game, ground, problem } = save;
-  return { key, order, savedAt, tick, stage, place, game, ground, problem };
+  const { key, order, savedAt, tick, stage, place, game, at, ground, problem } = save;
+  return { key, order, savedAt, tick, stage, place, game, at, ground, problem };
 }
 
 /** Older saves do not say which game they belong to, so each may be one of its own. */

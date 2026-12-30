@@ -167,7 +167,14 @@ describe('GameLoop', () => {
     const none = setup(corrupted());
     none.loop.frame(0);
     expect(none.published.at(-1)?.journey).toEqual({
-      ...{ place: 0, name: 'Cinder', countdown: null, problem: 'no_gate', cargo: [] },
+      ...{
+        place: 0,
+        name: 'Cinder',
+        kind: 'ordinary',
+        countdown: null,
+        problem: 'no_gate',
+        cargo: [],
+      },
     });
     const built = editGate(withGate().simulation, (gate) => {
       gate.built = { ...GATE.cost };
@@ -179,7 +186,7 @@ describe('GameLoop', () => {
       { item: 'relay', count: 3 },
       { item: 'steel', count: 340 },
     ];
-    const here = { place: 0, name: 'Cinder', cargo };
+    const here = { place: 0, name: 'Cinder', kind: 'ordinary', cargo };
     expect(published.at(-1)?.journey).toEqual({ ...here, countdown: null, problem: null });
     loop.togglePause();
     simulation.enqueue({ type: 'overload' });

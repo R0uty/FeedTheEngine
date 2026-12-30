@@ -1,3 +1,4 @@
+import { KINDS } from '../data/kinds';
 import { useEffect, useState } from 'react';
 import { PLANETS } from '../data/planets';
 import type { PowerKind } from '../shared/building';
@@ -21,6 +22,10 @@ import { InsightPanel } from './InsightPanel';
 import { Manual } from './Manual';
 import { SettingsPanel } from './SettingsPanel';
 import type { PictureOf } from './Sprite';
+import type { DrawPlanet } from './StarMap';
+import { KindSign } from './KindSign';
+import { kindText } from './planetText';
+import { StarMapPanel, type Whereabouts } from './StarMapScreens';
 import { StockBar } from './StockBar';
 import { Inspector } from './Inspector';
 import { useProgress } from './useProgress';
@@ -38,6 +43,8 @@ export function Hud({
   view,
   tools,
   summary,
+  whereabouts,
+  drawPlanet,
   ...panels
 }: {
   clock: ClockControls;
@@ -45,10 +52,19 @@ export function Hud({
   tools: ToolControls;
   /** Of the planet that was just left. */
   summary: DepartureSummary | null;
+  /** `null` in a linked game, which has no star map. */
+  whereabouts: Whereabouts | null;
+  drawPlanet: DrawPlanet;
 } & PanelControls) {
   return (
     <div className="hud flex h-full flex-col text-xs text-bone select-none">
-      <TopBar clock={clock} view={view} {...panels} />
+      <TopBar
+        clock={clock}
+        view={view}
+        whereabouts={whereabouts}
+        drawPlanet={drawPlanet}
+        {...panels}
+      />
       <StockBar />
       <SaveNoticeBar saves={panels.saves} />
       {summary && <Summary summary={summary} />}
@@ -58,7 +74,7 @@ export function Hud({
   );
 }
 
-type Panel = 'insight' | 'saves' | 'settings' | 'manual';
+type Panel = 'map' | 'insight' | 'saves' | 'settings' | 'manual';
 
 function TopBar({
   clock,
@@ -68,7 +84,14 @@ function TopBar({
   settings,
   research,
   pictureOf,
-}: { clock: ClockControls; view: ViewControls } & PanelControls) {
+  whereabouts,
+  drawPlanet,
+}: {
+  clock: ClockControls;
+  view: ViewControls;
+  whereabouts: Whereabouts | null;
+  drawPlanet: DrawPlanet;
+} & PanelControls) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const toggle = (name: Panel) => setPanel(panel === name ? null : name);
   const progress = useProgress();
@@ -104,6 +127,16 @@ function TopBar({
         </span>
         <div className="relative flex gap-1">
           <MenuButton saves={saves} />
+          {whereabouts && (
+            <Button
+              aria-label="Star map"
+              title="Star map"
+              aria-expanded={panel === 'map'}
+              onClick={() => toggle('map')}
+            >
+              <Icon name="map" />
+            </Button>
+          )}
           <Button
             className="tabular-nums"
             aria-expanded={panel === 'insight'}
@@ -158,6 +191,9 @@ function TopBar({
           ))}
         </div>
       </div>
+      {panel === 'map' && whereabouts && (
+        <StarMapPanel {...whereabouts} drawPlanet={drawPlanet} onClose={() => setPanel(null)} />
+      )}
       {/* Wider than the others, so its place follows from the whole bar and not from the buttons. */}
       {panel === 'manual' && (
         <Manual
@@ -185,7 +221,17 @@ function MenuButton({ saves }: { saves: SaveControls }) {
 /** The planet of a journey. There is never another one to look at. */
 function PlaceName() {
   const name = useHudStore((hud) => hud.journey?.name);
-  return name ? <span data-testid="place">{name}</span> : null;
+  const kind = useHudStore((hud) => hud.journey?.kind);
+  if (!name || !kind) return null;
+  return (
+    <span
+      className="flex items-center gap-1"
+      title={`${KINDS[kind].name} planet. ${kindText(kind)}`}
+    >
+      <KindSign kind={kind} />
+      <span data-testid="place">{name}</span>
+    </span>
+  );
 }
 
 /** Only once there is a second planet to look at, as linked games have. */

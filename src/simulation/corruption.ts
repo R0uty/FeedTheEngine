@@ -1,6 +1,7 @@
 import { BUILDINGS, WARD } from '../data/buildings';
 import { CORRUPTION, DECAY_PER_TICK, GROWTH_PER_TICK, PARTS_PER_TILE } from '../data/corruption';
 import { isDemonType, type Located, type Tile } from '../shared/building';
+import type { Scar } from '../world/generateWorld';
 import type { Corruption } from './state';
 
 /** The middle of a building, in half tiles. */
@@ -87,18 +88,23 @@ export class Ground {
 /** What a source of corruption did in a tick. */
 export type Doing = 'working' | 'waiting' | 'starving';
 
-/** A Demon Engine or the Engine, and how many tiles from its middle it corrupts at most. */
+/** A Demon Engine, the Engine or old corruption, and how many tiles it corrupts at most. */
 export interface Source {
-  readonly at: Located;
+  /** Its middle, in half tiles. */
+  readonly middle: Tile;
   readonly doing: Doing;
   readonly tiles: number;
 }
 
+/** Old corruption as it is when the planet is reached. */
+export const oldCorruption = (scars: readonly Scar[]): Corruption[] =>
+  scars.map(({ x, y, tiles }) => ({ x, y, reach: tiles * PARTS_PER_TILE }));
+
 /** Spreads under sources that work, and recedes where none stands or it starves. */
 export function stepCorruption(corruption: Corruption[], sources: readonly Source[]): void {
   const found = new Map<Corruption, { doing: Doing; most: number }>();
-  for (const { at, doing, tiles } of sources) {
-    const { x, y } = middleOf(at);
+  for (const { middle, doing, tiles } of sources) {
+    const { x, y } = middle;
     let entry = corruption.find((known) => known.x === x && known.y === y);
     if (!entry) {
       if (doing !== 'working') continue;

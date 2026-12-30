@@ -41,6 +41,8 @@ export interface SaveInfo {
   place?: number | undefined;
   /** Tells games apart. Saves from before there was a menu have none. */
   game?: string | undefined;
+  /** The planet, and the number of its star system. Unknown of older saves and linked games. */
+  at?: { name: string; system: number } | undefined;
   /** Unknown if the save is damaged. */
   ground?: Ground | undefined;
   /** Set for saves that could not be opened. They are kept, but never overwritten or continued. */

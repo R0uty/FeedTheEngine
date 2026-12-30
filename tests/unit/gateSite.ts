@@ -1,5 +1,5 @@
 import { PARTS_PER_TILE } from '../../src/data/corruption';
-import { engineReach } from '../../src/data/journey';
+import { engineReach } from '../../src/data/kinds';
 import type { Placement } from '../../src/shared/building';
 import { Simulation } from '../../src/simulation/simulation';
 import type { GateState } from '../../src/simulation/state';

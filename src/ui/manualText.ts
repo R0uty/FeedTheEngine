@@ -10,7 +10,8 @@ import {
 } from '../data/buildings';
 import { CORRUPTION, GROWTH_PER_TICK, PARTS_PER_TILE } from '../data/corruption';
 import { ENGINE_STAGES, firstOre } from '../data/engine';
-import { COUNTDOWN_TICKS, engineReach, FIELD, GATE, PLACES, STARTER_KIT } from '../data/journey';
+import { COUNTDOWN_TICKS, FIELD, GATE, PLACES, STARTER_KIT } from '../data/journey';
+import { engineReach, KINDS } from '../data/kinds';
 import { LANDING_STOCK, PLANETS } from '../data/planets';
 import { mayNeed, powerNeed } from '../data/power';
 import { buildingOpenedBy, isOffered, recipeOpenedBy } from '../data/progression';
@@ -29,8 +30,10 @@ import {
 } from '../shared/building';
 import { itemEntries, type ItemId } from '../shared/items';
 import type { RuleSet } from '../shared/journey';
+import { PLANET_KINDS } from '../shared/planet';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import { opensWhen } from './guideText';
+import { kindText } from './planetText';
 import { describeCost, describeItems } from './ItemList';
 
 // The words of the manual. Whatever `src/data` knows is read from there and never typed here.
@@ -71,7 +74,7 @@ export const buildingsIn = (rules: RuleSet): BuildableType[] =>
 const offeredRecipesOf = (type: MachineType, rules: RuleSet) =>
   recipesOf(type).filter(([, recipe]) => isOffered(rules, recipe.rules));
 
-const FIELD_TEXT = `All tiles of one resource that touch by a side are a field. It holds ${FIELD.perTile} items for each tile, and all machines on it share them. Once it is exhausted, they go on at ${FIELD.emptyPercent}% of the speed, without end.`;
+const FIELD_TEXT = `All tiles of one resource that touch by a side are a field. On an ordinary planet it holds ${FIELD.perTile} items for each tile, and all machines on it share them. Once it is exhausted, they go on at ${FIELD.emptyPercent}% of the speed, without end.`;
 
 const DEMON_TEXT = [
   `Lead Refined Essence to any of its inputs. It eats only for work it does. It cannot be switched off, only starved or demolished.`,
@@ -377,14 +380,16 @@ const corruptionSection = (): Section => ({
   ],
 });
 
-/** Such as "stages 1 to 6 on Cinder, 7 to 12 on Barrow". */
+const NTH = ['first', 'second', 'third'];
+
+/** Such as "stages 1 to 6 on the first planet, 7 to 12 on the second". */
 const stagesByPlace = (): string =>
-  `stages ${PLACES.map(({ name, from, until }) => `${from + 1} to ${until} on ${name}`).join(', ')}`;
+  `stages ${PLACES.map(({ from, until }, i) => `${from + 1} to ${until} on the ${NTH[i]}${i === 0 ? ' planet' : ''}`).join(', ')}`;
 
 const planetsSection = (): Section => ({
   title: '7. Use the planet up and leave it',
   text: [
-    `Each planet has an Engine of its own, which is fed some of the stages: ${stagesByPlace()}.`,
+    `Each planet has an Engine of its own, which is fed some of the stages, whichever planet it is: ${stagesByPlace()}.`,
     `Once these are complete, a ${nameOf('gate')} leads on from every planet but the last. You load it, overload the Engine, and the planet is gone. The page Leaving a planet says what that costs and brings.`,
     endText(LAST_PLACE?.until ?? 0),
   ],
@@ -417,11 +422,19 @@ export function leavingSections(): Section[] {
       ],
     },
     {
-      title: '4. Begin again with more',
+      title: '4. Choose where to go',
+      text: [
+        'Then the star map opens. Choose any planet that is left. Until then time stands still, and the game waits also if you close it.',
+        'You can look at the map before, from the top of the game, and pack for the planet you want.',
+        ...PLANET_KINDS.map((kind) => `${KINDS[kind].name}: ${kindText(kind)}`),
+      ],
+    },
+    {
+      title: '5. Begin again with more',
       text: [
         'The starter kit and the cargo arrive in the Core of the next planet, where they pay for construction. What the stages opened, your technologies and your Insight come along too.',
         'All else is written off: every building, what it holds, what is left in the Core, and the parts of the Gate.',
-        'The next planet has full fields and clean ground. Its Engine begins with the stage that follows.',
+        'The next planet has full fields. Its Engine begins with the stage that follows.',
       ],
     },
   ];

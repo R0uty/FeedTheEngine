@@ -23,9 +23,18 @@ import { lookOf } from '../world/character';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
 import type { PlacementCheck } from '../world/placement';
 import { firstSight } from '../world/sight';
+import { systemAround } from '../world/system';
 import { burnTrip, isFuelled, isPad, stepBarge } from './barges';
 import type { Ground } from './corruption';
-import { depart, departureProblem, newPlanet, overload, type DepartureProblem } from './departure';
+import {
+  choiceProblem,
+  depart,
+  departureProblem,
+  newPlanet,
+  overload,
+  type ChoiceProblem,
+  type DepartureProblem,
+} from './departure';
 import { advanceEngine, engineProgress } from './engine';
 import type { Abroad } from './expedition';
 import type { FieldsView } from './fields';
@@ -54,7 +63,9 @@ export type Command =
   /** Buys a technology with Insight. */
   | { type: 'research'; technologyId: string }
   /** Starts the countdown after which the planet is left through its Gate. */
-  | { type: 'overload' };
+  | { type: 'overload' }
+  /** Goes to that planet of the system, once the countdown is over. */
+  | { type: 'choose_planet'; planet: number };
 
 export type CommandResult =
   | PlacementCheck
@@ -72,7 +83,8 @@ export type CommandResult =
         | 'not_a_pad'
         | 'no_fuel'
         | 'already_landed'
-        | DepartureProblem;
+        | DepartureProblem
+        | ChoiceProblem;
     };
 
 type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
@@ -251,7 +263,7 @@ export class Simulation {
     };
   }
 
-  /** Whether the next tick leaves the planet. It does nothing else. */
+  /** Whether the countdown is over. Time stands still until the player chooses the next planet. */
   get isLeaving(): boolean {
     return this.#state.journey?.countdown === 0;
   }
@@ -327,11 +339,10 @@ export class Simulation {
 
   /** The order of steps is part of the rules: docs/SIMULATION.md. */
   tick(): void {
+    const wasLeaving = this.isLeaving;
     this.applyCommands();
-    if (this.isLeaving) {
-      this.#settle(depart(this.#state));
-      return;
-    }
+    // Choosing the next planet takes the whole tick.
+    if (wasLeaving) return;
     for (const planet of this.#planets.values()) planet.step(this.#state.statistics);
     this.#stepBarges();
     advanceEngine(this.#engine);
@@ -343,7 +354,9 @@ export class Simulation {
   }
 
   #open(id: PlanetId, state: PlanetState): Planet {
-    const world = generateWorld(this.#state.seed, id, this.#state.map);
+    const { seed, map, journey } = this.#state;
+    const kind = journey?.system.planets[journey.planet]?.kind;
+    const world = generateWorld(seed, id, map, kind);
     const planet = new Planet(id, world, state, () => this.progress, this.#rules);
     this.#planets.set(id, planet);
     return planet;
@@ -434,7 +447,12 @@ export class Simulation {
   }
 
   #apply(command: Command): CommandResult {
-    // The tick and the new page both lead to the next planet, and must give the same state.
+    if (command.type === 'choose_planet') {
+      const problem = choiceProblem(this.#state, command.planet);
+      if (problem) return { ok: false, reason: problem };
+      this.#settle(depart(this.#state, command.planet));
+      return { ok: true };
+    }
     if (this.isLeaving) return { ok: false, reason: 'already_leaving' };
     switch (command.type) {
       case 'overload': {
@@ -531,21 +549,37 @@ const noStatistics = (): Statistics => ({
   lost: {},
 });
 
-function newState({ seed, map, rules }: PlanetGround): State {
+function newState({ seed, map, rules, from }: PlanetGround): State {
   const first = rules === 'journey' ? PLACES[0] : undefined;
   const stages = first ?? { from: 0, until: ENGINE_STAGES.length };
-  const home = newPlanet(generateWorld(seed, 'home', map), stages, 1, { ...STARTING_STOCK });
+  const look = map === 'round' ? lookOf(seed) : 'cinder';
+  const { system, planet } = structuredClone(from) ?? {
+    system: systemAround(seed, look),
+    planet: 0,
+  };
+  const chosen = system.planets[planet];
+  if (chosen?.seed !== seed) throw new Error('The system has another planet there');
+  const world = generateWorld(seed, 'home', map, first && chosen.kind);
+  const home = newPlanet(world, stages, 1, { ...STARTING_STOCK });
   return {
     tick: 0,
     seed,
     map,
-    look: map === 'round' ? lookOf(seed) : 'cinder',
+    look,
     nextId: 3,
     planets: { home, frozen: null },
     technologies: [],
     statistics: noStatistics(),
     journey: first
-      ? { place: 0, countdown: null, arrived: 0, before: noStatistics(), left: null }
+      ? {
+          place: 0,
+          system,
+          planet,
+          countdown: null,
+          arrived: 0,
+          before: noStatistics(),
+          left: null,
+        }
       : null,
   };
 }

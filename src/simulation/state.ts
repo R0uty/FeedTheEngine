@@ -8,7 +8,7 @@ import type {
 import type { SeenRows } from '../world/sight';
 import type { ItemCounts, ItemId } from '../shared/items';
 import type { TechnologyId } from '../shared/technology';
-import type { Look, MapKind } from '../shared/planet';
+import type { Look, MapKind, StarSystem } from '../shared/planet';
 
 // The state is plain JSON-serializable data. Its shape is documented in docs/SIMULATION.md.
 // Changing it requires a new save version in src/saves.
@@ -192,9 +192,12 @@ export interface PlanetState {
 }
 
 export interface Journey {
-  /** Index into the places in src/data/journey.ts. */
+  /** How many planets were left: index into the legs in src/data/journey.ts. */
   place: number;
-  /** Ticks until the planet is left, once that is decided. */
+  system: StarSystem;
+  /** Which planet of the system this is. */
+  planet: number;
+  /** Ticks until the planet is left, once that is decided. At 0 time stands still until the player chooses the next. */
   countdown: number | null;
   /** The tick in which this planet was reached. */
   arrived: number;
@@ -205,6 +208,8 @@ export interface Journey {
 }
 
 export interface Farewell {
+  /** Which planet of the system it was. */
+  planet: number;
   ticks: number;
   extracted: ItemCounts;
   delivered: ItemCounts;

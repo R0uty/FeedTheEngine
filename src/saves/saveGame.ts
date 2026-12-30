@@ -7,15 +7,16 @@ import {
   POLE_TYPES,
 } from '../shared/building';
 import { ITEM_IDS } from '../shared/items';
-import { LOOKS, MAP_KINDS } from '../shared/planet';
+import { LOOKS, MAP_KINDS, PLANET_KINDS } from '../shared/planet';
 import type { SaveProblem } from '../shared/savesModel';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { SimulationState } from '../simulation/simulation';
 import { MAP_SIZE } from '../world/generateWorld';
 import { firstSight, SEEN_ROW } from '../world/sight';
+import { systemAround } from '../world/system';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 9;
+const SAVE_VERSION = 10;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
@@ -105,6 +106,36 @@ const MIGRATIONS: Migrations = {
         planets: { home: untouched(home), frozen: frozen && untouched(frozen) },
         statistics: { ...state.statistics, lost: {} },
         journey: null,
+      },
+    };
+  },
+  // Then the player could choose the planets of a journey. Where one was under way, its planet is an
+  // ordinary one, and the others are made up around it.
+  9: (save) => {
+    const { state } = z
+      .looseObject({
+        state: z.looseObject({
+          seed: z.number().int(),
+          look: z.enum(LOOKS),
+          journey: z
+            .looseObject({ place: z.number().int(), left: z.looseObject({}).nullable() })
+            .nullable(),
+        }),
+      })
+      .parse(save);
+    const { seed, look, journey } = state;
+    if (!journey) return save;
+    const { place, left } = journey;
+    return {
+      ...save,
+      state: {
+        ...state,
+        journey: {
+          ...journey,
+          system: systemAround(seed, look, place),
+          planet: 0,
+          left: left && { ...left, planet: 1 },
+        },
       },
     };
   },
@@ -217,13 +248,34 @@ const statistics = z.strictObject({
   lost: counts,
 });
 
+const system = z.strictObject({
+  number: whole,
+  planets: z.array(
+    z.strictObject({
+      seed: z.number().int(),
+      name: z.string().min(1),
+      kind: z.enum(PLANET_KINDS),
+      look: z.enum(LOOKS),
+      isGone: z.boolean(),
+    }),
+  ),
+});
+
 const journey = z.strictObject({
   place: whole,
+  system,
+  planet: whole,
   countdown: whole.nullable(),
   arrived: whole,
   before: statistics,
   left: z
-    .strictObject({ ticks: whole, extracted: counts, delivered: counts, cargo: counts })
+    .strictObject({
+      planet: whole,
+      ticks: whole,
+      extracted: counts,
+      delivered: counts,
+      cargo: counts,
+    })
     .nullable(),
 });
 

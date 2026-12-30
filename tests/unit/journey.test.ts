@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { PARTS_PER_TILE } from '../../src/data/corruption';
 import { ENGINE_STAGES } from '../../src/data/engine';
-import { engineReach, PLACES } from '../../src/data/journey';
+import { PLACES } from '../../src/data/journey';
+import { engineReach } from '../../src/data/kinds';
 import {
   insightLeft,
   isBuildingOpen,
@@ -13,6 +14,7 @@ import {
 } from '../../src/data/progression';
 import { RECIPES } from '../../src/data/recipes';
 import { TECHNOLOGIES } from '../../src/data/technologies';
+import { systemAround } from '../../src/world/system';
 import { engineLevel, frameOf } from '../../src/game/look';
 import { MACHINE_TYPES } from '../../src/shared/building';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
@@ -63,12 +65,14 @@ describe('the rules', () => {
     const { state, engineProgress } = journey();
     expect(state.journey).toEqual({
       place: 0,
+      system: systemAround(5, state.look),
+      planet: 0,
       countdown: null,
       arrived: 0,
       before: { extracted: {}, crafted: {}, consumed: {}, delivered: {}, lost: {} },
       left: null,
     });
-    expect(PLACES[0]?.name).toBe('Cinder');
+    expect(state.journey?.system.planets[0]?.name).toBe('Cinder');
     expect(engineOf(journey())).toMatchObject({ stage: 0, from: 0, until: 6 });
     expect(engineProgress).toMatchObject({ stage: 0, from: 0, until: 6, place: 0 });
   });
@@ -128,7 +132,7 @@ describe('the Engine', () => {
   });
 
   test('its reach grows with every stage it had here', () => {
-    expect([0, 1, 2, 6].map(engineReach)).toEqual([0, 10, 13, 25]);
+    expect([0, 1, 2, 6].map((stages) => engineReach(stages))).toEqual([0, 10, 13, 25]);
   });
 });
 
@@ -213,9 +217,9 @@ describe('the corruption of the Engine', () => {
 test('the list of saves names no stage that belongs to another planet', () => {
   const save = { key: 'auto-1', order: 1, savedAt: 0, tick: 1200, problem: null };
   expect(progressOf({ ...save, stage: 5, place: 0 })).toBe('Resonance · 1 min');
-  expect(progressOf({ ...save, stage: 6, place: 0 })).toBe('All stages on Cinder complete · 1 min');
+  expect(progressOf({ ...save, stage: 6, place: 0 })).toBe('All stages there complete · 1 min');
   expect(progressOf({ ...save, stage: 6, place: 1 })).toBe('Exhumation · 1 min');
-  expect(progressOf({ ...save, stage: 12, place: 1 })).toMatch(/^All stages on .* complete/);
+  expect(progressOf({ ...save, stage: 12, place: 1 })).toMatch(/^All stages there complete/);
   expect(progressOf({ ...save, stage: 12 })).toBe('Landfall · 1 min');
   expect(progressOf({ ...save, stage: 15 })).toBe('All stages complete · 1 min');
 });

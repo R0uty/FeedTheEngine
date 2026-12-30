@@ -93,7 +93,7 @@ test('save, start a new game, and load again', async ({ context }) => {
   await expect(slot).toContainText('The Deep');
 
   await page.getByRole('button', { name: 'Menu' }).click();
-  await startPlanet(page, 4);
+  const { name } = await startPlanet(page, 4);
   await expect(engine).toContainText('Ignition');
 
   // The game to continue is the new one.
@@ -104,7 +104,12 @@ test('save, start a new game, and load again', async ({ context }) => {
 
   // Loading works inside a game, and in the menu, where the game that was left has its own place.
   await saves.click();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Planet 4' }).first()).toBeVisible();
+  await expect(
+    page
+      .getByRole('listitem')
+      .filter({ hasText: `${name}, system 4` })
+      .first(),
+  ).toBeVisible();
   await slot.getByRole('button', { name: 'Load' }).click();
   await slot.getByRole('button', { name: 'Leave this game?' }).click();
   await expect(engine).toContainText('The Deep');

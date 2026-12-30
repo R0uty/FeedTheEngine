@@ -6,11 +6,12 @@ import { RECIPES } from '../../src/data/recipes';
 import { serializeSave } from '../../src/saves/saveGame';
 import { BUILDABLE_TYPES } from '../../src/shared/building';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../../src/shared/items';
-import { depart, nextNumber } from '../../src/simulation/departure';
+import { depart } from '../../src/simulation/departure';
 import { Simulation, type Command, type CommandResult } from '../../src/simulation/simulation';
 import { lookOf } from '../../src/world/character';
 import { footprint } from '../../src/world/placement';
 import { firstSight } from '../../src/world/sight';
+import { nextNumber } from '../../src/world/system';
 import {
   build,
   coreOf,
@@ -18,6 +19,7 @@ import {
   engineOf,
   expectAccountsToBalance,
   hash,
+  leaveFor,
   PLENTY,
   run,
   ticks,
@@ -60,7 +62,7 @@ function leavingIn(left: number, simulation = ready().simulation): Simulation {
 }
 
 function landed(simulation = ready().simulation): Simulation {
-  leavingIn(0, simulation).tick();
+  leaveFor(leavingIn(0, simulation), 1);
   expect(simulation.state.journey?.place).toBe(1);
   return simulation;
 }
@@ -217,27 +219,59 @@ describe('overloading the Engine', () => {
 });
 
 describe('leaving', () => {
-  test('happens in the tick that begins at 0', () => {
+  test('waits at 0 for the choice of a planet, which takes a tick', () => {
     const simulation = leavingIn(1);
     expect(simulation.isLeaving).toBe(false);
     simulation.tick();
     expect(simulation.isLeaving).toBe(true);
+    const waiting = hash(simulation);
+    for (let i = 0; i < 50; i++) simulation.tick();
+    expect(hash(simulation)).toBe(waiting);
     expect(simulation.state.journey?.place).toBe(0);
-    simulation.tick();
+    leaveFor(simulation, 1);
     expect(simulation.isLeaving).toBe(false);
     expect(simulation.state.journey?.place).toBe(1);
     expect(simulation.state.tick).toBe(1201);
     expect(simulation.departure).toEqual({ problem: 'last_place', countdown: null });
   });
 
-  test('is worked out without touching the state, and is what the tick does', () => {
+  test('is worked out without touching the state, and is what the choice does', () => {
     const simulation = leavingIn(0, busy().simulation);
     const before = structuredClone(simulation.state);
-    const next = depart(simulation.state);
+    const next = depart(simulation.state, 1);
     expect(simulation.state).toEqual(before);
-    simulation.tick();
+    leaveFor(simulation, 1);
     expect(next).toEqual(simulation.state);
     expect(hash(new Simulation(next))).toBe(hash(simulation));
+  });
+
+  test('leads to the planet that was chosen, and to no other', () => {
+    const choose = (simulation: Simulation, planet: number) =>
+      run(simulation, { type: 'choose_planet', planet });
+    const early = leavingIn(5);
+    expect(choose(early, 1)).toEqual({ ok: false, reason: 'not_leaving' });
+    const simulation = leavingIn(0);
+    const { journey } = simulation.state;
+    const waiting = hash(simulation);
+    for (const planet of [-1, 6, 0.5])
+      expect(choose(simulation, planet)).toEqual({ ok: false, reason: 'not_a_planet' });
+    expect(choose(simulation, 0)).toEqual({ ok: false, reason: 'planet_gone' });
+    expect(hash(simulation)).toBe(waiting);
+
+    const chosen = journey?.system.planets.findIndex(({ kind }) => kind === 'crystal') ?? -1;
+    const planet = structuredClone(journey?.system.planets[chosen]);
+    expect(choose(simulation, chosen)).toEqual({ ok: true });
+    const { state, world } = simulation;
+    expect(state.seed).toBe(planet?.seed);
+    expect(state.look).toBe(planet?.look);
+    expect(world.kind).toBe('crystal');
+    expect(world.distantDeposits.crystal).toHaveLength(4);
+    expect(state.journey?.planet).toBe(chosen);
+    expect(state.journey?.system.planets.map(({ isGone }) => isGone)).toEqual(
+      [0, 1, 2, 3, 4, 5].map((i) => i === 0),
+    );
+    // Also from a save.
+    expect(hash(openSave(serializeSave(state, 0)))).toBe(hash(simulation));
   });
 
   test('the kit is safe', () => {
@@ -283,6 +317,7 @@ describe('leaving', () => {
     });
     landed(simulation);
     expect(simulation.state.journey?.left).toEqual({
+      planet: 0,
       ticks: 5000 + 1201 - 3000,
       extracted: { iron_ore: 600 },
       delivered: { cog: 50, steel: 5 },
@@ -377,7 +412,7 @@ describe('leaving', () => {
     const { consumed } = simulation.state.statistics;
     expect(consumed).toMatchObject({ iron_ore: 6, coal: 2, refined_essence: 1 });
     expect(simulation.state.statistics.lost).toEqual({});
-    simulation.tick();
+    leaveFor(simulation, 1);
     expectAccountsToBalance(simulation, start);
     const { lost } = simulation.state.statistics;
     // Two in work and in the input of the Furnace, one left in the Demon Forge.
@@ -447,11 +482,14 @@ describe('commands that come when the planet is being left', () => {
   test('are all refused, and change neither planet', () => {
     const { simulation, north } = ready();
     leavingIn(0, simulation);
-    const next = depart(simulation.state);
+    const waiting = structuredClone(simulation.state);
+    const next = depart(waiting, 1);
     const results = answered(simulation, commandsFor(simulation, north), () => {
       simulation.tick();
     });
     expect(results).toEqual([refusal, refusal, refusal, refusal]);
+    expect(simulation.state).toEqual(waiting);
+    leaveFor(simulation, 1);
     expect(simulation.state).toEqual(next);
     // None of them is kept for later.
     ticks(simulation, 1);
@@ -556,7 +594,7 @@ describe('a save that no game can have made counts as damaged', () => {
   });
 
   test('a stage before those of the place', () => {
-    const there = new Simulation(depart(leavingIn(600).state));
+    const there = new Simulation(depart(leavingIn(0).state, 1));
     expect(() => openSave(serializeSave(there.state, 0))).not.toThrow();
     const odd = editState(there, (state) => (engine(state).stage = 5));
     expect(() => openSave(serializeSave(odd.state, 0))).toThrow(problem);

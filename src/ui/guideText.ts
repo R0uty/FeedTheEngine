@@ -153,8 +153,8 @@ function textOf(step: GuideStep, progress: Progress): string {
     case 'feeding':
       return 'The Engine is being fed. More machines feed it faster.';
     case 'done': {
-      const here = progress.place === null ? undefined : PLACES[progress.place];
-      return `The Engine has all it asked for. It still accepts more.${here ? ` No Gate leads on from ${here.name}.` : ''}`;
+      const isLast = progress.place !== null && !PLACES[progress.place + 1];
+      return `The Engine has all it asked for. It still accepts more.${isLast ? ' No Gate leads on from this planet.' : ''}`;
     }
   }
 }

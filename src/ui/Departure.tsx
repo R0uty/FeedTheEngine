@@ -7,8 +7,7 @@ import type { ToolControls } from '../shared/tools';
 import { Button } from './Button';
 import { useHudStore } from './hudStore';
 import { describeItems } from './ItemList';
-import { Confirm, describeNotice, SaveNoticeBar } from './Saves';
-import { useSavesStore } from './savesStore';
+import { Confirm, SaveNoticeBar } from './Saves';
 import { useToolStore } from './toolStore';
 
 const TICKS_PER_SECOND = 20;
@@ -65,8 +64,8 @@ export function Overload({ tools }: { tools: ToolControls }) {
     <Frame>
       <p>
         Overloading it takes a starter kit of {describeItems(STARTER_KIT)} from the Core.{' '}
-        {COUNTDOWN_TICKS / TICKS_PER_SECOND} seconds later the planet is left. This cannot be
-        stopped.
+        {COUNTDOWN_TICKS / TICKS_PER_SECOND} seconds later the planet is gone, and you choose the
+        next one. This cannot be stopped.
       </p>
       {journey.problem === 'cannot_afford' && (
         <p className="mt-1" data-testid="overload-problem">
@@ -96,30 +95,18 @@ export function Overload({ tools }: { tools: ToolControls }) {
 
 /**
  * In place of all controls while a planet breaks up, as none of them would do anything. It also keeps
- * the pointer from the world.
+ * the pointer from the world. The star map follows.
  */
 export function FarewellScreen({
   name,
   saves,
-  carryOn,
 }: {
   name: string;
   saves: Pick<SaveControls, 'dismissNotice'>;
-  carryOn: () => void;
 }) {
-  const notice = useSavesStore((model) => model.notice);
   return (
     <div className="pointer-events-auto flex h-full cursor-default flex-col text-xs text-bone select-none">
-      {notice?.kind === 'cannot_carry_on' ? (
-        <div role="alert" className="m-auto w-96 panel p-2">
-          <p>▲ {describeNotice(notice)}</p>
-          <Button className="mt-2" onClick={carryOn}>
-            Try again
-          </Button>
-        </div>
-      ) : (
-        <SaveNoticeBar saves={saves} />
-      )}
+      <SaveNoticeBar saves={saves} />
       <p role="status" className="mt-auto mb-10 text-center text-base tracking-widest">
         {name} is written off.
       </p>

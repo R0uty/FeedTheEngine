@@ -2,12 +2,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
+import { KINDS } from '../../src/data/kinds';
 import { isOffered } from '../../src/data/progression';
 import { RECIPES } from '../../src/data/recipes';
 import { pictureOf } from '../../src/game/look';
 import { BUILDABLE_TYPES, type BuildableType } from '../../src/shared/building';
 import { ITEM_IDS } from '../../src/shared/items';
 import { RULE_SETS, type RuleSet } from '../../src/shared/journey';
+import { PLANET_KINDS } from '../../src/shared/planet';
 import {
   buildingsIn,
   DEMOLISH,
@@ -97,11 +99,11 @@ describe('the manual of a journey', () => {
   test('says how far the Engine corrupts its planet', () => {
     const loop = textOfSections(loopSections('journey'));
     expect(loop).toContain('10 tiles from its middle, and 3 more with every further stage');
-    expect(loop).toContain('stages 1 to 6 on Cinder, 7 to 12 on Barrow');
+    expect(loop).toContain('stages 1 to 6 on the first planet, 7 to 12 on the second');
     // Of the stages that a journey has.
     expect(loop).toContain('all stages together give 18,');
     expect(loop).toContain('After stage 12');
-    // The Engine of Barrow begins with another one.
+    // The second Engine begins with another one.
     expect(loop).toContain('The first stage of all, Ignition,');
     expect(demolishText('journey').join(' ')).toContain('That of the Engine never goes away');
   });
@@ -125,7 +127,8 @@ describe('the manual of a journey', () => {
     expect(text).toContain('500 Iron Plate');
     expect(text).toContain('50 Stone');
     expect(text).toContain('60 seconds');
-    expect(text).toContain('Barrow');
+    expect(text).toContain('Choose any planet that is left');
+    for (const kind of PLANET_KINDS) expect(text).toContain(`${KINDS[kind].name}: `);
   });
 
   test('lists the stages of the journey', () => {

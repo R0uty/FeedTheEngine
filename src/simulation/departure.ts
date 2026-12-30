@@ -1,33 +1,20 @@
 import { BUILDINGS } from '../data/buildings';
 import { COUNTDOWN_TICKS, PLACES, STARTER_KIT, type Place } from '../data/journey';
-import type { DepartureProblem } from '../shared/hud';
+import type { ChoiceProblem, DepartureProblem } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
-import { PLANET_NUMBERS } from '../shared/planet';
-import { lookOf } from '../world/character';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
-import { hash } from '../world/noise';
 import { firstSight } from '../world/sight';
 import { contentsOf } from './contents';
+import { oldCorruption } from './corruption';
 import { isGateBuilt } from './gate';
 import type { SimulationState } from './simulation';
 import type { BuildingState, GateState, PlanetState, State } from './state';
 
-export type { DepartureProblem } from '../shared/hud';
-
-/** Differs from the salts of the maps and of `src/world/character.ts`. */
-const SALT = 30;
-
-/** The number of the planet that follows. Never the same one. */
-export function nextNumber(seed: number): number {
-  const { least, most } = PLANET_NUMBERS;
-  const next = least + (hash(seed, SALT, 0) % (most - least + 1));
-  if (next !== seed) return next;
-  return next === most ? least : next + 1;
-}
+export type { ChoiceProblem, DepartureProblem } from '../shared/hud';
 
 /** A planet with nothing but its Engine and its Core, which get the ID given and the one after it. */
 export function newPlanet(
-  { engineSite, coreSite }: WorldMap,
+  { engineSite, coreSite, scars }: WorldMap,
   { from, until }: Pick<Place, 'from' | 'until'>,
   id: number,
   stock: ItemCounts,
@@ -46,7 +33,7 @@ export function newPlanet(
     },
     { id: id + 1, type: 'core', ...coreSite, rotation: 0, stock },
   ];
-  return { buildings, corruption: [], seen: firstSight(buildings), taken: [] };
+  return { buildings, corruption: oldCorruption(scars), seen: firstSight(buildings), taken: [] };
 }
 
 const builtGate = ({ buildings }: PlanetState): GateState | undefined =>
@@ -96,36 +83,54 @@ function difference(now: Readonly<ItemCounts>, before: Readonly<ItemCounts>): It
   return Object.fromEntries(itemEntries(counts));
 }
 
-/** The state after the tick in which the planet is left. The one given stays as it is. */
-export function depart(from: SimulationState): State {
+/** Why the player cannot go to a planet of the system once the countdown is over. */
+export function choiceProblem({ journey }: SimulationState, planet: number): ChoiceProblem | null {
+  if (journey?.countdown !== 0) return 'not_leaving';
+  const chosen = journey.system.planets[planet];
+  if (!chosen) return 'not_a_planet';
+  return chosen.isGone || planet === journey.planet ? 'planet_gone' : null;
+}
+
+/**
+ * The state on the next planet, after `choiceProblem` found nothing against it. That takes a tick. The
+ * state given stays as it is.
+ */
+export function depart(from: SimulationState, planet: number): State {
   const state = structuredClone(from) as State;
   const { journey, planets, statistics } = state;
   const [place, gate] = [nextPlace(state), builtGate(planets.home)];
-  if (!journey || !place || !gate) throw new Error('There is no way to another planet');
+  const next = journey?.system.planets[planet];
+  const old = journey?.system.planets[journey.planet];
+  if (!journey || !place || !gate || !next || !old || choiceProblem(from, planet))
+    throw new Error('There is no way to another planet');
   addLost(statistics.lost, planets.home);
   const { cargo } = gate;
   const stock = { ...gate.kit };
   for (const [item, count] of itemEntries(cargo)) addItems(stock, item, count);
   const tick = state.tick + 1;
-  const seed = nextNumber(state.seed);
+  const { seed, look, kind } = next;
+  old.isGone = true;
   return {
     ...state,
     tick,
     seed,
     map: 'round',
-    look: lookOf(seed),
+    look,
     nextId: state.nextId + 2,
     planets: {
-      home: newPlanet(generateWorld(seed, 'home', 'round'), place, state.nextId, stock),
+      home: newPlanet(generateWorld(seed, 'home', 'round', kind), place, state.nextId, stock),
       frozen: null,
     },
     journey: {
       place: journey.place + 1,
+      system: journey.system,
+      planet,
       countdown: null,
       arrived: tick,
       // A copy, as the statistics go on.
       before: structuredClone(statistics),
       left: {
+        planet: journey.planet,
         ticks: tick - journey.arrived,
         extracted: difference(statistics.extracted, journey.before.extracted),
         delivered: difference(statistics.delivered, journey.before.delivered),

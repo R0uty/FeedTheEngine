@@ -4,17 +4,16 @@ import { itemEntries, type ItemCounts } from '../shared/items';
 // Gate, less cargo, another kit, a shorter countdown or other stages, running games count as damaged,
 // unless a migration comes with the change.
 
-/** A planet of the journey. */
+/** A leg of the journey: whichever planet it is played on, its Engine is fed these stages. */
 export interface Place {
-  readonly name: string;
   /** The stages that its Engine is fed, as indexes. `until` is not one of them. */
   readonly from: number;
   readonly until: number;
 }
 
 export const PLACES: readonly Place[] = [
-  { name: 'Cinder', from: 0, until: 6 },
-  { name: 'Barrow', from: 6, until: 12 },
+  { from: 0, until: 6 },
+  { from: 6, until: 12 },
 ];
 
 /** Comes along from the Core to the next planet, whatever else does. */
@@ -37,7 +36,7 @@ export const GATE: { readonly cost: Readonly<ItemCounts>; readonly cargo: 1000 }
 export const isBuiltUp = (parts: Readonly<ItemCounts>): boolean =>
   itemEntries(GATE.cost).every(([item, needed]) => (parts[item] ?? 0) >= needed);
 
-/** How much ore lies below each tile, and how fast it still comes when all of that is gone. */
+/** How much lies below each tile, unless src/data/kinds.ts says otherwise, and how fast it still comes when all of that is gone. */
 export const FIELD: { readonly perTile: 100; readonly emptyPercent: 10 } = {
   perTile: 100,
   emptyPercent: 10,
@@ -45,7 +44,3 @@ export const FIELD: { readonly perTile: 100; readonly emptyPercent: 10 } = {
 
 /** From the decision to leave until the planet is left. */
 export const COUNTDOWN_TICKS = 1200;
-
-/** How many tiles an Engine corrupts from its middle, by the stages completed on its planet. */
-export const engineReach = (completedHere: number): number =>
-  completedHere === 0 ? 0 : 10 + 3 * (completedHere - 1);

@@ -75,7 +75,20 @@ export function buildFoundry(simulation: Simulation): void {
 }
 
 export function ticks(simulation: Simulation, count: number): void {
-  for (let i = 0; i < count; i++) simulation.tick();
+  for (let i = 0; i < count; i++) {
+    // Whoever does not say which planet is next goes to the first one that is left.
+    if (simulation.isLeaving) leaveFor(simulation, firstLeft(simulation));
+    else simulation.tick();
+  }
+}
+
+const firstLeft = ({ state: { journey } }: Simulation) =>
+  journey?.system.planets.findIndex(({ isGone }, i) => !isGone && i !== journey.planet) ?? -1;
+
+/** Once the countdown is over. */
+export function leaveFor(simulation: Simulation, planet: number): void {
+  const result = run(simulation, { type: 'choose_planet', planet });
+  if (!result.ok) throw new Error(`Cannot go there: ${JSON.stringify(result)}`);
 }
 
 export function at(simulation: Simulation, x: number, y: number) {

@@ -1,5 +1,6 @@
 import { BUILDINGS } from '../data/buildings';
-import { engineReach, FIELD } from '../data/journey';
+import { FIELD } from '../data/journey';
+import { engineReach } from '../data/kinds';
 import { PLANETS } from '../data/planets';
 import {
   bargeLoad,
@@ -32,7 +33,7 @@ import { checkPlacements, footprint, placementCost, type PlacementCheck } from '
 import { Sight } from '../world/sight';
 import { stepHeater, Warmth } from './cold';
 import { contentsOf } from './contents';
-import { Ground, stepCorruption, type Source } from './corruption';
+import { Ground, middleOf, stepCorruption, type Source } from './corruption';
 import { completedHere } from './engine';
 import { Fields } from './fields';
 import { inspectBuilding, toList } from './inspect';
@@ -84,7 +85,8 @@ export class Planet {
     this.id = id;
     this.world = world;
     this.state = state;
-    this.fields = rules === 'journey' ? new Fields(new FieldMap(world), state.taken) : null;
+    this.fields =
+      rules === 'journey' ? new Fields(new FieldMap(world), state.taken, world.kind) : null;
     this.#progress = progress;
     this.#sight = new Sight(state.seen);
     for (const building of state.buildings) this.#index(building);
@@ -282,14 +284,23 @@ export class Planet {
         if (building.type === 'heater') stepHeater(building, statistics, heatTicks(progress));
     const lasts = feedPercent(progress);
     const { fields } = this;
-    const sources: Source[] = [];
+    // Old corruption never recedes, so it counts as something that always works.
+    const sources: Source[] = this.world.scars.map(({ x, y, tiles }) => ({
+      middle: { x, y },
+      doing: 'working',
+      tiles,
+    }));
     const engine =
       progress.place === null
         ? undefined
         : buildings.find((building) => building.type === 'engine');
     // It always works: its reach only grows, and it stops there by itself.
     if (engine)
-      sources.push({ at: engine, doing: 'working', tiles: engineReach(completedHere(engine)) });
+      sources.push({
+        middle: middleOf(engine),
+        doing: 'working',
+        tiles: engineReach(completedHere(engine), this.world.kind),
+      });
     const demonReach = corruptionReach(progress);
     const mined: [MachineState, number][] = [];
     const speed = new Map(MACHINE_TYPES.map((type) => [type, speedPercent(type, progress)]));
@@ -303,7 +314,7 @@ export class Planet {
         work = Math.ceil((work * FIELD.emptyPercent) / 100);
       if (isDemonType(building.type)) {
         const done = stepDemon(building, statistics, work, lasts);
-        sources.push({ at: building, doing: done.doing, tiles: demonReach });
+        sources.push({ middle: middleOf(building), doing: done.doing, tiles: demonReach });
         ({ extracted } = done);
       } else extracted = stepMachine(building, statistics, work);
       if (fields && extracted > 0) mined.push([building, extracted]);

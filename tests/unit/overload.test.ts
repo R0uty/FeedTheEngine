@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { systemAround } from '../../src/world/system';
 import { COUNTDOWN_TICKS, STARTER_KIT } from '../../src/data/journey';
 import { summaryOf } from '../../src/app/arrival';
 import { Simulation } from '../../src/simulation/simulation';
@@ -43,7 +44,9 @@ test('the report tells what the last planet gave', () => {
   const { state } = editState(start, ({ journey }) => {
     if (!journey) return;
     journey.place = 1;
+    journey.system = systemAround(5, 'cinder', 1);
     journey.left = {
+      planet: 1,
       ticks: 75 * 60 * 20 + 5,
       extracted: { iron_ore: 9000, coal: 1500 },
       delivered: { cog: 1 },

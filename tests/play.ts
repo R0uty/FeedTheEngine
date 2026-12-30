@@ -7,6 +7,7 @@ import type { ToolModel } from '../src/shared/tools';
 import { FIFTH } from '../src/simulation/guide';
 import type { Simulation } from '../src/simulation/simulation';
 import { PLAYTHROUGH, type Action, type Chapter } from './playthrough';
+import { leaveFor } from './unit/factory';
 
 export const TICKS_PER_MINUTE = 1200;
 
@@ -146,11 +147,11 @@ export function play(
         () => `the way out: ${problem()} ${JSON.stringify(simulation.stock)}`,
       );
       tools.overload();
-      const { place } = simulation.progress;
       waitUntil(
-        () => simulation.progress.place !== place,
-        () => 'the departure',
+        () => simulation.isLeaving,
+        () => 'the end of the countdown',
       );
+      leaveFor(simulation, 1);
       tools.leave();
     } else {
       select(action.at);

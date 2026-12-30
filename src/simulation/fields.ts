@@ -1,7 +1,8 @@
-import { FIELD } from '../data/journey';
+import { perTile } from '../data/kinds';
 import type { FieldLevel } from '../shared/hud';
 import type { ItemId } from '../shared/items';
-import type { FieldMap } from '../world/fields';
+import type { PlanetKind } from '../shared/planet';
+import type { Field, FieldMap } from '../world/fields';
 import type { PlanetState } from './state';
 
 export type { FieldLevel } from '../shared/hud';
@@ -9,21 +10,27 @@ export type { FieldLevel } from '../shared/hud';
 /** What is left in the ore fields of a planet. Only in a journey do they run out. */
 export class Fields {
   readonly #map: FieldMap;
+  readonly #kind: PlanetKind;
   readonly #taken: PlanetState['taken'];
   /** By index into the fields of the map, so that a tick finds its field without a search. */
   readonly #left: number[];
   #revision: number;
 
   /** Keeps the books in `taken`, which is part of the state. */
-  constructor(map: FieldMap, taken: PlanetState['taken']) {
+  constructor(map: FieldMap, taken: PlanetState['taken'], kind: PlanetKind = 'ordinary') {
     this.#map = map;
+    this.#kind = kind;
     this.#taken = taken;
     const counts = new Map(taken);
-    this.#left = map.all.map(({ key, tiles }) => tiles * FIELD.perTile - (counts.get(key) ?? 0));
+    this.#left = map.all.map((field) => this.#holds(field) - (counts.get(field.key) ?? 0));
     const keys = new Set(map.all.map(({ key }) => key));
     if (taken.some(([key]) => !keys.has(key)) || this.#left.some((left) => left < 0))
       throw new Error('More was taken than the fields held');
     this.#revision = this.#left.filter((left) => left === 0).length;
+  }
+
+  #holds({ item, tiles }: Pick<Field, 'item' | 'tiles'>): number {
+    return tiles * perTile(this.#kind, item);
   }
 
   /** Rises when a field becomes empty. 0 as long as none is. */
@@ -35,15 +42,14 @@ export class Fields {
     const index = this.#map.indexAt(x, y);
     const field = this.#map.all[index];
     if (!field) return null;
-    const { item, tiles } = field;
-    return { item, left: this.#left[index] ?? 0, holds: tiles * FIELD.perTile };
+    return { item: field.item, left: this.#left[index] ?? 0, holds: this.#holds(field) };
   }
 
   /** Of every field of an item, seen or not. */
   levels(item: ItemId): FieldLevel[] {
     return this.#map.all.flatMap((field, index) =>
       field.item === item
-        ? [{ item, left: this.#left[index] ?? 0, holds: field.tiles * FIELD.perTile }]
+        ? [{ item, left: this.#left[index] ?? 0, holds: this.#holds(field) }]
         : [],
     );
   }

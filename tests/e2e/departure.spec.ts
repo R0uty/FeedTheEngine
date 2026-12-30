@@ -6,12 +6,24 @@ import type { SaveRecord } from '../../src/saves/saveStore';
 import type { ItemCounts } from '../../src/shared/items';
 import type { Simulation } from '../../src/simulation/simulation';
 import { generateWorld } from '../../src/world/generateWorld';
-import { editState, PLENTY, run } from '../unit/factory';
+import { lookOf } from '../../src/world/character';
+import { systemAround } from '../../src/world/system';
+import { editState, leaveFor, PLENTY, run, ticks } from '../unit/factory';
 import { corrupted, editGate, gateOf, withGate } from '../unit/gateSite';
-import { continueGame, nextFrames, openGame, openMenu, TILE, untilRunning } from './helpers';
+import {
+  continueGame,
+  landOn,
+  nextFrames,
+  openGame,
+  openMenu,
+  TILE,
+  untilRunning,
+} from './helpers';
 import { database, openQuietPage, prepare, tickOf } from './savedGame';
 
 const SEED = 5;
+/** Where the tests go from there. */
+const NEXT = systemAround(SEED, lookOf(SEED)).planets[1]?.name ?? '';
 
 /** After stage 6 on Cinder, with a Gate that is built up and holds some cargo. */
 function ready(stock: ItemCounts = PLENTY): Simulation {
@@ -106,8 +118,16 @@ async function leave(page: Page): Promise<void> {
   await page.getByRole('button', { name: '4x' }).click();
 }
 
-async function expectBarrow(page: Page): Promise<void> {
-  await expect(place(page)).toHaveText('Barrow', { timeout: 60_000 });
+/** On the map that opens once the planet is gone. */
+async function choose(page: Page): Promise<void> {
+  const map = page.getByRole('main', { name: 'Next planet' });
+  await expect(map).toBeVisible({ timeout: 60_000 });
+  await expect(map.getByRole('button', { name: 'Cinder' })).toBeDisabled();
+  await landOn(page, NEXT);
+}
+
+async function expectNext(page: Page): Promise<void> {
+  await expect(place(page)).toHaveText(NEXT, { timeout: 60_000 });
   await untilRunning(page);
   // The starter kit and the cargo.
   await expect(stock(page)).toContainText('Steel 540');
@@ -133,7 +153,8 @@ test('the Engine is overloaded, Cinder is gone, and loading brings it back', asy
   await expect(page.locator('#world [data-globe]')).toBeVisible();
   await expect(page.locator('footer')).toHaveCount(0);
 
-  await expectBarrow(page);
+  await choose(page);
+  await expectNext(page);
   await expect(report(page)).toContainText('Cinder is written off');
   await expect(report(page)).toContainText('640 items and the starter kit');
   await report(page).getByRole('button', { name: 'Close' }).click();
@@ -166,7 +187,7 @@ test('the Engine is overloaded, Cinder is gone, and loading brings it back', asy
     .filter({ hasText: 'After the departure' })
     .getByRole('button', { name: 'Load' })
     .click();
-  await expect(place(page)).toHaveText('Barrow');
+  await expect(place(page)).toHaveText(NEXT);
   await expect(report(page)).toHaveCount(0);
   expect(problems).toEqual([]);
 });
@@ -232,7 +253,8 @@ test('without a database the next planet is reached all the same', async ({ cont
   await untilRunning(page);
   await expect(report(page)).toHaveCount(0);
   await leave(page);
-  await expectBarrow(page);
+  await choose(page);
+  await expectNext(page);
   await expect(report(page)).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('does not allow the game to store');
   // What was handed over is used once.
@@ -260,7 +282,15 @@ test('a page closed or hidden while the planet breaks up gets there later', asyn
   // A tab in the background draws nothing. Time must not run on without anyone to see it.
   await hide(page, true);
   await hide(page, false);
-  await expectBarrow(page);
+  await expect(page.getByRole('main', { name: 'Next planet' })).toBeVisible({ timeout: 40_000 });
+  await page.close({ runBeforeUnload: true });
+
+  // Closed again before the choice.
+  page = await context.newPage();
+  await openMenu(page);
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await choose(page);
+  await expectNext(page);
   await expect(report(page)).toBeVisible();
   expect(problems).toEqual([]);
 });
@@ -274,7 +304,8 @@ test('a second tab reaches the next planet too, and leaves the first alone', asy
   const second = await context.newPage();
   await bring(second, leaving(20));
   await second.goto('/');
-  await expect(place(second)).toHaveText('Barrow', { timeout: 40_000 });
+  await choose(second);
+  await expect(place(second)).toHaveText(NEXT, { timeout: 40_000 });
   await expect(second.getByRole('alert')).toContainText('already open in another tab');
   await expect(first.getByRole('alert')).toBeHidden();
   const saves = await database(await openQuietPage(context));
@@ -300,11 +331,10 @@ test('says so if the browser keeps nothing at all, and can try again', async ({
     };
   });
   await page.goto('/');
-  await expect(page.getByRole('alert')).toContainText('does not open the next planet', {
-    timeout: 30_000,
-  });
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(place(page)).toHaveText('Barrow', { timeout: 30_000 });
+  await choose(page);
+  await expect(page.getByRole('alert')).toContainText('does not open the next planet');
+  await page.getByRole('button', { name: `Land on ${NEXT}` }).click();
+  await expect(place(page)).toHaveText(NEXT, { timeout: 30_000 });
 });
 
 test('without the save before it, the departure needs a second word', async ({ context }) => {
@@ -342,8 +372,8 @@ test('a tab brought back with an old arrival does not open it over later progres
 }) => {
   const quiet = await prepare(context, [record(ready())]);
   const arrival = editState(leaving(1), () => undefined);
-  arrival.tick();
-  arrival.tick();
+  ticks(arrival, 1);
+  leaveFor(arrival, 1);
   expect(arrival.state.journey?.place).toBe(1);
 
   const old = await context.newPage();
@@ -359,7 +389,7 @@ test('a tab brought back with an old arrival does not open it over later progres
   const fresh = await context.newPage();
   await bring(fresh, arrival, 'the-one', 1000);
   await fresh.goto('/');
-  await expect(place(fresh)).toHaveText('Barrow');
+  await expect(place(fresh)).toHaveText(NEXT);
   await expect(report(fresh)).toBeVisible();
 });
 

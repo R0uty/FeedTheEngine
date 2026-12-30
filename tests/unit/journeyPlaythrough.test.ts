@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
-import { FIELD, GATE } from '../../src/data/journey';
+import { GATE } from '../../src/data/journey';
+import { perTile } from '../../src/data/kinds';
 import { parseSave, serializeSave } from '../../src/saves/saveGame';
-import { nextNumber } from '../../src/simulation/departure';
+import { nextNumber } from '../../src/world/system';
 import { FIFTH } from '../../src/simulation/guide';
 import { Simulation } from '../../src/simulation/simulation';
 import { FieldMap } from '../../src/world/fields';
@@ -63,7 +64,7 @@ class Watched extends Simulation {
     if (state.tick % 20 > 0) return;
     const taken = new Map(state.planets.home.taken);
     for (const { key, item, tiles } of new FieldMap(world).all) {
-      const holds = tiles * FIELD.perTile;
+      const holds = tiles * perTile(world.kind, item);
       const left = holds - (taken.get(key) ?? 0);
       const field = `${item} at ${key % world.size}, ${Math.floor(key / world.size)}`;
       if (FIFTH * left < holds) this.#note(planet, `${field} runs low`);

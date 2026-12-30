@@ -1,6 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { generateWorld } from '../../src/world/generateWorld';
 import { startView } from '../../src/game/startView';
+import { traitsOf, TERRAINS } from '../../src/ui/planetText';
+import { characterOf } from '../../src/world/character';
+import { makeSystem } from '../../src/world/system';
 import {
   changedBox,
   photo,
@@ -11,6 +14,7 @@ import {
   openMenu,
   startPlanet,
   TILE,
+  untilRunning,
 } from './helpers';
 import { LEFT_SLOTS, MANUAL_SLOTS } from '../../src/shared/savesModel';
 import { serializeSave } from '../../src/saves/saveGame';
@@ -18,47 +22,108 @@ import { Simulation } from '../../src/simulation/simulation';
 import { ALL_SEEN, editState } from '../unit/factory';
 import { database, prepare, stage4, tickOf } from './savedGame';
 
-test('the menu starts nothing, and a number always gives the same planet', async ({ page }) => {
+const planets = (page: Page) => page.getByRole('list', { name: 'Planets' });
+
+test('the menu starts nothing, and a number always gives the same star system', async ({
+  page,
+}) => {
   const problems = await openMenu(page);
   await expect(page.getByRole('button', { name: /^Continue/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeDisabled();
   await expect(page.locator('#world canvas')).toHaveCount(0);
 
   await page.getByRole('button', { name: /^New game/ }).click();
-  const number = page.getByLabel('Planet number');
+  const number = page.getByLabel('System number');
   const offered = await number.inputValue();
   await page.getByRole('button', { name: 'Another' }).click();
   await expect(number).not.toHaveValue(offered);
-  await number.fill('4');
-  const form = page.getByRole('form', { name: 'New game' });
-  await expect(form).toContainText('Seas of lava, few but large ore fields');
-  await number.fill('5');
-  await expect(form).not.toContainText('Seas of lava, few but large ore fields');
-  await number.fill('4');
-  await expect(form).toContainText('Seas of lava, few but large ore fields');
+  const names = async (of: number) => {
+    await number.fill(String(of));
+    await expect(page.getByRole('heading', { name: `System ${of}` })).toBeVisible();
+    return planets(page).getByRole('listitem').allTextContents();
+  };
+  const first = await names(4);
+  expect(first).toHaveLength(6);
+  expect(await names(5)).not.toEqual(first);
+  expect(await names(4)).toEqual(first);
+
+  // What a planet is like is told before anyone lands there.
+  const land = page.getByRole('button', { name: /^Land/ });
+  await expect(land).toBeDisabled();
+  const details = page.getByRole('region', { name: 'Selected planet' });
+  for (const { name, kind, seed, look } of makeSystem(4).planets) {
+    await planets(page).getByRole('button', { name }).click();
+    await expect(details).toContainText(name);
+    await expect(details).toContainText(TERRAINS[look][characterOf(seed, 'home').terrain]);
+    for (const { text } of traitsOf(kind)) await expect(details).toContainText(text);
+    await expect(land).toHaveText(`Land on ${name}`);
+  }
+  // The choice does not outlive the system it was made in.
+  await names(5);
+  await expect(land).toBeDisabled();
 
   for (const wrong of ['', '0', '1.5', 'abc']) {
     await number.fill(wrong);
-    await expect(page.getByRole('button', { name: 'Start' })).toBeDisabled();
+    await expect(page.getByRole('alert')).toContainText('A whole number from 1 to');
+    await expect(land).toHaveCount(0);
   }
   expect(await database(page)).toEqual([]);
   expect(problems).toEqual([]);
 });
 
+test('every planet of the star map is drawn, and can be chosen with the keyboard', async ({
+  page,
+}) => {
+  const problems = await openMenu(page);
+  await page.getByRole('button', { name: /^New game/ }).click();
+  await page.getByLabel('System number').fill('4');
+  const drawn = await planets(page)
+    .locator('canvas')
+    .evaluateAll((all) =>
+      all.map((canvas) => {
+        const { width, height } = canvas as HTMLCanvasElement;
+        const context = (canvas as HTMLCanvasElement).getContext('2d');
+        const pixels = context?.getImageData(0, 0, width, height).data ?? [];
+        return new Set(pixels).size > 50;
+      }),
+    );
+  expect(drawn).toEqual([true, true, true, true, true, true]);
+  const [first] = makeSystem(4).planets;
+  await planets(page).getByRole('button').first().focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: `Land on ${first?.name}` }).press('Enter');
+  await untilRunning(page);
+  await expect(page.getByTestId('place')).toHaveText(first?.name ?? '');
+  expect(problems).toEqual([]);
+});
+
+test('the star map can be looked at during a game', async ({ page }) => {
+  const problems = await openMenu(page);
+  const { name } = await startPlanet(page, 4);
+  await page.getByRole('button', { name: 'Star map' }).click();
+  const map = page.getByRole('region', { name: 'Star map' });
+  await expect(map.getByRole('button', { name })).toContainText('You are here');
+  await expect(map.getByRole('region', { name: 'Selected planet' })).toContainText(name);
+  await expect(map.getByRole('button', { name: /^Land/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(map).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
 test('the way to the menu saves the game, and Continue goes on with it', async ({ page }) => {
   const problems = await openMenu(page);
-  await startPlanet(page, 4);
+  const { name } = await startPlanet(page, 4);
   // New games are journeys.
-  await expect(page.getByTestId('place')).toHaveText('Cinder');
+  await expect(page.getByTestId('place')).toHaveText(name);
   await expect.poll(() => tickOf(page)).toBeGreaterThan(20);
   const lastSeen = await tickOf(page);
   await page.getByRole('button', { name: 'Menu' }).click();
   const goOn = page.getByRole('button', { name: /^Continue/ });
-  await expect(goOn).toContainText('Planet 4');
+  await expect(goOn).toContainText(`${name}, system 4`);
   await goOn.click();
   await expect.poll(() => tickOf(page)).toBeGreaterThanOrEqual(lastSeen);
   await page.getByRole('button', { name: 'Saves' }).click();
-  await expect(page.getByRole('region', { name: 'Saves' })).toContainText('Planet 4');
+  await expect(page.getByRole('region', { name: 'Saves' })).toContainText(`${name}, system 4`);
   expect(problems).toEqual([]);
 });
 
@@ -165,9 +230,12 @@ test('nothing can be built beyond the edge of the planet', async ({ context }) =
   expect(problems).toEqual([]);
 });
 
-test('the ground is dark until something is built near it', async ({ page }) => {
+test('the ground is dark until something is built near it', async ({ context }) => {
+  const fresh = new Simulation({ seed: 4, map: 'round', rules: 'journey' });
+  await prepare(context, [stage4(100, 'auto-1', serializeSave(fresh.state, 0))]);
+  const page = await context.newPage();
   const problems = await openMenu(page);
-  await startPlanet(page, 4);
+  await continueGame(page);
   const start = startView(generateWorld(4, 'home', 'round'));
   const size = TILE * start.zoom;
   // The last tile in sight west of the Engine is in the middle of the view.
@@ -195,7 +263,7 @@ test('the ground is dark until something is built near it', async ({ page }) => 
   expect(problems).toEqual([]);
 });
 
-test('a green planet has water instead of lava, and the menu says so', async ({ context }) => {
+test('a green planet has water instead of lava', async ({ context }) => {
   // Someone has been everywhere already.
   const explored = editState(new Simulation({ seed: 13, map: 'round' }), (state) => {
     state.planets.home.seen = ALL_SEEN;
@@ -203,10 +271,6 @@ test('a green planet has water instead of lava, and the menu says so', async ({ 
   await prepare(context, [stage4(100, 'auto-1', serializeSave(explored.state, 0))]);
   const page = await context.newPage();
   const problems = await openMenu(page);
-  await page.getByRole('button', { name: /^New game/ }).click();
-  await page.getByLabel('Planet number').fill('13');
-  await expect(page.getByRole('form', { name: 'New game' })).toContainText('wide lakes');
-  await page.getByRole('button', { name: 'Back' }).click();
   await continueGame(page);
   const start = startView(generateWorld(13, 'home', 'round'));
   const size = TILE * start.zoom;

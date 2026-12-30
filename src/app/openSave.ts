@@ -39,7 +39,14 @@ function checkFactory(simulation: Simulation): void {
 }
 
 /** Otherwise it would play, and fail only after the next departure. */
-function checkJourney({ tick, journey, planets, statistics }: Simulation['state']): void {
+function checkJourney({
+  tick,
+  seed,
+  look,
+  journey,
+  planets,
+  statistics,
+}: Simulation['state']): void {
   const place = journey ? PLACES[journey.place] : { from: 0, until: ENGINE_STAGES.length };
   if (!place) throw new Error('No journey leads there');
   const engine = planets.home.buildings.find((entry) => entry.type === 'engine');
@@ -48,7 +55,13 @@ function checkJourney({ tick, journey, planets, statistics }: Simulation['state'
   if (engine.stage < place.from || engine.stage > place.until)
     throw new Error('The Engine is at a stage that it is not fed');
   if (!journey) return;
-  const { arrived, before } = journey;
+  const { arrived, before, system, planet, left } = journey;
+  const here = system.planets[planet];
+  const gone = system.planets.filter(({ isGone }) => isGone).length;
+  if (!here || here.isGone || here.seed !== seed || here.look !== look || gone !== journey.place)
+    throw new Error('The system has another planet there');
+  if (left && !system.planets[left.planet]?.isGone)
+    throw new Error('The planet that was left is still there');
   const isBefore = (['extracted', 'crafted', 'consumed', 'delivered', 'lost'] as const).every(
     (kind) =>
       itemEntries(before[kind]).every(([item, count]) => count <= (statistics[kind][item] ?? 0)),

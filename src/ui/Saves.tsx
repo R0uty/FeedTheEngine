@@ -13,7 +13,7 @@ import {
   type SaveProblem,
 } from '../shared/savesModel';
 import { Button } from './Button';
-import { planetName } from './planetText';
+import { whereOf } from './planetText';
 import { useSavesStore } from './savesStore';
 
 const TICKS_PER_MINUTE = 1200;
@@ -29,7 +29,7 @@ const timeOf = ({ savedAt }: SaveInfo) =>
 function stageOf({ stage, place }: SaveInfo): string {
   const here = place === undefined ? undefined : PLACES[place];
   const next = stageBefore(here?.until ?? ENGINE_STAGES.length, stage);
-  return next?.name ?? `All stages${here ? ` on ${here.name}` : ''} complete`;
+  return next?.name ?? `All stages${here ? ' there' : ''} complete`;
 }
 
 /** How far a game has come. */
@@ -246,7 +246,7 @@ function Row({
         {name}
         <span className="block text-bone/70 tabular-nums">
           {save ? `${timeOf(save)} · ${progressOf(save)}` : 'Empty'}
-          {save?.ground && <span className="block">{planetName(save.ground)}</span>}
+          {save && <span className="block">{whereOf(save)}</span>}
         </span>
       </span>
       {children}

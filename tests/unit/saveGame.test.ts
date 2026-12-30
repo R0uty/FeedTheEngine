@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { openSave } from '../../src/app/openSave';
 import { migrate, parseSave, serializeSave } from '../../src/saves/saveGame';
 import { Simulation } from '../../src/simulation/simulation';
+import { systemAround } from '../../src/world/system';
 import { generateWorld, type WorldMap } from '../../src/world/generateWorld';
 import { coreOf, engineOf, SEED, ticks, type EditableState } from './factory';
 
@@ -236,6 +237,8 @@ describe('saves of earlier versions', () => {
 
 const journeyTo = (place: number): EditableState['journey'] => ({
   place,
+  system: systemAround(1, 'cinder'),
+  planet: 0,
   countdown: null,
   arrived: 0,
   before: { extracted: {}, crafted: {}, consumed: {}, delivered: {}, lost: {} },
@@ -309,10 +312,12 @@ describe('saves that cannot be opened', () => {
     ];
     later.journey = {
       place: 1,
+      system: systemAround(5, 'cinder', 1),
+      planet: 0,
       countdown: 1200,
       arrived: 500,
       before: { ...structuredClone(statistics), extracted: { iron_ore: 9 } },
-      left: { ticks: 500, extracted: { iron_ore: 9 }, delivered: {}, cargo: { cog: 3 } },
+      left: { planet: 1, ticks: 500, extracted: { iron_ore: 9 }, delivered: {}, cargo: { cog: 3 } },
     };
     expect(parseSave(serializeSave(later, 0)).state).toEqual(later);
   });

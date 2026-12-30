@@ -12,7 +12,7 @@ import {
   type BuildableType,
   type Rotation,
 } from '../../src/shared/building';
-import { nextNumber } from '../../src/simulation/departure';
+import { systemAround } from '../../src/world/system';
 import { FIFTH } from '../../src/simulation/guide';
 import { Simulation } from '../../src/simulation/simulation';
 import { generateWorld } from '../../src/world/generateWorld';
@@ -27,10 +27,21 @@ import {
   type Action,
   type Chapter,
 } from '../playthrough';
-import { dragWorld, nextFrames, openGame, RIME_START, START, TILE, untilRunning } from './helpers';
+import {
+  dragWorld,
+  landOn,
+  nextFrames,
+  openGame,
+  RIME_START,
+  START,
+  TILE,
+  untilRunning,
+} from './helpers';
 import { DOMINION, prepare, RESONANCE, SOULSTEEL, stage4 } from './savedGame';
 
 const SEED = 1;
+/** The second planet of the journey. */
+const NEXT = systemAround(SEED, 'cinder').planets[1];
 /**
  * On a busy computer the game falls behind its 4x speed, down to 1x. These end only what hangs: parts
  * that were still being fed have taken 30 minutes in all, and more than 15 for one wait.
@@ -222,9 +233,12 @@ async function playWithMouse(
       log('the Engine is overloaded');
 
       // The planet breaks up, and the next one opens on a new page: at normal speed, nothing in hand.
-      await expect(page.getByTestId('place')).toHaveText('Barrow', { timeout: 120_000 });
+      const next = page.getByRole('main', { name: 'Next planet' });
+      await expect(next).toBeVisible({ timeout: 120_000 });
+      await landOn(page, NEXT?.name ?? '');
+      await expect(page.getByTestId('place')).toHaveText(NEXT?.name ?? '');
       await untilRunning(page);
-      await page.screenshot({ path: 'test-results/playthrough-Barrow.png' });
+      await page.screenshot({ path: 'test-results/playthrough-second.png' });
       await page
         .getByRole('region', { name: 'Departure report' })
         .getByRole('button', { name: 'Close' })
@@ -232,7 +246,7 @@ async function playWithMouse(
       await page.getByRole('button', { name: '4x' }).click();
       rotation = 0;
       tool = null;
-      const start = startView(generateWorld(nextNumber(SEED), 'home', 'round'));
+      const start = startView(generateWorld(NEXT?.seed ?? 0, 'home', 'round'));
       centre = { x: 128, y: 128 };
       await showAll({ x: start.x / TILE, y: start.y / TILE });
     } else if (action.do === 'land') {

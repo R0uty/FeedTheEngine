@@ -1,4 +1,3 @@
-import { PLACES } from '../data/journey';
 import type { DepartureSummary } from '../shared/hud';
 import { itemEntries, type ItemCounts } from '../shared/items';
 import type { SimulationState } from '../simulation/simulation';
@@ -8,8 +7,10 @@ const total = (counts: Readonly<ItemCounts>) =>
 
 /** What the planet before this one gave. `null` on the first one, and in linked games. */
 export function summaryOf({ journey }: SimulationState): DepartureSummary | null {
-  const [left, here] = journey ? [PLACES[journey.place - 1], PLACES[journey.place]] : [];
-  if (!journey?.left || !left || !here) return null;
+  if (!journey?.left) return null;
+  const { planets } = journey.system;
+  const [left, here] = [planets[journey.left.planet], planets[journey.planet]];
+  if (!left || !here) return null;
   const { ticks, extracted, delivered, cargo } = journey.left;
   return {
     left: left.name,

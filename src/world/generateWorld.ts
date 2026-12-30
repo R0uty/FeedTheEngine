@@ -7,7 +7,8 @@ import {
   type DistantDeposit,
 } from '../data/resources';
 import type { Tile } from '../shared/building';
-import type { Character, MapKind, PlanetId } from '../shared/planet';
+import { KINDS, SCAR } from '../data/kinds';
+import type { Character, MapKind, PlanetId, PlanetKind } from '../shared/planet';
 import { characterOf, rulesOf, SQUARE, type Rules } from './character';
 import { hash, hashUnit, valueNoise } from './noise';
 
@@ -21,6 +22,9 @@ export interface WorldMap {
   /** Of a round map, in tiles from its middle. Beyond it there is nothing. */
   readonly radius: number;
   readonly character: Character;
+  readonly kind: PlanetKind;
+  /** Where old corruption lies. In half tiles, and its reach in tiles. */
+  readonly scars: readonly Scar[];
   /** North-west tile of the Engine. At home it stands in the centre; elsewhere it is dead. */
   readonly engineSite: Tile;
   /** North-west tile of the Core. At home it is beside the Engine on the side of the first ore. */
@@ -34,6 +38,13 @@ export interface WorldMap {
   /** `null` outside the map, also in the corners around a round one. */
   terrainAt(x: number, y: number): Terrain | null;
   depositAt(x: number, y: number): DepositResource | null;
+}
+
+/** `x` is even and `y` odd. The middle of a building never is, so no Demon Engine shares one. */
+export interface Scar {
+  readonly x: number;
+  readonly y: number;
+  readonly tiles: number;
 }
 
 /** Of the square that holds the map, also of a round one. In tiles. */
@@ -78,6 +89,15 @@ const DISTANCES = {
   crystal: { near: 44, far: 56 },
   soul_essence: { near: 64, far: 84 },
 } as const;
+/** The second two of a kind of planet that has four. They get what room is left. */
+const MORE_DISTANCES = {
+  crystal: { near: 44, far: 72 },
+  soul_essence: { near: 60, far: 100 },
+} as const;
+
+/** The least distance from the centre to a patch of old corruption, and between two middles. */
+const SCAR_FROM_CENTRE = 40;
+const SCARS_APART = 32;
 
 /** The dead Engine on the frozen planet, and the Still Iron around it. */
 const DEAD_ENGINE_SIZE = 8;
@@ -104,6 +124,9 @@ const Salt = {
   dead_engine: 13,
   out: 14,
   aside: 15,
+  more_crystal: 16,
+  more_soul_essence: 17,
+  scars: 18,
 };
 
 /** With this little lava left, nothing is ever cut off. */
@@ -113,16 +136,17 @@ export function generateWorld(
   gameSeed: number,
   planet: PlanetId = 'home',
   map: MapKind = 'square',
+  kind: PlanetKind = 'ordinary',
 ): WorldMap {
   const seed = planet === 'home' ? gameSeed : hash(gameSeed, Salt.frozen, 0);
   const character: Character =
     map === 'round' ? characterOf(gameSeed, planet) : { terrain: 'plains', ore: 'even' };
   if (map === 'square') {
-    const world = tryWorld(seed, planet, character, SQUARE, null);
+    const world = tryWorld(seed, planet, character, kind, SQUARE, null);
     if (world) return world;
   } else
     for (let attempt = 0; attempt < MOST_ATTEMPTS; attempt++) {
-      const world = tryWorld(seed, planet, character, rulesOf(character, attempt), RADIUS);
+      const world = tryWorld(seed, planet, character, kind, rulesOf(character, attempt), RADIUS);
       if (world) return world;
     }
   throw new Error('The map has no place for what the Engine needs');
@@ -133,6 +157,7 @@ function tryWorld(
   seed: number,
   planet: PlanetId,
   character: Character,
+  kind: PlanetKind,
   rules: Rules,
   /** `null` for a square map. */
   radius: number | null,
@@ -234,8 +259,10 @@ function tryWorld(
 
   // Last, in the order they came into the game, and only where nothing lies: older maps stay as
   // they were.
-  const addDistant = (resource: keyof typeof DISTANCES) => {
-    const sites = distantSites(terrain, deposits, salted(Salt[resource]), DISTANCES[resource]);
+  const addDistant = (resource: keyof typeof DISTANCES, isMore = false) => {
+    const salt = Salt[isMore ? (`more_${resource}` as const) : resource];
+    const distances = (isMore ? MORE_DISTANCES : DISTANCES)[resource];
+    const sites = distantSites(terrain, deposits, salted(salt), distances);
     for (const { x, y } of sites ?? [])
       addDeposit(x, y, DISTANT_RADIUS, DEPOSIT_RESOURCES.indexOf(resource));
     return sites;
@@ -251,6 +278,11 @@ function tryWorld(
     if (!crystal || !souls) return null;
     distantDeposits.crystal = crystal;
     distantDeposits.soul_essence = souls;
+    for (const resource of KINDS[kind].doubled) {
+      const more = addDistant(resource, true);
+      if (!more) return null;
+      distantDeposits[resource] = [...distantDeposits[resource], ...more];
+    }
   } else {
     const middle = deadSite ?? findDeadSite();
     if (!middle) return null;
@@ -269,6 +301,8 @@ function tryWorld(
     size: SIZE,
     radius: radius ?? SIZE / 2,
     character,
+    kind,
+    scars: scarsOf(salted(Salt.scars), KINDS[kind].scars),
     engineSite,
     // On the frozen planet, the Core and the pad stand side by side in the centre.
     coreSite:
@@ -292,6 +326,23 @@ function startSite(seed: number, side: number, first: boolean) {
   return first
     ? { out: roll(Salt.out, 17, 20), aside: roll(Salt.aside, 1, 6) }
     : { out: roll(Salt.out, 18, 27), aside: roll(Salt.aside, -9, 9) };
+}
+
+/** Patches of old corruption, anywhere on a planet but near its centre and its edge. */
+function scarsOf(seed: number, count: number): Scar[] {
+  const scars: Scar[] = [];
+  for (let roll = 0; scars.length < count; roll++) {
+    const tiles = SCAR.least + (hash(seed, roll, 2) % (SCAR.most - SCAR.least + 1));
+    const [x, y] = [2 * (hash(seed, roll, 0) % SIZE), 2 * (hash(seed, roll, 1) % SIZE) + 1];
+    const isApart = (toX: number, toY: number, least: number) =>
+      (x - toX) ** 2 + (y - toY) ** 2 >= (2 * least) ** 2;
+    if (!isApart(SIZE, SIZE, SCAR_FROM_CENTRE + tiles) || isApart(SIZE, SIZE, RADIUS - tiles))
+      continue;
+    // Later ones may lie closer together, so that there is always an end to it.
+    const apart = Math.max(SCARS_APART - Math.floor(roll / 100), 0);
+    if (scars.every((scar) => isApart(scar.x, scar.y, apart))) scars.push({ x, y, tiles });
+  }
+  return scars;
 }
 
 const squareDistance = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));

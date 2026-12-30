@@ -8,15 +8,38 @@ export type PlanetId = (typeof PLANET_IDS)[number];
 export const MAP_KINDS = ['square', 'round'] as const;
 export type MapKind = (typeof MAP_KINDS)[number];
 
+/** What a planet of a journey is good for, and what it costs: src/data/kinds.ts. */
+export const PLANET_KINDS = ['ordinary', 'rich', 'crystal', 'burial', 'quiet', 'scarred'] as const;
+export type PlanetKind = (typeof PLANET_KINDS)[number];
+
+/** A planet that the player can choose. */
+export interface SystemPlanet {
+  /** Its map follows from it. */
+  seed: number;
+  name: string;
+  kind: PlanetKind;
+  look: Look;
+  isGone: boolean;
+}
+
+export interface StarSystem {
+  /** The same number always gives the same system. */
+  number: number;
+  /** From the star outwards. */
+  planets: SystemPlanet[];
+}
+
 /** All that is needed to make the maps of a game again. */
 export interface Ground {
   seed: number;
   map: MapKind;
+  /** Of a new journey: the system, and which of its planets has that seed. */
+  from?: { system: StarSystem; planet: number };
   /** Of a new game. Linked unless said otherwise. */
   rules?: RuleSet;
 }
 
-/** The numbers of round planets that a player can get or type in. */
+/** The numbers of round planets, and of the systems that a player can get or type in. */
 export const PLANET_NUMBERS = { least: 1, most: 999_999 } as const;
 
 /** Mostly low ground; much lava; much rock and hardly any lava; many small pools of lava. */

@@ -1,6 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import { serializeSave } from '../../src/saves/saveGame';
 import type { SaveRecord } from '../../src/saves/saveStore';
+import type { SystemPlanet } from '../../src/shared/planet';
+import { makeSystem } from '../../src/world/system';
 import { openGame as onOpenGround } from '../unit/factory';
 
 export const VIEW = { width: 1280, height: 720 };
@@ -67,12 +69,23 @@ export async function continueGame(page: Page): Promise<void> {
   await untilRunning(page);
 }
 
-/** Starts a new game from the menu that is open. */
-export async function startPlanet(page: Page, number?: number): Promise<void> {
+/** Starts a new game on the ordinary planet of a system, from the menu that is open. */
+export async function startPlanet(page: Page, number?: number): Promise<SystemPlanet> {
   await page.getByRole('button', { name: /^New game/ }).click();
-  if (number) await page.getByLabel('Planet number').fill(String(number));
-  await page.getByRole('button', { name: 'Start' }).click();
+  const field = page.getByLabel('System number');
+  if (number) await field.fill(String(number));
+  const system = makeSystem(Number(await field.inputValue()));
+  const planet = system.planets.find(({ kind }) => kind === 'ordinary');
+  if (!planet) throw new Error('No ordinary planet');
+  await landOn(page, planet.name);
   await untilRunning(page);
+  return planet;
+}
+
+/** On the star map that is open. */
+export async function landOn(page: Page, name: string): Promise<void> {
+  await page.getByRole('list', { name: 'Planets' }).getByRole('button', { name }).click();
+  await page.getByRole('button', { name: `Land on ${name}`, exact: true }).click();
 }
 
 /** Opens the page and collects errors, which the test should expect to be empty at the end. */
