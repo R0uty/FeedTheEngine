@@ -130,16 +130,18 @@ export class LightPass {
   }
 
   /**
-   * Paints the light and multiplies it over the world. Leaves the framebuffer and the viewport as
-   * they were, and the ordinary blending.
+   * Paints the light and multiplies it over the world. Leaves the framebuffer, the viewport and the
+   * blending as they were.
    */
   end(): void {
     const gl = this.#gl;
     const projection = this.#projection;
     if (!projection) return;
-    // The browser knows both without asking the graphics card.
     const target = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
     const viewport = gl.getParameter(gl.VIEWPORT) as Int32Array;
+    const isBlending = gl.isEnabled(gl.BLEND);
+    const source = gl.getParameter(gl.BLEND_SRC_RGB) as number;
+    const destination = gl.getParameter(gl.BLEND_DST_RGB) as number;
     const light = coarse(projection);
     const { width, height } = canvasSize(light);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.#framebuffer);
@@ -168,8 +170,9 @@ export class LightPass {
     gl.bindTexture(gl.TEXTURE_2D, this.#texture);
     gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(null);
+    gl.blendFunc(source, destination);
+    if (!isBlending) gl.disable(gl.BLEND);
   }
 
   /** Expects the framebuffer to be bound. */
