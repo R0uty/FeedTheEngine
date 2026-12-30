@@ -7,6 +7,7 @@ import type { Frame } from './render/atlas';
 import { Batch } from './render/batch';
 import type { Context, Texture } from './render/context';
 import { LightPass } from './render/lightPass';
+import type { Projection } from './render/projection';
 import { Shapes, type ShapeList } from './render/shapes';
 
 export const WIRE: Readonly<Record<PowerKind, number>> = {
@@ -48,6 +49,9 @@ export class Brushes {
   readonly smoke: Batch;
   readonly flakes: Batch;
   readonly barges: Batch;
+  /** What is about to be built. */
+  readonly preview: Batch;
+  readonly overlay: Shapes;
   readonly markers: Batch;
   /** Which wires there are now. */
   wiresKey = '';
@@ -62,12 +66,25 @@ export class Brushes {
     this.smoke = batch();
     this.flakes = batch();
     this.barges = batch();
+    this.preview = batch();
+    this.overlay = new Shapes(context);
     this.markers = batch();
   }
 
-  /** A frame that broke off leaves its pictures behind. */
+  /** Drops everything but the wires. A frame that broke off leaves its pictures behind. */
   clear(): void {
-    const { standing, glows, sparks, smoke, flakes, barges, markers } = this;
-    for (const batch of [standing, glows, sparks, smoke, flakes, barges, markers]) batch.clear();
+    const { standing, glows, sparks, smoke, flakes, barges, preview, overlay, markers } = this;
+    for (const layer of [standing, glows, sparks, smoke, flakes, barges, preview, overlay, markers])
+      layer.clear();
+  }
+
+  /** Draws all that was added since `clear`. `dark` is laid over the light. */
+  draw(projection: Projection, dark: Texture): void {
+    this.standing.draw(projection);
+    this.light.cover(dark);
+    this.light.end();
+    const { glows, wires, sparks, smoke, flakes, barges, preview, overlay, markers } = this;
+    for (const layer of [glows, wires, sparks, smoke, flakes, barges, preview, overlay, markers])
+      layer.draw(projection);
   }
 }

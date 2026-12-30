@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 import type { Brushes } from '../../src/game/brushes';
 import { BuildingsView } from '../../src/game/buildingsView';
 import type { Look } from '../../src/game/render/batch';
-import type { Texture } from '../../src/game/render/context';
 import type { Projection } from '../../src/game/render/projection';
 import type { WorldSource } from '../../src/game/worldSource';
 import type { Building } from '../../src/simulation/simulation';
@@ -23,7 +22,6 @@ function pretend() {
       add: (name: string, x: number, y: number, look?: Look) => added.push({ name, x, y, ...look }),
       line: () => undefined,
       clear: () => (added.length = 0),
-      draw: () => undefined,
     };
   };
   const [standing, glows, wires, sparks, smoke, flakes, barges, markers] = Array.from(
@@ -79,8 +77,10 @@ function viewOf(buildings: Building[]) {
     powerOf: () => 1,
     isFrozen: () => false,
   };
+  const played: string[] = [];
   const view = new BuildingsView({
     source: source as unknown as WorldSource,
+    sound: { play: (name) => played.push(name), setLoops: () => undefined },
     tickFraction: () => 0,
     settings: () => ({ cameraSpeed: 100, calmEffects: true }),
   });
@@ -91,7 +91,14 @@ function viewOf(buildings: Building[]) {
     standing,
     glow,
     glows,
-    draw: () => view.draw(brushes, projection, {} as Texture),
+    played,
+    /** A frame while the ground is out of view. */
+    pass: () => view.now(),
+    /** One in which it is drawn. Says what is heard. */
+    draw: () => {
+      brushes.clear();
+      return view.add(brushes, projection, view.now());
+    },
   };
 }
 
@@ -165,4 +172,85 @@ it('forgets the fires of a planet that goes out of view', () => {
   source.buildings = [furnace(1, 2, 2, true)];
   draw();
   expect(glow()).toBeGreaterThan(0);
+});
+
+it('sounds once for all that is built, turned or gone, but not for what a game or planet starts with', () => {
+  const { draw, played, source } = viewOf([furnace(1, 2, 2)]);
+  const change = (...buildings: Building[]) => {
+    source.buildings = buildings;
+    source.revision += 1;
+    draw();
+    return played.splice(0);
+  };
+  draw();
+  expect(played).toEqual([]);
+  expect(change(furnace(1, 2, 2), conveyor(2, 5, 5), conveyor(3, 6, 5))).toEqual(['place']);
+  draw();
+  expect(played).toEqual([]);
+  const turned = Object.assign(conveyor(2, 5, 5), { rotation: 1 });
+  expect(change(furnace(1, 2, 2), turned, conveyor(3, 6, 5))).toEqual(['place']);
+  expect(change(furnace(1, 2, 2))).toEqual(['demolish']);
+  // Something else in its place, as when a conveyor line crosses another.
+  expect(change(conveyor(4, 2, 2))).toEqual(['place']);
+  source.id = 'frozen';
+  expect(change(furnace(5, 2, 2))).toEqual([]);
+});
+
+it('stays silent for the first look at a planet, however it was left', () => {
+  const { draw, pass, played, source } = viewOf([furnace(1, 2, 2)]);
+  draw();
+  source.id = 'frozen';
+  pass();
+  source.id = 'home';
+  source.buildings = [];
+  source.revision += 1;
+  draw();
+  expect(played).toEqual([]);
+});
+
+it('sounds and flares up when the Engine completes a stage, but not for the one it starts with', () => {
+  const engine = { ...furnace(1, 0, 0), type: 'engine' } as unknown as Building;
+  const { draw, pass, played, source, glow } = viewOf([engine]);
+  source.engineProgress.stage = 2;
+  draw();
+  const before = glow();
+  expect(played).toEqual([]);
+  source.engineProgress.stage = 3;
+  // Also while the planet is seen from afar.
+  pass();
+  expect(played).toEqual(['stage']);
+  draw();
+  expect(played).toEqual(['stage']);
+  const flaring = glow();
+  source.tick += 80;
+  draw();
+  expect(glow()).toBeGreaterThan(before);
+  expect(flaring).toBeGreaterThan(glow());
+});
+
+it('lets no fire jump after a look from afar', () => {
+  const { draw, pass, source, glow } = viewOf([furnace(1, 2, 2, true)]);
+  draw();
+  const full = glow();
+  source.buildings[0] = Object.assign(source.buildings[0] as Building, { crafting: false });
+  source.tick += 100;
+  pass();
+  source.tick += 15;
+  draw();
+  expect(glow()).toBeCloseTo(full / 2);
+});
+
+it('hears what works in view, and nothing beyond it', () => {
+  const engine = { ...furnace(5, 4, 4), type: 'engine' } as unknown as Building;
+  const { draw, source } = viewOf([
+    furnace(1, 2, 2, true),
+    furnace(2, 4, 2, true),
+    furnace(3, 6, 2),
+    // Its light reaches into the view, but it cannot be seen.
+    furnace(4, 13, 2, true),
+  ]);
+  expect(draw()).toEqual({ machines: new Map([['fire', 2]]), engine: false });
+  source.buildings = [engine];
+  source.revision += 1;
+  expect(draw()).toEqual({ machines: new Map(), engine: true });
 });

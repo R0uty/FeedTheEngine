@@ -4,10 +4,13 @@ import { Brushes } from './brushes';
 import { BuildingsView } from './buildingsView';
 import { WorldCamera, type View } from './camera';
 import { COLORS, hex } from './colors';
+import { FarView } from './farView';
+import type { FarewellPicture } from './farewell';
 import { Dark } from './fog';
 import { SHEETS } from './ground';
 import { WorldInput } from './input';
-import { addEdge } from './planetEdge';
+import { Overlay } from './overlay';
+import { addEdge, edgeRadius } from './planetEdge';
 import { PlanetGround } from './planetGround';
 import { readAtlas } from './render/atlas';
 import { Context, type Texture } from './render/context';
@@ -16,6 +19,7 @@ import { canvasSize, type Projection } from './render/projection';
 import { Shapes } from './render/shapes';
 import type { Scenery } from './scenery';
 import { startView } from './startView';
+import { NOTHING_HEARD, WorldSound } from './worldSound';
 import type { WorldViewOptions } from './worldSource';
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/`;
@@ -96,6 +100,9 @@ export class WorldView {
   readonly #canvas = document.createElement('canvas');
   readonly #camera: WorldCamera;
   readonly #buildings: BuildingsView;
+  readonly #overlay: Overlay;
+  readonly #sound: WorldSound;
+  readonly #far: FarView;
   readonly #planets = new Map<PlanetId, Planet>();
   /** The one in view. */
   #planet: PlanetId;
@@ -107,8 +114,15 @@ export class WorldView {
     this.#options = options;
     const { element, source } = options;
     this.#planet = source.id;
-    this.#camera = new WorldCamera(source.world.size * TILE_SIZE, startView(source.world));
+    this.#camera = new WorldCamera(
+      source.world.size * TILE_SIZE,
+      startView(source.world),
+      edgeRadius(source.world) !== null,
+    );
     this.#buildings = new BuildingsView(options);
+    this.#overlay = new Overlay(options);
+    this.#sound = new WorldSound(options);
+    this.#far = new FarView(element);
     Object.assign(this.#canvas.style, { display: 'block', width: '100%', height: '100%' });
     this.#canvas.style.background = COLORS.iron;
     element.append(this.#canvas);
@@ -162,13 +176,53 @@ export class WorldView {
     this.#lastMs = nowMs;
 
     const planet = this.#syncPlanet();
+    const { element, tools } = this.#options;
+    this.#camera.resize(element.clientWidth, element.clientHeight);
+    const farewell = this.#options.farewell();
+    if (!farewell) {
+      this.#input?.update(elapsedMs);
+      // The camera may have moved under a still pointer.
+      this.#updateHover();
+      tools.refresh();
+    }
+
+    const { isAfar, zoom } = this.#camera;
+    const now = this.#buildings.now();
+    if (isAfar || farewell) this.#showFar(nowMs, farewell);
+    else this.#far.hide();
+    let heard = NOTHING_HEARD;
+    // During a farewell, the planet comes into view over the ground.
+    if (this.#onGpu && !isAfar && (farewell?.zoom ?? 0) < 1) {
+      const { brushes } = this.#onGpu;
+      const projection = this.#projection();
+      brushes.clear();
+      heard = this.#buildings.add(brushes, projection, now);
+      this.#overlay.add(brushes, zoom);
+      this.#draw(this.#onGpu, planet, projection);
+    }
+    if (farewell) this.#sound.farewell(farewell);
+    else this.#sound.hum(now.passed > 0, heard, zoom);
+  }
+
+  #showFar(nowMs: number, farewell: FarewellPicture | null): void {
+    const { source, settings } = this.#options;
+    this.#far.frame(
+      source.world,
+      source.scenery,
+      source.isSeen,
+      `${source.id} ${source.sightRevision}`,
+      nowMs,
+      settings().calmEffects,
+      farewell,
+      this.#camera.isAfar,
+    );
+  }
+
+  /** What the screen shows of the ground, with one pixel of the canvas for each CSS pixel. */
+  #projection(): Projection {
     const { clientWidth: width, clientHeight: height } = this.#options.element;
-    this.#camera.resize(width, height);
-    this.#input?.update(elapsedMs);
-    // The camera may have moved under a still pointer.
-    this.#updateHover();
-    this.#options.tools.refresh();
-    if (this.#onGpu) this.#draw(this.#onGpu, planet, width, height);
+    const { x: left, y: top } = this.#camera.toWorld(0, 0);
+    return { left, top, zoom: this.#camera.zoom, width, height, ratio: 1 };
   }
 
   /** The planet in view. Another one is shown where the camera last was. */
@@ -189,12 +243,9 @@ export class WorldView {
     return planet;
   }
 
-  #draw(onGpu: OnGpu, { ground, dark }: Planet, width: number, height: number): void {
+  #draw(onGpu: OnGpu, { ground, dark }: Planet, projection: Projection): void {
     const { source } = this.#options;
     const { gl } = onGpu.context;
-    const { x: left, y: top } = this.#camera.toWorld(0, 0);
-    // One pixel of the canvas for each CSS pixel.
-    const projection: Projection = { left, top, zoom: this.#camera.zoom, width, height, ratio: 1 };
     const size = canvasSize(projection);
     // Setting it, even to what it is, empties the canvas.
     if (this.#canvas.width !== size.width) this.#canvas.width = size.width;
@@ -217,7 +268,7 @@ export class WorldView {
     });
     onGpu.ground.draw(layers, projection);
     planet.edge.draw(projection);
-    this.#buildings.draw(onGpu.brushes, projection, planet.dark);
+    onGpu.brushes.draw(projection, planet.dark);
   }
 
   /** What only this planet needs. */
@@ -235,7 +286,7 @@ export class WorldView {
   #updateHover(): void {
     const { source, tools } = this.#options;
     const pointer = this.#input?.pointer;
-    if (!pointer) {
+    if (!pointer || this.#camera.isAfar) {
       tools.hover(null);
       return;
     }

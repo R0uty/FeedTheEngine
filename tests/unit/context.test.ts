@@ -26,6 +26,7 @@ function pretend() {
   const canvas = { getContext: () => gl } as unknown as HTMLCanvasElement;
   return {
     context: new Context(canvas),
+    argsOf: (name: string) => calls.filter((call) => call.name === name).map(({ args }) => args),
     count: (name: string) => calls.filter((call) => call.name === name).length,
     /** How many pictures or shapes each call drew. */
     drawn: () =>
@@ -69,4 +70,17 @@ it('light of a frame that was never finished does not shine in the next', () => 
   light.add(0, 0, 10, 0xffffff, 1);
   light.end();
   expect(drawn()).toEqual([1]);
+});
+
+it('multiplies a picture so that its transparent parts leave the world as it is', () => {
+  const { context, argsOf, drawn } = pretend();
+  const batch = new Batch(context, frames, sheets);
+  batch.add('glow', 0, 0);
+  batch.add('glow', 0, 0, { blend: 'multiply' });
+  batch.draw(projection);
+  expect(argsOf('blendFunc')).toEqual([
+    ['ONE', 'ONE_MINUS_SRC_ALPHA'],
+    ['DST_COLOR', 'ONE_MINUS_SRC_ALPHA'],
+  ]);
+  expect(drawn()).toEqual([1, 1]);
 });

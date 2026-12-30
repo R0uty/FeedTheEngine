@@ -20,9 +20,11 @@ import {
   type PortMark,
 } from './look';
 import { ambientColour, flakes, haze, lavaLights, type GroundLight } from './mood';
-import type { Texture } from './render/context';
 import type { Projection } from './render/projection';
 import { GLOWS, type Scenery } from './scenery';
+import { SOUND_OF } from './soundMix';
+import type { LoopName } from './synth';
+import type { Heard } from './worldSound';
 import type { WorldViewOptions } from './worldSource';
 
 const LIGHT = {
@@ -49,7 +51,14 @@ const FLARE = 80;
 /** How far smoke and light reach beyond a building, in tiles. */
 const REACH = 5;
 const MAX_SMOKE = 1500;
-type Options = Pick<WorldViewOptions, 'source' | 'tickFraction' | 'settings'>;
+type Options = Pick<WorldViewOptions, 'source' | 'sound' | 'tickFraction' | 'settings'>;
+
+/** In ticks, with fractions. Stands still in a pause. */
+interface Moment {
+  time: number;
+  /** Since the frame before. */
+  passed: number;
+}
 
 interface Drawn<T extends Building = Building> {
   building: T;
@@ -90,8 +99,9 @@ export class BuildingsView {
   #machines: Drawn[] = [];
   /** The same, southern ones in front of northern ones, newer ones in front of older ones. */
   #southwards: Drawn[] = [];
-  /** What `#drawn` shows. */
-  #shown: { planet: PlanetId; revision: number } | null = null;
+  #planet: PlanetId | null = null;
+  /** The revision that `#drawn` shows. `null` before anything of the planet was drawn. */
+  #shown: number | null = null;
   readonly #lava = new Map<PlanetId, readonly GroundLight[]>();
   #engineStage: number | null = null;
   /** When the Engine last completed a stage. */
@@ -102,53 +112,56 @@ export class BuildingsView {
     this.#options = options;
   }
 
-  /** `dark` is laid over the light. */
-  draw(brushes: Brushes, projection: Projection, dark: Texture): void {
-    const { source, tickFraction, settings } = this.#options;
+  /** Has to be called once in every frame, also while the ground is out of view. */
+  now(): Moment {
+    const { source, tickFraction } = this.#options;
+    if (source.id !== this.#planet) {
+      this.#planet = source.id;
+      this.#drawn = new Map();
+      this.#shown = null;
+    }
+    const time = source.tick + tickFraction();
+    const passed = Math.max(time - (this.#lastTime ?? time), 0);
+    this.#lastTime = time;
+    this.#noticeStage(time);
+    return { time, passed };
+  }
+
+  /** Adds everything in view to what the brushes will draw. Says what can be heard of it. */
+  add(brushes: Brushes, projection: Projection, moment: Moment): Heard {
+    const { source, settings } = this.#options;
     this.#sync();
     this.#hangWires(brushes);
-    // In ticks, with fractions. Stands still in a pause.
-    const time = source.tick + tickFraction();
-    this.#noticeStage(time);
     const { left, top, zoom, width, height } = projection;
     const view = { left, top, right: left + width / zoom, bottom: top + height / zoom };
     const { calmEffects: calm } = settings();
 
-    brushes.clear();
     brushes.light.begin(projection, ambientColour(source.scenery, calm));
-    this.#addAir(brushes, view, zoom, time, calm);
-    this.#addBelts(brushes, view, time);
-    this.#addMachines(brushes, view, zoom, time, calm);
-
-    brushes.standing.draw(projection);
-    brushes.light.cover(dark);
-    brushes.light.end();
-    const { glows, wires, sparks, smoke, flakes, barges, markers } = brushes;
-    for (const layer of [glows, wires, sparks, smoke, flakes, barges, markers])
-      layer.draw(projection);
+    this.#addAir(brushes, view, zoom, moment.time, calm);
+    this.#addBelts(brushes, view, moment.time);
+    return this.#addMachines(brushes, view, zoom, moment, calm);
   }
 
   #sync(): void {
-    const { source } = this.#options;
+    const { source, sound } = this.#options;
     const { id: planet, revision } = source;
-    if (this.#shown?.planet === planet && this.#shown.revision === revision) return;
-    const before = this.#shown?.planet === planet ? this.#drawn : new Map<number, Drawn>();
+    if (this.#shown === revision) return;
+    const isOpened = this.#shown === null;
+    this.#shown = revision;
+    const gone = this.#drawn;
+    let isBuilt = false;
     this.#drawn = new Map();
     this.#belts = [];
     this.#machines = [];
     for (const building of source.buildings) {
       const { id, rotation } = building;
-      let drawn = before.get(id);
+      let drawn = gone.get(id);
+      gone.delete(id);
       if (drawn?.rotation !== rotation) {
+        isBuilt = true;
+        const ports = portsOf(building, planet);
         const heat = isWorking(building, source) ? 1 : 0;
-        drawn = {
-          building,
-          rotation,
-          ports: portsOf(building, planet),
-          shape: 1,
-          heat,
-          frame: null,
-        };
+        drawn = { building, rotation, ports, shape: 1, heat, frame: null };
       }
       this.#drawn.set(id, drawn);
       if (isBelt(drawn)) {
@@ -159,7 +172,9 @@ export class BuildingsView {
     }
     const edge = ({ building }: Drawn) => building.y + BUILDINGS[building.type].size;
     this.#southwards = this.#machines.toSorted((a, b) => edge(a) - edge(b));
-    this.#shown = { planet, revision };
+    // One sound for a whole line, and none for what a loaded game starts with.
+    if (!isOpened && isBuilt) sound.play('place', 0.7, 0.94 + Math.random() * 0.12);
+    else if (!isOpened && gone.size > 0) sound.play('demolish', 0.7);
   }
 
   #hangWires(brushes: Brushes): void {
@@ -176,7 +191,11 @@ export class BuildingsView {
     const { stage } = this.#options.source.engineProgress;
     if (stage === this.#engineStage) return;
     // Not for the stage that a loaded game starts with.
-    if (this.#engineStage !== null) this.#flaredAt = time;
+    if (this.#engineStage !== null) {
+      // Higher with every stage.
+      this.#options.sound.play('stage', 1, Math.min(0.8 + stage * 0.1, 1.7));
+      this.#flaredAt = time;
+    }
     this.#engineStage = stage;
   }
 
@@ -201,21 +220,28 @@ export class BuildingsView {
   }
 
   /** What every other building does, with its smoke, sparks and light. */
-  #addMachines(brushes: Brushes, view: View, zoom: number, time: number, calm: boolean): void {
+  #addMachines(
+    brushes: Brushes,
+    view: View,
+    zoom: number,
+    { time, passed }: Moment,
+    calm: boolean,
+  ): Heard {
     const { source } = this.#options;
     const { standing, light, glows, sparks, smoke, markers } = brushes;
-    const passed = Math.max(time - (this.#lastTime ?? time), 0);
-    this.#lastTime = time;
     // The Engine with its fire at full height, drawn over the dark one.
     const engine = this.#engineFire(time, calm);
     const isTileSeen = (tile: Tile) => source.isSeen(tile.x, tile.y);
     let smoking = 0;
+    const heard = new Map<LoopName, number>();
+    let isEngineHeard = false;
 
     for (const drawn of this.#machines) {
       const { building } = drawn;
       const { id, type, x, y } = building;
       const { size } = BUILDINGS[type];
-      const change = (isWorking(building, source) ? passed : -passed) / WARM_UP;
+      const works = isWorking(building, source);
+      const change = (works ? passed : -passed) / WARM_UP;
       drawn.heat = Math.min(Math.max(drawn.heat + change, 0), 1);
       drawn.frame = null;
       if (!isNear(view, building, size, REACH)) continue;
@@ -224,6 +250,9 @@ export class BuildingsView {
       const isSeen = type !== 'dead_engine' || footprint(building).some(isTileSeen);
       if (isSeen && isNear(view, building, size, 1)) {
         drawn.frame = frameOf(building, source, time);
+        const loop = works ? SOUND_OF[type] : undefined;
+        if (loop) heard.set(loop, (heard.get(loop) ?? 0) + 1);
+        if (type === 'engine') isEngineHeard = true;
         const marker = markerOf(building, source);
         if (marker)
           markers.add(marker, (x + size / 2) * TILE_SIZE, (y + size / 2) * TILE_SIZE, {
@@ -264,6 +293,7 @@ export class BuildingsView {
     }
     for (const { ports, frame } of this.#machines)
       if (frame) for (const port of ports) standing.add(port.frame, port.x, port.y);
+    return { machines: heard, engine: isEngineHeard };
   }
 
   /** Brighter with every stage, a little with every delivery, and most of all after a stage. */
