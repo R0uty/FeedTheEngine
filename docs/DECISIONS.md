@@ -297,6 +297,13 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
 | 186 | Every save can be deleted, also autosaves and those that cannot be opened. The button asks once, and there is no undo | The owner wanted it. Some lists of saves have no limit, so only the player can shorten them |
 | 187 | The game screen follows the owner's second UI pack: tools with pictures, signs in the top bar, and the Demonsmith beside the build bar. Its build menu on the left and its categories "Defense" and "Special" were left out | The menu would list the same tools twice and cover the map, and the game has nothing for those categories |
 | 188 | The Demonsmith was taken as painted, though a hooded figure with a mask and tubes is not far from what rule 11 forbids | The owner decided it, knowing the risk. He carries none of its symbols. Other pictures of him in the pack, with a red robe and a cog staff, are closer and were not used |
+| 189 | Every system has each of the six kinds of planet once, instead of kinds by chance | Every game offers every choice, and none can lack crystal or graves |
+| 190 | The stages follow the journey and not the planet | Any planet can then be the first or the second. This replaces the names Cinder and Barrow of 180 as fixed places; both are names among others now |
+| 191 | The state holds the whole system, not only its number | A later change of names or kinds would otherwise change games that are being played |
+| 192 | At the end of the countdown the simulation waits for a command, and its tick does not go on | The choice is the player's, may take days, and has to be repeatable like any other command |
+| 193 | Old corruption is told from other corruption by its middle, which no building can have | It needs no new field in the state, and the Demon Engine that stands nearest cannot take it over |
+| 194 | The planets of the map are drawn by the shader of the globe from their real maps | A painted planet could not show the ground that waits there. It takes about as long as making the maps |
+| 195 | On the second planet nothing is said about a further departure, because there is none until slice 3 | A button that does nothing is against rule 9 |
 
 ## Open questions for the owner
 

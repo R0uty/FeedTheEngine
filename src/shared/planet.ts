@@ -62,3 +62,19 @@ export interface Character {
   readonly terrain: TerrainKind;
   readonly ore: OreKind;
 }
+
+/** What burns in the middle of a system. Only a look. */
+export const STARS = ['ember', 'pale', 'cold'] as const;
+export type Star = (typeof STARS)[number];
+
+/** What the star map asks. Wired in `src/app`, as the interface knows neither the maps nor the renderer. */
+export interface Sky {
+  /** The system with a number from `PLANET_NUMBERS`. */
+  system(number: number): StarSystem;
+  star(system: number): Star;
+  character(planet: SystemPlanet): Character;
+  /** What a new game on a planet of a system is made from. */
+  ground(system: StarSystem, planet: number): Ground;
+  /** Draws a planet from its real map. */
+  draw(canvas: HTMLCanvasElement, planet: SystemPlanet): void;
+}

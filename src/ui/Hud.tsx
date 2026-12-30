@@ -1,5 +1,5 @@
-import { KINDS } from '../data/kinds';
 import { useEffect, useState } from 'react';
+import { KINDS } from '../data/kinds';
 import { PLANETS } from '../data/planets';
 import type { PowerKind } from '../shared/building';
 import { PLANET_IDS } from '../shared/planet';
@@ -22,7 +22,7 @@ import { InsightPanel } from './InsightPanel';
 import { Manual } from './Manual';
 import { SettingsPanel } from './SettingsPanel';
 import type { PictureOf } from './Sprite';
-import type { DrawPlanet } from './StarMap';
+import type { Sky } from '../shared/planet';
 import { KindSign } from './KindSign';
 import { kindText } from './planetText';
 import { StarMapPanel, type Whereabouts } from './StarMapScreens';
@@ -44,7 +44,7 @@ export function Hud({
   tools,
   summary,
   whereabouts,
-  drawPlanet,
+  sky,
   ...panels
 }: {
   clock: ClockControls;
@@ -54,17 +54,11 @@ export function Hud({
   summary: DepartureSummary | null;
   /** `null` in a linked game, which has no star map. */
   whereabouts: Whereabouts | null;
-  drawPlanet: DrawPlanet;
+  sky: Sky;
 } & PanelControls) {
   return (
     <div className="hud flex h-full flex-col text-xs text-bone select-none">
-      <TopBar
-        clock={clock}
-        view={view}
-        whereabouts={whereabouts}
-        drawPlanet={drawPlanet}
-        {...panels}
-      />
+      <TopBar clock={clock} view={view} whereabouts={whereabouts} sky={sky} {...panels} />
       <StockBar />
       <SaveNoticeBar saves={panels.saves} />
       {summary && <Summary summary={summary} />}
@@ -85,12 +79,12 @@ function TopBar({
   research,
   pictureOf,
   whereabouts,
-  drawPlanet,
+  sky,
 }: {
   clock: ClockControls;
   view: ViewControls;
   whereabouts: Whereabouts | null;
-  drawPlanet: DrawPlanet;
+  sky: Sky;
 } & PanelControls) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const toggle = (name: Panel) => setPanel(panel === name ? null : name);
@@ -192,7 +186,7 @@ function TopBar({
         </div>
       </div>
       {panel === 'map' && whereabouts && (
-        <StarMapPanel {...whereabouts} drawPlanet={drawPlanet} onClose={() => setPanel(null)} />
+        <StarMapPanel {...whereabouts} sky={sky} onClose={() => setPanel(null)} />
       )}
       {/* Wider than the others, so its place follows from the whole bar and not from the buttons. */}
       {panel === 'manual' && (

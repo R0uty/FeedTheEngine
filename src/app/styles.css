@@ -149,6 +149,15 @@ body {
   color: var(--color-bone);
 }
 
+/* A planet or a star. Larger where the map has the whole window. */
+.planet-disc {
+  width: min(6rem, 14vh);
+  aspect-ratio: 1;
+}
+.star-map .planet-disc {
+  width: min(22vh, 11vw);
+}
+
 /*
  * The painted Engine is on the right of the picture. The menu stands on the dark left of it. The other
  * two are not seen: they are loaded here, so that a button does not vanish when it is first pointed at.

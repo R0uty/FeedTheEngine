@@ -39,10 +39,12 @@ type Statistics = Record<'extracted' | 'crafted' | 'consumed' | 'delivered' | 'l
 
 interface Journey {
   place: number;             // index into PLACES in src/data/journey.ts
+  system: { number: number; planets: { seed; name; kind; look; isGone }[] }; // as it was made, but for isGone
+  planet: number;            // index into system.planets: where the journey is
   countdown: number | null;  // ticks until the planet is left; null until that is decided
   arrived: number;           // the tick when this planet was reached
   before: Statistics;        // the statistics at that time, with what was lost on the way
-  left: { ticks: number; extracted: ItemCounts; delivered: ItemCounts; cargo: ItemCounts } | null;
+  left: { planet: number; ticks: number; extracted: ItemCounts; delivered: ItemCounts; cargo: ItemCounts } | null;
                              // what the planet before this one gave
 }
 
@@ -136,7 +138,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 ## Ore fields
 
-- Only in a journey. A field is all tiles of one resource that touch by a side. Its key in `taken` is its first tile, the lowest `y * 256 + x`. It holds `FIELD.perTile` items for each tile (`src/data/journey.ts`).
+- Only in a journey. A field is all tiles of one resource that touch by a side. Its key in `taken` is its first tile, the lowest `y * 256 + x`. It holds `perTile` items for each tile, by the kind of the planet (`src/data/kinds.ts`).
 - A machine extracts from the field below it. What it extracts is booked in `taken` once all machines had their turn, never past what the field holds. So the last ore is shared: every machine that completes a craft in that tick gets its items, and all of them count as `extracted`.
 - On a field that was empty at the start of the tick, the work per tick is `ceil(work * emptyPercent / 100)`, after technologies, power and corruption. It is rounded up so that little power is never none. What comes then is extracted like any other item, but `taken` stays.
 - The status `exhausted` comes after everything that stops a machine and before `low_power`.
@@ -145,6 +147,13 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - `field_low` (below a fifth) and `field_empty` are said of an item only while no machine works a field of it with more than a fifth left. Nothing is said of an item that only the Core takes, such as Stone, while it holds plenty of it. They come after everything that holds the factory up, corruption and what is on its way included, and after Insight. If no such field is left on the planet (`isLast`), they come after everything else and do not speak of a fuller one. If a field is exhausted, a fuller one can be reached and none has room in sight, the step is `explore` instead, unless the Core holds plenty of the item.
 - In a journey, `collect` ("more is on its way") gives way if what is missing would take over five minutes at the pace of the last minute, and the guide knows what holds it up: a missing conveyor, power, or the slowest machine and the way to more ore. It never gives way to advice to demolish. While the wait is short enough, `instead` holds what would be said otherwise, so that `SteadyGuide` can tell the two that waver at this limit.
 - A save that took from a field that does not exist, or more than one holds, is damaged.
+
+## Star systems
+
+- `makeSystem` in `src/world/system.ts` makes one from its number: each of the kinds once, with a number and a name of its own. It is stored in the state, so that a later change of the generator does not change a game.
+- `systemAround` does it for a planet that a game already has. Migrated saves use it, and games that are started without a system, as in tests.
+- The kind of a planet is not stored twice: `generateWorld` takes it, and `WorldMap.kind` and `WorldMap.scars` follow. An ordinary map is what it was before there were kinds; other fields are added to it last, on free ground.
+- **Old corruption** is a disc like any other, in `corruption` from the start. Its middle lies where no building can have one, which tells it from that of a Demon Engine. It counts as always working, so it never recedes.
 
 ## The Demon Gate
 
@@ -158,11 +167,11 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 - The command `overload` is refused with `already_leaving`, `last_place` (also under linked rules), `no_gate` while no Gate is built up, or `cannot_afford` while the Core lacks anything of `STARTER_KIT`. Otherwise it moves the kit from the Core into `kit` of the Gate, where nothing can spend it, and sets `countdown` to `COUNTDOWN_TICKS`.
 - The countdown cannot be stopped. The factory goes on, and the Gate takes cargo until the last tick. It cannot be demolished (`not_removable`); everything else can. While paused, the countdown stands still.
-- At 0, every command is refused with `already_leaving`, also while paused. So the planet that is left is the one that was seen, and `depart` of that state gives exactly what the tick gives. The next tick only leaves: the state becomes `depart(state)` (`src/simulation/departure.ts`), which changes nothing of the state it is given. In the app this tick never runs: the loop stops there, and `SaveKeeper.carryOn` opens the same state on a new page (`docs/ARCHITECTURE.md`).
+- At 0, every other command is refused with `already_leaving`, also while paused. So the planet that is left is the one that was seen, and `depart` of that state gives exactly what the tick gives. Ticks change nothing then, `tick` included: the state waits for the command `choose_planet`, the only one that is not refused so. It is refused itself with `not_leaving` before that, `not_a_planet`, or `planet_gone`. Otherwise the state becomes `depart(state, planet)` (`src/simulation/departure.ts`), which changes nothing of the state it is given. In the app this command is never sent: the loop stops there, and `SaveKeeper.carryOn` opens the same state on a new page (`docs/ARCHITECTURE.md`).
 - `depart` adds everything on the planet but the kit and the cargo to `lost`: what the buildings cost and what they hold, with the parts of the Gate and the inputs of unfinished crafts. Fuel and feed that are being burnt or digested were `consumed` already.
-- `tick` rises by one. `nextId`, `technologies` and `statistics` go on. The next planet is round, and its number follows from that of the last (`nextNumber`). It has nothing but its Engine, fed the stages of the next place, and its Core with the kit and the cargo. `journey.before` is a copy of the statistics, and `journey.left` says what the planet just left gave.
+- `tick` rises by one. `nextId`, `technologies` and `statistics` go on. The next planet is round, with the number, look and kind it has in the system, where the old one is marked `isGone`. It has nothing but its Engine, fed the stages of the next place, and its Core with the kit and the cargo. `journey.before` is a copy of the statistics, and `journey.left` says what the planet just left gave.
 - The rates of the last minute begin anew.
-- A save is damaged if its Gate holds more than it can, if the kit in it is not `STARTER_KIT` during a countdown and nothing otherwise, if there is a second Gate, or if a countdown has no built Gate, no place to go to or too many ticks.
+- A save is damaged if its Gate holds more than it can, if the kit in it is not `STARTER_KIT` during a countdown and nothing otherwise, if there is a second Gate, or if a countdown has no built Gate, no place to go to or too many ticks. So it is if its planet is not that of its system, or gone.
 
 ## Demon Engines
 

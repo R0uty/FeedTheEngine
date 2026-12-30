@@ -1,6 +1,5 @@
 import { FIELD } from '../data/journey';
 import { engineReach, KINDS } from '../data/kinds';
-import { ITEMS } from '../data/resources';
 import type { SaveInfo } from '../shared/savesModel';
 import type { Ground, Look, OreKind, PlanetKind, TerrainKind } from '../shared/planet';
 
@@ -35,7 +34,10 @@ export function traitsOf(kind: PlanetKind): Trait[] {
   const { basicPerTile, doubled, scars, engineStep } = KINDS[kind];
   const traits: Trait[] = doubled.map((item) => ({
     isGood: true,
-    text: `Four ${(ITEMS[item].deposit ?? ITEMS[item].name).toLowerCase()} fields instead of two`,
+    text:
+      item === 'soul_essence'
+        ? 'Four mass graves instead of two'
+        : 'Four crystal fields instead of two',
   }));
   if (engineStep !== KINDS.ordinary.engineStep)
     traits.push({

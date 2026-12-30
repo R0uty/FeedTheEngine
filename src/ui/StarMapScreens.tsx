@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { GATE, STARTER_KIT } from '../data/journey';
-import { PLANET_NUMBERS, type Ground, type StarSystem } from '../shared/planet';
+import { PLANET_NUMBERS, type Ground, type Sky, type StarSystem } from '../shared/planet';
 import type { SaveControls } from '../shared/savesModel';
-import { groundIn, makeSystem } from '../world/system';
 import { Button } from './Button';
 import { useHudStore } from './hudStore';
 import { describeItems } from './ItemList';
 import { SaveNoticeBar } from './Saves';
-import { StarMap, type DrawPlanet } from './StarMap';
+import { StarMap } from './StarMap';
 
 /** Of a game: its system, and which of the planets is played. */
 export interface Whereabouts {
@@ -20,12 +19,12 @@ const SCREEN = 'star-map pointer-events-auto flex h-full flex-col gap-3 p-6 text
 /** The first planet of a new game. */
 export function NewGame({
   randomSystem,
-  drawPlanet,
+  sky,
   start,
   back,
 }: {
   randomSystem: () => number;
-  drawPlanet: DrawPlanet;
+  sky: Sky;
   start: (ground: Ground) => void;
   back: () => void;
 }) {
@@ -34,7 +33,7 @@ export function NewGame({
   const number = Number(text);
   const { least, most } = PLANET_NUMBERS;
   const valid = /^\d+$/.test(text) && number >= least && number <= most;
-  const system = valid ? makeSystem(number) : null;
+  const system = valid ? sky.system(number) : null;
   return (
     <main aria-label="New game" className={SCREEN}>
       <div className="flex flex-wrap items-center gap-2">
@@ -56,8 +55,8 @@ export function NewGame({
       {system ? (
         <StarMap
           system={system}
-          drawPlanet={drawPlanet}
-          land={(planet) => start(groundIn(system, planet))}
+          sky={sky}
+          land={(planet) => start(sky.ground(system, planet))}
           heading={
             <p className="text-bone/70">The same number always gives the same star system.</p>
           }
@@ -78,11 +77,11 @@ export function NewGame({
 export function NextPlanet({
   system,
   planet,
-  drawPlanet,
+  sky,
   saves,
   land,
 }: Whereabouts & {
-  drawPlanet: DrawPlanet;
+  sky: Sky;
   saves: Pick<SaveControls, 'dismissNotice'>;
   land: (planet: number) => void;
 }) {
@@ -95,7 +94,7 @@ export function NextPlanet({
       <StarMap
         system={system}
         here={planet}
-        drawPlanet={drawPlanet}
+        sky={sky}
         land={land}
         heading={<p className="text-bone/70">Time stands still until you land.</p>}
       >
@@ -113,9 +112,9 @@ export function NextPlanet({
 export function StarMapPanel({
   system,
   planet,
-  drawPlanet,
+  sky,
   onClose,
-}: Whereabouts & { drawPlanet: DrawPlanet; onClose: () => void }) {
+}: Whereabouts & { sky: Sky; onClose: () => void }) {
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -133,13 +132,13 @@ export function StarMapPanel({
   return (
     <section
       aria-label="Star map"
-      className="absolute top-full right-2 left-2 z-10 mx-auto mt-1 flex h-[min(28rem,calc(100vh-11rem))] max-w-240 flex-col panel p-1 whitespace-normal"
+      className="absolute top-full right-2 left-2 z-10 mx-auto mt-1 flex max-h-[calc(100vh-11rem)] max-w-240 flex-col panel p-1 whitespace-normal"
       data-hud
     >
       <StarMap
         system={system}
         here={planet}
-        drawPlanet={drawPlanet}
+        sky={sky}
         heading={
           <Button className="ml-auto" title="Esc" onClick={onClose}>
             Close

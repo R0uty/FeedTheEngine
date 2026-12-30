@@ -16,9 +16,10 @@ Every new game is a journey: strip a planet, leave it through a Gate, blow it up
 
 | Planet | Stages of the Engine | New there | Leaves by |
 |---|---|---|---|
-| 1. Cinder | 1 to 6 | Industry, power, crystal | [The Demon Gate](#the-demon-gate) |
-| 2. Barrow | 7 to 12 | Souls, infernal power, Demon Engines, Wards | Nothing yet: its Engine goes on taking items, without end |
+| The first | 1 to 6 | Industry, power, crystal | [The Demon Gate](#the-demon-gate) |
+| The second | 7 to 12 | Souls, infernal power, Demon Engines, Wards | Nothing yet: its Engine goes on taking items, without end |
 
+- **The player chooses both planets** from one [star system](#the-star-system). The stages follow the journey, not the planet, so every choice can be finished.
 - **Two things push the player on.** [Ore runs out](#resources), and [the Engine corrupts the ground around it](#demon-engines-and-corruption). Both first drive the factory outwards and in the end off the planet.
 - **Stages, Insight and technologies are counted over the whole journey.** What is open stays open.
 - **Not offered:** Barge Pad, Heater, Deeper Holds, Banked Embers, stages 13 to 15 and all recipes of Still Iron and Awakened Iron. A journey does not reach Rime yet.
@@ -51,7 +52,7 @@ Every new game is a journey: strip a planet, leave it through a Gate, blow it up
 
 Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava, and on Rime snow, ice or chasms. Nothing can be built on lava or over a chasm; the others differ only in looks. In a linked game, deposits never run out, so a working factory is never stopped by the map.
 
-In a journey, they do. All tiles of one resource that touch by a side are a **field**, mass graves included. It holds 100 items for each tile, and all machines on it share them. An empty field goes on giving a tenth of the speed, without end: slow is always possible, stuck never. Faster machines empty a field sooner, but do not get more out of it. Demolishing brings nothing back. The values are in `src/data/journey.ts`.
+In a journey, they do. All tiles of one resource that touch by a side are a **field**, mass graves included. It holds 100 items for each tile, and all machines on it share them. That is an ordinary planet; the other [kinds](#the-star-system) hold more or less. An empty field goes on giving a tenth of the speed, without end: slow is always possible, stuck never. Faster machines empty a field sooner, but do not get more out of it. Demolishing brings nothing back. The values are in `src/data/journey.ts`.
 
 ## Recipes
 
@@ -124,9 +125,32 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 - **Power Pole:** connects to poles up to 7 tiles away along each axis and serves buildings touching the 5 x 5 area around it. All poles that could serve the same building are therefore connected, so a building never belongs to two networks.
 - **Conveyor, splitter and junction** can replace each other in place. The Core pays the difference.
 
+## The star system
+
+A new game begins on a map of a star and its six planets. It follows from the system number, 1 to 999,999, which is random unless the player types one in. The same number always gives the same system, with the same names, maps and order.
+
+Each of the six kinds is there once. So every system offers every choice, on different ground.
+
+| Kind | Better | Worse |
+|---|---|---|
+| Ordinary | | |
+| Rich | Iron, copper, coal and stone: 150 for each tile | Six patches of old corruption |
+| Crystal | Four crystal fields instead of two | Iron, copper, coal and stone: 60 for each tile |
+| Burial | Four mass graves instead of two | Iron, copper, coal and stone: 60 for each tile |
+| Quiet | The Engine corrupts only 1 tile more with each stage after the first, so 15 after six | Iron, copper, coal and stone: 80 for each tile |
+| Scarred | Four crystal fields and four mass graves | Iron, copper, coal and stone: 80 for each tile, and six patches of old corruption |
+
+- **Everything is told before landing:** the kind, what is better and worse than on an ordinary planet, the ground and the ore. The first click selects a planet, a button lands there.
+- **Old corruption** is there from the start, in patches of 10 to 14 tiles from their middle, none near the Engine. It never recedes. In all else it is like any other corruption.
+- **After a departure** the map opens again. The planet that is gone lies there as rubble. Time stands still until the player lands, and closing the page changes nothing.
+- **During a game** the map can be looked at from the top bar, to pack for the planet that is wanted.
+- A journey from before there were systems has one made around its planet, which counts as an ordinary one.
+
+The values are in `src/data/kinds.ts`.
+
 ## Planets
 
-Every new game has a planet of its own. It follows from the planet number, 1 to 999,999, which is random unless the player types one in. The same number always gives the same planet, and the same one after it. In a linked game, a Rime goes with it.
+In a linked game, a Rime goes with the first planet.
 
 - **Round,** 248 tiles across, in empty space. Nothing can be built beyond the edge. A strip of rock runs along it.
 - **Ground** is one of four kinds: open plains, seas of lava, rocky highlands with hardly any lava, or many pools of lava. On Rime, chasms take the place of lava. Lava is the only ground that hinders, so the kind decides how far conveyors must go around.
@@ -148,7 +172,7 @@ The Maw and the Demon Forge are **Demon Engines**. They do the work of many mach
 - **Corruption spreads around one that works,** one tile in 15 seconds, up to 16 tiles from its middle. It stays while the Demon Engine only waits. It recedes, one tile in 30 seconds, when the Demon Engine starves or is gone. It lies on the ground, so demolishing and building anew cleans nothing.
 - **Ordinary machines work at half speed** if any of their tiles is corrupted, and draw full power. Conveyors, generators and all other buildings are not affected.
 - **Demon Engines work 25% faster** once all of their own ground is corrupted, about a minute after they start: 187.5, 125 and 75 items per minute. They then also eat 25% more per minute.
-- **In a journey the Engine corrupts its planet too:** 10 tiles from its middle once it completed a stage there, and 3 more with every further one, so 25 after six. It spreads at the same speed and never recedes. Containment Order does not change it. It counts the stages of this planet only, so the next planet begins clean. In a game with linked planets the Engine corrupts nothing.
+- **In a journey the Engine corrupts its planet too:** 10 tiles from its middle once it completed a stage there, and 3 more with every further one, so 25 after six. On a Quiet planet it is 1 more. It spreads at the same speed and never recedes. Containment Order does not change it. It counts the stages of this planet only, so the next planet begins clean. In a game with linked planets the Engine corrupts nothing.
 - Corruption never destroys, stops or steals anything.
 
 So the player chooses: build Demon Engines far away and lead long conveyors to them, or close by and hold the ground with Wards.
@@ -160,10 +184,10 @@ In a journey, stage 6 opens it on every planet but the last. It takes 6 x 6 tile
 - **It is built up by conveyor,** from any side, like a stage of the Engine: 200 steel, 100 resonator and 200 relay. Placing it costs nothing. Until it has all of them it refuses everything else.
 - **Then it takes cargo:** up to 1,000 items of any kind, from any side. When it is full, the conveyors wait.
 - Demolishing it returns its parts and its cargo to the Core.
-- **Then the Engine can be overloaded.** That takes a starter kit from the Core into the Gate: 500 iron plate, 200 copper plate, 200 steel, 100 cog, 50 relay and 50 stone. 60 seconds later the planet is gone. The factory works until then, but the Gate can no longer be demolished. The kit, the cargo and all knowledge arrive on the next planet. Everything else is lost.
+- **Then the Engine can be overloaded.** That takes a starter kit from the Core into the Gate: 500 iron plate, 200 copper plate, 200 steel, 100 cog, 50 relay and 50 stone. 60 seconds later the planet is gone. The factory works until then, but the Gate can no longer be demolished. The kit, the cargo and all knowledge arrive on the planet that the player chooses next. Everything else is lost.
 - **The Engine's inspector offers it** once the Gate is built up. While the Core holds less than the kit, it says what is missing. It asks first and says how many items come along. Then the bar at the top counts down in game time.
 - **The game saves itself first,** in a place of its own called "Before the departure", so the choice can be undone by loading. Each game has one such save, the last. If it fails, the Engine is not overloaded yet: the game says that this departure cannot be undone and asks once more. The next confirmation tries to save again and goes ahead either way. Where nothing can be stored at all, there is no such save and no second question. Loading a save of another planet does not cost the one that is left: its last save is kept, as "After the departure", or as "Played again" for the first planet.
-- **At the end** the view draws back to the globe, and the planet cracks, breaks and goes dark: 9 seconds, or 4 with calmer effects, without flash or shaking. Nothing can be done meanwhile. Then the next planet is there, and a report says once what the last one gave: items taken from the ground, items delivered, time, and what was brought along.
+- **At the end** the view draws back to the globe, and the planet cracks, breaks and goes dark: 9 seconds, or 4 with calmer effects, without flash or shaking. Nothing can be done meanwhile. Then the star map opens. After the landing, a report says once what the last one gave: items taken from the ground, items delivered, time, and what was brought along.
 
 The build bar shows only what the rules of the game offer on this planet: no Gate in a game with linked planets or on the last planet of a journey, no Barge Pad and Heater in a journey. Their keys do nothing there. The values are in `src/data/journey.ts`.
 
@@ -272,7 +296,7 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 It should look like a professional desktop strategy game: dense, compact and quiet. The factory fills the viewport.
 
-- **Top:** the planet in view (after the landing) or the planet of a journey, the countdown while there is one, its stock and power, rates over both planets, speed controls
+- **Top:** the planet in view (after the landing) or the planet of a journey with the sign of its kind, the star map, the countdown while there is one, its stock and power, rates over both planets, speed controls
 - **Bottom:** build bar with categories and hotkeys
 - **Side, only when something is selected:** inspector with contents, recipe, power and the reason it is stopped. It ends above the build bar and scrolls if it is longer
 - **Engine progress:** a compact line that expands on click

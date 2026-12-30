@@ -1,8 +1,10 @@
 import {
   PLANET_KINDS,
   PLANET_NUMBERS,
+  STARS,
   type Ground,
   type Look,
+  type Star,
   type StarSystem,
 } from '../shared/planet';
 import { lookOf } from './character';
@@ -45,9 +47,6 @@ const NAMES = [
   'Wane',
   'Yarrow',
 ] as const;
-
-export const STARS = ['ember', 'pale', 'cold'] as const;
-export type Star = (typeof STARS)[number];
 
 /** What burns in the middle of a system. Only a look. */
 export const starOf = (system: number): Star =>

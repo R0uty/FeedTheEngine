@@ -9,12 +9,13 @@ import { Farewell } from '../game/farewell';
 import { openSaveStore, type SaveStore } from '../saves/saveStore';
 import type { Choice } from '../shared/menu';
 import type { SaveNotice } from '../shared/savesModel';
-import { PLANET_NUMBERS, type StarSystem } from '../shared/planet';
+import { PLANET_NUMBERS, type Sky, type StarSystem } from '../shared/planet';
 import type { Settings, SettingsControls } from '../shared/settings';
 import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { Simulation } from '../simulation/simulation';
-import { groundIn, makeSystem } from '../world/system';
+import { characterOf } from '../world/character';
+import { groundIn, makeSystem, starOf } from '../world/system';
 import { FarewellScreen } from '../ui/Departure';
 import { Hud } from '../ui/Hud';
 import { Menu } from '../ui/Menu';
@@ -53,6 +54,13 @@ if (!document.createElement('canvas').getContext('webgl')) {
 /** Benchmarks always run on the same square map. */
 const BENCHMARK_SEED = 1;
 
+const sky: Sky = {
+  system: makeSystem,
+  star: starOf,
+  character: ({ seed }) => characterOf(seed, 'home'),
+  ground: groundIn,
+  draw: drawPlanet,
+};
 const randomNumber = () => {
   const { least, most } = PLANET_NUMBERS;
   return least + Math.floor(Math.random() * (most - least + 1));
@@ -147,7 +155,7 @@ async function askInMenu(): Promise<Choice> {
           volume={volume}
           settings={settings}
           pictureOf={pictureOf}
-          drawPlanet={drawPlanet}
+          sky={sky}
         />
       </StrictMode>,
     );
@@ -226,7 +234,7 @@ root.render(
       settings={settings}
       research={research}
       pictureOf={pictureOf}
-      drawPlanet={drawPlanet}
+      sky={sky}
       whereabouts={whereabouts()}
       summary={keeper.hasCarriedOn ? summaryOf(simulation.state) : null}
     />
@@ -249,7 +257,7 @@ function chooseNext(): void {
     <StrictMode>
       <NextPlanet
         {...where}
-        drawPlanet={drawPlanet}
+        sky={sky}
         saves={keeper}
         land={(planet) => void keeper.carryOn(planet)}
       />

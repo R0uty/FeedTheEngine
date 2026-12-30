@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { KINDS } from '../data/kinds';
-import type { StarSystem, SystemPlanet } from '../shared/planet';
-import { characterOf } from '../world/character';
-import { starOf, type Star } from '../world/system';
+import type { Sky, Star, StarSystem, SystemPlanet } from '../shared/planet';
 import { Button } from './Button';
 import { KindSign } from './KindSign';
 import { ORES, TERRAINS, traitsOf } from './planetText';
-
-/** Draws a planet from its real map. */
-export type DrawPlanet = (canvas: HTMLCanvasElement, planet: SystemPlanet) => void;
 
 const STAR: Readonly<Record<Star, string>> = {
   ember: '#d9702a',
@@ -23,7 +18,7 @@ const STAR: Readonly<Record<Star, string>> = {
 export function StarMap({
   system,
   here = null,
-  drawPlanet,
+  sky,
   land,
   heading,
   children,
@@ -31,7 +26,7 @@ export function StarMap({
   system: StarSystem;
   /** Where the player is, or just was. */
   here?: number | null;
-  drawPlanet: DrawPlanet;
+  sky: Sky;
   land?: ((planet: number) => void) | undefined;
   /** Beside the name of the system. */
   heading?: React.ReactNode;
@@ -57,10 +52,10 @@ export function StarMap({
         <span
           aria-hidden
           data-star
-          className="relative mr-2 size-24 shrink-0 rounded-full"
+          className="relative planet-disc mr-2 shrink-0 rounded-full"
           style={{
-            background: `radial-gradient(circle at 42% 40%, white -30%, ${STAR[starOf(system.number)]} 38%, #2a130c 100%)`,
-            boxShadow: `0 0 2.5rem ${STAR[starOf(system.number)]}88`,
+            background: `radial-gradient(circle at 42% 40%, white -30%, ${STAR[sky.star(system.number)]} 38%, #2a130c 100%)`,
+            boxShadow: `0 0 2.5rem ${STAR[sky.star(system.number)]}88`,
           }}
         />
         <ol className="relative flex min-w-0 flex-1 justify-around" aria-label="Planets">
@@ -72,7 +67,7 @@ export function StarMap({
                 // The planet that was just left counts as gone, although the game still holds it.
                 isGone={entry.isGone || (land !== undefined && i === here)}
                 isSelected={i === selected}
-                drawPlanet={drawPlanet}
+                sky={sky}
                 select={() => setSelected(i)}
               />
             </li>
@@ -82,7 +77,7 @@ export function StarMap({
       <div className="flex min-h-0 flex-1 gap-4 overflow-y-auto [scrollbar-color:var(--color-bronze)_transparent]">
         <section aria-label="Selected planet" className="min-w-0 flex-1" aria-live="polite">
           {planet ? (
-            <Details planet={planet} />
+            <Details planet={planet} sky={sky} />
           ) : (
             <p className="text-bone/70">Select a planet to see what it is like.</p>
           )}
@@ -108,26 +103,26 @@ function Planet({
   isHere,
   isGone,
   isSelected,
-  drawPlanet,
+  sky,
   select,
 }: {
   planet: SystemPlanet;
   isHere: boolean;
   isGone: boolean;
   isSelected: boolean;
-  drawPlanet: DrawPlanet;
+  sky: Sky;
   select: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { seed, kind, look } = planet;
   useEffect(() => {
     if (!canvas.current || isGone) return;
-    drawPlanet(canvas.current, { seed, kind, look, name: '', isGone });
-  }, [drawPlanet, seed, kind, look, isGone]);
+    sky.draw(canvas.current, { seed, kind, look, name: '', isGone });
+  }, [sky, seed, kind, look, isGone]);
   return (
     <button
       type="button"
-      className="group flex cursor-pointer flex-col items-center gap-1 border border-transparent px-1 py-1.5 hover:enabled:border-bronze focus-visible:outline-2 focus-visible:outline-bone disabled:cursor-default aria-pressed:border-bone aria-pressed:bg-iron/80"
+      className="group flex cursor-pointer flex-col items-center gap-1 border border-transparent px-1 py-1.5 hover:enabled:not-aria-pressed:border-bronze focus-visible:outline-2 focus-visible:outline-bone disabled:cursor-default aria-pressed:border-bone aria-pressed:bg-iron/80"
       aria-pressed={isSelected}
       disabled={isGone}
       onMouseDown={(event) => event.preventDefault()}
@@ -136,7 +131,7 @@ function Planet({
       {isGone ? (
         <Rubble />
       ) : (
-        <canvas ref={canvas} aria-hidden width={192} height={192} className="size-24" />
+        <canvas ref={canvas} aria-hidden width={320} height={320} className="planet-disc" />
       )}
       <span className="font-title">{planet.name}</span>
       <span className="flex items-center gap-1 text-xs text-bone/80">
@@ -146,23 +141,24 @@ function Planet({
           <>
             <KindSign kind={kind} />
             {KINDS[kind].name}
-            {isHere && ' · You are here'}
           </>
         )}
       </span>
+      {isHere && <span className="text-xs">You are here</span>}
     </button>
   );
 }
 
 const Rubble = () => (
-  <svg aria-hidden viewBox="0 0 96 96" className="size-24 fill-[#3b3436] stroke-black">
+  <svg aria-hidden viewBox="0 0 96 96" className="planet-disc fill-[#3b3436] stroke-black">
     <circle cx="48" cy="48" r="20" className="fill-[#5a2412]/40 stroke-none" />
     <path d="M24 30 40 20l10 8-6 14-16 2zM56 18l16 8-2 14-14-4zM18 52l14-4 8 10-8 14-12-4zM46 50l14-6 10 8-6 14-14 2zM76 46l8 8-6 14-8-8zM38 72l14-2 6 10-12 4z" />
   </svg>
 );
 
-function Details({ planet: { seed, name, kind, look } }: { planet: SystemPlanet }) {
-  const { terrain, ore } = characterOf(seed, 'home');
+function Details({ planet, sky }: { planet: SystemPlanet; sky: Sky }) {
+  const { name, kind, look } = planet;
+  const { terrain, ore } = sky.character(planet);
   const traits = traitsOf(kind);
   return (
     <>

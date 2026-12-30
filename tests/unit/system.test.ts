@@ -4,13 +4,13 @@ import { FIELD } from '../../src/data/journey';
 import { engineReach, KINDS, perTile } from '../../src/data/kinds';
 import { openSave } from '../../src/app/openSave';
 import { serializeSave } from '../../src/saves/saveGame';
-import { PLANET_KINDS, type PlanetKind } from '../../src/shared/planet';
+import { PLANET_KINDS, STARS, type PlanetKind } from '../../src/shared/planet';
 import { Fields } from '../../src/simulation/fields';
 import { Simulation } from '../../src/simulation/simulation';
 import { kindText, traitsOf } from '../../src/ui/planetText';
 import { FieldMap } from '../../src/world/fields';
 import { generateWorld } from '../../src/world/generateWorld';
-import { groundIn, makeSystem, starOf, STARS, systemAround } from '../../src/world/system';
+import { groundIn, makeSystem, starOf, systemAround } from '../../src/world/system';
 import { build, editState, machine, PLENTY, ticks } from './factory';
 import { siteFor } from './gateSite';
 

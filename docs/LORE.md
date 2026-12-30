@@ -30,9 +30,15 @@ Where the ground is corrupted deeply enough, a Gate can stand. The foundry has d
 
 A Gate lets nothing through until its planet ends. So the Engine is given more than it asked for. The form for this has one line, and no field for a reason. The planet will not remain. It is written off.
 
-## Barrow
+## The star system
 
-The planet after Cinder. An Engine stands there too, unlit, beside a Core that answers. Nobody sent word ahead. It asks for the next thing, not for the first, as if it had been told. The dead lie there as they lie on Cinder. **Never say who put an Engine on every planet, or whether they are several.**
+A star and its planets, listed by number. The list says what can be taken from each and what will be in the way. It does not say who surveyed them, or why each has an Engine. Some ground was corrupted before anyone landed, and the list calls that old. **Never say by what.**
+
+The names are short and old, and have no meaning that anyone remembers. A planet that was left stays on the list, with a line through it.
+
+## The next planet
+
+An Engine stands there too, unlit, beside a Core that answers. Nobody sent word ahead. It asks for the next thing, not for the first, as if it had been told. The dead lie there as they lay on the last. **Never say who put an Engine on every planet, or whether they are several.**
 
 ## Rime
 

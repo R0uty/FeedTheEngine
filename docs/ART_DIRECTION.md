@@ -62,6 +62,7 @@ Animation follows simulation state, so a stopped machine looks stopped.
 - Rime is lighter than Cinder and has no warm colour of its own, so everything warm there was brought by the player. The dead Engine has the build of the living one, without any light. Awakened Iron is the same grey with fire in a seam.
 - A round planet ends in a smooth edge: the ground falls into shade, then a thin line of air, orange on Cinder, pale green on a green planet and blue on Rime, then black space with few stars. No tile that can be built on is cut.
 - From afar the planet is a ball, lit from the north-west like everything else, with a night side on which only lava glows. The Engine is the brightest point on it. What nobody has seen is darker.
+- **The star map** shows the same balls, small and still, in a row beside their star, on black. A planet that is gone is dark rubble. Each kind has a sign, which always stands beside its name (`src/ui/KindSign.tsx`). The star, the rubble, the signs and the background are stand-ins drawn in code until the pictures of part 8 in `ASTRA_PROMPTS.md` are there.
 - Ground that was never in sight is nearly black. The dusk lies on the last tiles in sight, so that no hidden ore can lie in it unnoticed.
 - Ground and corruption repeat every eight tiles, so nothing in them may catch the eye. `tools/art/painted.ts` makes painted ground lighter or darker, to fit the light of the game.
 - **Sounds are computed in code** by `src/game/synth.ts`: low, heavy and metallic, with a heartbeat for the Engine that is faster and fuller at every stage.

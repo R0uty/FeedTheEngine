@@ -10,7 +10,7 @@ import { whereOf } from './planetText';
 import { progressOf, SaveList, SaveNoticeBar } from './Saves';
 import { useSavesStore } from './savesStore';
 import { SettingsPanel } from './SettingsPanel';
-import type { DrawPlanet } from './StarMap';
+import type { Sky } from '../shared/planet';
 import { NewGame } from './StarMapScreens';
 
 type Page = 'start' | 'new' | 'load' | 'manual' | 'settings';
@@ -22,14 +22,14 @@ export function Menu({
   settings,
   volume,
   pictureOf,
-  drawPlanet,
+  sky,
 }: {
   controls: MenuControls;
   saves: Pick<SaveControls, 'dismissNotice' | 'remove'>;
   settings: SettingsControls;
   volume: VolumeControls;
   pictureOf: PictureOf;
-  drawPlanet: DrawPlanet;
+  sky: Sky;
 }) {
   const { saves } = useSavesStore();
   const [page, setPage] = useState<Page>('start');
@@ -48,7 +48,7 @@ export function Menu({
     return (
       <NewGame
         randomSystem={() => controls.randomSystem()}
-        drawPlanet={drawPlanet}
+        sky={sky}
         start={(ground) => controls.start({ kind: 'new', ground })}
         back={() => show('start')}
       />

@@ -230,7 +230,7 @@ export class ObedientPlayer {
     if (BUILDINGS[machine.type].machine?.powerKW) this.#wire(machine.type, 'normal');
   }
 
-  /** The nearest place on corrupted ground. */
+  /** A place on corrupted ground. What stands in its way is demolished, as the hint says. */
   #gate(): void {
     const middle = 128;
     const tiles = Array.from({ length: 60 * 60 }, (_, i) => ({
@@ -240,8 +240,29 @@ export class ObedientPlayer {
     const site = tiles.find(
       (tile) => this.#planet.checkPlacements([{ type: 'gate', ...tile, rotation: 0 }]).ok,
     );
-    if (!site) throw new Error('No room for the Gate');
-    this.#build({ type: 'gate', ...site, rotation: 0 });
+    this.#build({ type: 'gate', ...(site ?? this.#clearing(tiles)), rotation: 0 });
+  }
+
+  /** Where the fewest buildings stand in the way of a Gate, once they are gone. */
+  #clearing(corners: readonly Tile[]): Tile {
+    const { size } = BUILDINGS.gate;
+    const { ground } = this.simulation;
+    let best: { tile: Tile; ids: number[] } | null = null;
+    for (const tile of corners) {
+      const covered = Array.from({ length: size * size }, (_, i) => ({
+        x: tile.x + (i % size),
+        y: tile.y + Math.floor(i / size),
+      }));
+      if (!covered.every(({ x, y }) => ground.isCorrupted(x, y))) continue;
+      const inTheWay = covered.flatMap(({ x, y }) => this.#planet.buildingAt(x, y) ?? []);
+      if (inTheWay.some(({ type }) => type === 'engine' || type === 'core')) continue;
+      const ids = [...new Set(inTheWay.map(({ id }) => id))];
+      if (!best || ids.length < best.ids.length) best = { tile, ids };
+    }
+    if (!best) throw new Error('No room for the Gate');
+    for (const id of best.ids)
+      expect(run(this.simulation, { type: 'remove_building', id })).toEqual({ ok: true });
+    return best.tile;
   }
 
   #finishWiring(): void {
