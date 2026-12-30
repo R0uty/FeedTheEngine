@@ -59,6 +59,8 @@ async function expectHighlightUnderPointer(
 
 for (const zoom of [0.25, 0.5, 1, 2]) {
   test(`at ${zoom}x the highlighted tile is the one under the pointer`, async ({ page }) => {
+    // It takes many pictures, close to a minute's worth.
+    test.setTimeout(120_000);
     const problems = await openGame(page);
     await holdStill(page);
     await zoomTo(page, zoom);
