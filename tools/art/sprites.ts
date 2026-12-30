@@ -1,8 +1,16 @@
 import { ENGINE_STAGES } from '../../src/data/engine.ts';
 import { POWER_KINDS, type PowerKind } from '../../src/shared/building.ts';
 import type { ItemId } from '../../src/shared/items.ts';
+import { TECHNOLOGY_IDS } from '../../src/shared/technology.ts';
 import { hasPaintedBelts, paintedBelt, paintedJunction, paintedSplitter } from './paintedBelts.ts';
-import { ITEM_HEIGHT, ITEM_WIDTH, paintedItem } from './paintedItems.ts';
+import {
+  ITEM_HEIGHT,
+  ITEM_WIDTH,
+  load,
+  paintedItem,
+  TECHNOLOGY_SIZE,
+  technologyFile,
+} from './paintedItems.ts';
 import { paintedSprites } from './paintedSprites.ts';
 import {
   ball,
@@ -384,7 +392,7 @@ function assembler(phase: number, working: boolean): Scene {
   };
 }
 
-/** A stand-in until it is painted: a reading table under a lens, between shelves of records. */
+/** A reading table under a lens, between shelves of records. */
 function researchLab(phase: number, working: boolean): Scene {
   const s = 3 * T;
   const c = s / 2;
@@ -2049,6 +2057,11 @@ export function allSprites(): Sprite[] {
     ...(Object.keys(ITEMS) as ItemId[]).map((item) => ({
       ...of(`item-${item}`, ITEM_WIDTH, ITEM_HEIGHT - ITEM_WIDTH, { parts: ITEMS[item] }),
       ...(paintedItem(item) && { draw: paintedItem(item) as () => Picture }),
+    })),
+    // There is nothing to fall back to: the tech tree leaves the place of a missing one empty.
+    ...TECHNOLOGY_IDS.map((id) => ({
+      ...of(`technology-${id}`, TECHNOLOGY_SIZE, 0, { parts: [] }),
+      draw: () => load(technologyFile(id)),
     })),
   ];
   // What is painted takes the place of what is drawn from shapes.

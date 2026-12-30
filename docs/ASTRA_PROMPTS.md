@@ -1,6 +1,6 @@
 # Prompts for ChatGPT Astra
 
-The pictures of parts 1 to 5 and 7 were made and are in the game. Those of the Demon Gate and of parts 8 and 9 are still to be made. The prompts stay for making one again, or more in the same style. Visual rules: `ART_DIRECTION.md`.
+The pictures of parts 1 to 5, 7 and 9 were made and are in the game. Those of the Demon Gate and of part 8 are still to be made. The prompts stay for making one again, or more in the same style. Visual rules: `ART_DIRECTION.md`.
 
 | Priority | What | Pictures |
 |---|---|---|
@@ -12,7 +12,7 @@ The pictures of parts 1 to 5 and 7 were made and are in the game. Those of the D
 | 6 | The Demon Gate. **Still to be made** | 2 |
 | 7 | Menu, panels and buttons | 6 |
 | 8 | The star system. **Still to be made, needed first** | 11 |
-| 9 | The Research Lab and the tech tree. **Still to be made** | 22 |
+| 9 | The Research Lab and the tech tree | 22 |
 
 Warning signs, port arrows, smoke and sparks stay in code: they have to be simple and readable.
 
@@ -157,6 +157,8 @@ Six signs, 1024 x 1024, transparent background, all in one conversation so that 
 | `starmap/kind_scarred.png` | three slanting dark red cracks |
 
 ## 9. The Research Lab and the tech tree
+
+These came on one sheet of 1536 x 1024 and were cut apart. That is enough for everything but the background, which was 684 pixels wide and is soft in a large window.
 
 The Lab: two pictures, 1024 x 1024, transparent background. The second is made from the first in the same conversation, so that nothing moves between them.
 

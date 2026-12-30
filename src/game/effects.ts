@@ -78,7 +78,7 @@ const GLOWS: Partial<Record<BuildingType, readonly Glow[]>> = {
   // The Core never goes out, so a new game does not begin in the dark.
   core: [{ x: T * 2, y: T * 2 - 20, radius: 400, strength: 0.34 }],
   soul_forge: [{ x: 96, y: 105, radius: 130, strength: 0.28 }],
-  research_lab: [{ x: 96, y: 86, radius: 120, strength: 0.26 }],
+  research_lab: [{ x: 96, y: 65, radius: 120, strength: 0.26 }],
   infernal_generator: [{ x: 96, y: 76, radius: 190, strength: 0.36 }],
   maw: [{ x: T * 2.5, y: T * 2.5 - 10, radius: 300, strength: 0.4 }],
   demon_forge: [{ x: T * 3, y: T * 3 + 23, radius: 360, strength: 0.4 }],

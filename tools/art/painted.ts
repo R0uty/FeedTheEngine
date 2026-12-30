@@ -8,6 +8,7 @@ import { DEPOSIT_RESOURCES } from '../../src/data/resources.ts';
 import { GROUND_PATTERN } from '../../src/game/ground.ts';
 import { TILE_SIZE } from '../../src/shared/grid.ts';
 import { ITEM_IDS } from '../../src/shared/items.ts';
+import { TECHNOLOGY_IDS } from '../../src/shared/technology.ts';
 import { paintedGroundSheet } from './ground.ts';
 import {
   heightOf,
@@ -25,6 +26,8 @@ import {
   ITEM_HEIGHT,
   ITEM_WIDTH,
   itemFile,
+  TECHNOLOGY_SIZE,
+  technologyFile,
 } from './paintedItems.ts';
 import { toPng } from './png.ts';
 import type { Picture } from './solid.ts';
@@ -79,6 +82,11 @@ const PICTURES: readonly {
     from: 'interface/title.png',
     to: 'title.webp',
     change: cut('1440x210+48+407', '960x140'),
+  },
+  {
+    from: 'interface/tree_background.png',
+    to: 'tree.webp',
+    change: ['-resize', '1536x', '-quality', '86'],
   },
 ];
 
@@ -197,6 +205,12 @@ const SMALL = [
     to: depositFile(resource),
     size: [CLUSTER, CLUSTER],
     change: fitted(CLUSTER, CLUSTER),
+  })),
+  ...TECHNOLOGY_IDS.map((id) => ({
+    from: `technologies/${id}.png`,
+    to: technologyFile(id),
+    size: [TECHNOLOGY_SIZE, TECHNOLOGY_SIZE],
+    change: fitted(TECHNOLOGY_SIZE, TECHNOLOGY_SIZE),
   })),
   {
     from: 'corruption.png',

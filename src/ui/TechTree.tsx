@@ -20,7 +20,7 @@ import {
 import { Button } from './Button';
 import { opensWhen } from './guideText';
 import { useHudStore } from './hudStore';
-import { Sprite, type PictureOf } from './Sprite';
+import { Sprite } from './Sprite';
 import { useProgress } from './useProgress';
 
 const NAMES: Readonly<Record<Branch, string>> = {
@@ -31,27 +31,6 @@ const NAMES: Readonly<Record<Branch, string>> = {
   souls: 'Souls',
   containment: 'Containment',
 };
-
-/** What each one changes, until they have pictures of their own. */
-const picture = (id: TechnologyId, pictureOf: PictureOf): string =>
-  ({
-    storage: pictureOf('storage'),
-    cast_cogs: 'item-cog',
-    sharper_drills: pictureOf('extractor'),
-    hotter_fires: pictureOf('furnace'),
-    tighter_gears: pictureOf('assembler'),
-    slow_burning: pictureOf('generator'),
-    swifter_rites: pictureOf('soul_forge'),
-    long_vigil: pictureOf('infernal_generator'),
-    containment_order: pictureOf('demon_forge'),
-    rationing: 'item-refined_essence',
-    deeper_holds: pictureOf('barge_pad'),
-    banked_embers: pictureOf('heater'),
-    deeper_seams: 'item-iron_ore',
-    last_scrapings: pictureOf('deep_extractor'),
-    wider_gate: pictureOf('gate'),
-    seasoned_iron: 'item-iron_plate',
-  })[id];
 
 /** How many technologies come before one in its line. */
 function depth(id: TechnologyId): number {
@@ -72,11 +51,9 @@ function stateText(id: TechnologyId, research: ResearchModel, progress: Progress
 /** All technologies and what leads to them, over the whole window. The game goes on behind it. */
 export function TechTree({
   controls,
-  pictureOf,
   onClose,
 }: {
   controls: ResearchControls;
-  pictureOf: PictureOf;
   onClose: () => void;
 }) {
   const research = useHudStore((hud) => hud.research);
@@ -112,7 +89,7 @@ export function TechTree({
       ref={screen}
       tabIndex={-1}
       aria-label="Research"
-      className="star-map fixed inset-0 z-40 flex flex-col gap-2 p-4 whitespace-normal outline-none"
+      className="tech-tree fixed inset-0 z-40 flex flex-col gap-2 p-4 whitespace-normal outline-none"
       data-hud
     >
       <div className="flex items-center gap-4">
@@ -149,7 +126,6 @@ export function TechTree({
                         <Tile
                           key={id}
                           id={id}
-                          picture={picture(id, pictureOf)}
                           state={stateText(id, research, progress)}
                           isKnown={progress.technologies.includes(id)}
                           isOpen={progress.technologies.includes(id) || isChoosable(id, progress)}
@@ -164,13 +140,7 @@ export function TechTree({
             );
           })}
         </div>
-        <Details
-          id={picked}
-          picture={picture(picked, pictureOf)}
-          research={research}
-          progress={progress}
-          controls={controls}
-        />
+        <Details id={picked} research={research} progress={progress} controls={controls} />
       </div>
     </section>
   );
@@ -178,7 +148,6 @@ export function TechTree({
 
 function Tile({
   id,
-  picture,
   state,
   isKnown,
   isOpen,
@@ -187,7 +156,6 @@ function Tile({
   pick,
 }: {
   id: TechnologyId;
-  picture: string;
   state: string;
   isKnown: boolean;
   /** Known, or it can be chosen. */
@@ -211,7 +179,7 @@ function Tile({
         onClick={pick}
       >
         <span className={isOpen ? 'flex' : 'flex opacity-40'}>
-          <Sprite name={picture} size={2.5} />
+          <Sprite name={`technology-${id}`} size={2.5} />
         </span>
         <span className="min-w-0">
           <strong className="block">{TECHNOLOGIES[id].name}</strong>
@@ -231,13 +199,11 @@ function Tile({
 
 function Details({
   id,
-  picture,
   research,
   progress,
   controls,
 }: {
   id: TechnologyId;
-  picture: string;
   research: ResearchModel;
   progress: Progress;
   controls: ResearchControls;
@@ -251,7 +217,7 @@ function Details({
       className="w-60 shrink-0 self-start overflow-y-auto panel p-1 max-h-full"
     >
       <div className="flex items-center gap-2">
-        <Sprite name={picture} size={3.5} />
+        <Sprite name={`technology-${id}`} size={3.5} />
         <h3 className="font-title text-[1.25em]">{name}</h3>
       </div>
       <p className="mt-1">{description}</p>

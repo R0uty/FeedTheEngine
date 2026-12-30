@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ENGINE_STAGES } from '../../src/data/engine.ts';
 import { fromCache } from './png.ts';
 import { box, noise, render, type Material, type Part, type Picture } from './solid.ts';
@@ -34,7 +35,7 @@ const painting = (
   detail,
   bounds,
   files: Object.fromEntries(
-    Object.entries(files).map(([state, name]) => [state, `sprites/${folder}/${name}.png`]),
+    Object.entries(files).map(([state, name]) => [state, join('sprites', folder, `${name}.png`)]),
   ),
 });
 
@@ -50,6 +51,7 @@ export const PAINTINGS = {
     lit: 'furnace_lit',
   }),
   assembler: painting(3 * T, 2, [38, 29, 949, 968], 'production', { base: 'assembler' }),
+  research_lab: painting(3 * T, 2, [0, 0, 1024, 1024], '', { base: 'lab', lit: 'lab_lit' }),
   arc_furnace: painting(3 * T, 2, [61, 14, 902, 991], 'production', {
     base: 'arc_furnace',
     lit: 'arc_furnace_lit',
@@ -513,6 +515,7 @@ export function paintedSprites(): Map<string, PaintedSprite> {
   moving('infernal_generator', 6, (phase) =>
     burning(...both('infernal_generator'), phase, 0.5, 90),
   );
+  moving('research_lab', 8, (phase) => breathing(...both('research_lab'), phase, 0.6));
   moving('ward', 8, (phase) => breathing(...both('ward'), phase, 0.6));
   moving('maw', 12, (phase) => {
     const pull = 26 * (0.5 - 0.5 * Math.cos(phase * TURN));

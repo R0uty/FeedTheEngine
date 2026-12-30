@@ -149,6 +149,14 @@ body {
   color: var(--color-bone);
 }
 
+/* Darker than painted, as thin lines and pale text stand on it. */
+.tech-tree {
+  background:
+    linear-gradient(rgb(8 8 10 / 0.45), rgb(8 8 10 / 0.45)),
+    var(--color-iron) url('/assets/tree.webp') center / cover;
+  color: var(--color-bone);
+}
+
 /* A planet or a star. Larger where the map has the whole window. */
 .planet-disc {
   width: min(6rem, 10vh);

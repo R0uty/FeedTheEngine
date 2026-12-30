@@ -184,9 +184,7 @@ function TopBar({
           ))}
         </div>
       </div>
-      {panel === 'research' && (
-        <TechTree controls={research} pictureOf={pictureOf} onClose={() => setPanel(null)} />
-      )}
+      {panel === 'research' && <TechTree controls={research} onClose={() => setPanel(null)} />}
       {panel === 'map' && whereabouts && (
         <StarMapPanel {...whereabouts} sky={sky} onClose={() => setPanel(null)} />
       )}

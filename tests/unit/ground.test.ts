@@ -4,6 +4,7 @@ import { ENGINE_STAGES } from '../../src/data/engine';
 import { BLOBS, corruptionTiles, groundLayers } from '../../src/game/ground';
 import { sceneryOf } from '../../src/game/scenery';
 import { ITEM_IDS } from '../../src/shared/items';
+import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { generateWorld, type Terrain, type WorldMap } from '../../src/world/generateWorld';
 
 /** A map of 3 x 3 tiles from letters: a for ash, r for rock, l for lava, s for snow, i for ice, c for chasm. */
@@ -108,6 +109,7 @@ test('there is a picture for everything the game asks for', () => {
   const upTo = (count: number) => Array.from({ length: count }, (_, i) => i);
   const wanted = [
     ...ITEM_IDS.map((item) => `item-${item}`),
+    ...TECHNOLOGY_IDS.map((id) => `technology-${id}`),
     ...Object.entries({
       extractor: 12,
       furnace: 6,

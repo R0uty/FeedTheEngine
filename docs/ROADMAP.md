@@ -267,7 +267,7 @@ Slice 2 of the same design.
 - Three records, the Research Lab, and a tech tree with 16 technologies in place of Insight and its shop
 - Older games keep what they bought, and get sets of records for the Insight they had left
 
-**Status: built 2026-12-30, with stand-in pictures.** The owner has not played it yet.
+**Status: built 2026-12-30, with its pictures.** The owner has not played it yet.
 
 **Acceptance criteria**
 - Every stage can be reached without research, on every kind of planet, by the test player that only follows the guide.
@@ -278,7 +278,7 @@ Slice 2 of the same design.
 - Saves of version 10 and older open with their technologies and their credit.
 - The benchmark still meets its targets.
 
-**Exit:** the owner has researched something in a journey, and says whether the Lab was worth its ore. The pictures of part 9 in `ASTRA_PROMPTS.md` have replaced the stand-ins.
+**Exit:** the owner has researched something in a journey, and says whether the Lab was worth its ore.
 
 ## Expansions
 

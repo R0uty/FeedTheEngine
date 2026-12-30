@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { DepositResource } from '../../src/data/resources.ts';
 import type { ItemId } from '../../src/shared/items.ts';
+import type { TechnologyId } from '../../src/shared/technology.ts';
 import { sourceFile } from './paintedSprites.ts';
 import { fromCache } from './png.ts';
 import type { Picture, Vec } from './solid.ts';
@@ -15,8 +16,12 @@ export const ITEM_DETAIL = 4;
 /** The longer side of a cluster of ore, as it is kept. */
 export const CLUSTER = 320;
 
+/** Twice the size at which the tech tree shows one. */
+export const TECHNOLOGY_SIZE = 112;
+
 export const itemFile = (item: ItemId) => sourceFile('item', item);
 export const depositFile = (resource: DepositResource) => sourceFile('deposit', resource);
+export const technologyFile = (id: TechnologyId) => sourceFile('technology', id);
 export const CORRUPTION_FILE = sourceFile('ground', 'corruption');
 
 const loaded = new Map<string, Picture>();
@@ -74,6 +79,9 @@ const LIGHT: Partial<Record<ItemId, Vec>> = {
   soulsteel: [1.2, 1.3, 1.25],
   relay: [1.25, 1.25, 1.25],
   still_iron: [1.15, 1.2, 1.25],
+  field_record: [1.2, 1.2, 1.2],
+  deep_record: [1.5, 1.8, 2],
+  bound_record: [1.4, 1.6, 1.4],
 };
 
 /** `null` if it is not painted. */
