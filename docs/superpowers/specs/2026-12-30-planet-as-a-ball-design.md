@@ -1,6 +1,6 @@
 # The planet as a ball, and a landing place of your own
 
-**Status: proposed on 2026-12-30, waiting for the owner.** Nothing of it is built. A throwaway trial showed that it can be done.
+**Status: approved by the owner on 2026-12-30.** Nothing of it is built yet. A throwaway trial showed that it can be done.
 
 ## Intent
 
@@ -11,7 +11,7 @@ The owner, 2026-12-30: the planet should be 3D inside the game itself, so that i
 - The land that can be built on is a belt around the planet, with a wild cap at each pole.
 - After trying the trial: go on with it.
 
-Everything else below is a proposal. The owner asked for this before playing the star system and the Research Lab to their exit criteria. Those stay open and do not block this.
+Everything else below was proposed here and approved as a whole, with Phaser replaced and twice as many crystal fields and mass graves. The owner asked for this before playing the star system and the Research Lab to their exit criteria. Those stay open and do not block this.
 
 ## Goals
 
