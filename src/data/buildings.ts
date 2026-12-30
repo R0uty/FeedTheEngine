@@ -43,6 +43,10 @@ const buildingSchema = z.strictObject({
     })
     .optional(),
   pole: z.strictObject({ kind: z.enum(POWER_KINDS) }).optional(),
+  /** Turns records into technologies. `ticks` is how long it takes over a set of them. */
+  lab: z
+    .strictObject({ powerKW: z.number().int().positive(), ticks: z.number().int().positive() })
+    .optional(),
   /** For Demon Engines: what they eat while they craft, and for how many ticks one piece lasts. */
   feeds: z.strictObject({ item: z.enum(ITEM_IDS), ticks: z.number().int().positive() }).optional(),
   /** Warms the ground up to `reach` tiles beyond its own on every side. */
@@ -277,6 +281,16 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       onlyOn: 'frozen',
       rules: 'linked',
     },
+    research_lab: {
+      name: 'Research Lab',
+      description: 'Uses up records for the technology that you chose under Research. Needs power.',
+      category: 'production',
+      size: 3,
+      placement: 'ground',
+      ports: { inputs: [0, 1, 2], output: null },
+      cost: { iron_plate: 20, cog: 10, relay: 10 },
+      lab: { powerKW: 150, ticks: 100 },
+    },
     // It costs what is in src/data/journey.ts, but that comes by conveyor.
     gate: {
       name: 'Demon Gate',
@@ -343,6 +357,13 @@ function heaterValues(): NonNullable<BuildingDefinition['heater']> {
   return heater;
 }
 export const HEATER = heaterValues();
+
+function labValues(): NonNullable<BuildingDefinition['lab']> {
+  const { lab } = BUILDINGS.research_lab;
+  if (!lab) throw new Error('A Research Lab without values');
+  return lab;
+}
+export const LAB = labValues();
 
 function wardValues(): NonNullable<BuildingDefinition['ward']> {
   const { ward } = BUILDINGS.ward;

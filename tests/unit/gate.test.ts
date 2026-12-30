@@ -7,7 +7,7 @@ import { Tools } from '../../src/game/tools';
 import { parseSave, serializeSave } from '../../src/saves/saveGame';
 import { itemEntries, type ItemCounts, type ItemId } from '../../src/shared/items';
 import type { ToolModel } from '../../src/shared/tools';
-import { feedGate, gateRoomFor, isGateBuilt } from '../../src/simulation/gate';
+import { feedGate, isGateBuilt, partsMissing } from '../../src/simulation/gate';
 import { Simulation } from '../../src/simulation/simulation';
 import { rewardText } from '../../src/ui/EngineStatus';
 import { ahead } from '../../src/world/ports';
@@ -183,11 +183,11 @@ describe('a Gate', () => {
 
     const gate = structuredClone(gateOf(simulation));
     for (const [item, needed] of itemEntries(GATE.cost)) {
-      expect(gateRoomFor(gate, item)).toBe(needed);
+      expect(partsMissing(gate, item)).toBe(needed);
       expect(isGateBuilt(gate)).toBe(false);
-      for (let i = 0; i < needed; i++) expect(feedGate(gate, item)).toBe(true);
+      for (let i = 0; i < needed; i++) expect(feedGate(gate, item, GATE.cargo)).toBe(true);
       // No 201st while it still lacks others.
-      if (!isGateBuilt(gate)) expect(feedGate(gate, item)).toBe(false);
+      if (!isGateBuilt(gate)) expect(feedGate(gate, item, GATE.cargo)).toBe(false);
     }
     expect(isGateBuilt(gate)).toBe(true);
     expect(gate).toMatchObject({ built: GATE.cost, cargo: {} });
@@ -213,7 +213,7 @@ describe('a Gate', () => {
     const gate = gateOf(nearlyFull);
     expect(gate.cargo).toEqual({ stone: 600, fettered_core: 398, coal: 2 });
     expect(total(gate.cargo)).toBe(GATE.cargo);
-    expect(gateRoomFor(gate, 'coal')).toBe(0);
+    expect(feedGate(structuredClone(gate), 'coal', GATE.cargo)).toBe(false);
     expect(beltItems(nearlyFull, north.x, north.y).length).toBeGreaterThan(0);
     const belt = nearlyFull.buildingAt(north.x, north.y);
     expect(nearlyFull.inspect(belt?.id ?? 0)).toMatchObject({ status: 'waiting' });

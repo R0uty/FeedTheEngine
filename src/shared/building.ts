@@ -50,18 +50,24 @@ export const BUILDABLE_TYPES = [
   'barge_pad',
   'heater',
   'gate',
+  'research_lab',
 ] as const;
 export type BuildableType = (typeof BUILDABLE_TYPES)[number];
 
 /** The key that chooses each of the buildable types. */
 // prettier-ignore
-export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E', 'F', 'G', 'T', 'V', 'B', 'N', 'C', 'H', 'L'] as const;
+export const BUILD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'E', 'F', 'G', 'T', 'V', 'B', 'N', 'C', 'H', 'L', 'K'] as const;
 
 export const BUILDING_TYPES = [...BUILDABLE_TYPES, 'engine', 'core', 'dead_engine'] as const;
 export type BuildingType = (typeof BUILDING_TYPES)[number];
 
 export function isMachineType(type: BuildingType): type is MachineType {
   return (MACHINE_TYPES as readonly string[]).includes(type);
+}
+
+/** Whether it works on something: a machine on a recipe, a Lab on records. Such buildings can be switched. */
+export function isWorkerType(type: BuildingType): type is MachineType | 'research_lab' {
+  return type === 'research_lab' || isMachineType(type);
 }
 
 export function isDemonType(type: BuildingType): type is DemonType {

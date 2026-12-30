@@ -112,6 +112,7 @@ function slab(tiles: number): Part[] {
   ];
 }
 
+const TURN_OF_THREE = (Math.PI * 2) / 3;
 const steps = (count: number) => Array.from({ length: count }, (_, i) => i);
 
 const BLACK_IRON: Material = { color: [40, 38, 41], shine: 0.7, grime: 0.75, wear: 0.75 };
@@ -379,6 +380,46 @@ function assembler(phase: number, working: boolean): Scene {
         box([2, 38 + i * 32, 4], [12, 48 + i * 32, 34], BLACK_IRON, 2),
         box([s - 12, 38 + i * 32, 4], [s - 2, 48 + i * 32, 34], BLACK_IRON, 2),
       ]),
+    ],
+  };
+}
+
+/** A stand-in until it is painted: a reading table under a lens, between shelves of records. */
+function researchLab(phase: number, working: boolean): Scene {
+  const s = 3 * T;
+  const c = s / 2;
+  const turn = (phase * Math.PI) / 4;
+  return {
+    parts: [
+      ...slab(3),
+      box([12, 12, 4], [s - 12, s - 12, 9], DARK, 2),
+      // Shelves at the back and at both sides, with records on them.
+      box([12, 10, 4], [s - 12, 34, 44], BLACK_IRON, 3),
+      ...steps(10).map((i) =>
+        box([22 + i * 15, 12, 44], [32 + i * 15, 32, 50 + ((i * 7) % 5)], i % 3 ? BONE : RUST, 1),
+      ),
+      ...[14, s - 34].flatMap((x) => [
+        box([x, 44, 4], [x + 20, s - 24, 26], BLACK_IRON, 3),
+        ...steps(6).map((i) =>
+          box([x + 3, 50 + i * 18, 26], [x + 17, 62 + i * 18, 31], i % 2 ? BONE : BRASS, 1),
+        ),
+      ]),
+      // The table, and the ring that turns over it.
+      column([c, c + 10, 8], 44, 20, BRONZE, { top: 40 }),
+      column([c, c + 10, 20], 36, 22, SLAB),
+      box([c - 18, c - 2, 22], [c + 18, c + 24, 24], BONE, 1),
+      gear([c, c + 10, 30], 34, 35, { teeth: 16, spokes: 0, turn, tooth: 5 }, BRASS),
+      column([c, c + 10, 30], 25, 36, DARK),
+      column([c, c + 10, 36], 19, 41, working ? fire(0.9) : PIT, { top: 16 }),
+      ring([c, c + 10, 40], 20, 3, BRASS),
+      ...steps(3).map((i) => {
+        const a = turn + i * TURN_OF_THREE;
+        return ball([c + Math.cos(a) * 32, c + 10 + Math.sin(a) * 32, 40], 5, COPPER);
+      }),
+      ...spire(20, 20, 44, 84, 7),
+      ...spire(s - 20, 20, 44, 84, 7),
+      ...pipe(4, COPPER, [30, 34, 34], [60, 60, 34], [c - 20, c - 6, 34]),
+      ...pipe(4, COPPER, [s - 30, 34, 34], [s - 60, 60, 34], [c + 20, c - 6, 34]),
     ],
   };
 }
@@ -1839,6 +1880,23 @@ const ITEMS: Record<ItemId, Part[]> = {
     ring([12, 13, 5], 9.2, 1.9, BLACK_STEEL),
     ball([12, 13, 14], 2.2, BRASS),
   ],
+  // A sheaf of pale sheets under one clasp.
+  field_record: [
+    box([4, 3, 0], [20, 22, 3], { ...BONE, color: [196, 182, 150] }, 0.6),
+    box([3, 4, 3], [19, 21, 6], BONE, 0.6),
+    box([2, 11, 5], [21, 14, 8], BRASS, 0.6),
+  ],
+  // A dark plate that crystal has written on.
+  deep_record: [
+    box([2, 4, 0], [22, 22, 5], { ...IRON, color: [58, 66, 82] }, 1),
+    ...steps(3).map((i) => box([5, 7 + i * 5, 5], [19, 9.4 + i * 5, 6.5], cold(1), 0.4)),
+  ],
+  // A black book in bands, shut with a pale seal.
+  bound_record: [
+    box([3, 3, 0], [21, 22, 9], BLACK_STEEL, 1.5),
+    ...[6, 17].map((y) => box([2, y - 1, 1], [22, y + 1.4, 10], BRASS, 0.5)),
+    ball([12, 12, 9], 3.6, pale(1.2)),
+  ],
 };
 
 // Effects
@@ -1941,6 +1999,7 @@ export function allSprites(): Sprite[] {
     ...moving('extractor', 2, 40, 12, extractor),
     ...moving('furnace', 2, 40, 6, furnace),
     ...moving('assembler', 3, 44, 16, assembler),
+    ...moving('research_lab', 3, 44, 8, researchLab),
     ...moving('arc_furnace', 3, 56, 6, arcFurnace),
     ...moving('deep_extractor', 3, 56, 12, deepExtractor),
     ...moving('generator', 2, 40, 6, generator),

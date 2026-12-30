@@ -50,22 +50,41 @@ test('a new player sees what is locked, why, and what to do next', async ({ page
   expect(problems).toEqual([]);
 });
 
-test('Insight buys a technology, also in a pause, and it stays bought', async ({ context }) => {
+test('credit from before there were Labs pays for a technology, also in a pause, and it stays known', async ({
+  context,
+}) => {
   await prepare(context, [stage4(100, 'auto-1')]);
   const page = await context.newPage();
   const problems = await openGame(page);
   await page.getByRole('button', { name: 'Pause' }).click();
-  await page.getByRole('button', { name: 'Insight 6' }).click();
-  await page.getByRole('button', { name: 'Hotter Fires for 2 Insight' }).click();
-  await expect(page.getByRole('button', { name: 'Insight 4', exact: true })).toBeVisible();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Hotter Fires' })).toContainText(
-    'Known',
-  );
-  await page.getByRole('button', { name: 'Tighter Gears for 2 Insight' }).click();
-  await page.getByRole('button', { name: 'Slow Burning for 2 Insight' }).click();
-  await expect(page.getByRole('button', { name: 'Storage for 1 Insight' })).toBeDisabled();
+  const tree = page.getByRole('region', { name: 'Research' });
+  const tile = (name: string) => tree.getByRole('button', { name: new RegExp(`^${name}`) });
+  const choose = async (name: string) => {
+    await tile(name).click();
+    await tree.getByRole('button', { name: `Research ${name}` }).click();
+  };
+  await page.getByRole('button', { name: 'Research', exact: true }).click();
+  await expect(tree).toContainText('240 sets are already paid for');
+  await tile('Cast Cogs').click();
+  await expect(tree.getByRole('button', { name: 'Research Cast Cogs' })).toBeDisabled();
+  for (const [name, left] of [
+    ['Hotter Fires', 180],
+    ['Cast Cogs', 120],
+    ['Slow Burning', 60],
+  ] as const) {
+    await choose(name);
+    await expect(tile(name)).toContainText('Known');
+    await expect(tree).toContainText(`${left} sets are already paid for`);
+  }
+  // Not enough for all of it. The rest is for a Lab to find out.
+  await choose('Tighter Gears');
+  await expect(tile('Tighter Gears')).toContainText('In research: 60 / 80');
+  await expect(tree).not.toContainText('already paid for');
+  await page.keyboard.press('Escape');
+  await expect(tree).toHaveCount(0);
   await reload(page);
-  await expect(page.getByRole('button', { name: 'Insight 0', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Research 75%' }).click();
+  await expect(tile('Hotter Fires')).toContainText('Known');
   expect(problems).toEqual([]);
 });
 
@@ -154,7 +173,7 @@ test('the build bar fits every window, and the Demonsmith covers nothing', async
       all.map((tool) => tool.getBoundingClientRect().toJSON() as DOMRect),
     );
     const edge = isThere ? await smith.evaluate((him) => him.getBoundingClientRect().x) : width;
-    expect(boxes).toHaveLength(20);
+    expect(boxes).toHaveLength(21);
     // One row.
     expect(new Set(boxes.map(({ y }) => Math.round(y))).size).toBe(1);
     expect(Math.max(...boxes.map(({ right }) => right))).toBeLessThanOrEqual(edge);

@@ -6,9 +6,9 @@ Values for content (recipes, costs, sizes) are in `GAME_DESIGN.md`. This file de
 
 1. Apply queued commands in the order received. If the countdown stood at 0 when the tick began, they are refused, the planet is left, and nothing else happens: see [Leaving a planet](#leaving-a-planet). While paused, only this step runs, once per frame, and the tick counter does not advance.
 2. Power: compute supply, demand and satisfaction for each network.
-3. Machines: advance crafts, finish into output buffers, start new crafts. Demon Engines eat. The ground and the ore fields are as they were at the start of the tick. Then corruption spreads or recedes.
+3. Machines: advance crafts, finish into output buffers, start new crafts. Demon Engines eat. The ground and the ore fields are as they were at the start of the tick. Research Labs work after the machines. Then corruption spreads or recedes.
 4. Logistics: move belts, splitters and junctions; hand items to and from machines.
-5. Engine: check the stage. Update statistics. Then lower the countdown, if there is one.
+5. Engine: check the stage. What research finished becomes known. Update statistics. Then lower the countdown, if there is one.
 6. Increase the tick counter.
 
 Steps 2 to 4 run for one planet after the other, home first. Heaters burn in step 3, before the machines. Barges move after both planets, before step 5.
@@ -31,7 +31,9 @@ interface State {
   nextId: number;            // shared, so no two buildings have the same ID on any planet
   planets: { home: PlanetState; frozen: PlanetState | null }; // null until the landing
   statistics: Statistics;
-  technologies: TechnologyId[]; // bought with Insight, in that order
+  technologies: TechnologyId[]; // known, in the order they were found out
+  research: { chosen: TechnologyId | null; done: Partial<Record<TechnologyId, number>>; credit: number };
+                             // done: sets used for what is begun but not known. credit: sets that need no records
   journey: Journey | null;   // null: linked rules
 }
 
@@ -98,6 +100,11 @@ interface PadState extends Base {
   incoming: ItemId[];        // arrived, oldest first
   barge: { at: 'home' | 'going' | 'there' | 'returning'; left: number; cargo: ItemId[] } | null; // at home only
 }
+interface LabState extends Base {
+  enabled: boolean;          // the player's switch
+  input: ItemCounts;
+  work: { technology: TechnologyId; progress: number } | null; // the set it works on. 1000 = one tick at full power
+}
 interface GateState extends Base {
   built: ItemCounts;         // parts that have arrived
   cargo: ItemCounts;
@@ -116,17 +123,17 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 - A game is **linked** (`journey` is `null`) or a **journey**. A new game takes its rules from `Ground.rules`, linked if it names none. The app starts only journeys; tests and benchmarks start linked games too. Saves from before version 9 are linked.
 - In a linked game, one Engine is fed all 15 stages. In a journey, the Engine of each planet is fed the stages of its place, from `from` to before `until`. After its last one, an Engine takes any number of what these stages asked for, and nothing else.
-- Buildings, recipes and technologies with a value for `rules` are offered only under these rules. Elsewhere they are refused with `locked`. The Barge Pad, the Heater, Deeper Holds, Banked Embers and the three recipes with Still Iron are for linked games. Without them, the first 12 stages give 18 Insight and the technologies cost 18.
+- Buildings, recipes and technologies with a value for `rules` are offered only under these rules. Elsewhere they are refused with `locked`. The Barge Pad, the Heater, Deeper Holds, Banked Embers and the three recipes with Still Iron are for linked games. Deeper Seams, Last Scrapings and Wider Gate are for journeys.
 - A building with `leadsOn` is offered only where another place follows. `isBuildingOffered` decides all of this, also for the build bar and the keys.
 - Ore runs out in a journey only, see [Ore fields](#ore-fields).
 - The picture and the sound of an Engine go through all levels on each planet, by its share of `from` to `until`.
 
 ## Progression
 
-- What is open follows from the rules, `engine.stage` and `technologies` (`src/data/progression.ts`) and is never stored. The same goes for Insight: what the completed stages gave, less what the technologies cost.
-- The command `research` buys a technology. It is refused if the technology is known, not offered (`locked`) or the Insight does not suffice.
+- What is open follows from the rules, `engine.stage` and `technologies` (`src/data/progression.ts`) and is never stored.
+- The command `research` chooses the technology that all Labs work on. It is refused if the technology is `already_known`, or `locked`: not offered, or the one before it is not known. It uses up `credit` first, which can finish it at once, also while paused.
 - Placing a building or choosing a recipe that is not open is refused with the reason `locked`. What already stands keeps working.
-- A technology that makes machines faster raises the work per tick to `floor(power * speedPercent / 100)`. One that makes coal last longer raises the energy of a piece at the moment it starts to burn.
+- A technology that makes machines faster raises the work per tick to `floor(power * speedPercent / 100)`. One that makes coal last longer raises the energy of a piece at the moment it starts to burn. Deeper Seams counts anew what every field has left, so an exhausted one may hold something again.
 
 ## Machines
 
@@ -136,15 +143,26 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - Changing the recipe or demolishing returns all contents, including the inputs of an unfinished craft, to the Core. A furnace switches recipe by itself, but only when it is completely empty.
 - Extractors are machines with a recipe that has no inputs.
 
+## Research Labs
+
+- The code is in `src/simulation/research.ts`. What is known and begun belongs to the whole game, the Labs to their planets.
+- A Lab accepts an item only if the chosen technology asks for it, up to two of each. After another choice, what it holds stays in it and may wait there. Demolishing returns that and the records of the set in work to the Core.
+- A set starts when the Lab is enabled, a technology is chosen, one of each record is there, and the Labs do not already work on all the sets that are left. So no record is used for nothing. The records leave `input` then, count as `present` while it works, and as `consumed` when the set is done.
+- A set in work counts for the technology it was begun for, whatever is chosen meanwhile.
+- The work per tick is `floor(power * groundPercent / 100)`, and the set is done at `LAB.ticks * 1000`. A Lab draws power only while it works on a set, and none in the cold.
+- A technology is known in step 5 of the tick in which its last set was done, and leaves `done`. Then nothing is chosen.
+- A conveyor whose first item no Lab asks for waits, but is not a jam: another choice sets it free.
+- A save is damaged if a technology is known twice or in a game that does not offer it, if one that cannot be chosen is chosen or begun, or if more sets are done or in work than it takes. One may be known without the one before it: older games bought them in any order.
+
 ## Ore fields
 
 - Only in a journey. A field is all tiles of one resource that touch by a side. Its key in `taken` is its first tile, the lowest `y * 256 + x`. It holds `perTile` items for each tile, by the kind of the planet (`src/data/kinds.ts`).
 - A machine extracts from the field below it. What it extracts is booked in `taken` once all machines had their turn, never past what the field holds. So the last ore is shared: every machine that completes a craft in that tick gets its items, and all of them count as `extracted`.
-- On a field that was empty at the start of the tick, the work per tick is `ceil(work * emptyPercent / 100)`, after technologies, power and corruption. It is rounded up so that little power is never none. What comes then is extracted like any other item, but `taken` stays.
+- On a field that was empty at the start of the tick, the work per tick is `ceil(work * emptyPercent / 100)`, with the value that the technologies make of it, after technologies, power and corruption. It is rounded up so that little power is never none. What comes then is extracted like any other item, but `taken` stays.
 - The status `exhausted` comes after everything that stops a machine and before `low_power`.
 - `Search` leaves out empty fields, unless there is no other place left for the machine.
-- The guide counts what was made on this planet only, since `journey.before`. Where ore runs out, it takes a line that stands for slow rather than missing, asks for coal rather than another Generator when one has no fuel, and has something make stone and iron plates before the last of them is spent. Linked games get the advice they always got.
-- `field_low` (below a fifth) and `field_empty` are said of an item only while no machine works a field of it with more than a fifth left. Nothing is said of an item that only the Core takes, such as Stone, while it holds plenty of it. They come after everything that holds the factory up, corruption and what is on its way included, and after Insight. If no such field is left on the planet (`isLast`), they come after everything else and do not speak of a fuller one. If a field is exhausted, a fuller one can be reached and none has room in sight, the step is `explore` instead, unless the Core holds plenty of the item.
+- The guide counts what was made on this planet only, since `journey.before`. Where ore runs out, it takes a line that stands for slow rather than missing, asks for coal rather than another Generator when one has no fuel, asks for more coal rather than another conveyor when all of them went out, and then for no Demon Engine, as those cost what only a factory with power makes, and has something make stone and iron plates before the last of them is spent. Linked games get the advice they always got.
+- `field_low` (below a fifth) and `field_empty` are said of an item only while no machine works a field of it with more than a fifth left. Nothing is said of an item that only the Core takes, such as Stone, while it holds plenty of it. They come after everything that holds the factory up, corruption and what is on its way included. If no such field is left on the planet (`isLast`), they come after everything else and do not speak of a fuller one. If a field is exhausted, a fuller one can be reached and none has room in sight, the step is `explore` instead, unless the Core holds plenty of the item.
 - In a journey, `collect` ("more is on its way") gives way if what is missing would take over five minutes at the pace of the last minute, and the guide knows what holds it up: a missing conveyor, power, or the slowest machine and the way to more ore. It never gives way to advice to demolish. While the wait is short enough, `instead` holds what would be said otherwise, so that `SteadyGuide` can tell the two that waver at this limit.
 - A save that took from a field that does not exist, or more than one holds, is damaged.
 
@@ -159,7 +177,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 - `place_buildings` refuses it with `needs_corruption` unless every tile of its footprint is corrupted at that moment, Wards considered. What happens to the ground later does not matter to it.
 - A building with `single` is refused with `only_one` if one stands on the planet or comes earlier in the same list.
-- It takes items on every edge tile. While `built` lacks anything of `GATE.cost`, it accepts only that, into `built`. The item after the last part is cargo, and may arrive in the same tick. It accepts any item into `cargo` until that holds `GATE.cargo`.
+- It takes items on every edge tile. While `built` lacks anything of `GATE.cost`, it accepts only that, into `built`. The item after the last part is cargo, and may arrive in the same tick. It accepts any item into `cargo` until that holds `gateCargo`: `GATE.cargo`, more with a technology.
 - A conveyor before a full Gate is `waiting`. One with an item that it does not take while it is being built up is `refused`, but not a jam, because the Gate takes that item once it is built up. Only if a part that the Gate lacks can reach it in no other way than past that item, the guide names it as `blocked` (`gateBlocker` in `src/simulation/logistics.ts`).
 - Whether it is built follows from `built` and is not stored. Its parts, cargo and kit count as `present`. Demolishing returns the parts and the cargo to the Core; once it holds the kit, it cannot be demolished.
 
@@ -169,7 +187,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - The countdown cannot be stopped. The factory goes on, and the Gate takes cargo until the last tick. It cannot be demolished (`not_removable`); everything else can. While paused, the countdown stands still.
 - At 0, every other command is refused with `already_leaving`, also while paused. So the planet that is left is the one that was seen, and `depart` of that state gives exactly what the tick gives. Ticks change nothing then, `tick` included: the state waits for the command `choose_planet`, the only one that is not refused so. It is refused itself with `not_leaving` before that, `not_a_planet`, or `planet_gone`. Otherwise the state becomes `depart(state, planet)` (`src/simulation/departure.ts`), which changes nothing of the state it is given. In the app this command is never sent: the loop stops there, and `SaveKeeper.carryOn` opens the same state on a new page (`docs/ARCHITECTURE.md`).
 - `depart` adds everything on the planet but the kit and the cargo to `lost`: what the buildings cost and what they hold, with the parts of the Gate and the inputs of unfinished crafts. Fuel and feed that are being burnt or digested were `consumed` already.
-- `tick` rises by one. `nextId`, `technologies` and `statistics` go on. The next planet is round, with the number, look and kind it has in the system, where the old one is marked `isGone`. It has nothing but its Engine, fed the stages of the next place, and its Core with the kit and the cargo. `journey.before` is a copy of the statistics, and `journey.left` says what the planet just left gave.
+- `tick` rises by one. `nextId`, `technologies`, `research` and `statistics` go on. The next planet is round, with the number, look and kind it has in the system, where the old one is marked `isGone`. It has nothing but its Engine, fed the stages of the next place, and its Core with the kit and the cargo. `journey.before` is a copy of the statistics, and `journey.left` says what the planet just left gave.
 - The rates of the last minute begin anew.
 - A save is damaged if its Gate holds more than it can, if the kit in it is not `STARTER_KIT` during a countdown and nothing otherwise, if there is a second Gate, or if a countdown has no built Gate, no place to go to or too many ticks. So it is if its planet is not that of its system, or gone.
 

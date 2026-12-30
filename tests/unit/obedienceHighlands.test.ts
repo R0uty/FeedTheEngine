@@ -9,5 +9,5 @@ test('the guide leads to the end on a round planet: highlands, even ore', () => 
     terrain: 'highlands',
     ore: 'even',
   });
-  expect(playObediently(game, 80_000).ends).toHaveLength(15);
-}, 120_000);
+  expect(playObediently(game, 130_000).ends).toHaveLength(15);
+}, 300_000);

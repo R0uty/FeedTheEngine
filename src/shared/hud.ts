@@ -2,7 +2,7 @@ import type { PowerKind } from './building';
 import type { GuideStep } from './guide';
 import type { ItemId } from './items';
 import type { Look, PlanetId, PlanetKind } from './planet';
-import type { TechnologyId } from './technology';
+import type { LabStatus, ResearchModel, TechnologyId } from './technology';
 
 export const SPEEDS = [1, 2, 4] as const;
 export type Speed = (typeof SPEEDS)[number];
@@ -93,6 +93,23 @@ export type Inspection =
       field: FieldLevel | null;
       input: ItemCount[];
       output: ItemCount[];
+    }
+  | {
+      kind: 'lab';
+      id: number;
+      status: LabStatus;
+      /** What it works on, or would. */
+      technology: TechnologyId | null;
+      /** Of the set of records it works on, from 0 to 1. */
+      progress: number;
+      powerKW: number;
+      /** How well it is supplied, from 0 to 1. */
+      power: number;
+      /** The ground slows it down. */
+      corrupted: boolean;
+      records: ItemCount[];
+      /** What it lacks for the next set. */
+      missing: ItemId[];
     }
   | { kind: 'transport'; id: number; status: ConveyorStatus; items: ItemCount[] }
   | { kind: 'storage'; id: number; items: ItemCount[]; count: number; capacity: number }
@@ -192,8 +209,7 @@ export interface HudModel {
   rates: ItemRate[];
   /** All networks of a kind together, or `null` while there is none. */
   power: Readonly<Record<PowerKind, PowerSummary | null>>;
-  /** What is left to spend on technologies. */
-  insight: number;
+  research: ResearchModel;
   technologies: readonly TechnologyId[];
   /** The next useful step. */
   guide: GuideStep | null;

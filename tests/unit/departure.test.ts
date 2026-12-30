@@ -109,7 +109,7 @@ function busy() {
       for (const b of state.planets.home.buildings) if (b.type === 'engine') b.stage = stage;
     });
   const built = open(empty, 12);
-  // What a sandbox knows; it costs Insight that stage 6 has given.
+  // What a sandbox knows.
   const knowing = editState(built, (state) => {
     state.technologies = ['storage'];
   });
@@ -511,7 +511,7 @@ describe('commands that come when the planet is being left', () => {
     const simulation = leavingIn(1);
     expect(run(simulation, { type: 'research', technologyId: 'storage' })).toEqual({ ok: true });
     ticks(simulation, 2);
-    expect(simulation.state.technologies).toEqual(['storage']);
+    expect(simulation.state.research.chosen).toBe('storage');
   });
 });
 

@@ -6,6 +6,7 @@ export const SOUND_OF: Partial<Record<BuildingType, LoopName>> = {
   extractor: 'drill',
   furnace: 'fire',
   assembler: 'gears',
+  research_lab: 'gears',
   arc_furnace: 'arc',
   deep_extractor: 'bore',
   generator: 'turbine',

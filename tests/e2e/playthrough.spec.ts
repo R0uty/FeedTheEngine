@@ -19,6 +19,7 @@ import { generateWorld } from '../../src/world/generateWorld';
 import { play } from '../play';
 import {
   TO_BARROW,
+  CREDIT,
   TO_DOMINION,
   TO_RESONANCE,
   TO_SOULSTEEL,
@@ -195,11 +196,17 @@ async function playWithMouse(
       const tile = [action.at[0] + offset, action.at[1] + offset] as const;
       await drag(tile, tile);
     } else if (action.do === 'research') {
-      const insight = page.getByRole('button', { name: /^Insight/ });
-      await insight.click();
+      const research = page.getByRole('button', { name: /^Research( \d+%)?$/ });
+      // Without a number once the Labs have finished what was chosen before.
+      await expect(research).toHaveText('Research', { timeout: 10 * 60_000 });
+      await research.click();
       const { name } = TECHNOLOGIES[action.technology];
-      await page.getByRole('button', { name: `${name} for` }).click();
-      await insight.click();
+      const tree = page.getByRole('region', { name: 'Research' });
+      await tree.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      await tree.getByRole('button', { name: `Research ${name}` }).click();
+      // At work on it, or credit has paid for all of it.
+      await expect(tree.getByTestId('technology-state')).toHaveText(/In research|Known/);
+      await tree.getByRole('button', { name: 'Close' }).click();
     } else if (action.do === 'look') {
       await page.keyboard.press('m');
       await expect(page.getByRole('button', { name: PLANETS[action.planet].name })).toHaveAttribute(
@@ -298,7 +305,7 @@ test('a game with the mouse, from stage 7 to the end of stage 9 @slow', async ({
   test.setTimeout(PART_MS);
   await prepare(context, [stage4(100, 'auto-1', RESONANCE)]);
   const view = { width: 1600, height: 1400, centre: { x: 145.5, y: 158 } };
-  await playWithMouse(await context.newPage(), TO_SOULSTEEL, view, 'The Binding');
+  await playWithMouse(await context.newPage(), [CREDIT, ...TO_SOULSTEEL], view, 'The Binding');
 });
 
 test('a game with the mouse, from stage 10 to the end of stage 12 @slow', async ({ context }) => {

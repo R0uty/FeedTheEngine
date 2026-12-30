@@ -4,15 +4,15 @@ import { ENGINE_STAGES } from '../../src/data/engine';
 import { PLACES } from '../../src/data/journey';
 import { engineReach } from '../../src/data/kinds';
 import {
-  insightLeft,
   isBuildingOpen,
   isOffered,
   isRecipeOpen,
   offeredRecipes,
+  offeredTechnologies,
   recipeOpenedBy,
   type Progress,
 } from '../../src/data/progression';
-import { RECIPES } from '../../src/data/recipes';
+import { recipeMaking, RECIPES } from '../../src/data/recipes';
 import { TECHNOLOGIES } from '../../src/data/technologies';
 import { systemAround } from '../../src/world/system';
 import { engineLevel, frameOf } from '../../src/game/look';
@@ -237,7 +237,7 @@ describe('what is offered', () => {
       expect(isBuildingOpen(type, at(12, null))).toBe(true);
     }
     expect(isBuildingOpen('ward', at(12, 1))).toBe(true);
-    // Also refused when there is Insight enough.
+    // Nor what makes them better.
     for (const simulation of [journey(), fedTo(6)])
       for (const technologyId of ['deeper_holds', 'banked_embers'])
         expect(run(simulation, { type: 'research', technologyId })).toEqual({
@@ -270,32 +270,19 @@ describe('what is offered', () => {
     }
   });
 
-  test('what is offered costs what the stages give', () => {
-    const cost = (rules: 'linked' | 'journey') =>
-      TECHNOLOGY_IDS.filter((id) => isOffered(rules, TECHNOLOGIES[id].rules)).reduce(
-        (sum, id) => sum + TECHNOLOGIES[id].insight,
-        0,
-      );
-    expect(insightLeft(at(12, 1))).toBe(18);
-    expect(cost('journey')).toBe(18);
-    expect(insightLeft(at(15, null))).toBe(22);
-    expect(cost('linked')).toBe(22);
-  });
-
-  test('the guide does not send anyone to buy what is not offered', () => {
-    const known = editState(fedTo(12, 1), (state) => {
-      state.technologies = TECHNOLOGY_IDS.filter(
-        (id) => id !== 'rationing' && isOffered('journey', TECHNOLOGIES[id].rules),
-      );
-    });
-    expect(known.insight).toBe(2);
-    expect(known.guide).toEqual({ kind: 'research', insight: 2 });
-    expect(run(known, { type: 'research', technologyId: 'rationing' })).toEqual({ ok: true });
-    // More Insight than there is in a journey, enough for what is not offered.
-    const spare = editState(known, (state) => {
-      for (const b of state.planets.home.buildings) if (b.type === 'engine') b.stage = 15;
-    });
-    expect(spare.insight).toBeGreaterThanOrEqual(2);
-    expect(spare.guide).toEqual({ kind: 'done' });
+  test('every technology that a journey offers can be found out in it', () => {
+    const last = PLACES.at(-1)?.until ?? 0;
+    const offered = offeredTechnologies('journey');
+    expect(offered).toHaveLength(14);
+    expect(offeredTechnologies('linked')).toHaveLength(13);
+    for (const rules of ['journey', 'linked'] as const)
+      for (const id of offeredTechnologies(rules)) {
+        const { after, cost } = TECHNOLOGIES[id];
+        if (after) expect(offeredTechnologies(rules), id).toContain(after);
+        for (const item of cost.records) {
+          const opened = recipeOpenedBy(recipeMaking(item) ?? '');
+          expect(opened.by === 'stage' && opened.stage < last, `${item} for ${id}`).toBe(true);
+        }
+      }
   });
 });

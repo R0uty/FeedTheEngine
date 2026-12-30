@@ -13,6 +13,7 @@ export type Action =
   /** One drag for each pair of neighbouring points. */
   | { do: 'draw'; points: readonly Point[] }
   | { do: 'recipe'; at: Point; recipeId: string; name: string }
+  /** Once the Labs have finished what was chosen before. */
   | { do: 'research'; technology: TechnologyId }
   /** The first landing, from the pad at `at`. The view follows the barge. */
   | { do: 'land'; at: Point }
@@ -117,7 +118,6 @@ export const PLAYTHROUGH: Chapter[] = [
     name: 'Power',
     stage: 2,
     actions: [
-      research('sharper_drills'),
       place('extractor', 122, 147, WEST),
       draw([121, 148], [119, 148]),
       place('splitter', 120, 148, WEST),
@@ -165,7 +165,6 @@ export const PLAYTHROUGH: Chapter[] = [
     name: 'Steel',
     stage: 3,
     actions: [
-      research('hotter_fires'),
       place('extractor', 124, 145, NORTH),
       place('extractor', 126, 145, NORTH),
       draw([126, 144], [119, 144], [119, 134], [105, 134], [105, 137]),
@@ -179,19 +178,47 @@ export const PLAYTHROUGH: Chapter[] = [
       ...[113, 109].flatMap((x) => [
         // One row apart, as the splitters for iron would also feed a belt beside them.
         place('splitter', x, 134, WEST),
-        place('conveyor', x, 135, SOUTH),
+        // The way across first, or a slow hand lets coal onto the belt for iron.
         place('junction', x, 136, WEST),
         place('conveyor', x, 137, SOUTH),
+        place('conveyor', x, 135, SOUTH),
       ]),
       ...[116, 112, 108].map((x) => place('power_pole', x, 142)),
       draw([106, 141], [125, 141], [125, 132]),
     ],
   },
   {
+    name: 'The Research Lab',
+    stage: 3,
+    actions: [
+      // Cogs of its own, so that the Engine and the Core get as many as before.
+      place('splitter', 145, 109, EAST),
+      draw([145, 108], [145, 102], [152, 102]),
+      place('assembler', 153, 102, EAST),
+      { do: 'recipe', at: [153, 102], recipeId: 'assemble_cog', name: 'Assemble Cog' },
+      place('assembler', 158, 103, EAST),
+      { do: 'recipe', at: [158, 103], recipeId: 'write_field_record', name: 'Write Field Record' },
+      draw([156, 103], [157, 103]),
+      place('splitter', 150, 110, NORTH),
+      draw([151, 110], [157, 110], [157, 106]),
+      place('conveyor', 157, 105, EAST),
+      place('research_lab', 163, 103, EAST),
+      draw([161, 104], [162, 104]),
+      ...(
+        [
+          [151, 106],
+          [158, 107],
+          [163, 107],
+        ] as const
+      ).map(([x, y]) => place('power_pole', x, y)),
+      research('sharper_drills'),
+    ],
+  },
+  {
     name: 'Crystal',
     stage: 4,
     actions: [
-      research('tighter_gears'),
+      research('hotter_fires'),
       // Steel for the Core, which pays for the Deep Extractors.
       place('splitter', 125, 135, NORTH),
       draw([124, 135], [120, 135], [120, 120]),
@@ -247,15 +274,14 @@ export const PLAYTHROUGH: Chapter[] = [
     ],
   },
   {
-    name: 'The last Insight',
+    name: 'The last research',
     stage: 5,
-    actions: [research('slow_burning')],
+    actions: [research('storage')],
   },
   {
     name: 'The graves',
     stage: 6,
     actions: [
-      research('swifter_rites'),
       // Soul Forges cost resonators, so the Core needs some.
       place('splitter', 128, 134, NORTH),
       draw([127, 134], [120, 134]),
@@ -309,7 +335,6 @@ export const PLAYTHROUGH: Chapter[] = [
     name: 'Soulsteel',
     stage: 8,
     actions: [
-      research('long_vigil'),
       ...[125, 121].flatMap((x) => [
         place('soul_forge', x, 157, SOUTH),
         {
@@ -337,11 +362,6 @@ export const PLAYTHROUGH: Chapter[] = [
       place('splitter', 121, 153, WEST),
       draw([121, 154], [121, 156]),
     ],
-  },
-  {
-    name: 'All that is left to learn',
-    stage: 9,
-    actions: [research('storage'), research('cast_cogs')],
   },
   {
     name: 'Fettered Cores',
@@ -417,7 +437,6 @@ export const PLAYTHROUGH: Chapter[] = [
     name: 'The Demon Forge',
     stage: 11,
     actions: [
-      research('rationing'),
       // Uncovers the ground for the forge.
       draw([46, 111], ...far([46, 111], [46, 125])),
       place('demon_forge', 44, 126, SOUTH),
@@ -448,11 +467,6 @@ export const PLAYTHROUGH: Chapter[] = [
       ).map(([x, y]) => place('infernal_pole', x, y)),
       place('ward', 51, 143),
     ],
-  },
-  {
-    name: 'The last technology',
-    stage: 12,
-    actions: [research('containment_order')],
   },
   {
     name: 'The barge',
@@ -524,17 +538,11 @@ export const PLAYTHROUGH: Chapter[] = [
     name: 'The Second Mouth',
     stage: 14,
     actions: [
-      research('deeper_holds'),
       // Half of the new Fettered Cores for the Engine. The forge lives on what has gathered.
       place('conveyor', 149, 146, EAST),
       place('conveyor', 150, 146, EAST),
       place('splitter', 149, 147, EAST),
     ],
-  },
-  {
-    name: 'Nothing left to learn',
-    stage: 15,
-    actions: [research('banked_embers')],
   },
 ];
 
@@ -549,6 +557,13 @@ export const [TO_RESONANCE, TO_SOULSTEEL, TO_DOMINION, TO_THE_SECOND_MOUTH] = [
   PLAYTHROUGH.slice(barge),
 ];
 
+/** `save-v2.json` has credit for the Insight that nobody had spent. The next part needs Storage. */
+export const CREDIT: Chapter = {
+  name: 'What was left of the Insight',
+  stage: 6,
+  actions: [research('storage')],
+};
+
 /** Poles or conveyors on their own, far enough into the dark to uncover the ground for the next. */
 const poles = (...points: Point[]): Action[] => points.map(([x, y]) => place('power_pole', x, y));
 const steps = (rotation: Rotation, ...points: Point[]): Action[] =>
@@ -560,16 +575,17 @@ const recipe = (x: number, y: number, recipeId: string, name: string): Action =>
   name,
 });
 
-const steel = PLAYTHROUGH.findIndex(({ name }) => name === 'Steel');
+const lab = PLAYTHROUGH.findIndex(({ name }) => name === 'The Research Lab');
 
 /** The first planet of a journey on seed 1, square, and the second one until stage 7 is complete. */
 export const JOURNEY: Chapter[] = [
-  ...PLAYTHROUGH.slice(0, steel + 1),
+  ...PLAYTHROUGH.slice(0, lab + 1),
   {
     name: 'Iron in the north',
     stage: 3,
     low: [130, 108],
     actions: [
+      research('hotter_fires'),
       // The field in the south lies in the lava.
       ...steps(SOUTH, [128, 92], [128, 84], [128, 76], [128, 68], [128, 60], [128, 52]),
       ...steps(WEST, [136, 52], [144, 52]),
@@ -592,7 +608,7 @@ export const JOURNEY: Chapter[] = [
     name: 'Crystal in the east',
     stage: 4,
     actions: [
-      research('tighter_gears'),
+      research('slow_burning'),
       // Steel for the Core, which pays for the Deep Extractors.
       place('splitter', 125, 135, NORTH),
       draw([124, 135], [120, 135], [120, 120]),
@@ -645,7 +661,7 @@ export const JOURNEY: Chapter[] = [
     name: 'More steel beyond the corruption',
     stage: 5,
     actions: [
-      research('slow_burning'),
+      research('cast_cogs'),
       ...MORE_ARC_FURNACES,
       // The Core has enough iron plates: its share goes to the Arc Furnaces too.
       draw([121, 99], [117, 99]),
@@ -658,7 +674,6 @@ export const JOURNEY: Chapter[] = [
     name: 'The Demon Gate',
     stage: 6,
     actions: [
-      research('swifter_rites'),
       place('gate', 126, 135),
       place('splitter', 125, 137, NORTH),
       ...[139, 137, 135].map((y) => place('splitter', 132, y, NORTH)),

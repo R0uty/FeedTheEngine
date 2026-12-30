@@ -3,7 +3,7 @@ import { SteadyGuide } from '../../src/app/steadyGuide';
 import type { GuideStep } from '../../src/shared/guide';
 
 const more: GuideStep = { kind: 'more', building: 'furnace', item: 'iron_plate' };
-const research: GuideStep = { kind: 'research', insight: 1 };
+const research: GuideStep = { kind: 'research' };
 const lead: GuideStep = { kind: 'lead', item: 'iron_ore', to: 'furnace' };
 
 test('hints that alternate do not flicker', () => {

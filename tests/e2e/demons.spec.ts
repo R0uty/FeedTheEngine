@@ -1,3 +1,5 @@
+import { offeredTechnologies } from '../../src/data/progression';
+import { TECHNOLOGIES } from '../../src/data/technologies';
 import { expect, test } from '@playwright/test';
 import { dragWorld, nextFrames, openGame, START, TILE, VIEW } from './helpers';
 import { FINISHED, prepare, stage4 } from './savedGame';
@@ -47,15 +49,17 @@ test('every technology can be reached on a small screen with large text', async 
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Largest' }).click();
-  await page.getByRole('button', { name: /^Insight/ }).click();
-  const last = page.getByRole('heading', { name: 'Banked Embers' });
-  await expect(last).not.toBeInViewport();
-  const panel = page.getByRole('region', { name: 'Insight' });
-  await panel.hover();
-  await page.mouse.wheel(0, 2000);
-  await expect(last).toBeInViewport();
-  const [bottom, bar] = [await panel.boundingBox(), await page.locator('footer').boundingBox()];
-  expect((bottom?.y ?? 0) + (bottom?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+  await page.getByRole('button', { name: /^Research/ }).click();
+  const tree = page.getByRole('region', { name: 'Research' });
+  const names = offeredTechnologies('linked').map((id) => TECHNOLOGIES[id].name);
+  for (const name of names) {
+    const tile = tree.getByRole('button', { name: new RegExp(`^${name}`) });
+    await tile.scrollIntoViewIfNeeded();
+    // By the mouse, so nothing may lie over it.
+    await tile.click();
+    await expect(tree.getByRole('complementary')).toContainText(name);
+    expect(await tile.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
+  }
 });
 
 test('the recipes of a Soul Forge fit into its panel, at every size of text', async ({

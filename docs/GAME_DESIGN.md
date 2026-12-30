@@ -21,7 +21,7 @@ Every new game is a journey: strip a planet, leave it through a Gate, blow it up
 
 - **The player chooses both planets** from one [star system](#the-star-system). The stages follow the journey, not the planet, so every choice can be finished.
 - **Two things push the player on.** [Ore runs out](#resources), and [the Engine corrupts the ground around it](#demon-engines-and-corruption). Both first drive the factory outwards and in the end off the planet.
-- **Stages, Insight and technologies are counted over the whole journey.** What is open stays open.
+- **Stages and technologies are counted over the whole journey.** What is open stays open.
 - **Not offered:** Barge Pad, Heater, Deeper Holds, Banked Embers, stages 13 to 15 and all recipes of Still Iron and Awakened Iron. A journey does not reach Rime yet.
 
 **Linked games** are those begun before there were journeys. They keep their rules: ore without end, all 15 stages at the Engine on Cinder, and [Rime](#rime) linked to it by barge. They have no Demon Gate. What holds for one kind of game only is marked as such below.
@@ -47,12 +47,15 @@ Every new game is a journey: strip a planet, leave it through a Gate, blow it up
 | `fettered_core` | Fettered Core | Soul Forge; what binds a Demon Engine |
 | `still_iron` | Still Iron | Deep Extractor on the body of the dead Engine, on Rime only |
 | `awakened_iron` | Awakened Iron | Soul Forge |
+| `field_record` | Field Record | Assembler; research |
+| `deep_record` | Deep Record | Assembler; research |
+| `bound_record` | Bound Record | Assembler; research |
 
 **Souls are those of the buried dead:** the former workers of the foundry, in mass graves around it. **Infernal Energy is power, not an item:** it is generated from Refined Essence and carried by a network of its own.
 
 Each definition has an ID, name, description, icon reference and category. The ground is ash, rock or lava, and on Rime snow, ice or chasms. Nothing can be built on lava or over a chasm; the others differ only in looks. In a linked game, deposits never run out, so a working factory is never stopped by the map.
 
-In a journey, they do. All tiles of one resource that touch by a side are a **field**, mass graves included. It holds 100 items for each tile, and all machines on it share them. That is an ordinary planet; the other [kinds](#the-star-system) hold more or less. An empty field goes on giving a tenth of the speed, without end: slow is always possible, stuck never. Faster machines empty a field sooner, but do not get more out of it. Demolishing brings nothing back. The values are in `src/data/journey.ts`.
+In a journey, they do. All tiles of one resource that touch by a side are a **field**, mass graves included. It holds 100 items for each tile, and all machines on it share them. That is an ordinary planet; the other [kinds](#the-star-system) hold more or less. An empty field goes on giving a tenth of the speed, or a fifth with Last Scrapings, without end: slow is always possible, stuck never. Faster machines empty a field sooner, but do not get more out of it. Demolishing brings nothing back. The values are in `src/data/journey.ts`.
 
 ## Recipes
 
@@ -69,6 +72,9 @@ In a journey, they do. All tiles of one resource that touch by a side are a **fi
 | 1 crystal | none | Deep Extractor | 60 | 20 |
 | 1 resonator | 2 crystal, 1 steel | Assembler | 80 | 15 |
 | 3 cog | 1 steel | Assembler | 80 | 45 |
+| 1 field record | 1 cog, 1 copper plate | Assembler | 100 | 12 |
+| 2 deep record | 1 resonator, 1 relay | Assembler | 200 | 12 |
+| 2 bound record | 1 soulsteel, 1 resonator | Assembler | 200 | 12 |
 | 1 soul essence | none | Deep Extractor | 60 | 20 |
 | 1 refined essence | 2 soul essence | Soul Forge, 300 kW | 80 | 15 |
 | 1 soulsteel | 1 refined essence, 2 steel | Soul Forge, 900 kW infernal | 80 | 15 |
@@ -97,6 +103,7 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 | Power Pole | 1 x 1 | none | 1 iron plate, 1 copper plate | M3 |
 | Assembler | 3 x 3 | 150 kW | 20 iron plate, 10 copper plate | M3 |
 | Arc Furnace | 3 x 3 | 300 kW | 20 stone, 10 cog, 10 relay | M3 |
+| Research Lab | 3 x 3 | 150 kW | 20 iron plate, 10 cog, 10 relay | research |
 | Deep Extractor | 3 x 3 | 300 kW | 20 steel, 20 cog, 10 relay | M6 |
 | Soul Forge | 3 x 3 | by recipe | 30 steel, 20 resonator | M7 |
 | Infernal Generator | 3 x 3 | makes 3,600 kW infernal | 40 steel, 20 resonator | M7 |
@@ -120,6 +127,7 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 - **Ward:** keeps corruption away from the ground up to 5 tiles beyond its own on every side, 12 x 12 in all, while it has any infernal power.
 - **Barge Pad and Heater:** in a linked game only, see [Rime](#rime). A Heater can only be built there.
 - **Demon Gate:** in a journey only, see [The Demon Gate](#the-demon-gate).
+- **Research Lab:** uses up records for the chosen technology, see [Progression and research](#progression-and-research).
 - **Storage:** holds 200 items of any type, first in, first out. It is a buffer and does not supply construction.
 - **Generator:** one coal holds 3,600 kJ, so full load burns 15 coal per minute. One coal extractor supports two generators.
 - **Power Pole:** connects to poles up to 7 tiles away along each axis and serves buildings touching the 5 x 5 area around it. All poles that could serve the same building are therefore connected, so a building never belongs to two networks.
@@ -170,7 +178,7 @@ The Maw and the Demon Forge are **Demon Engines**. They do the work of many mach
 - **They need no power but eat Refined Essence,** through any of their inputs. They eat only for work they do, so one that waits costs nothing.
 - **They cannot be switched off, only starved** or demolished.
 - **Corruption spreads around one that works,** one tile in 15 seconds, up to 16 tiles from its middle. It stays while the Demon Engine only waits. It recedes, one tile in 30 seconds, when the Demon Engine starves or is gone. It lies on the ground, so demolishing and building anew cleans nothing.
-- **Ordinary machines work at half speed** if any of their tiles is corrupted, and draw full power. Conveyors, generators and all other buildings are not affected.
+- **Ordinary machines and Research Labs work at half speed** (75% with Seasoned Iron) if any of their tiles is corrupted, and draw full power. Conveyors, generators and all other buildings are not affected.
 - **Demon Engines work 25% faster** once all of their own ground is corrupted, about a minute after they start: 187.5, 125 and 75 items per minute. They then also eat 25% more per minute.
 - **In a journey the Engine corrupts its planet too:** 10 tiles from its middle once it completed a stage there, and 3 more with every further one, so 25 after six. On a Quiet planet it is 1 more. It spreads at the same speed and never recedes. Containment Order does not change it. It counts the stages of this planet only, so the next planet begins clean. In a game with linked planets the Engine corrupts nothing.
 - Corruption never destroys, stops or steals anything.
@@ -182,7 +190,7 @@ So the player chooses: build Demon Engines far away and lead long conveyors to t
 In a journey, stage 6 opens it on every planet but the last. It takes 6 x 6 tiles, and there can be only one on each planet. It stands only where **all of its ground is corrupted,** which makes corruption something the player wants, once. After six stages the Engine corrupts enough ground for it on every planet.
 
 - **It is built up by conveyor,** from any side, like a stage of the Engine: 200 steel, 100 resonator and 200 relay. Placing it costs nothing. Until it has all of them it refuses everything else.
-- **Then it takes cargo:** up to 1,000 items of any kind, from any side. When it is full, the conveyors wait.
+- **Then it takes cargo:** up to 1,000 items of any kind, or 1,500 with Wider Gate, from any side. When it is full, the conveyors wait.
 - Demolishing it returns its parts and its cargo to the Core.
 - **Then the Engine can be overloaded.** That takes a starter kit from the Core into the Gate: 500 iron plate, 200 copper plate, 200 steel, 100 cog, 50 relay and 50 stone. 60 seconds later the planet is gone. The factory works until then, but the Gate can no longer be demolished. The kit, the cargo and all knowledge arrive on the planet that the player chooses next. Everything else is lost.
 - **The Engine's inspector offers it** once the Gate is built up. While the Core holds less than the kit, it says what is missing. It asks first and says how many items come along. Then the bar at the top counts down in game time.
@@ -199,7 +207,7 @@ The second planet of a linked game, beside **Cinder**, where the game begins. It
 
 **What is there.** Iron, copper and stone near the Core, but no coal. **Still Iron** surrounds the dead Engine, which lies 44 to 54 tiles from the centre and can always be reached over land.
 
-**The cold** stops ordinary machines completely; they then draw no power. A **Heater** warms its own ground and 7 tiles to every side, 16 x 16 in all. A machine works only if all of its tiles lie in the square of one burning Heater. A Heater burns whether it is needed or not. Conveyors, generators, poles, Barge Pads and Demon Engines do not feel the cold. So the player chooses: heat with coal from home, or feed Demon Engines with Refined Essence from home.
+**The cold** stops ordinary machines and Research Labs completely; they then draw no power. A **Heater** warms its own ground and 7 tiles to every side, 16 x 16 in all. A machine works only if all of its tiles lie in the square of one burning Heater. A Heater burns whether it is needed or not. Conveyors, generators, poles, Barge Pads and Demon Engines do not feel the cold. So the player chooses: heat with coal from home, or feed Demon Engines with Refined Essence from home.
 
 **Barges** link one pad on Cinder with one on Rime. A pad links itself to the oldest one on the other planet that is still free. More routes carry more.
 
@@ -209,7 +217,7 @@ The second planet of a linked game, beside **Cinder**, where the game begins. It
 - A pad holds a full load that waits and a full load that has arrived. If nothing takes away what arrived, the barge waits.
 - Demolishing a pad loses nothing: what it holds goes to the Core of its planet. A barge that finds no pad flies back with its cargo.
 
-Buildings, power, corruption and the Core belong to one planet each. Stages, Insight, technologies and the statistics are shared. The Engine that must be fed is the one on Cinder.
+Buildings, power, corruption and the Core belong to one planet each. Stages, technologies, research and the statistics are shared. The Engine that must be fed is the one on Cinder.
 
 ## Construction and the Core
 
@@ -231,24 +239,24 @@ Everything is built from **the Core**, the foundry's surviving heart. It stands 
 
 The Engine stands in the centre of the map and is fed by belts from any side. It cannot be demolished. The game opens on a view of the Engine, the Core and the ore the first stage needs. It accepts items the current stage still needs and refuses others, which creates backpressure. After its last stage it accepts any item that its stages asked for and keeps a lifetime total, so the factory never stalls.
 
-| Stage | Demand | Opens when complete | Insight |
-|---|---|---|---|
-| (start) | | Conveyor, Extractor, Furnace | |
-| 1. Ignition | 100 iron plate | Splitter, Junction | 1 |
-| 2. First Hunger | 300 iron plate, 200 copper plate | Generator, Power Pole, Assembler | 1 |
-| 3. The Mechanism | 150 cog, 150 relay | Arc Furnace | 2 |
-| 4. Iron Will | 300 steel | Deep Extractor, the resonator recipe | 2 |
-| 5. The Deep | 200 crystal, 100 steel | | 2 |
-| 6. Resonance | 150 resonator, 150 relay | Deep Extractors may open mass graves; in a journey, the Demon Gate | 2 |
-| 7. Exhumation | 200 soul essence, 100 resonator | Soul Forge | 1 |
-| 8. Refinement | 200 refined essence, 150 steel | Infernal Generator, Infernal Pole, the soulsteel recipe | 1 |
-| 9. Soulsteel | 150 soulsteel, 150 resonator | The fettered core recipe | 2 |
-| 10. The Binding | 100 fettered core, 300 steel | Maw, Ward | 1 |
-| 11. Appetite | 1,500 iron plate, 100 fettered core | Demon Forge | 1 |
-| 12. Dominion | 1,000 steel, 150 fettered core | In a linked game, Barge Pad, Heater and the landing on Rime | 2 |
-| 13. Landfall | 300 still iron, 500 steel | The awakened iron recipe | 1 |
-| 14. The Waking | 150 awakened iron | | 1 |
-| 15. The Second Mouth | 300 awakened iron, 150 fettered core | | 2 |
+| Stage | Demand | Opens when complete |
+|---|---|---|
+| (start) | | Conveyor, Extractor, Furnace |
+| 1. Ignition | 100 iron plate | Splitter, Junction |
+| 2. First Hunger | 300 iron plate, 200 copper plate | Generator, Power Pole, Assembler |
+| 3. The Mechanism | 150 cog, 150 relay | Arc Furnace, Research Lab, the field record recipe |
+| 4. Iron Will | 300 steel | Deep Extractor, the resonator and deep record recipes |
+| 5. The Deep | 200 crystal, 100 steel | |
+| 6. Resonance | 150 resonator, 150 relay | Deep Extractors may open mass graves; in a journey, the Demon Gate |
+| 7. Exhumation | 200 soul essence, 100 resonator | Soul Forge |
+| 8. Refinement | 200 refined essence, 150 steel | Infernal Generator, Infernal Pole, the soulsteel and bound record recipes |
+| 9. Soulsteel | 150 soulsteel, 150 resonator | The fettered core recipe |
+| 10. The Binding | 100 fettered core, 300 steel | Maw, Ward |
+| 11. Appetite | 1,500 iron plate, 100 fettered core | Demon Forge |
+| 12. Dominion | 1,000 steel, 150 fettered core | In a linked game, Barge Pad, Heater and the landing on Rime |
+| 13. Landfall | 300 still iron, 500 steel | The awakened iron recipe |
+| 14. The Waking | 150 awakened iron | |
+| 15. The Second Mouth | 300 awakened iron, 150 fettered core | |
 
 Stages 13 to 15 are for linked games only. In a journey, the Engine of each planet is fed its share, see [The journey](#the-journey).
 
@@ -258,25 +266,42 @@ There is no penalty for feeding slowly.
 
 ## Progression and research
 
-Feeding **is** the research system. There is no separate science item or lab.
+Two things open what is new: feeding the Engine, and research in a Research Lab.
 
-- **A completed stage opens what the next one needs,** free of charge. If that cost Insight, a player could spend it on something else and be stuck. A test proves that every stage can be reached without any technology.
-- **Insight buys extras.** The stages give 22 in total, exactly what all technologies cost, so in the end nothing is missed. In a journey both are 18, without stages 13 to 15 and the two technologies for barges and Heaters. Until then the order is the player's choice.
+- **A completed stage opens what the next one needs,** free of charge. A test proves that every stage can be reached without any technology.
+- **Research gives extras.** It is a chain of its own, and it competes with the Engine for the same ore. What to find out, and when, is the player's choice.
 
-| Technology | Insight | Effect |
-|---|---|---|
-| Storage | 1 | Opens the Storage |
-| Cast Cogs | 1 | Opens the recipe 1 steel to 3 cogs |
-| Sharper Drills | 2 | Extractors and Deep Extractors work 50% faster |
-| Hotter Fires | 2 | Furnaces work 50% faster |
-| Tighter Gears | 2 | Assemblers and Arc Furnaces work 50% faster, for the same power |
-| Slow Burning | 2 | Coal gives 50% more energy |
-| Swifter Rites | 2 | Soul Forges work 50% faster, for the same power |
-| Long Vigil | 2 | Refined Essence gives Infernal Generators 50% more energy |
-| Containment Order | 2 | Corruption around Demon Engines spreads 12 tiles instead of 16. Where it reaches further, it recedes |
-| Rationing | 2 | Demon Engines work 50% longer for each Refined Essence |
-| Deeper Holds | 2 | In linked games only. Barges carry 300 items each way instead of 200, and pads hold as much |
-| Banked Embers | 2 | In linked games only. Heaters burn 50% longer for each coal |
+**Records** are ordinary items, made in Assemblers: [recipes](#recipes). Stage 3 opens the Field Record together with the Lab, stage 4 the Deep Record, stage 8 the Bound Record. They can travel in the Gate.
+
+**The Research Lab** works on one technology at a time, the same for every Lab on every planet.
+
+- In 100 ticks it uses up one **set**: one of each record that the technology asks for. So one Assembler supplies one Lab for each kind of record, and more Labs are faster.
+- It takes only the records that the chosen technology asks for, up to two sets besides the one it works on. Without a choice it takes nothing, and says so.
+- It needs power, and suffers from corruption and cold like an ordinary machine.
+- Changing the choice loses nothing. What was found out about each technology is kept, also through a departure.
+
+**The tech tree** opens from the top bar. A technology can be chosen once the one before it is known.
+
+| Branch | Technology | After | Sets | Records | Effect |
+|---|---|---|---|---|---|
+| Mining | Sharper Drills | | 60 | Field | Extractors and Deep Extractors work 50% faster |
+| | Deeper Seams (journey only) | Sharper Drills | 80 | Field, Deep | Ore fields hold 25% more, also those in use or exhausted |
+| | Last Scrapings (journey only) | Deeper Seams | 80 | Field, Deep | Exhausted fields give a fifth of the speed instead of a tenth |
+| Foundry | Hotter Fires | | 60 | Field | Furnaces work 50% faster |
+| | Cast Cogs | Hotter Fires | 60 | Field | Opens the recipe 1 steel to 3 cogs |
+| | Tighter Gears | Cast Cogs | 80 | Field, Deep | Assemblers and Arc Furnaces work 50% faster, for the same power |
+| Power | Slow Burning | | 60 | Field | Coal gives Generators 50% more energy |
+| | Long Vigil | Slow Burning | 80 | Deep, Bound | Refined Essence gives Infernal Generators 50% more energy |
+| | Banked Embers (linked only) | Slow Burning | 60 | Deep, Bound | Heaters burn 50% longer for each coal |
+| Logistics | Storage | | 30 | Field | Opens the Storage |
+| | Wider Gate (journey only) | Storage | 80 | Field, Deep | The Demon Gate takes 1,500 items of cargo instead of 1,000 |
+| | Deeper Holds (linked only) | Storage | 80 | Deep, Bound | Barges carry 300 items each way instead of 200, and pads hold as much |
+| Souls | Swifter Rites | | 60 | Deep, Bound | Soul Forges work 50% faster, for the same power |
+| | Rationing | Swifter Rites | 80 | Deep, Bound | Demon Engines work 50% longer for each Refined Essence |
+| Containment | Seasoned Iron | | 80 | Field, Deep | Ordinary machines on corrupted ground work at 75% speed instead of 50% |
+| | Containment Order | Seasoned Iron | 80 | Deep, Bound | Corruption around Demon Engines spreads 12 tiles instead of 16. Where it reaches further, it recedes |
+
+**Games from before there were Labs** keep what they bought. Each Insight that was not spent, the currency of that time, is worth 40 sets that need no records. The next choices use them up first.
 
 A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instead of 60 and 54 instead of 80.
 
@@ -286,7 +311,7 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 **Infernal power** is the challenge of these stages: a second network, beside the first, fed by the product of the first.
 
-**Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. When an item waits before a building that never takes it, and what that building needs waits behind it, the line names the item and the place. In a journey it also says when a field in use runs low or is exhausted, and which way more lies if none is in sight, and leads through the Gate and the departure. It can be switched off, and nothing else waits for it.
+**Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. When an item waits before a building that never takes it, and what that building needs waits behind it, the line names the item and the place. In a journey it also says when a field in use runs low or is exhausted, and which way more lies if none is in sight, and leads through the Gate and the departure. It suggests a Research Lab once, in the stage after the one that opens it and only when nothing else is to be done, and never says what to research. It can be switched off, and nothing else waits for it.
 
 **The manual** explains the loop, the stages of the Engine and every tool, with what each costs, needs and makes. It opens from the menu and, during a game, from the bar at the top. It shows everything from the start, with what opens it, as the build bar does. The game goes on behind it. It tells only of what the rules of the game offer: barges and Rime in a linked game, fields, the Gate and leaving a planet in a journey. The menu shows the one for a journey.
 
@@ -296,7 +321,7 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 It should look like a professional desktop strategy game: dense, compact and quiet. The factory fills the viewport.
 
-- **Top:** the planet in view (after the landing) or the planet of a journey with the sign of its kind, the star map, the countdown while there is one, its stock and power, rates over both planets, speed controls
+- **Top:** the planet in view (after the landing) or the planet of a journey with the sign of its kind, the star map, the tech tree with how far the chosen technology is, the countdown while there is one, its stock and power, rates over both planets, speed controls
 - **Bottom:** build bar with categories and hotkeys
 - **Side, only when something is selected:** inspector with contents, recipe, power and the reason it is stopped. It ends above the build bar and scrolls if it is longer
 - **Engine progress:** a compact line that expands on click
@@ -309,7 +334,7 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 |---|---|
 | WASD / arrows, middle-drag | Move the camera |
 | Wheel | Zoom towards the pointer. Past the furthest step out, the whole planet |
-| 1 to 9, 0, E, F, G, T, V, B, N, C, H, L | Choose a building |
+| 1 to 9, 0, E, F, G, T, V, B, N, C, H, K, L | Choose a building |
 | M | Look at the other planet, in a linked game |
 | R / Shift+R | Rotate, or flip the bend while drawing |
 | Left click / drag | Place or select / draw a belt line |

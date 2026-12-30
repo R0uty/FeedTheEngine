@@ -28,7 +28,7 @@ import {
 } from './factory';
 import { beside, corrupted, editGate, withGate } from './gateSite';
 
-/** With nothing left to spend, so that no hint is about Insight. */
+/** With something known, so that no hint is about research. */
 const learned = (state: EditableState) => {
   state.technologies = TECHNOLOGY_IDS.slice(0, 6);
 };
@@ -192,8 +192,6 @@ describe('after stage 6', () => {
       'The Demon Gate holds 340 of 1,000 items of cargo. Lead more to it, or click the Engine and overload it to leave with less.',
     );
     expect(simulation.departure.problem).toBeNull();
-    const clever = editState(simulation, (state) => (state.technologies = []));
-    expect(clever.guide).toMatchObject({ kind: 'research' });
   });
 
   test('a full Gate leaves only one thing to do, and then nothing', () => {
@@ -269,7 +267,7 @@ describe('after stage 6', () => {
           }),
         );
     expect([...kinds]).toEqual(
-      expect.arrayContaining(['gate', 'research', 'extract', 'load', 'overload', 'leaving']),
+      expect.arrayContaining(['gate', 'extract', 'load', 'overload', 'leaving']),
     );
   });
 

@@ -10,9 +10,8 @@ import type { PlanetView } from '../../src/simulation/simulation';
 import { BUILDINGS, POLE_RANGE } from '../../src/data/buildings';
 import { powerNeed } from '../../src/data/power';
 import { ENGINE_STAGES } from '../../src/data/engine';
-import { isOffered, rulesOf } from '../../src/data/progression';
+import { GATE } from '../../src/data/journey';
 import { RECIPES } from '../../src/data/recipes';
-import { TECHNOLOGIES } from '../../src/data/technologies';
 import {
   isBuildableType,
   isGeneratorType,
@@ -24,7 +23,6 @@ import {
 } from '../../src/shared/building';
 import type { GuideStep } from '../../src/shared/guide';
 import { addItems, itemEntries, type ItemId } from '../../src/shared/items';
-import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { Simulation, type Building } from '../../src/simulation/simulation';
 import { guideText } from '../../src/ui/guideText';
 import { explorer } from './explorer';
@@ -128,18 +126,10 @@ export class ObedientPlayer {
       case 'connect':
         this.#wire(step.building, step.power);
         break;
-      case 'research': {
-        const id = TECHNOLOGY_IDS.find(
-          (technology) =>
-            isOffered(rulesOf(this.simulation.progress), TECHNOLOGIES[technology].rules) &&
-            !this.simulation.state.technologies.includes(technology) &&
-            TECHNOLOGIES[technology].insight <= step.insight,
-        );
-        expect(run(this.simulation, { type: 'research', technologyId: id ?? '' })).toEqual({
-          ok: true,
-        });
+      case 'research':
+        // It stands there for good and costs nothing more, as nobody chooses a technology.
+        this.#place('research_lab', this.#freeGround('research_lab'));
         break;
-      }
       case 'more': {
         // It takes a while to see what a new machine changes.
         const { tick } = this.simulation.state;
@@ -520,7 +510,7 @@ export class ObedientPlayer {
         continue;
       }
       if (target.type === 'gate') {
-        if (feedGate(target, item)) return true;
+        if (feedGate(target, item, GATE.cargo)) return true;
         continue;
       }
       if (isGeneratorType(target.type) && 'fuel' in target) {
@@ -575,7 +565,7 @@ function report(error: unknown, player: ObedientPlayer): Error {
 }
 
 /** Plays to the end of the last stage. Returns what the guide said and when each stage ended. */
-export function playObediently(game: number | Ground, limit = 60_000) {
+export function playObediently(game: number | Ground, limit = 130_000) {
   const player = new ObedientPlayer(game);
   /** In minutes. */
   const ends: number[] = [];
@@ -593,8 +583,9 @@ export function playObediently(game: number | Ground, limit = 60_000) {
     throw report(error, player);
   }
   expect(engineOf(player.simulation).stage).toBe(ENGINE_STAGES.length);
-  expect(player.simulation.insight).toBe(0);
-  // Slower than someone who plans ahead, but within an evening.
+  // So no stage needs any research.
+  expect(player.simulation.state.technologies).toEqual([]);
+  // Much slower than someone who plans ahead or does research, but not without end.
   expect(player.simulation.state.tick / 1200).toBeLessThan((limit * 5) / 1200);
   // Every step can be put into words.
   const texts = player.steps.map((step) => guideText(step, player.simulation.progress));

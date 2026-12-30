@@ -244,7 +244,7 @@ Slice 1 of three. The approved design is in [superpowers/specs/2026-12-29-planet
 
 ## The star system (after Milestone 9, asked for by the owner)
 
-Slice 1 of three. The approved design is in [superpowers/specs/2026-12-30-star-system-and-research-design.md](superpowers/specs/2026-12-30-star-system-and-research-design.md). Slice 2 is the Research Lab with the tech tree, slice 3 frozen planets.
+Slice 1 of three. The approved design is in [superpowers/specs/2026-12-30-star-system-and-research-design.md](superpowers/specs/2026-12-30-star-system-and-research-design.md). Slice 2 is [the Research Lab](#the-research-lab-after-milestone-9-asked-for-by-the-owner), slice 3 frozen planets.
 
 - A star system from a number, with one planet of each of six kinds
 - The player chooses the first planet, and the next one after each departure
@@ -259,6 +259,26 @@ Slice 1 of three. The approved design is in [superpowers/specs/2026-12-30-star-s
 - A journey saved before there were systems goes on, and chooses its next planet on the map.
 
 **Exit:** the owner has chosen two planets, and says whether the choice mattered. The pictures of part 8 in `ASTRA_PROMPTS.md` have replaced the stand-ins.
+
+## The Research Lab (after Milestone 9, asked for by the owner)
+
+Slice 2 of the same design.
+
+- Three records, the Research Lab, and a tech tree with 16 technologies in place of Insight and its shop
+- Older games keep what they bought, and get sets of records for the Insight they had left
+
+**Status: built 2026-12-30, with stand-in pictures.** The owner has not played it yet.
+
+**Acceptance criteria**
+- Every stage can be reached without research, on every kind of planet, by the test player that only follows the guide.
+- Every record is accounted for, also when a Lab is demolished in the middle of a set. Determinism, and saving and loading, hold.
+- What was found out about a technology is kept after another choice, a departure and a reload.
+- A scripted game with the mouse builds a Lab, feeds it and chooses technologies in the tree.
+- The tree shows what each technology costs, needs and changes, from `src/data`, and can be used at 1024 x 640 with the largest interface.
+- Saves of version 10 and older open with their technologies and their credit.
+- The benchmark still meets its targets.
+
+**Exit:** the owner has researched something in a journey, and says whether the Lab was worth its ore. The pictures of part 9 in `ASTRA_PROMPTS.md` have replaced the stand-ins.
 
 ## Expansions
 

@@ -29,10 +29,17 @@ export class Ground {
   readonly #corruption: readonly Readonly<Corruption>[];
   /** Those that have power. */
   readonly #wards: readonly Tile[];
+  readonly #percent: number;
 
-  constructor(corruption: readonly Readonly<Corruption>[], wards: readonly Tile[]) {
+  /** `percent` is the speed of ordinary machines where it is corrupted. 100 is normal. */
+  constructor(
+    corruption: readonly Readonly<Corruption>[],
+    wards: readonly Tile[],
+    percent: number = CORRUPTION.machinePercent,
+  ) {
     this.#corruption = corruption;
     this.#wards = wards;
+    this.#percent = percent;
   }
 
   /** Equal as long as the same tiles are corrupted. */
@@ -81,7 +88,7 @@ export class Ground {
   /** The speed that the ground allows a machine. 100 is normal. */
   percentFor(building: Located): number {
     if (!this.affects(building)) return 100;
-    return isDemonType(building.type) ? CORRUPTION.demonPercent : CORRUPTION.machinePercent;
+    return isDemonType(building.type) ? CORRUPTION.demonPercent : this.#percent;
   }
 }
 

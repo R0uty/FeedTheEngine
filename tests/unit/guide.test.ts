@@ -383,11 +383,7 @@ test('the text says which planet it means, unless that is in view', () => {
   expect(guideText({ ...lead, on: 'frozen' }, progress, 'home')).toBe(`On Rime: ${text}`);
   expect(guideText({ ...lead, on: 'frozen' }, progress, 'frozen')).toBe(text);
   // These are true everywhere.
-  for (const step of [
-    { kind: 'done' },
-    { kind: 'feeding' },
-    { kind: 'research', insight: 2 },
-  ] as const)
+  for (const step of [{ kind: 'done' }, { kind: 'feeding' }, { kind: 'research' }] as const)
     expect(guideText(step, progress, 'frozen')).not.toContain('Cinder');
 });
 

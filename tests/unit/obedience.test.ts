@@ -8,4 +8,4 @@ test('someone who does only what the guide says completes every stage', () => {
   for (const type of ['soul_forge', 'infernal_pole', 'maw', 'demon_forge', 'ward'] as const)
     expect(built).toContain(type);
   console.info([...texts, `The stages end after ${ends.join(', ')} minutes`].join('\n'));
-}, 60_000);
+}, 300_000);

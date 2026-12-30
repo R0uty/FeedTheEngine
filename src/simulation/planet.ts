@@ -1,15 +1,18 @@
 import { BUILDINGS } from '../data/buildings';
-import { FIELD } from '../data/journey';
 import { engineReach } from '../data/kinds';
 import { PLANETS } from '../data/planets';
 import {
   bargeLoad,
+  corruptedPercent,
   corruptionReach,
+  emptyPercent,
   feedPercent,
   fuelPercent,
+  gateCargo,
   heatTicks,
   isBuildingOpen,
   isRecipeOpen,
+  orePercent,
   speedPercent,
   type Progress,
 } from '../data/progression';
@@ -27,6 +30,7 @@ import type { Inspection, ItemCount, PowerSummary } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import type { RuleSet } from '../shared/journey';
 import type { PlanetId } from '../shared/planet';
+import type { TechnologyId } from '../shared/technology';
 import { FieldMap } from '../world/fields';
 import type { WorldMap } from '../world/generateWorld';
 import { checkPlacements, footprint, placementCost, type PlacementCheck } from '../world/placement';
@@ -37,15 +41,17 @@ import { Ground, middleOf, stepCorruption, type Source } from './corruption';
 import { completedHere } from './engine';
 import { Fields } from './fields';
 import { inspectBuilding, toList } from './inspect';
-import { LogisticsNetwork, type Destination, type Jam } from './logistics';
+import { LogisticsNetwork, type Capacities, type Destination, type Jam } from './logistics';
 import { isDrill, stepDemon, stepMachine } from './machines';
 import { PowerGrid, type PowerLine } from './power';
+import type { Research } from './research';
 import { Search, type Finding } from './search';
 import type {
   Barge,
   BuildingState,
   CoreState,
   EngineState,
+  LabState,
   MachineState,
   PlanetState,
   Statistics,
@@ -63,12 +69,14 @@ export class Planet {
   /** What is left of the ore. `null` under linked rules, where it never runs out. */
   readonly fields: Fields | null;
   readonly #progress: () => Progress;
+  readonly #research: Research;
   readonly #sight: Sight;
   readonly #byId = new Map<number, BuildingState>();
   readonly #byTile = new Map<number, BuildingState>();
   #network: LogisticsNetwork | null = null;
   #power: PowerGrid | null = null;
   #revision = 0;
+  #labs: LabState[] | null = null;
   #search: Search | null = null;
   /** The revision of the fields that the search knows. */
   #searched = 0;
@@ -81,12 +89,18 @@ export class Planet {
     state: PlanetState,
     progress: () => Progress,
     rules: RuleSet,
+    /** As the planet is made before there is progress to ask for. */
+    technologies: readonly TechnologyId[],
+    research: Research,
   ) {
     this.id = id;
     this.world = world;
     this.state = state;
     this.fields =
-      rules === 'journey' ? new Fields(new FieldMap(world), state.taken, world.kind) : null;
+      rules === 'journey'
+        ? new Fields(new FieldMap(world), state.taken, world.kind, orePercent({ technologies }))
+        : null;
+    this.#research = research;
     this.#progress = progress;
     this.#sight = new Sight(state.seen);
     for (const building of state.buildings) this.#index(building);
@@ -128,6 +142,17 @@ export class Planet {
     });
     return this.#search.find(item, type);
   };
+
+  get labs(): readonly LabState[] {
+    return (this.#labs ??= this.state.buildings.filter(
+      (building): building is LabState => building.type === 'research_lab',
+    ));
+  }
+
+  /** To be called when a technology is known. */
+  learn(): void {
+    this.fields?.hold(orePercent(this.#progress()));
+  }
 
   /** What the Core holds. */
   get stock(): ItemCount[] {
@@ -174,7 +199,8 @@ export class Planet {
           this.ground,
           this.warmth,
           this.fields,
-          bargeLoad(this.#progress()),
+          this.#capacities,
+          this.#research,
         )
       : null;
   }
@@ -185,7 +211,7 @@ export class Planet {
     if (corruption.length === 0) return new Ground([], []);
     const holds = (building: BuildingState) =>
       building.type === 'ward' && this.#grid.satisfaction(building) > 0;
-    return new Ground(corruption, buildings.filter(holds));
+    return new Ground(corruption, buildings.filter(holds), corruptedPercent(this.#progress()));
   }
 
   /** Where it is warm now. `null` on a planet without cold. Ask once for many buildings. */
@@ -302,8 +328,14 @@ export class Planet {
         tiles: engineReach(completedHere(engine), this.world.kind),
       });
     const demonReach = corruptionReach(progress);
+    const fromEmpty = emptyPercent(progress);
     const mined: [MachineState, number][] = [];
     const speed = new Map(MACHINE_TYPES.map((type) => [type, speedPercent(type, progress)]));
+    for (const lab of this.labs)
+      if (!warmth?.stops(lab)) {
+        const work = Math.floor((powerOf(lab) * ground.percentFor(lab)) / 100);
+        this.#research.step(lab, statistics, work);
+      }
     for (const building of buildings) {
       if (!isMachine(building) || warmth?.stops(building)) continue;
       const percent = (speed.get(building.type) ?? 100) * ground.percentFor(building);
@@ -311,7 +343,7 @@ export class Planet {
       let extracted: number;
       // Rounded up, so that a little is never nothing.
       if (fields?.isEmpty(building.x, building.y) && isDrill(building))
-        work = Math.ceil((work * FIELD.emptyPercent) / 100);
+        work = Math.ceil((work * fromEmpty) / 100);
       if (isDemonType(building.type)) {
         const done = stepDemon(building, statistics, work, lasts);
         sources.push({ middle: middleOf(building), doing: done.doing, tiles: demonReach });
@@ -326,10 +358,18 @@ export class Planet {
   }
 
   get #links(): LogisticsNetwork {
-    this.#network ??= new LogisticsNetwork(this.state.buildings, this.buildingAt, () =>
-      bargeLoad(this.#progress()),
+    this.#network ??= new LogisticsNetwork(
+      this.state.buildings,
+      this.buildingAt,
+      () => this.#capacities,
+      this.#research,
     );
     return this.#network;
+  }
+
+  get #capacities(): Capacities {
+    const progress = this.#progress();
+    return { load: bargeLoad(progress), cargo: gateCargo(progress) };
   }
 
   get #grid(): PowerGrid {
@@ -337,7 +377,7 @@ export class Planet {
       this.state.buildings,
       this.buildingAt,
       (item) => fuelPercent(item, this.#progress()),
-      (machine) => this.#warmth?.stops(machine) ?? false,
+      (worker) => this.#warmth?.stops(worker) ?? false,
     );
     return this.#power;
   }
@@ -382,6 +422,8 @@ export class Planet {
       }
       case 'gate':
         return { ...base, type, built: {}, cargo: {}, kit: {} };
+      case 'research_lab':
+        return { ...base, type, enabled: true, input: {}, work: null };
       default: {
         const deposit =
           BUILDINGS[type].machine?.recipeFrom === 'deposit' ? this.world.depositAt(x, y) : null;
@@ -411,6 +453,7 @@ export class Planet {
 
   #changed(): void {
     this.#revision += 1;
+    this.#labs = null;
     this.#search = null;
     this.#network = null;
     this.#power = null;

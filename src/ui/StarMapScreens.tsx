@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { GATE, STARTER_KIT } from '../data/journey';
+import { STARTER_KIT } from '../data/journey';
+import { gateCargo } from '../data/progression';
 import { PLANET_NUMBERS, type Ground, type Sky, type StarSystem } from '../shared/planet';
 import type { SaveControls } from '../shared/savesModel';
 import { Button } from './Button';
@@ -7,6 +8,7 @@ import { useHudStore } from './hudStore';
 import { describeItems } from './ItemList';
 import { MenuButton, SaveNoticeBar } from './Saves';
 import { StarMap } from './StarMap';
+import { useProgress } from './useProgress';
 
 /** Of a game: its system, and which of the planets is played. */
 export interface Whereabouts {
@@ -121,6 +123,7 @@ export function StarMapPanel({
   sky,
   onClose,
 }: Whereabouts & { sky: Sky; onClose: () => void }) {
+  const cargo = gateCargo(useProgress());
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -153,7 +156,7 @@ export function StarMapPanel({
       >
         <p className="w-60 shrink-0 text-bone/70">
           {leadsOn
-            ? `Once this planet is gone, you choose where to go. The Demon Gate takes up to ${GATE.cargo.toLocaleString('en')} items along, so pack for the planet you want.`
+            ? `Once this planet is gone, you choose where to go. The Demon Gate takes up to ${cargo.toLocaleString('en')} items along, so pack for the planet you want.`
             : 'No Gate leads on from this planet.'}
         </p>
       </StarMap>

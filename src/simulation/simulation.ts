@@ -2,16 +2,8 @@ import { BUILDINGS, STARTING_STOCK } from '../data/buildings';
 import { ENGINE_STAGES } from '../data/engine';
 import { PLACES } from '../data/journey';
 import { LANDING_STOCK } from '../data/planets';
-import {
-  bargeLoad,
-  insightLeft,
-  isOffered,
-  isRecipeOpen,
-  rulesOf,
-  type Progress,
-} from '../data/progression';
+import { bargeLoad, isRecipeOpen, type Progress } from '../data/progression';
 import { RECIPES } from '../data/recipes';
-import { TECHNOLOGIES } from '../data/technologies';
 import { isBuildableType, isDemonType, type Placement, type PowerKind } from '../shared/building';
 import type { EngineProgress, Inspection, ItemCount, ItemRate, PowerSummary } from '../shared/hud';
 import type { GuideStep } from '../shared/guide';
@@ -42,6 +34,7 @@ import { nextStep } from './guide';
 import { isMachine, Planet } from './planet';
 import type { PowerLine } from './power';
 import { RateMeter } from './rates';
+import { Research } from './research';
 import type {
   BuildingState,
   EngineState,
@@ -60,7 +53,7 @@ export type Command =
   | { type: 'set_enabled'; id: number; enabled: boolean }
   /** Only for machines whose recipe the player chooses. */
   | { type: 'set_recipe'; id: number; recipeId: string }
-  /** Buys a technology with Insight. */
+  /** Has all Labs work on a technology from now on. */
   | { type: 'research'; technologyId: string }
   /** Starts the countdown after which the planet is left through its Gate. */
   | { type: 'overload' }
@@ -79,7 +72,6 @@ export type CommandResult =
         | 'wrong_recipe'
         | 'locked'
         | 'already_known'
-        | 'not_enough_insight'
         | 'not_a_pad'
         | 'no_fuel'
         | 'already_landed'
@@ -138,6 +130,7 @@ export class Simulation {
   readonly #planets = new Map<PlanetId, Planet>();
   #home!: Planet;
   #engine!: EngineState;
+  #research!: Research;
   #meter!: RateMeter;
   #queue: QueuedCommand[] = [];
 
@@ -155,6 +148,9 @@ export class Simulation {
   #settle(state: State): void {
     this.#state = state;
     this.#planets.clear();
+    this.#research = new Research(state, this.#rules, () =>
+      [...this.#planets.values()].flatMap(({ labs }) => labs),
+    );
     this.#home = this.#open('home', state.planets.home);
     if (state.planets.frozen) this.#open('frozen', state.planets.frozen);
     const { engine } = this.#home;
@@ -246,7 +242,7 @@ export class Simulation {
     return engineProgress(this.#engine, this.progress.place);
   }
 
-  /** Completed stages and bought technologies. They decide what the player may use. */
+  /** Completed stages and known technologies. They decide what the player may use. */
   get progress(): Progress {
     const { technologies, journey } = this.#state;
     return { stage: this.#engine.stage, technologies, place: journey?.place ?? null };
@@ -268,11 +264,6 @@ export class Simulation {
     return this.#state.journey?.countdown === 0;
   }
 
-  /** What is left to spend on technologies. */
-  get insight(): number {
-    return insightLeft(this.progress);
-  }
-
   /** What a player who wants advice should do next. */
   get guide(): GuideStep {
     const home = this.#home;
@@ -283,7 +274,6 @@ export class Simulation {
       engine: this.#engine,
       core: home.core,
       progress: this.progress,
-      insight: this.insight,
       power: home.power,
       lastMinute: (item) => this.#meter.lastMinute(item),
       powerOf: (id) => home.powerOf(id),
@@ -344,6 +334,7 @@ export class Simulation {
     // Choosing the next planet takes the whole tick.
     if (wasLeaving) return;
     for (const planet of this.#planets.values()) planet.step(this.#state.statistics);
+    this.#learn();
     this.#stepBarges();
     advanceEngine(this.#engine);
     const { journey } = this.#state;
@@ -353,11 +344,23 @@ export class Simulation {
     this.#meter.watch(this.#state, this.#home.core.stock);
   }
 
+  #learn(): void {
+    if (this.#research.learn()) for (const planet of this.#planets.values()) planet.learn();
+  }
+
   #open(id: PlanetId, state: PlanetState): Planet {
     const { seed, map, journey } = this.#state;
     const kind = journey?.system.planets[journey.planet]?.kind;
     const world = generateWorld(seed, id, map, kind);
-    const planet = new Planet(id, world, state, () => this.progress, this.#rules);
+    const planet = new Planet(
+      id,
+      world,
+      state,
+      () => this.progress,
+      this.#rules,
+      this.#state.technologies,
+      this.#research,
+    );
     this.#planets.set(id, planet);
     return planet;
   }
@@ -484,7 +487,7 @@ export class Simulation {
         const planet = this.#planetOf(command.id);
         const building = planet?.buildingById(command.id);
         if (!planet || !building) return { ok: false, reason: 'not_found' };
-        if (!isMachine(building)) return { ok: false, reason: 'not_a_machine' };
+        if (!('enabled' in building)) return { ok: false, reason: 'not_a_machine' };
         if (isDemonType(building.type)) return { ok: false, reason: 'not_switchable' };
         building.enabled = command.enabled;
         return { ok: true };
@@ -522,14 +525,11 @@ export class Simulation {
       }
       case 'research': {
         const { technologyId } = command;
-        const { technologies } = this.#state;
         if (!isTechnologyId(technologyId)) return { ok: false, reason: 'not_found' };
-        if (technologies.includes(technologyId)) return { ok: false, reason: 'already_known' };
-        if (!isOffered(rulesOf(this.progress), TECHNOLOGIES[technologyId].rules))
-          return { ok: false, reason: 'locked' };
-        if (TECHNOLOGIES[technologyId].insight > this.insight)
-          return { ok: false, reason: 'not_enough_insight' };
-        technologies.push(technologyId);
+        const problem = this.#research.problem(technologyId, this.progress);
+        if (problem) return { ok: false, reason: problem };
+        this.#research.choose(technologyId);
+        this.#learn();
         return { ok: true };
       }
     }
@@ -569,6 +569,7 @@ function newState({ seed, map, rules, from }: PlanetGround): State {
     nextId: 3,
     planets: { home, frozen: null },
     technologies: [],
+    research: { chosen: null, done: {}, credit: 0 },
     statistics: noStatistics(),
     journey: first
       ? {

@@ -13,27 +13,48 @@ export class Fields {
   readonly #kind: PlanetKind;
   readonly #taken: PlanetState['taken'];
   /** By index into the fields of the map, so that a tick finds its field without a search. */
-  readonly #left: number[];
+  #left: number[];
+  #percent: number;
   #revision: number;
 
-  /** Keeps the books in `taken`, which is part of the state. */
-  constructor(map: FieldMap, taken: PlanetState['taken'], kind: PlanetKind = 'ordinary') {
+  /** Keeps the books in `taken`, which is part of the state. `percent` is what `hold` sets. */
+  constructor(
+    map: FieldMap,
+    taken: PlanetState['taken'],
+    kind: PlanetKind = 'ordinary',
+    percent = 100,
+  ) {
     this.#map = map;
     this.#kind = kind;
     this.#taken = taken;
-    const counts = new Map(taken);
-    this.#left = map.all.map((field) => this.#holds(field) - (counts.get(field.key) ?? 0));
+    this.#percent = percent;
+    this.#left = this.#count();
     const keys = new Set(map.all.map(({ key }) => key));
     if (taken.some(([key]) => !keys.has(key)) || this.#left.some((left) => left < 0))
       throw new Error('More was taken than the fields held');
     this.#revision = this.#left.filter((left) => left === 0).length;
   }
 
+  /** In whole items, as nothing less can be taken. */
   #holds({ item, tiles }: Pick<Field, 'item' | 'tiles'>): number {
-    return tiles * perTile(this.#kind, item);
+    return Math.floor((tiles * perTile(this.#kind, item) * this.#percent) / 100);
   }
 
-  /** Rises when a field becomes empty. 0 as long as none is. */
+  #count(): number[] {
+    const counts = new Map(this.#taken);
+    return this.#map.all.map((field) => this.#holds(field) - (counts.get(field.key) ?? 0));
+  }
+
+  /** From now on, fields hold so many percent of what they do without technologies. */
+  hold(percent: number): void {
+    if (percent === this.#percent) return;
+    this.#percent = percent;
+    this.#left = this.#count();
+    // Empty ones may have something again.
+    if (this.#revision > 0) this.#revision += 1;
+  }
+
+  /** Rises when a field becomes empty, or has ore again. 0 as long as none ever was. */
   get revision(): number {
     return this.#revision;
   }

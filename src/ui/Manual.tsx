@@ -16,13 +16,18 @@ import {
   leavingSections,
   loopSections,
   recipesFor,
+  recordRows,
+  researchText,
   stageRows,
+  technologyCost,
+  technologyRows,
   type ManualPage,
   type Section,
 } from './manualText';
 import { Sprite, type PictureOf } from './Sprite';
 
 const LEAVING = 'Leaving a planet';
+const RESEARCH = 'Research and records';
 
 const CATEGORIES = ['logistics', 'production', 'power'] as const;
 
@@ -107,6 +112,7 @@ export function Manual({
           <ul>
             {entry('loop', 'How it works')}
             {entry('stages', 'Stages of the Engine')}
+            {entry('research', RESEARCH)}
             {rules === 'journey' && entry('leaving', LEAVING)}
           </ul>
           {CATEGORIES.map((category) => (
@@ -138,6 +144,7 @@ export function Manual({
         >
           {page === 'loop' && <LoopPage rules={rules} />}
           {page === 'leaving' && <LeavingPage />}
+          {page === 'research' && <ResearchPage rules={rules} />}
           {page === 'stages' && (
             <StagesPage
               rules={rules}
@@ -149,9 +156,13 @@ export function Manual({
             />
           )}
           {page === 'demolish' && <DemolishPage rules={rules} />}
-          {page !== 'loop' && page !== 'stages' && page !== 'leaving' && page !== 'demolish' && (
-            <BuildingPage type={page} rules={rules} pictureOf={pictureOf} progress={progress} />
-          )}
+          {page !== 'loop' &&
+            page !== 'stages' &&
+            page !== 'research' &&
+            page !== 'leaving' &&
+            page !== 'demolish' && (
+              <BuildingPage type={page} rules={rules} pictureOf={pictureOf} progress={progress} />
+            )}
         </article>
       </div>
     </section>
@@ -213,13 +224,12 @@ function StagesPage({ rules, open }: { rules: RuleSet; open: (page: ManualPage) 
         What each stage asks for, and what the Engine gives when it is complete.
       </p>
       <ol className="mt-2">
-        {stageRows(rules).map(({ name, demand, buildings, recipes, insight }, i) => (
+        {stageRows(rules).map(({ name, demand, buildings, recipes }, i) => (
           <li key={name} className="border-t border-bronze/30 py-1.5">
-            <p className="flex gap-4">
-              <strong className="mr-auto">
+            <p>
+              <strong>
                 {i + 1}. {name}
               </strong>
-              <span className="tabular-nums">{insight} Insight</span>
             </p>
             <p className="tabular-nums">Asks for {demand}</p>
             {(buildings.length > 0 || recipes.length > 0) && (
@@ -238,6 +248,42 @@ function StagesPage({ rules, open }: { rules: RuleSet; open: (page: ManualPage) 
           </li>
         ))}
       </ol>
+    </>
+  );
+}
+
+function ResearchPage({ rules }: { rules: RuleSet }) {
+  return (
+    <>
+      <Title>{RESEARCH}</Title>
+      <Paragraphs text={researchText()} />
+      <Heading>Records, at normal speed</Heading>
+      <ul>
+        {recordRows(rules).map(({ item, count, inputs, machine, perMinute, opens }) => (
+          <li key={item} className="border-t border-bronze/30 py-1.5 first:border-t-0">
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+              {inputs.map(([input, needed]) => (
+                <Item key={input} item={input} count={needed} />
+              ))}
+              <span aria-label="becomes">→</span>
+              <Item item={item} count={count} />
+              <span className="ml-auto text-bone/70">{perMinute} a minute</span>
+            </p>
+            <p className="text-bone/70">
+              {machine} · {opens}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <Heading>Technologies</Heading>
+      <ul>
+        {technologyRows(rules).map((technology) => (
+          <li key={technology.name} className="mt-1.5">
+            <strong>{technology.name}</strong>: {technology.description}{' '}
+            <span className="text-bone/70">{technologyCost(technology)}.</span>
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
@@ -322,8 +368,8 @@ function BuildingPage({
           <ul>
             {improvements.map((technology) => (
               <li key={technology.name} className="mt-1.5">
-                <strong>{technology.name}</strong>, {technology.insight} Insight.{' '}
-                {technology.description}
+                <strong>{technology.name}</strong>: {technology.description}{' '}
+                <span className="text-bone/70">{technologyCost(technology)}.</span>
               </li>
             ))}
           </ul>

@@ -16,6 +16,7 @@ export function EngineStatus() {
   // A journey goes on after the last stage here.
   const last = place === null ? until : PLACES.at(-1)?.until;
   const [open, setOpen] = useState(false);
+  const reward = next && rewardText(next, place);
 
   return (
     <div className="relative">
@@ -34,7 +35,7 @@ export function EngineStatus() {
               ? `Stage ${stage + 1} of ${last}: ${next.name}`
               : 'It has taken all it asked for. It still accepts more.'}
           </p>
-          {next && <p className="mt-2">{rewardText(next, place)}</p>}
+          {reward && <p className="mt-2">{reward}</p>}
           <p className="mt-2 text-bone/70">Delivered in total</p>
           <ItemList items={totals} />
         </div>
@@ -43,15 +44,15 @@ export function EngineStatus() {
   );
 }
 
-/** What completing a stage gives on this planet of a journey, or under linked rules. */
-export function rewardText({ opens, insight }: EngineStage, place: number | null): string {
+/** What completing a stage opens on this planet of a journey, or under linked rules. Empty if nothing. */
+export function rewardText({ opens }: EngineStage, place: number | null): string {
   const names = [
     ...opens.buildings
       .filter((type) => isBuildingOffered(type, { place }))
       .map((type) => BUILDINGS[type].name),
     ...opens.recipes.map((id) => RECIPES[id]?.name),
   ];
-  return `It will give ${insight} Insight${names.length > 0 ? ` and open: ${names.join(', ')}` : ''}.`;
+  return names.length > 0 ? `It will open: ${names.join(', ')}.` : '';
 }
 
 function EngineLine() {

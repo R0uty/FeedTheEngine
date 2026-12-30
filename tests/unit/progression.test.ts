@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { BUILDINGS } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
-import { insightLeft, isBuildingOpen, isRecipeOpen } from '../../src/data/progression';
+import { isBuildingOpen, isRecipeOpen } from '../../src/data/progression';
 import { RECIPES } from '../../src/data/recipes';
 import { TECHNOLOGIES } from '../../src/data/technologies';
 import { BUILDABLE_TYPES } from '../../src/shared/building';
@@ -40,7 +40,7 @@ describe('what is open', () => {
     );
   });
 
-  test('every stage can be reached without spending any Insight', () => {
+  test('every stage can be reached without any research', () => {
     ENGINE_STAGES.forEach(({ demand }, stage) => {
       // Everything that can be made with what is open, starting from the ground.
       const makeable = new Set<ItemId>();
@@ -82,20 +82,17 @@ describe('what is open', () => {
     );
     const recipes = opened.flatMap((what) => what?.recipes ?? []);
     expect(recipes).toEqual([
+      'write_field_record',
       'assemble_resonator',
+      'write_deep_records',
       'extract_soul_essence',
       'forge_soulsteel',
+      'write_bound_records',
       'forge_fettered_core',
       'awaken_iron',
       'cast_cogs',
     ]);
     for (const id of recipes) expect(RECIPES).toHaveProperty(id);
-  });
-
-  test('all Insight together buys all technologies, and nothing is left', () => {
-    expect(insightLeft({ stage: LAST, technologies: [...TECHNOLOGY_IDS], place: null })).toBe(0);
-    expect(insightLeft(none(LAST))).toBe(22);
-    expect(insightLeft(none(0))).toBe(0);
   });
 });
 
@@ -118,17 +115,15 @@ describe('in the game', () => {
     expect(run(older, { type: 'set_recipe', id, recipeId: 'assemble_cog' })).toEqual({ ok: true });
   });
 
-  test('Insight buys each technology once', () => {
+  test('each technology can be chosen once, and only after the one before it', () => {
     const simulation = sandbox(2);
     const research = (technologyId: string) => run(simulation, { type: 'research', technologyId });
-    const { technologies } = simulation.state;
-    expect(technologies).toEqual(['storage']);
-    expect(simulation.insight).toBe(1);
+    expect(simulation.state.technologies).toEqual(['storage']);
     expect(research('storage')).toEqual({ ok: false, reason: 'already_known' });
-    expect(research('sharper_drills')).toEqual({ ok: false, reason: 'not_enough_insight' });
+    expect(research('cast_cogs')).toEqual({ ok: false, reason: 'locked' });
     expect(research('gold')).toEqual({ ok: false, reason: 'not_found' });
-    expect(research('cast_cogs')).toEqual({ ok: true });
-    expect(simulation.insight).toBe(0);
+    expect(research('hotter_fires')).toEqual({ ok: true });
+    expect(simulation.state.research.chosen).toBe('hotter_fires');
   });
 
   test('completing a stage opens the next buildings at once', () => {

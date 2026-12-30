@@ -2,6 +2,7 @@ import { BARGE } from '../data/barges';
 import {
   BUILDINGS,
   HEATER,
+  LAB,
   POLE_RANGE,
   POLE_REACH,
   STARTING_STOCK,
@@ -14,8 +15,13 @@ import { COUNTDOWN_TICKS, FIELD, GATE, PLACES, STARTER_KIT } from '../data/journ
 import { engineReach, KINDS } from '../data/kinds';
 import { LANDING_STOCK, PLANETS } from '../data/planets';
 import { mayNeed, powerNeed } from '../data/power';
-import { buildingOpenedBy, isOffered, recipeOpenedBy } from '../data/progression';
-import { RECIPES, recipesOf, recipeUsing, type Recipe } from '../data/recipes';
+import {
+  buildingOpenedBy,
+  isOffered,
+  offeredTechnologies,
+  recipeOpenedBy,
+} from '../data/progression';
+import { RECIPES, recipeMaking, recipesOf, recipeUsing, type Recipe } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import { sightOf } from '../data/sight';
 import { TECHNOLOGIES, type Technology } from '../data/technologies';
@@ -24,6 +30,7 @@ import {
   BUILDABLE_TYPES,
   isDemonType,
   isMachineType,
+  isWorkerType,
   type MachineType,
   type BuildableType,
   type PowerKind,
@@ -43,7 +50,7 @@ const TICKS_PER_SECOND = 20;
 const TICKS_PER_MINUTE = 60 * TICKS_PER_SECOND;
 
 /** `leaving` is there in a journey only. */
-export type ManualPage = 'loop' | 'stages' | 'leaving' | BuildableType | 'demolish';
+export type ManualPage = 'loop' | 'stages' | 'research' | 'leaving' | BuildableType | 'demolish';
 
 export interface Section {
   readonly title: string;
@@ -149,6 +156,13 @@ const HOW_TO_USE: Readonly<Record<BuildableType, Text | Readonly<Record<RuleSet,
     'Lead one item to each of its inputs. Which one goes where does not matter.',
     `Link it to a ${nameOf('generator')} with ${nameOf('power_pole')}s.`,
   ],
+  research_lab: [
+    `Lead records to its inputs. Any input takes any record. An ${nameOf('assembler')} writes them.`,
+    'Open Research at the top and choose a technology. All Labs work on the same one. Without a choice they take nothing and stand still.',
+    `It takes only the records that the technology asks for, and uses one of each every ${LAB.ticks / TICKS_PER_SECOND} seconds. More Labs are done sooner.`,
+    'You may choose another technology at any time. What was found out so far is kept.',
+    `Link it to a ${nameOf('generator')} with ${nameOf('power_pole')}s.`,
+  ],
   deep_extractor: {
     linked: [
       `Place it fully on one deposit of what an ${nameOf('extractor')} cannot reach. These lie far from the Engine.`,
@@ -251,6 +265,7 @@ function powerFact(type: BuildableType, rules: RuleSet): string {
   if (pole) return `Carries${powerWord(pole.kind)} power, uses none`;
   if (ward) return `${ward.powerKW} kW${powerWord(ward.kind)}, always`;
   if (feeds) return 'None, but it eats';
+  if (type === 'research_lab') return `${LAB.powerKW} kW, while it works`;
   if (!isMachineType(type) || !(mayNeed(type, 'normal') || mayNeed(type, 'infernal')))
     return 'None';
   const needs = new Set(
@@ -360,12 +375,26 @@ export function improvementsOf(type: BuildableType, rules: RuleSet): Technology[
   return TECHNOLOGY_IDS.map((id) => TECHNOLOGIES[id])
     .filter((technology) => isOffered(rules, technology.rules))
     .filter(
-      ({ faster, moreEnergy, longerFed, lessCorruption, largerLoad, longerHeat }) =>
+      ({
+        faster,
+        moreEnergy,
+        longerFed,
+        lessCorruption,
+        largerLoad,
+        longerHeat,
+        moreOre,
+        moreFromEmpty,
+        moreCargo,
+        lessSlowed,
+      }) =>
         (isMachineType(type) && faster?.machines.includes(type)) ||
         generator?.fuels.some((item) => moreEnergy?.fuels.includes(item)) ||
         (isDemonType(type) && (longerFed ?? lessCorruption) !== undefined) ||
         (type === 'barge_pad' && largerLoad !== undefined) ||
-        (heater !== undefined && longerHeat !== undefined),
+        (heater !== undefined && longerHeat !== undefined) ||
+        (BUILDINGS[type].placement === 'deposit' && (moreOre ?? moreFromEmpty) !== undefined) ||
+        (type === 'gate' && moreCargo !== undefined) ||
+        (isWorkerType(type) && !isDemonType(type) && lessSlowed !== undefined),
     );
 }
 
@@ -375,7 +404,7 @@ const endText = (stages: number) =>
 const corruptionSection = (): Section => ({
   title: '6. Stay ahead of the corruption',
   text: [
-    `Once the Engine has completed a stage on a planet, it corrupts the ground: up to ${engineReach(1)} tiles from its middle, and ${engineReach(2) - engineReach(1)} more with every further stage, or ${engineReach(2, 'quiet') - engineReach(1, 'quiet')} on a ${KINDS.quiet.name} planet. This spreads one tile in ${SECONDS_PER_TILE} seconds and never recedes. No technology holds it back.`,
+    `Once the Engine has completed a stage on a planet, it corrupts the ground: up to ${engineReach(1)} tiles from its middle, and ${engineReach(2) - engineReach(1)} more with every further stage, or ${engineReach(2, 'quiet') - engineReach(1, 'quiet')} on a ${KINDS.quiet.name} planet. This spreads one tile in ${SECONDS_PER_TILE} seconds and never recedes. No technology holds it back, but ${TECHNOLOGIES.seasoned_iron.name} lets machines mind it less.`,
     `Ordinary machines on corrupted ground work at ${CORRUPTION.machinePercent}% speed. Conveyors, generators and the Core do not mind it. Build further out. Much later, ${nameOf('ward')}s keep it away.`,
   ],
 });
@@ -394,6 +423,57 @@ const planetsSection = (): Section => ({
     endText(LAST_PLACE?.until ?? 0),
   ],
 });
+
+/** Such as "Stage 3, Resolve,". */
+function stageOpening(type: BuildableType): string {
+  const opened = buildingOpenedBy(type);
+  if (opened.by !== 'stage') throw new Error(`No stage opens the building ${type}`);
+  return `Stage ${opened.stage + 1}, ${ENGINE_STAGES[opened.stage]?.name},`;
+}
+
+export const researchText = (): Text => [
+  `${stageOpening('research_lab')} opens the ${nameOf('research_lab')}. Build one, lead records to it and choose a technology under Research at the top.`,
+  'Each technology takes a number of sets, and a set is one of each record that it asks for. Some can be chosen only when another one is known.',
+  'None is needed to go on. What records are made of is what the Engine and the Core want as well, so you decide what it is worth.',
+];
+
+export interface ManualRecord {
+  readonly item: ItemId;
+  readonly count: number;
+  readonly inputs: readonly [ItemId, number][];
+  readonly machine: string;
+  /** At normal speed. */
+  readonly perMinute: number;
+  readonly opens: string;
+}
+
+/** All that technologies ask for, in the order it opens. */
+export const recordRows = (rules: RuleSet): ManualRecord[] =>
+  [...new Set(offeredTechnologies(rules).flatMap((id) => TECHNOLOGIES[id].cost.records))].map(
+    (item) => {
+      const id = recipeMaking(item) ?? '';
+      const recipe = RECIPES[id];
+      if (!recipe) throw new Error(`Nothing makes ${item}`);
+      const { output, inputs, machine, ticks } = recipe;
+      return {
+        item,
+        count: output.count,
+        inputs: itemEntries(inputs),
+        machine: nameOf(machine),
+        perMinute: perMinute(output.count, ticks),
+        opens: opensWhen(recipeOpenedBy(id)),
+      };
+    },
+  );
+
+/** Such as "60 sets of 1 Field Record and 1 Deep Record, after Hotter Fires". */
+export function technologyCost({ cost, after }: Technology): string {
+  const set = both(cost.records.map((item) => `1 ${ITEMS[item].name}`));
+  return `${cost.sets} sets of ${set}${after ? `, after ${TECHNOLOGIES[after].name}` : ''}`;
+}
+
+export const technologyRows = (rules: RuleSet): Technology[] =>
+  offeredTechnologies(rules).map((id) => TECHNOLOGIES[id]);
 
 /** What a journey does between two planets. */
 export function leavingSections(): Section[] {
@@ -432,7 +512,7 @@ export function leavingSections(): Section[] {
     {
       title: '5. Begin again with more',
       text: [
-        'The starter kit and the cargo arrive in the Core of the next planet, where they pay for construction. What the stages opened, your technologies and your Insight come along too.',
+        'The starter kit and the cargo arrive in the Core of the next planet, where they pay for construction. What the stages opened, your technologies and all that was found out so far come along too.',
         'All else is written off: every building, what it holds, what is left in the Core, and the parts of the Gate.',
         'The next planet has full fields. Its Engine begins with the stage that follows.',
       ],
@@ -454,7 +534,6 @@ export function loopSections(rules: RuleSet): Section[] {
   if (!smelting) throw new Error('No furnace takes the first ore');
   const opened = first.opens.buildings.map(nameOf);
   const pad = buildingOpenedBy('barge_pad');
-  const insight = stages.reduce((sum, stage) => sum + stage.insight, 0);
   return [
     {
       title: '1. Take ore from the ground',
@@ -480,7 +559,7 @@ export function loopSections(rules: RuleSet): Section[] {
       title: '4. Use what it opens',
       text: [
         `A completed stage opens what the next one needs. ${first.name} opens ${both(opened)}.`,
-        `It also gives Insight, which buys technologies. Open Insight at the top of the game to choose. None is needed to go on, and all stages together give ${insight}, enough for every one.`,
+        `${stageOpening('research_lab')} opens the ${nameOf('research_lab')}, which finds out technologies that make the factory better. None is needed to go on.`,
       ],
     },
     {
@@ -514,16 +593,14 @@ export interface ManualStage {
   readonly demand: string;
   readonly buildings: readonly BuildableType[];
   readonly recipes: readonly string[];
-  readonly insight: number;
 }
 
 export const stageRows = (rules: RuleSet): ManualStage[] =>
-  stagesIn(rules).map(({ name, demand, opens, insight }) => ({
+  stagesIn(rules).map(({ name, demand, opens }) => ({
     name,
     demand: describeItems(demand),
     buildings: opens.buildings.filter((type) => isOffered(rules, BUILDINGS[type].rules)),
     recipes: opens.recipes
       .filter((id) => isOffered(rules, RECIPES[id]?.rules))
       .map((id) => RECIPES[id]?.name ?? id),
-    insight,
   }));

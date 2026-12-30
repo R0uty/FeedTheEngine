@@ -20,7 +20,11 @@ import {
   leavingSections,
   loopSections,
   recipesFor,
+  recordRows,
+  researchText,
   stageRows,
+  technologyCost,
+  technologyRows,
 } from '../../src/ui/manualText';
 
 const fact = (type: BuildableType, label: string, rules: RuleSet = 'journey') =>
@@ -37,6 +41,9 @@ const everything = (rules: RuleSet) =>
     DEMOLISH.description,
     ...demolishText(rules),
     JSON.stringify(stageRows(rules)),
+    ...researchText(),
+    JSON.stringify(recordRows(rules)),
+    JSON.stringify(technologyRows(rules)),
     ...buildingsIn(rules).flatMap((type) => [
       BUILDINGS[type].name,
       BUILDINGS[type].description,
@@ -100,12 +107,24 @@ describe('the manual of a journey', () => {
     const loop = textOfSections(loopSections('journey'));
     expect(loop).toContain('10 tiles from its middle, and 3 more with every further stage');
     expect(loop).toContain('stages 1 to 6 on the first planet, 7 to 12 on the second');
-    // Of the stages that a journey has.
-    expect(loop).toContain('all stages together give 18,');
     expect(loop).toContain('After stage 12');
     // The second Engine begins with another one.
     expect(loop).toContain('The first stage of all, Ignition,');
     expect(demolishText('journey').join(' ')).toContain('That of the Engine never goes away');
+  });
+
+  test('says what records are made of, and what each technology takes', () => {
+    expect(recordRows('journey')).toMatchObject([
+      { item: 'field_record', count: 1, machine: 'Assembler', perMinute: 12 },
+      { item: 'deep_record', count: 2, perMinute: 12 },
+      { item: 'bound_record', count: 2, perMinute: 12 },
+    ]);
+    const tighter = technologyRows('journey').find(({ name }) => name === 'Tighter Gears');
+    expect(tighter && technologyCost(tighter)).toBe(
+      '80 sets of 1 Field Record and 1 Deep Record, after Cast Cogs',
+    );
+    expect(fact('research_lab', 'Power')).toBe('150 kW, while it works');
+    expect(howToUse('research_lab', 'journey').join(' ')).toContain('every 5 seconds');
   });
 
   test('says how the Gate is built up and loaded, and what can go wrong', () => {
@@ -179,7 +198,8 @@ describe('the manual of linked planets', () => {
 
   test('names the technologies that change a building', () => {
     const names = (type: BuildableType) => improvementsOf(type, 'linked').map(({ name }) => name);
-    expect(names('furnace')).toEqual(['Hotter Fires']);
+    expect(names('furnace')).toEqual(['Hotter Fires', 'Seasoned Iron']);
+    expect(names('research_lab')).toEqual(['Seasoned Iron']);
     expect(names('generator')).toEqual(['Slow Burning']);
     expect(names('infernal_generator')).toEqual(['Long Vigil']);
     expect(names('maw')).toEqual(['Containment Order', 'Rationing']);

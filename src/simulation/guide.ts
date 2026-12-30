@@ -1,17 +1,17 @@
 import { BUILDINGS, feedOf, generatorOf, POLE_RANGE, poleKind, WARD } from '../data/buildings';
 import { ENGINE_STAGES } from '../data/engine';
-import { FIELD, GATE, STARTER_KIT } from '../data/journey';
+import { GATE, STARTER_KIT } from '../data/journey';
 import { powerNeed } from '../data/power';
 import {
+  buildingOpenedBy,
+  emptyPercent,
+  gateCargo,
   isBuildingOpen,
-  isOffered,
   isRecipeOpen,
-  rulesOf,
   speedPercent,
   type Progress,
 } from '../data/progression';
 import { RECIPES, recipesOf } from '../data/recipes';
-import { TECHNOLOGIES } from '../data/technologies';
 import {
   DEMON_TYPES,
   GENERATOR_TYPES,
@@ -27,13 +27,12 @@ import {
 import type { FieldLevel, PowerSummary } from '../shared/hud';
 import { directionTo, type GuideStep, type Purpose } from '../shared/guide';
 import { itemEntries, type ItemCounts, type ItemId } from '../shared/items';
-import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { WorldMap } from '../world/generateWorld';
 import { ahead } from '../world/ports';
 import { currentStage, engineRoomFor } from './engine';
 import { Expedition, isImported, type Abroad, type AtHome } from './expedition';
 import type { Fields } from './fields';
-import { cargoCount, gateRoomFor, isGateBuilt } from './gate';
+import { cargoCount, isGateBuilt, partsMissing } from './gate';
 import type { Destination, Jam } from './logistics';
 import { isDrill } from './machines';
 import type { LastMinute } from './rates';
@@ -70,7 +69,6 @@ export interface GuideView {
   engine: Readonly<EngineState>;
   core: Readonly<CoreState>;
   progress: Progress;
-  insight: number;
   power: Readonly<Record<PowerKind, PowerSummary | null>>;
   /** `null` before a whole minute was seen, for example after loading. */
   lastMinute(item: ItemId): LastMinute | null;
@@ -123,8 +121,8 @@ const stageGoal = (engine: Readonly<EngineState>, demand: Readonly<ItemCounts>):
 const gateGoal = (gate: Readonly<GateState>): Goal => ({
   to: 'gate',
   is: ({ type }) => type === 'gate',
-  wanted: itemEntries(GATE.cost).flatMap(([item]) => (gateRoomFor(gate, item) > 0 ? [item] : [])),
-  room: (item) => gateRoomFor(gate, item),
+  wanted: itemEntries(GATE.cost).flatMap(([item]) => (partsMissing(gate, item) > 0 ? [item] : [])),
+  room: (item) => partsMissing(gate, item),
   had: (item) => !!gate.built[item],
   got: ({ built }) => built,
 });
@@ -145,18 +143,11 @@ function neededFor(to: 'gate' | 'departure', step: GuideStep): GuideStep {
  * player has done so far, in any order.
  */
 export function nextStep(view: GuideView): GuideStep {
-  const { state, engine, core, insight, progress } = view;
+  const { state, engine, core, progress } = view;
   if (typeof state.journey?.countdown === 'number') return { kind: 'leaving' };
   const stage = currentStage(engine);
-  const affordable = TECHNOLOGY_IDS.some(
-    (id) =>
-      isOffered(rulesOf(progress), TECHNOLOGIES[id].rules) &&
-      !progress.technologies.includes(id) &&
-      TECHNOLOGIES[id].insight <= insight,
-  );
-  const research: GuideStep | null = affordable ? { kind: 'research', insight } : null;
   // Only a Gate leads on from here, and not from every planet.
-  if (!stage && !isBuildingOpen('gate', progress)) return research ?? { kind: 'done' };
+  if (!stage && !isBuildingOpen('gate', progress)) return { kind: 'done' };
 
   const blocker = stage && blockedBy(view);
   if (blocker) return { kind: 'blocked', item: blocker };
@@ -172,13 +163,10 @@ export function nextStep(view: GuideView): GuideStep {
   if (!stage && !gate) return { kind: 'gate' };
   if (!stage && gate && isGateBuilt(gate)) {
     const kit = chain.kit();
-    if (kit && !isWaiting(kit)) return kit;
-    const count = cargoCount(gate);
-    if (research) return research;
     if (kit) return kit;
-    return count < GATE.cargo
-      ? { kind: 'load', count, capacity: GATE.cargo }
-      : { kind: 'overload' };
+    const count = cargoCount(gate);
+    const capacity = gateCargo(progress);
+    return count < capacity ? { kind: 'load', count, capacity } : { kind: 'overload' };
   }
   const goal = !stage && gate ? gateGoal(gate) : stageGoal(engine, stage?.demand ?? {});
   const { wanted } = goal;
@@ -227,7 +215,7 @@ export function nextStep(view: GuideView): GuideStep {
     if (isWaiting(step)) waiting ??= step;
     else if (step) return named(step);
   }
-  const held = research ?? chain.ward() ?? waiting;
+  const held = chain.ward() ?? waiting;
   if (held) return held;
   const field = chain.field();
   if (field && !('isLast' in field)) return field;
@@ -239,7 +227,27 @@ export function nextStep(view: GuideView): GuideStep {
       have: gate.built[part] ?? 0,
       needed: GATE.cost[part] ?? 0,
     };
-  return field ?? { kind: 'feeding' };
+  // Nobody needs it, so it comes after all that somebody does.
+  return field ?? { kind: suggestsLab(view) ? 'research' : 'feeding' };
+}
+
+/**
+ * Only in the stage after the one that opens the Research Lab, and only if the Core can pay for it: no
+ * research is needed, so whoever does not want any hears no more of it.
+ */
+function suggestsLab({ state, core, progress }: GuideView): boolean {
+  const opened = buildingOpenedBy('research_lab');
+  const { technologies, research, planets } = state;
+  return (
+    opened.by === 'stage' &&
+    progress.stage === opened.stage + 1 &&
+    technologies.length === 0 &&
+    research.chosen === null &&
+    !planets.home.buildings.some(({ type }) => type === 'research_lab') &&
+    itemEntries(BUILDINGS.research_lab.cost).every(
+      ([item, needed]) => (core.stock[item] ?? 0) >= needed,
+    )
+  );
 }
 
 /** On this planet, as nothing that was made on another one still stands. */
@@ -248,6 +256,10 @@ function made({ statistics, journey }: Readonly<State>, item: ItemId): number {
     (extracted[item] ?? 0) + (crafted[item] ?? 0);
   return count(statistics) - (journey ? count(journey.before) : 0);
 }
+
+/** What was burnt or made into something else on this planet. */
+const used = ({ statistics, journey }: Readonly<State>, item: ItemId): number =>
+  (statistics.consumed[item] ?? 0) - (journey?.before.consumed[item] ?? 0);
 
 const generatorFor = (kind: PowerKind) =>
   GENERATOR_TYPES.find((type) => generatorOf(type).kind === kind) ?? GENERATOR_TYPES[0];
@@ -464,8 +476,11 @@ class Chain implements AtHome {
       : this.stalled(missing[0], first.type);
   }
 
-  /** Follows the recipes back to the machines that are busy while others wait for them. */
-  slowest(item: ItemId, waiting: BuildingType): GuideStep | null {
+  /**
+   * Follows the recipes back to the machines that are busy while others wait for them. Without power a
+   * Demon Engine is out of reach: what it costs and eats is made with power.
+   */
+  slowest(item: ItemId, waiting: BuildingType, isDark = false): GuideStep | null {
     // A Maw on a grave digs up what it eats.
     if (this.#followed.has(item)) return null;
     this.#followed.add(item);
@@ -484,14 +499,14 @@ class Chain implements AtHome {
       const recipe = RECIPES[machine.recipeId ?? ''];
       if (!recipe) return sum;
       const percent = (speedPercent(machine.type, progress) * groundPercent(machine)) / 100;
-      const left = this.#isOnEmpty(machine) ? FIELD.emptyPercent / 100 : 1;
+      const left = this.#isOnEmpty(machine) ? emptyPercent(progress) / 100 : 1;
       return sum + (recipe.output.count * 12 * percent * left) / recipe.ticks;
     }, 0);
     const isOnEmpty = makers.some((machine) => this.#isOnEmpty(machine));
     // So few that a minute can have one less by chance.
     const enough = isOnEmpty ? Math.max(1, Math.floor(perMinute * BUSY)) : perMinute * BUSY;
     if (last.made >= enough) {
-      const demon = this.#demonFor(item);
+      const demon = isDark ? undefined : this.#demonFor(item);
       const ordinary = makers.find(({ type }) => !isDemonType(type))?.type;
       const type = [demon, ordinary].find((entry) => entry && this.#hasRoom(entry, item));
       if (!type) return null;
@@ -515,7 +530,7 @@ class Chain implements AtHome {
       const inputs = itemEntries(RECIPES[recipeId ?? '']?.inputs ?? {}).map(([input]) => input);
       if (isDemonType(type)) inputs.push(feedOf(type).item);
       for (const input of inputs) {
-        const step = this.slowest(input, type);
+        const step = this.slowest(input, type, isDark);
         if (step) return step;
       }
     }
@@ -700,6 +715,12 @@ class Chain implements AtHome {
     }
     const [fuel] = generatorOf(type).fuels;
     if (!fuel) throw new Error('Nothing burns');
-    return this.make(fuel) ?? this.lead(fuel, type, (building) => building.type === type);
+    // Where ore runs out, they can go out one after the other although all of it is brought to them.
+    const isShort = this.#view.fields !== null && used(this.#view.state, fuel) > 0;
+    return (
+      this.make(fuel) ??
+      (isShort ? this.slowest(fuel, type, true) : null) ??
+      this.lead(fuel, type, (building) => building.type === type)
+    );
   }
 }

@@ -3,9 +3,15 @@ import { BARGE } from '../data/barges';
 import { BUILDINGS, HEATER } from '../data/buildings';
 import { CORRUPTION } from '../data/corruption';
 import { LANDING_STOCK, PLANETS } from '../data/planets';
-import { isRecipeOpen, offeredRecipes, recipeOpenedBy } from '../data/progression';
+import {
+  corruptedPercent,
+  isRecipeOpen,
+  offeredRecipes,
+  recipeOpenedBy,
+} from '../data/progression';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
+import { TECHNOLOGIES } from '../data/technologies';
 import {
   isDemonType,
   isMachineType,
@@ -13,6 +19,7 @@ import {
   type PlacedBuilding,
   type Rotation,
 } from '../shared/building';
+import type { LabStatus } from '../shared/technology';
 import type { ConveyorStatus, Inspection, MachineStatus, PowerSummary } from '../shared/hud';
 import type { ToolControls } from '../shared/tools';
 import { Button } from './Button';
@@ -29,7 +36,7 @@ const FACING: Record<Rotation, string> = { 0: 'east', 1: 'south', 2: 'west', 3: 
 
 const MACHINE_STATUS: Record<MachineStatus, string> = {
   working: 'Working',
-  exhausted: 'Field exhausted: it still gives a tenth',
+  exhausted: 'Field exhausted: it goes on slowly',
   low_power: 'Slow: not enough power',
   no_power: 'Stopped: no power. It needs a pole nearby and a fuelled generator.',
   frozen: 'Stopped by the cold. It needs a lit Heater nearby, and has to lie in its warmth whole.',
@@ -38,6 +45,17 @@ const MACHINE_STATUS: Record<MachineStatus, string> = {
   no_input: 'Stopped: waiting for items',
   output_full: 'Stopped: output is full. Lead a conveyor away from its output.',
   disabled: 'Switched off',
+};
+
+const LAB_STATUS: Record<LabStatus, string> = {
+  working: 'Working',
+  low_power: MACHINE_STATUS.low_power,
+  no_power: MACHINE_STATUS.no_power,
+  frozen: MACHINE_STATUS.frozen,
+  no_technology: 'Stopped: choose a technology under Research at the top',
+  no_records: 'Stopped: waiting for records',
+  nothing_left: 'Waiting: other Labs work on all that is left of it',
+  disabled: MACHINE_STATUS.disabled,
 };
 
 const CONVEYOR_STATUS: Record<ConveyorStatus, string> = {
@@ -96,7 +114,8 @@ export function Inspector({ tools, pictureOf }: { tools: ToolControls; pictureOf
         {inspection?.kind === 'pad' && inspection.landing && (
           <Landing problem={inspection.landing} tools={tools} />
         )}
-        {inspection?.kind === 'machine' && !isDemonType(selected.type) && (
+        {(inspection?.kind === 'lab' ||
+          (inspection?.kind === 'machine' && !isDemonType(selected.type))) && (
           <Button className="mt-2" onClick={() => tools.toggleSelectedMachine()}>
             {inspection.status === 'disabled' ? 'Switch on' : 'Switch off'}
           </Button>
@@ -110,6 +129,7 @@ const fuelNames = (type: BuildingType) =>
   (BUILDINGS[type].generator?.fuels ?? []).map((item) => ITEMS[item].name).join(' or ');
 
 function Details({ type, inspection }: { type: BuildingType; inspection: Inspection }) {
+  const progress = useProgress();
   switch (inspection.kind) {
     case 'engine':
     case 'dead_engine':
@@ -129,6 +149,8 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
           </Row>
         </>
       );
+    case 'lab':
+      return <Lab lab={inspection} />;
     case 'gate':
       return <Gate gate={inspection} />;
     case 'pad':
@@ -222,7 +244,7 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
                 Corrupted:{' '}
                 {isDemonType(type)
                   ? `${CORRUPTION.demonPercent - 100}% faster`
-                  : `works at ${CORRUPTION.machinePercent}% speed`}
+                  : `works at ${corruptedPercent(progress)}% speed`}
               </span>
             </Row>
           )}
@@ -243,6 +265,36 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
         </>
       );
   }
+}
+
+function Lab({ lab }: { lab: Extract<Inspection, { kind: 'lab' }> }) {
+  const progress = useProgress();
+  return (
+    <>
+      <Row label="Status">
+        <span data-testid="building-status">
+          {lab.status === 'no_records' && lab.missing.length > 0
+            ? `Stopped: waiting for ${lab.missing.map((item) => ITEMS[item].name).join(' and ')}`
+            : LAB_STATUS[lab.status]}
+        </span>
+      </Row>
+      <Row label="Research">{lab.technology ? TECHNOLOGIES[lab.technology].name : 'None yet'}</Row>
+      <Row label="Power">
+        {Math.round(lab.power * 100)}% of {lab.powerKW} kW
+      </Row>
+      {lab.corrupted && (
+        <Row label="Ground">
+          <span data-testid="ground">Corrupted: works at {corruptedPercent(progress)}% speed</span>
+        </Row>
+      )}
+      <Row label="Progress">
+        <ProgressBar value={lab.progress} />
+      </Row>
+      <Row label="Records">
+        <ItemList items={lab.records} />
+      </Row>
+    </>
+  );
 }
 
 /** What it still lacks, and then what it holds. */

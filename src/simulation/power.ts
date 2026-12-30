@@ -3,7 +3,7 @@ import { mayNeed, powerNeed } from '../data/power';
 import { ITEMS } from '../data/resources';
 import {
   isGeneratorType,
-  isMachineType,
+  isWorkerType,
   isPoleType,
   POWER_KINDS,
   type PowerKind,
@@ -11,7 +11,14 @@ import {
 import type { PowerSummary } from '../shared/hud';
 import { addItems, itemEntries, type ItemId } from '../shared/items';
 import { poleArea, polesConnect } from '../world/power';
-import type { BuildingState, GeneratorState, MachineState, PoleState, Statistics } from './state';
+import type {
+  BuildingState,
+  GeneratorState,
+  LabState,
+  MachineState,
+  PoleState,
+  Statistics,
+} from './state';
 
 /** Full satisfaction, and the work of one tick at full power. */
 export const FULL = 1000;
@@ -19,11 +26,17 @@ export const FULL = 1000;
 const JOULES_PER_KW = 50;
 const FUEL_BUFFER = 2;
 
+/** What draws power while it works on something. */
+export type Worker = MachineState | LabState;
+
+const isBusy = (worker: Worker): boolean =>
+  worker.enabled && (worker.type === 'research_lab' ? worker.work !== null : worker.crafting);
+
 interface Network {
   readonly kind: PowerKind;
   readonly generators: GeneratorState[];
-  /** All that might draw this kind of power. What they draw follows from their recipes. */
-  readonly machines: MachineState[];
+  /** All that might draw this kind of power. What they draw follows from what they work on. */
+  readonly workers: Worker[];
   /** How many Wards it serves. They always draw the same. */
   wards: number;
 }
@@ -93,14 +106,14 @@ export class PowerGrid {
   /** Pairs of connected poles, for drawing. */
   readonly lines: PowerLine[] = [];
   readonly #fuelPercent: FuelPercent;
-  readonly #stands: (machine: MachineState) => boolean;
+  readonly #stands: (worker: Worker) => boolean;
 
   constructor(
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
     fuelPercent: FuelPercent,
-    /** Whether something stops a machine altogether, so that it draws nothing. */
-    stands: (machine: MachineState) => boolean = () => false,
+    /** Whether something stops a worker altogether, so that it draws nothing. */
+    stands: (worker: Worker) => boolean = () => false,
   ) {
     this.#fuelPercent = fuelPercent;
     this.#stands = stands;
@@ -129,7 +142,7 @@ export class PowerGrid {
 
     for (const start of poles) {
       if (networkOf.has(start.id)) continue;
-      const network: Network = { kind, generators: [], machines: [], wards: 0 };
+      const network: Network = { kind, generators: [], workers: [], wards: 0 };
       this.#networks.push(network);
       networkOf.set(start.id, network);
       const stack = [start];
@@ -140,8 +153,8 @@ export class PowerGrid {
           if (isGenerator(served)) {
             if (generatorOf(served.type).kind !== kind) continue;
             network.generators.push(served);
-          } else if (isMachineType(served.type) && mayNeed(served.type, kind))
-            network.machines.push(served as MachineState);
+          } else if (isWorkerType(served.type) && mayNeed(served.type, kind))
+            network.workers.push(served as Worker);
           else if (served.type === 'ward' && WARD.kind === kind) network.wards += 1;
           else continue;
           networkOf.set(served.id, network);
@@ -170,7 +183,7 @@ export class PowerGrid {
   }
 
   /** Burns fuel for this tick and returns how well each machine is supplied, from 0 to 1000. */
-  step(statistics: Statistics): (machine: MachineState) => number {
+  step(statistics: Statistics): (worker: Worker) => number {
     const satisfaction = new Map<Network, number>();
     const percent = this.#fuelPercent;
     for (const network of this.#networks) {
@@ -184,10 +197,10 @@ export class PowerGrid {
         left -= share;
       }
     }
-    return (machine) => {
-      const { kind, kW } = powerNeed(machine);
+    return (worker) => {
+      const { kind, kW } = powerNeed(worker);
       if (kW === 0) return FULL;
-      const network = this.#networkOf[kind].get(machine.id);
+      const network = this.#networkOf[kind].get(worker.id);
       return (network && satisfaction.get(network)) ?? 0;
     };
   }
@@ -230,8 +243,8 @@ export class PowerGrid {
     if (isPoleType(type)) return this.#networkOf[poleKind(type)].get(id);
     if (isGeneratorType(type)) return this.#networkOf[generatorOf(type).kind].get(id);
     if (type === 'ward') return this.#networkOf[WARD.kind].get(id);
-    if (!isMachineType(type)) return undefined;
-    return this.#networkOf[powerNeed(building as MachineState).kind].get(id);
+    if (!isWorkerType(type)) return undefined;
+    return this.#networkOf[powerNeed(building as Worker).kind].get(id);
   }
 
   #summarize(networks: readonly Network[]): PowerSummary {
@@ -254,15 +267,15 @@ interface Measurement {
 }
 
 function measure(
-  { kind, generators, machines, wards }: Network,
+  { kind, generators, workers, wards }: Network,
   percent: FuelPercent,
-  stands: (machine: MachineState) => boolean,
+  stands: (worker: Worker) => boolean,
 ): Measurement {
   let demand = wards * WARD.powerKW * JOULES_PER_KW;
-  for (const machine of machines)
-    if (machine.enabled && machine.crafting) {
-      const need = powerNeed(machine);
-      if (need.kind === kind && !stands(machine)) demand += need.kW * JOULES_PER_KW;
+  for (const worker of workers)
+    if (isBusy(worker)) {
+      const need = powerNeed(worker);
+      if (need.kind === kind && !stands(worker)) demand += need.kW * JOULES_PER_KW;
     }
   let supply = 0;
   for (const generator of generators) supply += available(generator, percent);

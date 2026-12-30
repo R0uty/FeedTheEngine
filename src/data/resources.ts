@@ -49,4 +49,7 @@ export const ITEMS: Readonly<Record<ItemId, z.infer<typeof itemSchema>>> = z
     fettered_core: { name: 'Fettered Core' },
     still_iron: { name: 'Still Iron' },
     awakened_iron: { name: 'Awakened Iron' },
+    field_record: { name: 'Field Record' },
+    deep_record: { name: 'Deep Record' },
+    bound_record: { name: 'Bound Record' },
   });

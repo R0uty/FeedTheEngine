@@ -305,6 +305,20 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
 | 194 | The planets of the map are drawn by the shader of the globe from their real maps | A painted planet could not show the ground that waits there. It takes about as long as making the maps |
 | 195 | On the second planet nothing is said about a further departure, because there is none until slice 3 | A button that does nothing is against rule 9 |
 
+## 2026-12-30: The Research Lab
+
+| # | Decision | Reason |
+|---|---|---|
+| 196 | Technologies are found out in a Research Lab that uses up records, and stand in a tree (owner). This replaces 9 and the part of 64 and 65 about Insight. Stages still open all that is needed | Research becomes a chain of its own that competes with the Engine for ore. Insight was a shop: nothing had to be built for it |
+| 197 | One technology at a time, for all Labs on all planets | One decision that is easy to see. More Labs make it faster, not different |
+| 198 | The Lab is not a machine in the code, but a building of its own with `lab` values | A machine turns inputs into items by a recipe. A Lab makes none, and what it takes depends on the choice |
+| 199 | A set in work counts for the technology it was begun for, and Labs never begin more sets than are left | Records are never used for nothing, whenever the player changes the choice |
+| 200 | Each Insight that was left is worth 40 sets without records, whatever records they would be | What was earned stays worth something. The technologies cost 1 or 2 Insight and now 30 to 80 sets |
+| 201 | The three technologies for ore and the Gate are for journeys only. This ends the part of 182 that everything can be bought in the end | In a linked game they would do nothing, see rule 9 |
+| 202 | The guide suggests a Lab once, after everything else, and never a technology | None is needed. Said earlier, it hid that an ore field was exhausted |
+| 203 | Where ore runs out and every generator has gone out, the guide asks for more coal, and for no Demon Engine | Without technologies, the test player sat in the dark on a Burial planet: the coal it was told to bring was too little, and a Maw costs what only a factory with power makes |
+| 204 | The test player does no research any more, and its limit rose from 90,000 to 130,000 steps. No number of the game was changed for it | It has to prove that no stage needs research. It bought everything before, so it now takes longer: 453 instead of 249 minutes for all 15 stages of the same game |
+
 ## Open questions for the owner
 
 1. **Price and platform** of a paid version, and whether there will be a free web demo.
@@ -314,3 +328,6 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
    - **Is it fair that the Core's stock beyond the starter kit is lost?** When the Gate was built up, the Core held 1,936 iron plates, 3,084 copper plates, 763 cogs, 622 relays and 299 steel. The Core has no output, so none of it can become cargo.
    - **Is the Gate too expensive?** Building it up took 11.5 minutes, longer than stage 5 (7.5) or stage 6 (6.3).
    - **Is a planet without any ore bearable?** The test player gets through a wholly empty Cinder (#161), but carries its items for free. No test shows it for a person who also pays for conveyors.
+4. **The Research Lab, to be judged by playing.** Measured with the scripted player, which knows the maps.
+   - **Is research worth its price?** A linked game took the script 237 minutes instead of 168 with Insight, and a journey to the end of stage 7 took 88 instead of 80. The script builds one Lab and chooses few technologies.
+   - **Is the late game too slow without it?** The test player, which never does any, finished stage 12 after 145 minutes instead of 124, and stage 15 after 453 instead of 249.

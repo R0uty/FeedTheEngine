@@ -6,10 +6,10 @@ import { BARGE } from './barges';
 import { BUILDINGS, HEATER } from './buildings';
 import { CORRUPTION } from './corruption';
 import { ENGINE_STAGES } from './engine';
-import { PLACES } from './journey';
+import { FIELD, GATE, PLACES } from './journey';
 import type { Opens } from './opens';
 import { RECIPES, recipesOf, type Recipe } from './recipes';
-import { TECHNOLOGIES } from './technologies';
+import { TECHNOLOGIES, type Technology } from './technologies';
 
 /** All that decides what the player may use. Everything else here follows from it. */
 export interface Progress {
@@ -85,10 +85,19 @@ export const offeredRecipes = (
 ): [string, Recipe][] =>
   recipesOf(machine).filter(([, { rules }]) => isOffered(rulesOf(progress), rules));
 
-/** What the stages gave, less what the technologies cost. */
-export function insightLeft({ stage, technologies }: Progress): number {
-  const earned = ENGINE_STAGES.slice(0, stage).reduce((sum, { insight }) => sum + insight, 0);
-  return technologies.reduce((left, id) => left - TECHNOLOGIES[id].insight, earned);
+/** The technologies that are part of a game, known or not. */
+export const offeredTechnologies = (rules: RuleSet): TechnologyId[] =>
+  TECHNOLOGY_IDS.filter((id) => isOffered(rules, TECHNOLOGIES[id].rules));
+
+/** Whether research on a technology can begin. */
+export function isChoosable(id: TechnologyId, progress: Progress): boolean {
+  const { rules, after } = TECHNOLOGIES[id];
+  const { technologies } = progress;
+  return (
+    isOffered(rulesOf(progress), rules) &&
+    !technologies.includes(id) &&
+    (after === undefined || technologies.includes(after))
+  );
 }
 
 /** 100 is the normal speed. */
@@ -128,4 +137,26 @@ export function heatTicks({ technologies }: Progress): number {
 export function corruptionReach({ technologies }: Progress): number {
   const less = technologies.reduce((sum, id) => sum + (TECHNOLOGIES[id].lessCorruption ?? 0), 0);
   return Math.floor((CORRUPTION.reach * (100 - less)) / 100);
+}
+
+type Known = Pick<Progress, 'technologies'>;
+
+const sum = ({ technologies }: Known, of: (technology: Technology) => number | undefined): number =>
+  technologies.reduce((total, id) => total + (of(TECHNOLOGIES[id]) ?? 0), 0);
+
+/** What ore fields hold. 100 is normal. */
+export const orePercent = (known: Known): number => 100 + sum(known, ({ moreOre }) => moreOre);
+
+/** The speed at which an empty field still gives something. 100 is that of a full one. */
+export const emptyPercent = (known: Known): number =>
+  (FIELD.emptyPercent * (100 + sum(known, ({ moreFromEmpty }) => moreFromEmpty))) / 100;
+
+/** How many items of any kind the Gate takes along. */
+export const gateCargo = (known: Known): number =>
+  Math.floor((GATE.cargo * (100 + sum(known, ({ moreCargo }) => moreCargo))) / 100);
+
+/** The speed of ordinary machines on corrupted ground. 100 is normal. */
+export function corruptedPercent(known: Known): number {
+  const less = sum(known, ({ lessSlowed }) => lessSlowed);
+  return 100 - Math.floor(((100 - CORRUPTION.machinePercent) * (100 - less)) / 100);
 }

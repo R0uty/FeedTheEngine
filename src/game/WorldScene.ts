@@ -4,7 +4,7 @@ import { BUILDINGS, HEATER, poleKind, WARD } from '../data/buildings';
 import { corruptionReach, type Progress } from '../data/progression';
 import {
   isDemonType,
-  isMachineType,
+  isWorkerType,
   isPoleType,
   isTransportType,
   type Located,
@@ -433,7 +433,7 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
-  /** Darkens the ore of empty fields, as far as it was found. */
+  /** Darkens the ore of empty fields, as far as it was found. A technology can fill them again. */
   #syncSpentFields(): void {
     const { fields } = this.#options.source;
     if (!fields?.revision) return;
@@ -441,7 +441,7 @@ export class WorldScene extends Phaser.Scene {
     if (key === this.#spentKey) return;
     this.#spentKey = key;
     this.#ore.get(this.#options.source.id)?.layer.forEachTile((tile) => {
-      if (tile.index >= 0 && fields.isEmpty(tile.x, tile.y)) tile.tint = SPENT;
+      if (tile.index >= 0) tile.tint = fields.isEmpty(tile.x, tile.y) ? SPENT : 0xffffff;
     });
   }
 
@@ -781,7 +781,7 @@ export class WorldScene extends Phaser.Scene {
   #drawWarmth(placements: readonly Located[]): void {
     const { source } = this.#options;
     if (source.id === 'home') return;
-    if (!placements.some(({ type }) => type === 'heater' || isMachineType(type))) return;
+    if (!placements.some(({ type }) => type === 'heater' || isWorkerType(type))) return;
     for (const building of source.buildings)
       if (building.type === 'heater') this.#drawInfluence(building);
   }

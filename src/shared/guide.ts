@@ -118,7 +118,8 @@ type Step =
   | { kind: 'wait'; item: ItemId }
   /** The conveyor stands, but the item has not arrived. */
   | { kind: 'on_the_way'; item: ItemId; to: BuildingType }
-  | { kind: 'research'; insight: number }
+  /** Build a Research Lab, which is never needed. */
+  | { kind: 'research' }
   /** A field that is worked holds less than a fifth, and no machine works a better one. */
   | {
       kind: 'field_low';

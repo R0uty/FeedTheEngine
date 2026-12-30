@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { openSave } from '../../src/app/openSave';
 import { migrate, parseSave, serializeSave } from '../../src/saves/saveGame';
+import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { Simulation } from '../../src/simulation/simulation';
 import { systemAround } from '../../src/world/system';
 import { generateWorld, type WorldMap } from '../../src/world/generateWorld';
@@ -20,6 +21,8 @@ const V8 = readFileSync('tests/fixtures/save-v8.json', 'utf8');
 const V9 = readFileSync('tests/fixtures/save-v9.json', 'utf8');
 /** A factory on a Scarred planet, the second of its journey. */
 const V10 = readFileSync('tests/fixtures/save-v10.json', 'utf8');
+/** A journey whose Lab is in the middle of a set. */
+const V11 = readFileSync('tests/fixtures/save-v11.json', 'utf8');
 /** A factory on both planets, and the same one 2,400 ticks later, both from version 8. */
 const V8_FACTORY = readFileSync('tests/fixtures/save-v8-factory.json', 'utf8');
 const V8_FACTORY_LATER = readFileSync('tests/fixtures/save-v8-factory-later.json', 'utf8');
@@ -168,6 +171,8 @@ describe('saves of earlier versions', () => {
     const { state } = JSON.parse(V8_FACTORY_LATER) as { state: EditableState };
     state.journey = null;
     state.statistics.lost = {};
+    // What its stages gave and nobody had spent.
+    state.research = { chosen: null, done: {}, credit: 40 };
     for (const planet of [state.planets.home, state.planets.frozen]) {
       if (!planet) throw new Error('A planet is missing');
       planet.taken = [];
@@ -189,12 +194,36 @@ describe('saves of earlier versions', () => {
     }
   });
 
-  test('a save of version 1 has the unlocks and the Insight of its stages', () => {
+  test('a save of version 1 has the unlocks of its stages, and credit for its Insight', () => {
     const simulation = openSave(V1);
     expect(simulation.state.technologies).toEqual([]);
-    expect(simulation.insight).toBe(6);
+    expect(simulation.state.research).toEqual({ chosen: null, done: {}, credit: 6 * 40 });
     expect(simulation.engineProgress.stage).toBe(4);
     expect(simulation.engineProgress.demand.map(({ item }) => item)).toEqual(['steel', 'crystal']);
+  });
+
+  test('every technology that was bought stays known, also without the one before it', () => {
+    // Bought in any order, for 1 Insight.
+    const alone = openSave(
+      V10.replace(/"technologies":\[[^\]]*\]/, '"technologies":["cast_cogs"]'),
+    );
+    expect(alone.state.technologies).toEqual(['cast_cogs']);
+    expect(alone.state.research.credit % 40).toBe(0);
+    for (const text of [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10]) {
+      const { technologies } = openSave(text).state;
+      const before = JSON.parse(text) as { state: { technologies?: string[] } };
+      expect(technologies).toEqual(before.state.technologies ?? []);
+    }
+  });
+
+  test('research goes on where version 11 saved it', () => {
+    const simulation = openSave(V11);
+    expect(simulation.state).toEqual((JSON.parse(V11) as { state: unknown }).state);
+    const { chosen, done } = simulation.state.research;
+    const before = chosen && done[chosen];
+    expect(before).toBeGreaterThan(0);
+    ticks(simulation, 200);
+    expect(chosen && simulation.state.research.done[chosen]).toBeGreaterThan(before ?? 0);
   });
 
   // Saves hold only the seed. If this changes, factories may stand on different ground.
@@ -292,8 +321,11 @@ describe('saves that cannot be opened', () => {
       edited((state) => Object.assign(first(state, 'furnace'), { recipeId: 'assemble_cog' })),
     ],
     [
-      'a technology that costs more Insight than there was',
-      serializeSave({ ...new Simulation(SEED).state, technologies: ['storage'] }, 0),
+      'technologies that cost more Insight than there was',
+      V10.replace(
+        /"technologies":\[[^\]]*\]/,
+        `"technologies":${JSON.stringify(TECHNOLOGY_IDS.slice(0, 12))}`,
+      ),
     ],
     ['a place that no journey leads to', edited((state) => (state.journey = journeyTo(9)))],
     [

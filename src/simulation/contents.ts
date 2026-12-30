@@ -1,5 +1,6 @@
 import { itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import { recipeOf } from './machines';
+import { recordsInWork } from './research';
 import type { BuildingState } from './state';
 
 const single = (item: ItemId): [ItemId, number] => [item, 1];
@@ -24,6 +25,8 @@ export function contentsOf(building: BuildingState): [ItemId, number][] {
       const cargo = barge?.cargo ?? [];
       return [...itemEntries(fuel), ...[...outgoing, ...incoming, ...cargo].map(single)];
     }
+    case 'research_lab':
+      return [...itemEntries(building.input), ...recordsInWork(building).map(single)];
     case 'core':
       return itemEntries(building.stock);
     case 'gate':

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KINDS } from '../data/kinds';
 import { PLANETS } from '../data/planets';
+import { TECHNOLOGIES } from '../data/technologies';
 import type { PowerKind } from '../shared/building';
 import { PLANET_IDS } from '../shared/planet';
 import type { ViewControls } from '../shared/view';
@@ -8,7 +9,7 @@ import { SPEEDS, type ClockControls, type DepartureSummary } from '../shared/hud
 import type { SaveControls } from '../shared/savesModel';
 import type { ToolControls } from '../shared/tools';
 import type { SettingsControls } from '../shared/settings';
-import type { ResearchControls } from '../shared/technology';
+import type { ResearchControls, ResearchModel } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { BuildBar } from './BuildBar';
 import { Button } from './Button';
@@ -17,7 +18,6 @@ import { Countdown, Summary } from './Departure';
 import { EngineStatus } from './EngineStatus';
 import { useHudStore } from './hudStore';
 import { MenuButton, SaveNoticeBar, SavesPanel } from './Saves';
-import { InsightPanel } from './InsightPanel';
 import { Manual } from './Manual';
 import { SettingsPanel } from './SettingsPanel';
 import type { PictureOf } from './Sprite';
@@ -26,6 +26,7 @@ import { KindSign } from './KindSign';
 import { kindText } from './planetText';
 import { StarMapPanel, type Whereabouts } from './StarMapScreens';
 import { StockBar } from './StockBar';
+import { TechTree } from './TechTree';
 import { Inspector } from './Inspector';
 import { useProgress } from './useProgress';
 
@@ -67,7 +68,7 @@ export function Hud({
   );
 }
 
-type Panel = 'map' | 'insight' | 'saves' | 'settings' | 'manual';
+type Panel = 'map' | 'research' | 'saves' | 'settings' | 'manual';
 
 function TopBar({
   clock,
@@ -88,7 +89,7 @@ function TopBar({
   const [panel, setPanel] = useState<Panel | null>(null);
   const toggle = (name: Panel) => setPanel(panel === name ? null : name);
   const progress = useProgress();
-  const insight = useHudStore((hud) => hud.insight);
+  const share = useHudStore((hud) => shareOf(hud.research));
   const tick = useHudStore((hud) => hud.tick);
   const paused = useHudStore((hud) => hud.paused);
   const speed = useHudStore((hud) => hud.speed);
@@ -132,10 +133,10 @@ function TopBar({
           )}
           <Button
             className="tabular-nums"
-            aria-expanded={panel === 'insight'}
-            onClick={() => toggle('insight')}
+            aria-expanded={panel === 'research'}
+            onClick={() => toggle('research')}
           >
-            Insight {insight}
+            Research{share !== null && ` ${share}%`}
           </Button>
           <Button
             aria-label="Saves"
@@ -161,7 +162,6 @@ function TopBar({
           >
             <Icon name="manual" />
           </Button>
-          {panel === 'insight' && <InsightPanel controls={research} />}
           {panel === 'saves' && <SavesPanel controls={saves} />}
           {panel === 'settings' && <SettingsPanel controls={settings} volume={volume} />}
         </div>
@@ -184,6 +184,9 @@ function TopBar({
           ))}
         </div>
       </div>
+      {panel === 'research' && (
+        <TechTree controls={research} pictureOf={pictureOf} onClose={() => setPanel(null)} />
+      )}
       {panel === 'map' && whereabouts && (
         <StarMapPanel {...whereabouts} sky={sky} onClose={() => setPanel(null)} />
       )}
@@ -199,6 +202,12 @@ function TopBar({
       )}
     </header>
   );
+}
+
+/** How much is known of what is chosen, in percent. */
+function shareOf({ chosen, done }: ResearchModel): number | null {
+  if (!chosen) return null;
+  return Math.floor(((done[chosen] ?? 0) * 100) / TECHNOLOGIES[chosen].cost.sets);
 }
 
 /** The planet of a journey. There is never another one to look at. */

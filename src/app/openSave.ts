@@ -1,11 +1,16 @@
 import { ENGINE_STAGES } from '../data/engine';
 import { COUNTDOWN_TICKS, GATE, PLACES, STARTER_KIT } from '../data/journey';
+import { LAB } from '../data/buildings';
+import { gateCargo, isChoosable, offeredTechnologies, rulesOf } from '../data/progression';
 import { RECIPES } from '../data/recipes';
+import { TECHNOLOGIES } from '../data/technologies';
 import { isMachineType } from '../shared/building';
 import { itemEntries, type ItemCounts } from '../shared/items';
 import { parseSave, SaveError } from '../saves/saveGame';
 import { PLANET_IDS } from '../shared/planet';
+import { TECHNOLOGY_IDS } from '../shared/technology';
 import { cargoCount, isGateBuilt } from '../simulation/gate';
+import { FULL } from '../simulation/power';
 import { Simulation, type PlanetView } from '../simulation/simulation';
 import { footprint } from '../world/placement';
 
@@ -26,15 +31,40 @@ export function openSave(text: string): Simulation {
 }
 
 function checkFactory(simulation: Simulation): void {
-  const { state, insight } = simulation;
-  const { technologies } = state;
+  const { state } = simulation;
   checkJourney(state);
-  if (insight < 0 || new Set(technologies).size < technologies.length)
-    throw new Error('The technologies cost more Insight than there was');
+  checkResearch(simulation);
   checkGate(state);
   for (const id of PLANET_IDS) {
     const planet = simulation.planet(id);
     if (planet) checkPlanet(planet);
+  }
+}
+
+/** Nothing can be known twice, or worked on before it can be chosen or after it is known. */
+function checkResearch({ state, progress }: Simulation): void {
+  const { technologies, research, planets } = state;
+  const offered = offeredTechnologies(rulesOf(progress));
+  if (
+    new Set(technologies).size < technologies.length ||
+    !technologies.every((id) => offered.includes(id))
+  )
+    throw new Error('Nobody can know these technologies');
+  const labs = [planets.home, planets.frozen].flatMap(
+    (planet) => planet?.buildings.filter((entry) => entry.type === 'research_lab') ?? [],
+  );
+  const works = labs.flatMap(({ work }) => work ?? []);
+  if (works.some(({ progress: done }) => done >= LAB.ticks * FULL))
+    throw new Error('A Lab has done more than there is to do');
+  if (research.chosen && !isChoosable(research.chosen, progress))
+    throw new Error('Nobody can have chosen that technology');
+  for (const id of TECHNOLOGY_IDS) {
+    const inWork = works.filter(({ technology }) => technology === id).length;
+    const done = research.done[id] ?? 0;
+    if (done + inWork === 0) continue;
+    const { sets } = TECHNOLOGIES[id].cost;
+    if (!isChoosable(id, progress) || done >= sets || done + inWork > sets)
+      throw new Error(`Nobody can have found out so much about ${id}`);
   }
 }
 
@@ -70,7 +100,7 @@ function checkJourney({
 }
 
 /** The countdown needs a Gate to end well, and only then does the Gate hold the kit. */
-function checkGate({ journey, planets }: Simulation['state']): void {
+function checkGate({ journey, planets, technologies }: Simulation['state']): void {
   const [gate, another] = planets.home.buildings.filter((entry) => entry.type === 'gate');
   if (another) throw new Error('There can only be one Gate');
   const countdown = journey?.countdown ?? null;
@@ -83,7 +113,7 @@ function checkGate({ journey, planets }: Simulation['state']): void {
   if (!gate) return;
   const { built, kit } = gate;
   const isMadeOf = itemEntries(built).every(([item, count]) => count <= (GATE.cost[item] ?? 0));
-  if (!isMadeOf || cargoCount(gate) > (isBuilt ? GATE.cargo : 0))
+  if (!isMadeOf || cargoCount(gate) > (isBuilt ? gateCargo({ technologies }) : 0))
     throw new Error('The Gate holds more than it can');
   const listed = (counts: Readonly<ItemCounts>) => JSON.stringify(itemEntries(counts));
   if (listed(kit) !== listed(countdown === null ? {} : STARTER_KIT))

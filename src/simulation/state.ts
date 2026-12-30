@@ -35,6 +35,21 @@ export interface MachineState extends Base<MachineType> {
   feed?: Feed;
 }
 
+/** Uses up records for a technology. */
+export interface LabState extends Base<'research_lab'> {
+  /** The player's switch. */
+  enabled: boolean;
+  input: ItemCounts;
+  /** The set of records it works on. It counts for this technology, whatever is chosen by then. */
+  work: LabWork | null;
+}
+
+export interface LabWork {
+  technology: TechnologyId;
+  /** Work done on the set. 1000 is one tick at full power. */
+  progress: number;
+}
+
 /** What a Demon Engine holds to eat. */
 export interface Feed {
   items: ItemCounts;
@@ -144,6 +159,7 @@ export interface CoreState extends Base<'core'> {
 
 export type BuildingState =
   | MachineState
+  | LabState
   | ConveyorState
   | SplitterState
   | JunctionState
@@ -216,6 +232,16 @@ export interface Farewell {
   cargo: ItemCounts;
 }
 
+/** What the player decided about research, and how far it is. */
+export interface ResearchState {
+  /** What all Labs work on, from the next set of records on. */
+  chosen: TechnologyId | null;
+  /** Sets of records used so far, for technologies that are begun but not known. */
+  done: Partial<Record<TechnologyId, number>>;
+  /** Sets that need no records any more: what was left of the Insight of an earlier version. */
+  credit: number;
+}
+
 export interface State {
   tick: number;
   /** The maps are generated from this and are not part of the state. */
@@ -228,8 +254,9 @@ export interface State {
   nextId: number;
   /** `null` until the player has landed there. */
   planets: { home: PlanetState; frozen: PlanetState | null };
-  /** Bought with Insight, oldest first. What the stages give is not stored, as it follows from them. */
+  /** Those that are known, oldest first. What the stages open is not stored, as it follows from them. */
   technologies: TechnologyId[];
+  research: ResearchState;
   statistics: Statistics;
   /** `null` under linked rules. */
   journey: Journey | null;

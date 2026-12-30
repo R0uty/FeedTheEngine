@@ -1,4 +1,4 @@
-import { generatorOf, STORAGE_CAPACITY, WARD } from '../data/buildings';
+import { generatorOf, LAB, STORAGE_CAPACITY, WARD } from '../data/buildings';
 import { GATE } from '../data/journey';
 import type { ConveyorStatus, Inspection, ItemCount } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../shared/items';
@@ -9,10 +9,11 @@ import { isFuelled } from './barges';
 import { isLit, type Warmth } from './cold';
 import { cargoCount } from './gate';
 import { BARGE } from '../data/barges';
-import { TILE_LENGTH, wants, type LogisticsNetwork } from './logistics';
+import { TILE_LENGTH, wants, type Capacities, type LogisticsNetwork } from './logistics';
 import { isDrill, machineStatus, recipeOf } from './machines';
 import { powerNeed } from '../data/power';
 import { FULL, type PowerGrid } from './power';
+import type { Research } from './research';
 import type { BuildingState, PadState } from './state';
 
 export const toList = (counts: Readonly<ItemCounts>): ItemCount[] =>
@@ -31,7 +32,8 @@ export function inspectBuilding(
   ground: Ground,
   warmth: Warmth | null,
   fields: Fields | null,
-  load: number,
+  { load, cargo }: Capacities,
+  research: Research,
 ): Inspection {
   const { id } = building;
   switch (building.type) {
@@ -54,7 +56,7 @@ export function inspectBuilding(
         })),
         cargo: toList(building.cargo),
         count: cargoCount(building),
-        capacity: GATE.cargo,
+        capacity: cargo,
       };
     case 'core':
       return { kind: 'core', id, stock: toList(building.stock) };
@@ -96,6 +98,22 @@ export function inspectBuilding(
         powerKW: WARD.powerKW,
         network: grid.summaryOf(building),
       };
+    case 'research_lab': {
+      const { work, input } = building;
+      const satisfaction = grid.satisfaction(building);
+      return {
+        kind: 'lab',
+        id,
+        status: research.status(building, satisfaction, warmth?.stops(building) ?? false),
+        technology: work?.technology ?? research.chosen,
+        progress: work ? Math.min(1, work.progress / (LAB.ticks * FULL)) : 0,
+        powerKW: LAB.powerKW,
+        power: satisfaction / FULL,
+        corrupted: ground.affects(building),
+        records: toList(input),
+        missing: research.missing(building),
+      };
+    }
     default: {
       const recipe = recipeOf(building);
       const need = powerNeed(building);

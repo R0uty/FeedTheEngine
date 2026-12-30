@@ -98,8 +98,8 @@ export class GameLoop implements ClockControls {
       stock,
       rates: this.#simulation.rates,
       power,
-      insight: this.#simulation.insight,
-      // A copy, as the original changes in place and React would see no difference.
+      // Copies, as the originals change in place and React would see no difference.
+      research: structuredClone(this.#simulation.state.research),
       technologies: [...this.#simulation.state.technologies],
       guide: this.#guide.show(this.#simulation.guide, this.#lastFrameMs ?? 0),
       inspection: selectedId === null ? null : this.#simulation.inspect(selectedId),

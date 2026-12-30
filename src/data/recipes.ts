@@ -156,6 +156,27 @@ export const RECIPES: Readonly<Record<string, Recipe>> = z.record(z.string(), re
     power: { kind: 'infernal', kW: 900 },
     rules: 'linked',
   },
+  write_field_record: {
+    name: 'Write Field Record',
+    machine: 'assembler',
+    ticks: 100,
+    inputs: { cog: 1, copper_plate: 1 },
+    output: { item: 'field_record', count: 1 },
+  },
+  write_deep_records: {
+    name: 'Write Deep Records',
+    machine: 'assembler',
+    ticks: 200,
+    inputs: { resonator: 1, relay: 1 },
+    output: { item: 'deep_record', count: 2 },
+  },
+  write_bound_records: {
+    name: 'Write Bound Records',
+    machine: 'assembler',
+    ticks: 200,
+    inputs: { soulsteel: 1, resonator: 1 },
+    output: { item: 'bound_record', count: 2 },
+  },
   // Whole mouthfuls, as a craft takes whole ticks: one at a time could not get 25% faster.
   devour_iron_ore: {
     name: 'Devour Iron Ore',
@@ -241,3 +262,7 @@ export function recipeUsing(machine: Recipe['machine'], item: ItemId): string | 
 export function recipesOf(machine: Recipe['machine']): [string, Recipe][] {
   return entries.filter(([, recipe]) => recipe.machine === machine);
 }
+
+/** The recipe that makes an item. The first one, if there are several. */
+export const recipeMaking = (item: ItemId): string | null =>
+  Object.entries(RECIPES).find(([, { output }]) => output.item === item)?.[0] ?? null;

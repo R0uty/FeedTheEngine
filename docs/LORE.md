@@ -30,6 +30,10 @@ Where the ground is corrupted deeply enough, a Gate can stand. The foundry has d
 
 A Gate lets nothing through until its planet ends. So the Engine is given more than it asked for. The form for this has one line, and no field for a reason. The planet will not remain. It is written off.
 
+## The Research Lab
+
+What the foundry does is written down: what was dug, what was bound, what it cost. The Lab reads the records once and does not keep them. What it finds was known before, by someone who had an Engine too. The drawings fit without a correction. **Never say whose they were.**
+
 ## The star system
 
 A star and its planets, listed by number. The list says what can be taken from each and what will be in the way. It does not say who surveyed them, or why each has an Engine. Some ground was corrupted before anyone landed, and the list calls that old. **Never say by what.**

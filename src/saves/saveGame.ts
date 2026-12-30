@@ -16,7 +16,7 @@ import { firstSight, SEEN_ROW } from '../world/sight';
 import { systemAround } from '../world/system';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 10;
+const SAVE_VERSION = 11;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
@@ -26,6 +26,15 @@ const stood = z.looseObject({
     z.looseObject({ type: z.enum(BUILDING_TYPES), x: z.number().int(), y: z.number().int() }),
   ),
 });
+
+/** What the 15 stages gave of it and what the 12 technologies cost, before Research Labs. */
+const INSIGHT = {
+  given: [1, 1, 2, 2, 2, 2, 1, 1, 2, 1, 1, 2, 1, 1, 2],
+  /** All others cost 2. */
+  cheap: ['storage', 'cast_cogs'],
+  /** How many sets of records one of it is worth now. */
+  sets: 40,
+};
 
 /** Each turns a save of its version into one of the next version. */
 const MIGRATIONS: Migrations = {
@@ -139,6 +148,31 @@ const MIGRATIONS: Migrations = {
       },
     };
   },
+  // Then Research Labs took the place of Insight. What was bought stays known, and what was left of it
+  // pays for the next technologies.
+  10: (save) => {
+    const { state } = z
+      .looseObject({
+        state: z.looseObject({
+          technologies: z.array(z.string()),
+          planets: z.looseObject({
+            home: z.looseObject({ buildings: z.array(z.looseObject({ type: z.string() })) }),
+          }),
+        }),
+      })
+      .parse(save);
+    const engine = z
+      .looseObject({ stage: z.number().int() })
+      .parse(state.planets.home.buildings.find(({ type }) => type === 'engine'));
+    const given = INSIGHT.given.slice(0, engine.stage).reduce((sum, some) => sum + some, 0);
+    const spent = state.technologies.reduce(
+      (sum, id) => sum + (INSIGHT.cheap.includes(id) ? 1 : 2),
+      0,
+    );
+    // Less than none left is refused below, as such a save is damaged.
+    const credit = (given - spent) * INSIGHT.sets;
+    return { ...save, state: { ...state, research: { chosen: null, done: {}, credit } } };
+  },
 };
 
 const whole = z.number().int().nonnegative();
@@ -170,6 +204,13 @@ const building = z.discriminatedUnion('type', [
     ...machine,
     type: z.enum(DEMON_TYPES),
     feed: z.strictObject({ items: counts, left: whole }),
+  }),
+  z.strictObject({
+    ...located,
+    type: z.literal('research_lab'),
+    enabled: z.boolean(),
+    input: counts,
+    work: z.strictObject({ technology: z.enum(TECHNOLOGY_IDS), progress: whole }).nullable(),
   }),
   z.strictObject({
     ...located,
@@ -288,6 +329,11 @@ const stateSchema: z.ZodType<SimulationState> = z
     nextId: whole,
     planets: z.strictObject({ home: planet, frozen: planet.nullable() }),
     technologies: z.array(z.enum(TECHNOLOGY_IDS)),
+    research: z.strictObject({
+      chosen: z.enum(TECHNOLOGY_IDS).nullable(),
+      done: z.partialRecord(z.enum(TECHNOLOGY_IDS), whole),
+      credit: whole,
+    }),
     statistics,
     journey: journey.nullable(),
   })

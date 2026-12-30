@@ -1,8 +1,8 @@
 import { BUILDINGS } from '../data/buildings';
-import { isBuildingOpen, type OpenedBy, type Progress } from '../data/progression';
+import { emptyPercent, isBuildingOpen, type OpenedBy, type Progress } from '../data/progression';
 import { BARGE } from '../data/barges';
 import { ENGINE_STAGES } from '../data/engine';
-import { FIELD, PLACES } from '../data/journey';
+import { PLACES } from '../data/journey';
 import { PLANETS } from '../data/planets';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
@@ -133,11 +133,11 @@ function textOf(step: GuideStep, progress: Progress): string {
     case 'on_the_way':
       return `${ITEMS[step.item].name} is on its way to ${named(step.to)}.`;
     case 'research':
-      return `You have ${step.insight} Insight to spend. Open Insight at the top.`;
+      return 'If you want better machines, build a Research Lab, lead Field Records to it and choose a technology under Research at the top.';
     case 'field_low':
-      return `A field of ${ITEMS[step.item].name} runs low: ${fieldText(step)} left. Exhausted, it gives ${FIELD.emptyPercent}% of the speed. ${step.isLast ? 'More machines make up for it' : 'Machines on a fuller field keep up the pace'}.`;
+      return `A field of ${ITEMS[step.item].name} runs low: ${fieldText(step)} left. Exhausted, it gives ${emptyPercent(progress)}% of the speed. ${step.isLast ? 'More machines make up for it' : 'Machines on a fuller field keep up the pace'}.`;
     case 'field_empty':
-      return `A field of ${ITEMS[step.item].name} is exhausted. It still gives ${FIELD.emptyPercent}% of the speed. ${step.isLast ? 'More machines' : 'More machines, or another field,'} make up for it.`;
+      return `A field of ${ITEMS[step.item].name} is exhausted. It still gives ${emptyPercent(progress)}% of the speed. ${step.isLast ? 'More machines' : 'More machines, or another field,'} make up for it.`;
     case 'gate': {
       const { size } = BUILDINGS.gate;
       return `Place the Demon Gate where all ${size} x ${size} tiles are corrupted, near the Engine. Demolish what stands in its way.`;
@@ -167,6 +167,6 @@ export function opensWhen(opened: OpenedBy): string {
     case 'stage':
       return `Opens when the Engine completes stage ${opened.stage + 1}, ${ENGINE_STAGES[opened.stage]?.name}`;
     case 'technology':
-      return `Opens with the technology ${TECHNOLOGIES[opened.technology].name}, for Insight`;
+      return `Opens with the technology ${TECHNOLOGIES[opened.technology].name}, from a Research Lab`;
   }
 }

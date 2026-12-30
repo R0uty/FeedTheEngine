@@ -1,5 +1,5 @@
 import { BUILDINGS, HEATER } from '../data/buildings';
-import { isDemonType, isMachineType, type Located } from '../shared/building';
+import { isDemonType, isWorkerType, type Located } from '../shared/building';
 import { addItems, type ItemId } from '../shared/items';
 import type { BuildingState, HeaterState, Statistics } from './state';
 
@@ -49,9 +49,9 @@ export class Warmth {
     );
   }
 
-  /** Demon Engines do not feel the cold, and only machines mind it. */
+  /** Demon Engines do not feel the cold, and only machines and Labs mind it. */
   stops(building: Located): boolean {
     const { type } = building;
-    return isMachineType(type) && !isDemonType(type) && !this.covers(building);
+    return isWorkerType(type) && !isDemonType(type) && !this.covers(building);
   }
 }

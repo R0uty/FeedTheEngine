@@ -5,9 +5,10 @@ import { addItems, ITEM_IDS, itemEntries, type ItemId } from '../shared/items';
 import { ahead, inputPorts, outputPort } from '../world/ports';
 import { engineRoomFor, feedEngine } from './engine';
 import { isImported } from './expedition';
-import { feedGate, gateRoomFor, isGateBuilt } from './gate';
+import { feedGate, isGateBuilt, partsMissing } from './gate';
 import { acceptItem, usesItem } from './machines';
 import { RECIPES } from '../data/recipes';
+import type { Research } from './research';
 import { acceptBargeFuel, acceptCargo, isFuelPort } from './barges';
 import { acceptHeat } from './cold';
 import { acceptFuel, burns } from './power';
@@ -20,6 +21,7 @@ import type {
   GeneratorState,
   HeaterState,
   JunctionState,
+  LabState,
   MachineState,
   PadState,
   Side,
@@ -35,6 +37,7 @@ const SPEED = 16;
 
 type Receiver =
   | MachineState
+  | LabState
   | StorageState
   | GeneratorState
   | HeaterState
@@ -52,7 +55,17 @@ type Target =
       readonly receiver: Receiver;
       /** Which of its inputs, for buildings with ports. */
       readonly port: number;
+      /** Decides what a Lab takes. */
+      readonly research: Research;
     };
+
+/** What the technologies make of what buildings hold. */
+export interface Capacities {
+  /** How many items a barge carries each way. */
+  readonly load: number;
+  /** How many items of cargo the Gate takes. */
+  readonly cargo: number;
+}
 
 /** Something that can hand over an item. */
 interface Source {
@@ -112,15 +125,15 @@ export class LogisticsNetwork {
   /** Each buffer after those it feeds. */
   readonly #bufferOrder: Buffer[] = [];
   readonly #outlets: Outlet[] = [];
-  /** How many items a barge carries now. */
-  readonly #load: () => number;
+  readonly #capacities: () => Capacities;
 
   constructor(
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
-    load: () => number,
+    capacities: () => Capacities,
+    research: Research,
   ) {
-    this.#load = load;
+    this.#capacities = capacities;
     for (const building of buildings) {
       if (building.type === 'conveyor') this.#belts.set(building.id, beltNode(building));
       else if (building.type === 'splitter') this.#splitters.set(building.id, splitter(building));
@@ -159,12 +172,12 @@ export class LogisticsNetwork {
         case 'engine':
         case 'core':
         case 'gate':
-          return { kind: 'receiver', receiver: building, port: 0 };
+          return { kind: 'receiver', receiver: building, port: 0, research };
         default: {
           const port = inputPorts(building).findIndex(
             (input) => input.x === tile.x && input.y === tile.y && input.direction === direction,
           );
-          return port < 0 ? null : { kind: 'receiver', receiver: building, port };
+          return port < 0 ? null : { kind: 'receiver', receiver: building, port, research };
         }
       }
     };
@@ -227,7 +240,8 @@ export class LogisticsNetwork {
 
   /**
    * The first jam there is. The Engine takes other items at each stage, and a Gate takes all of them
-   * once it is built up, so neither is looked at. For a Gate, there is `gateBlocker`.
+   * once it is built up, so neither is looked at. For a Gate, there is `gateBlocker`. A Lab takes other
+   * records as soon as the player chooses another technology.
    */
   jam(): Jam | null {
     for (const [id, node] of this.#belts) {
@@ -271,7 +285,9 @@ export class LogisticsNetwork {
       return this.isTravelling(part, isGate, without) || this.isLinked(part, isGate, without);
     };
     // The searches go through all conveyors, so only for what is missing.
-    const parts = ITEM_IDS.filter((item) => [...gates].some((gate) => gateRoomFor(gate, item) > 0));
+    const parts = ITEM_IDS.filter((item) =>
+      [...gates].some((gate) => partsMissing(gate, item) > 0),
+    );
     for (const part of parts) {
       if (comes(part, places)) continue;
       for (const [place, item] of refused)
@@ -290,7 +306,8 @@ export class LogisticsNetwork {
     if (item === null || outs.some((out) => out && wants(out, item))) return null;
     if (outs.some((out) => out?.kind === 'receiver' && out.receiver.type === 'gate')) return null;
     for (const out of outs) {
-      if (out?.kind !== 'receiver' || out.receiver.type === 'engine') continue;
+      if (out?.kind !== 'receiver') continue;
+      if (out.receiver.type === 'engine' || out.receiver.type === 'research_lab') continue;
       const { receiver, port } = out;
       const isHere: Destination = (other, at) => other.id === receiver.id && at === port;
       if (ITEM_IDS.some((other) => wants(out, other) && this.isTravelling(other, isHere)))
@@ -304,7 +321,7 @@ export class LogisticsNetwork {
    * are handed over. As nothing moves any more, it is certain who is ready, and merges are fair.
    */
   step(statistics: Statistics): void {
-    const load = this.#load();
+    const capacities = this.#capacities();
     for (const node of this.#beltOrder) moveBelt(node);
 
     // Buffers first: they make room for the conveyors behind them.
@@ -314,7 +331,7 @@ export class LogisticsNetwork {
       for (let i = 0; i < buffer.outs.length; i++) {
         const turn = (buffer.turn + i) % buffer.outs.length;
         const out = buffer.outs[turn];
-        if (!out || !handOver(out, item, 0, statistics, load)) continue;
+        if (!out || !handOver(out, item, 0, statistics, capacities)) continue;
         buffer.clear();
         buffer.turn = (turn + 1) % buffer.outs.length;
         break;
@@ -323,13 +340,13 @@ export class LogisticsNetwork {
     for (const node of this.#beltOrder) {
       const item = node.ready();
       if (item === null || !node.out) continue;
-      if (!handOver(node.out, item, node.moved[0] ?? 0, statistics, load)) continue;
+      if (!handOver(node.out, item, node.moved[0] ?? 0, statistics, capacities)) continue;
       node.belt.items.shift();
       node.moved.shift();
     }
     for (const outlet of this.#outlets) {
       const item = outlet.ready();
-      if (item !== null && handOver(outlet.into, item, 0, statistics, load)) outlet.remove();
+      if (item !== null && handOver(outlet.into, item, 0, statistics, capacities)) outlet.remove();
     }
   }
 
@@ -508,9 +525,9 @@ function handOver(
   item: ItemId,
   moved: number,
   statistics: Statistics,
-  load: number,
+  capacities: Capacities,
 ): boolean {
-  if (target.kind === 'receiver') return receive(target, item, statistics, load);
+  if (target.kind === 'receiver') return receive(target, item, statistics, capacities);
   if (target.kind === 'buffer') {
     if (!target.buffer.isFree()) return false;
     target.buffer.put(item);
@@ -529,16 +546,16 @@ function handOver(
 }
 
 function receive(
-  { receiver, port }: Extract<Target, { kind: 'receiver' }>,
+  { receiver, port, research }: Extract<Target, { kind: 'receiver' }>,
   item: ItemId,
   statistics: Statistics,
-  load: number,
+  capacities: Capacities,
 ): boolean {
   switch (receiver.type) {
     case 'engine':
       return feedEngine(receiver, item, statistics);
     case 'gate':
-      return feedGate(receiver, item);
+      return feedGate(receiver, item, capacities.cargo);
     case 'core':
       addItems(receiver.stock, item, 1);
       return true;
@@ -554,7 +571,9 @@ function receive(
     case 'barge_pad':
       return isFuelPort(receiver, port)
         ? acceptBargeFuel(receiver, item)
-        : acceptCargo(receiver, item, load);
+        : acceptCargo(receiver, item, capacities.load);
+    case 'research_lab':
+      return research.accept(receiver, item);
     default:
       return acceptItem(receiver, item);
   }
@@ -589,12 +608,12 @@ function leadsTo(
 /** Whether a target takes the item, now or once there is room. */
 export function wants(target: Target, item: ItemId): boolean {
   if (target.kind !== 'receiver') return true;
-  const { receiver, port } = target;
+  const { receiver, port, research } = target;
   switch (receiver.type) {
     case 'engine':
       return engineRoomFor(receiver, item) > 0;
     case 'gate':
-      return isGateBuilt(receiver) || gateRoomFor(receiver, item) > 0;
+      return isGateBuilt(receiver) || partsMissing(receiver, item) > 0;
     case 'core':
     case 'storage':
       return true;
@@ -605,6 +624,8 @@ export function wants(target: Target, item: ItemId): boolean {
     case 'generator':
     case 'infernal_generator':
       return burns(receiver, item);
+    case 'research_lab':
+      return research.uses(item);
     default:
       return usesItem(receiver, item);
   }

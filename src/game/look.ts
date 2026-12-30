@@ -42,6 +42,7 @@ const FRAMES = {
   maw: 12,
   demon_forge: 8,
 } as const;
+const LAB_FRAMES = 8;
 const WARD_FRAMES = 8;
 const GATE_FRAMES = 8;
 const HEATER_FRAMES = 6;
@@ -90,7 +91,10 @@ export function markerOf(
   const { type } = building;
   if (source.isFrozen?.(building)) return 'cold';
   if (isStarving(building)) return 'starving';
-  const needsPower = type === 'ward' || (isMachineType(type) && !!BUILDINGS[type].machine?.powerKW);
+  const needsPower =
+    type === 'ward' ||
+    type === 'research_lab' ||
+    (isMachineType(type) && !!BUILDINGS[type].machine?.powerKW);
   return needsPower && !source.powerOf(building.id) ? 'no-power' : null;
 }
 
@@ -99,6 +103,8 @@ export function isWorking(building: Building, source: Source): boolean {
   if (building.type === 'heater') return building.left > 0;
   if (building.type === 'gate') return isBuiltUp(building.built);
   if (source.isFrozen?.(building)) return false;
+  if (building.type === 'research_lab')
+    return building.enabled && building.work !== null && source.powerOf(building.id) > 0;
   if (isGeneratorType(building.type)) return source.isDelivering(building.id);
   if (!isMachineType(building.type) || !('crafting' in building)) return false;
   const { type, recipeId } = building;
@@ -108,7 +114,7 @@ export function isWorking(building: Building, source: Source): boolean {
 
 /** What burns or shines in a building decides the colour of its light. */
 export function lightOf(building: Building): 'fire' | 'lamp' | 'pale' | 'infernal' {
-  if (building.type === 'core') return 'lamp';
+  if (building.type === 'core' || building.type === 'research_lab') return 'lamp';
   if (building.type === 'infernal_generator' || isDemonType(building.type)) return 'infernal';
   if (building.type === 'gate') return 'infernal';
   if (building.type === 'ward') return 'pale';
@@ -184,6 +190,10 @@ export function frameOf(building: Building, source: Source, time: number, shape 
       return isWorking(building, source)
         ? `ward-${Math.floor(time / 4) % WARD_FRAMES}`
         : 'ward-still';
+    case 'research_lab':
+      return isWorking(building, source)
+        ? `research_lab-${Math.floor(time / 4) % LAB_FRAMES}`
+        : 'research_lab-still';
     case 'gate':
       // Slower than anything else that breathes.
       return isWorking(building, source)

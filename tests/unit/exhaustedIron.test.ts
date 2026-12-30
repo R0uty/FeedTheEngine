@@ -36,8 +36,17 @@ class Listening extends Simulation {
 }
 
 test('whoever builds no second field of iron is soon told which way there is one', () => {
-  const simulation = new Listening({ seed: SEED, map: 'square', rules: 'journey' });
-  const careless = JOURNEY.filter(({ low }) => !low);
+  const { state } = new Simulation({ seed: SEED, map: 'square', rules: 'journey' });
+  // So that the Engine gets to its fifth stage on what is left of the iron.
+  const technologies = ['sharper_drills', 'hotter_fires', 'cast_cogs', 'tighter_gears'] as const;
+  const simulation = new Listening({ ...state, technologies: [...technologies] });
+  // Nor is there a Research Lab, which would use up some of the iron.
+  const careless = JOURNEY.filter(({ low, name }) => !low && name !== 'The Research Lab').map(
+    (chapter) => ({
+      ...chapter,
+      actions: chapter.actions.filter((action) => action.do !== 'research'),
+    }),
+  );
   expect(() => {
     play(simulation, () => undefined, careless, 0, 6);
   }).toThrow(Enough);

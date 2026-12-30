@@ -55,7 +55,7 @@ export function play(
       rotation = ((rotation + 1) % 4) as Rotation;
     }
   };
-  const waitUntil = (done: () => boolean, what: () => string, limit = 45 * TICKS_PER_MINUTE) => {
+  const waitUntil = (done: () => boolean, what: () => string, limit = 75 * TICKS_PER_MINUTE) => {
     for (let i = 0; !done(); i++) {
       if (i === limit) throw new Error(`Waited in vain for ${what()}`);
       simulation.tick();
@@ -109,8 +109,12 @@ export function play(
       drag(tile, tile);
     } else if (action.do === 'research') {
       const { technology } = action;
+      waitUntil(
+        () => simulation.state.research.chosen === null,
+        () => `the research: ${JSON.stringify(simulation.state.research)}`,
+      );
       simulation.enqueue({ type: 'research', technologyId: technology }, (result) => {
-        if (!result.ok) throw new Error(`Cannot buy ${technology}: ${result.reason}`);
+        if (!result.ok) throw new Error(`Cannot choose ${technology}: ${result.reason}`);
       });
       simulation.applyCommands();
     } else if (action.do === 'look') {

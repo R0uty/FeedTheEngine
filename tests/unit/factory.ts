@@ -4,6 +4,7 @@ import { ENGINE_STAGES } from '../../src/data/engine';
 import { RECIPES } from '../../src/data/recipes';
 import type { MachineType, Placement, Rotation } from '../../src/shared/building';
 import { ITEM_IDS, type ItemCounts, type ItemId } from '../../src/shared/items';
+import { recordsInWork } from '../../src/simulation/research';
 import {
   Simulation,
   type Command,
@@ -201,6 +202,9 @@ export function expectAccountsToBalance(
       addAll(building.built);
       addAll(building.cargo);
       addAll(building.kit);
+    } else if (building.type === 'research_lab') {
+      addAll(building.input);
+      for (const item of recordsInWork(building)) add(item);
     } else if ('fuel' in building) addAll(building.fuel);
     else if (building.type === 'core') addAll(building.stock);
     else if ('recipeId' in building) {
