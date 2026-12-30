@@ -1,6 +1,6 @@
 # A star system to choose from, and a tech tree with a Research Lab
 
-**Status: approved by the owner on 2026-12-30. Slices 1 and 2 are built. Slice 1 still has stand-in pictures.** It continues slice 3 of [the journey](2026-12-29-planet-journey-design.md) and comes before its slice 2. What gets built is described in the canonical docs, which win over this text.
+**Status: approved by the owner on 2026-12-30. Slices 1 and 2 are built.** It continues slice 3 of [the journey](2026-12-29-planet-journey-design.md) and comes before its slice 2. What gets built is described in the canonical docs, which win over this text.
 
 ## Intent
 

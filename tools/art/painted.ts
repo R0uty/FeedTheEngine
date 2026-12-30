@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { DEPOSIT_RESOURCES } from '../../src/data/resources.ts';
 import { GROUND_PATTERN } from '../../src/game/ground.ts';
 import { TILE_SIZE } from '../../src/shared/grid.ts';
+import { PLANET_KINDS, STARS } from '../../src/shared/planet.ts';
 import { ITEM_IDS } from '../../src/shared/items.ts';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology.ts';
 import { paintedGroundSheet } from './ground.ts';
@@ -36,6 +37,7 @@ const OUT = 'public/assets';
 
 const cut = (area: string, size: string) =>
   ['-crop', area, '+repage', '-resize', `${size}!`].concat(['-quality', '92']);
+const noLargerThan = (side: number) => ['-resize', `${side}x${side}>`, '-quality', '92'];
 const BUTTON = cut('1440x180+48+422', '832x104');
 
 /** Where each picture is in a pack, what the game calls it, and what happens to it on the way. */
@@ -88,6 +90,22 @@ const PICTURES: readonly {
     to: 'tree.webp',
     change: ['-resize', '1536x', '-quality', '86'],
   },
+  {
+    from: 'starmap/background.png',
+    to: 'space.webp',
+    change: ['-resize', '1536x', '-quality', '86'],
+  },
+  ...STARS.map((star) => ({
+    from: `starmap/star_${star}.png`,
+    to: `star-${star}.webp`,
+    change: noLargerThan(400),
+  })),
+  { from: 'starmap/rubble.png', to: 'rubble.webp', change: noLargerThan(400) },
+  ...PLANET_KINDS.map((kind) => ({
+    from: `starmap/kind_${kind}.png`,
+    to: `kind-${kind}.webp`,
+    change: noLargerThan(112),
+  })),
 ];
 
 /** What is inside the rim of the first picture comes from the second. */

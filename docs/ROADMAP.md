@@ -249,7 +249,7 @@ Slice 1 of three. The approved design is in [superpowers/specs/2026-12-30-star-s
 - A star system from a number, with one planet of each of six kinds
 - The player chooses the first planet, and the next one after each departure
 
-**Status: built 2026-12-30, with stand-in pictures.** The owner has not played it yet.
+**Status: built 2026-12-30, with its pictures.** The owner has not played it yet.
 
 **Acceptance criteria**
 - The same number always gives the same system. On 300 systems every planet can be made and holds all fields that its kind promises.
@@ -258,7 +258,7 @@ Slice 1 of three. The approved design is in [superpowers/specs/2026-12-30-star-s
 - A page closed at any moment of a departure, also on the map, gets there again.
 - A journey saved before there were systems goes on, and chooses its next planet on the map.
 
-**Exit:** the owner has chosen two planets, and says whether the choice mattered. The pictures of part 8 in `ASTRA_PROMPTS.md` have replaced the stand-ins.
+**Exit:** the owner has chosen two planets, and says whether the choice mattered.
 
 ## The Research Lab (after Milestone 9, asked for by the owner)
 

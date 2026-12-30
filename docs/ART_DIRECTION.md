@@ -44,13 +44,13 @@ Each has a purpose you can recognise from its silhouette at minimum zoom: extrac
 
 **Nothing but a Demon Engine may look like a face or a figure.** Two lit windows above an opening are enough to make one, so look at every new machine at half size. No cog as an emblem.
 
-**The Demon Gate** is a ring of black iron, chained at four corners, with twelve equal horns around a middle that leads down. The middle is black until the Gate is built up, then dark red and darkest in its centre, and it breathes slower than anything else. It is drawn from solid shapes until there is a painting of it.
+**The Demon Gate** is a ring of black iron, chained at four corners, with twelve equal horns around a middle that leads down. The middle is black until the Gate is built up, then dark red and darkest in its centre, and it breathes slower than anything else.
 
 Animation follows simulation state, so a stopped machine looks stopped.
 
 ## Production
 
-- **Buildings, conveyors, items, ore and ground are painted. Marks, effects and the Demon Gate are drawn from solid shapes in code** by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes both to the sheets in `public/assets`; never edit those by hand.
+- **Buildings, conveyors, items, ore and ground are painted. Marks and effects are drawn from solid shapes in code** by the project's own renderer in `tools/art`, with one light from the north-west. `npm run art` writes both to the sheets in `public/assets`; never edit those by hand.
 - **Painted buildings** lie in `tools/art/painted`, one to three pictures each. `tools/art/paintedSprites.ts` makes the frames from them: fires flicker between the dark and the lit picture, wheels, cogs and drills turn, crates fill a Storage, and the Engine lights up part by part over its fifteen stages.
 - **Conveyors are laid from painted parts** by `tools/art/paintedBelts.ts`: the tread of the painted junction and the riveted frame of the painted Storage, along every way that items take. Every second chevron is brighter, so that the direction shows from afar. Splitters and junctions are solid shapes with painted grain and pale arrows. Whole paintings of them would have to come with bends and merges in four directions, join without a gap, and show their arrows at 64 pixels.
 - A new picture of a building may move its chimney or fire. Smoke, light, sparks and wires start at the places in `src/game/effects.ts`, so measure them again.
@@ -62,7 +62,7 @@ Animation follows simulation state, so a stopped machine looks stopped.
 - Rime is lighter than Cinder and has no warm colour of its own, so everything warm there was brought by the player. The dead Engine has the build of the living one, without any light. Awakened Iron is the same grey with fire in a seam.
 - A round planet ends in a smooth edge: the ground falls into shade, then a thin line of air, orange on Cinder, pale green on a green planet and blue on Rime, then black space with few stars. No tile that can be built on is cut.
 - From afar the planet is a ball, lit from the north-west like everything else, with a night side on which only lava glows. The Engine is the brightest point on it. What nobody has seen is darker.
-- **The star map** shows the same balls, small and still, in a row beside their star, on black. A planet that is gone is dark rubble. Each kind has a sign, which always stands beside its name (`src/ui/KindSign.tsx`). The star, the rubble, the signs and the background are stand-ins drawn in code until the pictures of part 8 in `ASTRA_PROMPTS.md` are there.
+- **The star map** shows the same balls, small and still, in a row beside their star, on almost black space. A planet that is gone is dark rubble. Each kind has a sign, which always stands beside its name (`src/ui/KindSign.tsx`), as it is hard to read when small. The star, the rubble, the signs and the background are painted.
 - **The tech tree** stands on dark iron plates, darkened further in `src/app/styles.css`, as thin lines and pale text lie on them. Each technology has a painted object of its own. The Research Lab glows bone white in its lens while it works, and the records are lighter than painted, as they are dark things on a dark tread.
 - Ground that was never in sight is nearly black. The dusk lies on the last tiles in sight, so that no hidden ore can lie in it unnoticed.
 - Ground and corruption repeat every eight tiles, so nothing in them may catch the eye. `tools/art/painted.ts` makes painted ground lighter or darker, to fit the light of the game.

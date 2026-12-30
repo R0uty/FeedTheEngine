@@ -145,7 +145,7 @@ body {
 
 /* The map of a star system, before there is a planet and between two. */
 .star-map {
-  background: radial-gradient(ellipse at 20% 40%, #1a1518, #08080a 70%);
+  background: #08080a url('/assets/space.webp') center / cover;
   color: var(--color-bone);
 }
 

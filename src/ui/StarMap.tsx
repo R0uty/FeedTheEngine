@@ -1,15 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { KINDS } from '../data/kinds';
-import type { Sky, Star, StarSystem, SystemPlanet } from '../shared/planet';
+import type { Sky, StarSystem, SystemPlanet } from '../shared/planet';
 import { Button } from './Button';
 import { KindSign } from './KindSign';
 import { ORES, TERRAINS, traitsOf } from './planetText';
-
-const STAR: Readonly<Record<Star, string>> = {
-  ember: '#d9702a',
-  pale: '#d8cdb4',
-  cold: '#6f97c4',
-};
 
 /**
  * All planets of a system. The first click selects one, and `land` goes there. Without `land` there is
@@ -49,14 +43,11 @@ export function StarMap({
       </div>
       <div className="relative flex shrink-0 items-center">
         <span aria-hidden className="absolute inset-x-6 top-1/2 h-px bg-bronze/60" />
-        <span
-          aria-hidden
-          data-star
-          className="relative planet-disc mr-2 shrink-0 rounded-full"
-          style={{
-            background: `radial-gradient(circle at 42% 40%, white -30%, ${STAR[sky.star(system.number)]} 38%, #2a130c 100%)`,
-            boxShadow: `0 0 2.5rem ${STAR[sky.star(system.number)]}88`,
-          }}
+        <img
+          src={`/assets/star-${sky.star(system.number)}.webp`}
+          alt=""
+          draggable={false}
+          className="relative planet-disc mr-2 shrink-0"
         />
         <ol className="relative flex min-w-0 flex-1 justify-around" aria-label="Planets">
           {system.planets.map((entry, i) => (
@@ -129,7 +120,7 @@ function Planet({
       onClick={select}
     >
       {isGone ? (
-        <Rubble />
+        <img src="/assets/rubble.webp" alt="" draggable={false} className="planet-disc" />
       ) : (
         <canvas ref={canvas} aria-hidden width={320} height={320} className="planet-disc" />
       )}
@@ -149,21 +140,19 @@ function Planet({
   );
 }
 
-const Rubble = () => (
-  <svg aria-hidden viewBox="0 0 96 96" className="planet-disc fill-[#3b3436] stroke-black">
-    <circle cx="48" cy="48" r="20" className="fill-[#5a2412]/40 stroke-none" />
-    <path d="M24 30 40 20l10 8-6 14-16 2zM56 18l16 8-2 14-14-4zM18 52l14-4 8 10-8 14-12-4zM46 50l14-6 10 8-6 14-14 2zM76 46l8 8-6 14-8-8zM38 72l14-2 6 10-12 4z" />
-  </svg>
-);
-
 function Details({ planet, sky }: { planet: SystemPlanet; sky: Sky }) {
   const { name, kind, look } = planet;
   const { terrain, ore } = sky.character(planet);
   const traits = traitsOf(kind);
   return (
     <>
-      <h3 className="font-title text-base">{name}</h3>
-      <p>{`${KINDS[kind].name} planet. ${TERRAINS[look][terrain]}, ${ORES[ore]}.`}</p>
+      <div className="flex items-center gap-2">
+        <KindSign kind={kind} size="size-10" />
+        <div>
+          <h3 className="font-title text-base">{name}</h3>
+          <p>{`${KINDS[kind].name} planet. ${TERRAINS[look][terrain]}, ${ORES[ore]}.`}</p>
+        </div>
+      </div>
       <ul className="mt-1">
         {traits.map(({ isGood, text }) => (
           <li key={text}>

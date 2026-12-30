@@ -1,6 +1,6 @@
 # Prompts for ChatGPT Astra
 
-The pictures of parts 1 to 5, 7 and 9 were made and are in the game. Those of the Demon Gate and of part 8 are still to be made. The prompts stay for making one again, or more in the same style. Visual rules: `ART_DIRECTION.md`.
+The pictures of all parts were made and are in the game. The prompts stay for making one again, or more in the same style. Visual rules: `ART_DIRECTION.md`.
 
 | Priority | What | Pictures |
 |---|---|---|
@@ -9,9 +9,9 @@ The pictures of parts 1 to 5, 7 and 9 were made and are in the game. Those of th
 | 3 | Ground of the ash planet | 3 |
 | 4 | Ground of the ice planet, Rime | 3 |
 | 5 | Corrupted ground | 1 |
-| 6 | The Demon Gate. **Still to be made** | 2 |
+| 6 | The Demon Gate | 2 |
 | 7 | Menu, panels and buttons | 6 |
-| 8 | The star system. **Still to be made, needed first** | 11 |
+| 8 | The star system | 11 |
 | 9 | The Research Lab and the tech tree | 22 |
 
 Warning signs, port arrows, smoke and sparks stay in code: they have to be simple and readable.
@@ -104,7 +104,7 @@ Then, for the lit one:
 
 > The same picture, unchanged in every outline. Now the inside of the shaft glows dark blood red with thin brighter cracks, brightest at the rim and black in the centre, and thin red seams glow in the ring. A faint red light falls on the horns and the ring. No fire, no orange.
 
-`npm run art:painted` takes them once `PAINTINGS` in `tools/art/paintedSprites.ts` has an entry `gate`, 6 tiles wide, with the measured bounds of the picture, and `paintedSprites()` makes its eight frames from both states. Until then the game shows the one drawn in code.
+These came on one sheet of 1536 x 1024 together with part 8, 390 pixels wide, which is just the size in the game.
 
 ## 7. Menu, panels and buttons
 
@@ -122,6 +122,8 @@ Transparent background, seen straight from the front, perfectly level. Attach a 
 | `interface/title.png` | 1536 x 1024 | the words FEED THE ENGINE in one line, 1440 wide, heavy capital letters of worn bronze and black iron, with a faint orange glow in the cracks of ENGINE |
 
 ## 8. The star system
+
+These were cut from the same sheet as the Demon Gate. The background was 629 pixels wide and is soft in a large window. The stars, 170 pixels wide, are a little enlarged there.
 
 The planets are drawn by the game from their real maps, so none are painted. Ask for a preview of all parts together at the end: the star at the far left, six dark planets in a row to the right.
 

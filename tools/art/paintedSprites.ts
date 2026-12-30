@@ -96,6 +96,8 @@ export const PAINTINGS = {
     base: 'demon_forge',
     lit: 'demon_forge_lit',
   }),
+  // Lower than it is wide, so there is empty room above it.
+  gate: painting(6 * T, 1, [0, -21, 1024, 1024], 'central', { base: 'gate', lit: 'gate_lit' }),
   engine: painting(8 * T, 1, [14, 7, 997, 1000], 'central', { base: 'engine', lit: 'engine_lit' }),
   dead_engine: painting(8 * T, 1, [16, 7, 993, 1003], 'central', { base: 'dead_engine' }),
 } as const satisfies Record<string, Painting>;
@@ -516,6 +518,7 @@ export function paintedSprites(): Map<string, PaintedSprite> {
     burning(...both('infernal_generator'), phase, 0.5, 90),
   );
   moving('research_lab', 8, (phase) => breathing(...both('research_lab'), phase, 0.6));
+  moving('gate', 8, (phase) => breathing(...both('gate'), phase, 0.6));
   moving('ward', 8, (phase) => breathing(...both('ward'), phase, 0.6));
   moving('maw', 12, (phase) => {
     const pull = 26 * (0.5 - 0.5 * Math.cos(phase * TURN));
