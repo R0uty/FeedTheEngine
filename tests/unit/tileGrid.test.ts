@@ -22,6 +22,8 @@ describe('TileGrid', () => {
     expect([0, 1].flatMap((y) => [0, 1, 2].map((x) => grid.get(x, y)))).toEqual([
       -1, -1, 0, 277, -1, -1,
     ]);
+    // What the shader reads: one more than the number, and the tint in the highest bit.
+    expect(grid.cells).toEqual(new Uint16Array([0, 0, 1, 0x8000 | 278, 0, 0]));
     grid.set(0, 1, -1, 1);
     expect(grid.get(0, 1)).toBe(-1);
     expect(grid.cells).toEqual(new Uint16Array([0, 0, 1, 0, 0, 0]));

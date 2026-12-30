@@ -5,12 +5,7 @@ import type { Scenery } from './scenery';
 
 // Which picture of the ground goes where. tools/art/ground.ts draws the pictures in this order.
 
-export const GROUND_COLUMNS = 16;
-/**
- * Pixels around every picture on a sheet that repeat its edge. Without them, colours of the next
- * picture would show as thin lines between tiles.
- */
-export const GROUND_GAP = 32;
+export { GROUND_COLUMNS, GROUND_GAP } from './render/groundPass';
 /** Ground, ore and corruption repeat after so many tiles in each direction. */
 export const GROUND_PATTERN = 8;
 export const DEPOSIT_PATTERN = 4;

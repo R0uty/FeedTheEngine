@@ -1,3 +1,4 @@
+import { TILE_SIZE as TILE } from '../../shared/grid';
 import type { Context, Texture } from './context';
 import { setProjection, UNDER_SCREEN, type Projection } from './projection';
 
@@ -65,12 +66,13 @@ export function rowsToSend(sent: readonly Sent[]): { first: number; count: numbe
   return parts;
 }
 
-/** Pixels of the map that a tile measures, and of the sheet that its picture does. */
-const TILE = 64;
-/** Pixels around every picture on a sheet that repeat its edge. */
-const GAP = 32;
-/** Pictures in a row on a sheet. */
-const COLUMNS = 16;
+/** Pictures in a row on a sheet of ground. Each measures as much as a tile of the map. */
+export const GROUND_COLUMNS = 16;
+/**
+ * Pixels around every picture on a sheet that repeat its edge. Without them, colours of the next
+ * picture would show as thin lines between tiles.
+ */
+export const GROUND_GAP = 32;
 /** What `tint` 1 multiplies the colour by: 0x6a6460. */
 const SPENT = [0x6a, 0x64, 0x60].map((part) => (part / 255).toFixed(6)).join(', ');
 /** As many as fit into one texture of grids. */
@@ -101,8 +103,9 @@ uvec4 cellsAt(ivec2 tile) {
 // would guess a wrong level and draw thin lines.
 vec4 picture(uint cell, sampler2D sheet, vec2 at) {
   int number = int(cell & 0x7fffu) - 1;
-  vec2 corner = vec2(number % ${COLUMNS}, number / ${COLUMNS}) * ${TILE + 2 * GAP}.0 + ${GAP}.0;
-  vec4 colour = textureLod(sheet, (corner + at) / vec2(textureSize(sheet, 0)), level);
+  vec2 corner = vec2(number % ${GROUND_COLUMNS}, number / ${GROUND_COLUMNS});
+  vec2 place = corner * ${TILE + 2 * GROUND_GAP}.0 + ${GROUND_GAP}.0 + at;
+  vec4 colour = textureLod(sheet, place / vec2(textureSize(sheet, 0)), level);
   if ((cell & 0x8000u) != 0u) colour.rgb *= vec3(${SPENT});
   return colour;
 }
@@ -127,13 +130,30 @@ void main() {
     if (next != 0u) result = mix(result, picture(next, sheets[0], there), share);
   }
 
+  // The other layers end sharply. A pixel less than half a pixel from the next tile shows a share of
+  // both, or all such edges would jump at once while the view moves. As a loop, this costs less
+  // without a graphics card than as a branch.
+  vec2 far = min(at, ${TILE}.0 - at) * view.z * viewPixels.x / viewSize.x;
+  vec2 to = sign(at - ${TILE / 2}.0) * (far.x <= far.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+  float beyond = max(0.5 - min(far.x, far.y), 0.0);
+  vec4 lowest = result;
+  result = vec4(0.0);
+  int count = beyond > 0.0 ? 2 : 1;
+  for (int i = 0; i < count; i++) {
+    if (i == 1) {
+      cells = cellsAt(ivec2(tile + to));
+      at -= to * ${TILE}.0;
+    }
+    vec4 colour = lowest;
 ${Array.from({ length: layers - 1 }, (_, i) => {
   const layer = i + 1;
-  return `  if (cells[${layer}] != 0u) {
-    vec4 above = picture(cells[${layer}], sheets[${layer}], at);
-    result = above + result * (1.0 - above.a);
-  }`;
+  return `    if (cells[${layer}] != 0u) {
+      vec4 above = picture(cells[${layer}], sheets[${layer}], at);
+      colour = above + colour * (1.0 - above.a);
+    }`;
 }).join('\n')}
+    result += colour * (i == 0 ? 1.0 - beyond : beyond);
+  }
 }
 `;
 
