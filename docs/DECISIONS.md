@@ -317,7 +317,7 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
 | 201 | The three technologies for ore and the Gate are for journeys only. This ends the part of 182 that everything can be bought in the end | In a linked game they would do nothing, see rule 9 |
 | 202 | The guide suggests a Lab once, after everything else, and never a technology | None is needed. Said earlier, it hid that an ore field was exhausted |
 | 203 | Where ore runs out and every generator has gone out, the guide asks for more coal, and for no Demon Engine | Without technologies, the test player sat in the dark on a Burial planet: the coal it was told to bring was too little, and a Maw costs what only a factory with power makes |
-| 204 | The test player does no research any more, and its limit rose from 90,000 to 130,000 steps. No number of the game was changed for it | It has to prove that no stage needs research. It bought everything before, so it now takes longer: 453 instead of 249 minutes for all 15 stages of the same game |
+| 204 | The test player does no research any more, and its limit rose from 90,000 to 130,000 steps. No number of the game was changed for it | It has to prove that no stage needs research. It bought everything before, so it now takes longer: 294 instead of 249 minutes for all 15 stages of the same game |
 
 ## Open questions for the owner
 
@@ -330,4 +330,4 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
    - **Is a planet without any ore bearable?** The test player gets through a wholly empty Cinder (#161), but carries its items for free. No test shows it for a person who also pays for conveyors.
 4. **The Research Lab, to be judged by playing.** Measured with the scripted player, which knows the maps.
    - **Is research worth its price?** A linked game took the script 237 minutes instead of 168 with Insight, and a journey to the end of stage 7 took 88 instead of 80. The script builds one Lab and chooses few technologies.
-   - **Is the late game too slow without it?** The test player, which never does any, finished stage 12 after 145 minutes instead of 124, and stage 15 after 453 instead of 249.
+   - **Is the late game too slow without it?** The test player, which never does any, finished stage 15 of a linked game after 294 minutes instead of 249, and stage 12 on a second planet of the kind Burial, the hardest for it, after 400 instead of 345.

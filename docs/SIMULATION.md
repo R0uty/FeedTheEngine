@@ -6,7 +6,7 @@ Values for content (recipes, costs, sizes) are in `GAME_DESIGN.md`. This file de
 
 1. Apply queued commands in the order received. If the countdown stood at 0 when the tick began, they are refused, the planet is left, and nothing else happens: see [Leaving a planet](#leaving-a-planet). While paused, only this step runs, once per frame, and the tick counter does not advance.
 2. Power: compute supply, demand and satisfaction for each network.
-3. Machines: advance crafts, finish into output buffers, start new crafts. Demon Engines eat. The ground and the ore fields are as they were at the start of the tick. Research Labs work after the machines. Then corruption spreads or recedes.
+3. Machines: advance crafts, finish into output buffers, start new crafts. Demon Engines eat. The ground and the ore fields are as they were at the start of the tick. Research Labs work before the machines. After them, corruption spreads or recedes.
 4. Logistics: move belts, splitters and junctions; hand items to and from machines.
 5. Engine: check the stage. What research finished becomes known. Update statistics. Then lower the countdown, if there is one.
 6. Increase the tick counter.
