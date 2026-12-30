@@ -1,6 +1,6 @@
 # A star system to choose from, and a tech tree with a Research Lab
 
-**Status: draft, waits for the owner's approval.** It continues slice 3 of [the journey](2026-12-29-planet-journey-design.md) and comes before its slice 2. What gets built is described in the canonical docs, which win over this text.
+**Status: approved by the owner on 2026-12-30. Nothing is built yet.** It continues slice 3 of [the journey](2026-12-29-planet-journey-design.md) and comes before its slice 2. What gets built is described in the canonical docs, which win over this text.
 
 ## Intent
 
