@@ -12,6 +12,8 @@ export interface Settings {
   readonly calmEffects: boolean;
   /** Names the next step above the build bar. */
   readonly guide: boolean;
+  /** Shows the Demonsmith beside the build bar, where there is room. */
+  readonly smith: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cameraSpeed: 100,
   calmEffects: false,
   guide: true,
+  smith: true,
 };
 
 export interface SettingsControls {

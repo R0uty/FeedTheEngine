@@ -17,6 +17,8 @@ import { GuideLine } from './GuideLine';
 import { fieldText, opensWhen } from './guideText';
 import { describeCost, describeItems } from './ItemList';
 import { useHudStore } from './hudStore';
+import { useSettingsStore } from './settingsStore';
+import { Sprite, type PictureOf } from './Sprite';
 import { useToolStore } from './toolStore';
 import { useProgress } from './useProgress';
 
@@ -93,7 +95,8 @@ function hint({ mode, building, cost, deposit }: ToolModel, field: FieldLevel | 
   return `${groundText(deposit, field)}Click a building to inspect it · WASD or middle-drag to move · wheel to zoom`;
 }
 
-export function BuildBar({ tools }: { tools: ToolControls }) {
+export function BuildBar({ tools, pictureOf }: { tools: ToolControls; pictureOf: PictureOf }) {
+  const smith = useSettingsStore((settings) => settings.smith);
   const model = useToolStore();
   const progress = useProgress();
   const { building } = model;
@@ -105,43 +108,72 @@ export function BuildBar({ tools }: { tools: ToolControls }) {
   const problem = locked ? opensWhen(buildingOpenedBy(building)) : problemText(model, look);
 
   return (
-    <footer className="pointer-events-auto mt-auto border-t border-bronze/50 bg-iron/95 px-3 py-1.5">
+    <footer
+      data-smith={smith || undefined}
+      className="pointer-events-auto relative mt-auto border-t border-bronze/50 bg-iron/95 px-3 py-1"
+    >
+      {smith && <div aria-hidden className="smith" />}
       <GuideLine />
-      <p role="status" className="mb-1.5 h-4">
+      <p role="status" className="mb-1 h-4">
         {problem ? `✕ ${problem}` : hint(model, field)}
         {!problem && landed && model.mode === 'select' && ' · M for the other planet'}
       </p>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-stretch gap-1">
         {CATEGORIES.map((category) => (
-          <div key={category} role="group" aria-label={category} className="flex gap-1">
+          <div key={category} role="group" aria-label={category} className="tool-group contents">
             {BUILDABLE_TYPES.map((type, i) =>
               BUILDINGS[type].category === category && isBuildingOffered(type, progress) ? (
                 <Button
                   key={type}
-                  title={`${BUILDINGS[type].description} Costs ${describeCost(type)}.${
+                  title={`${BUILDINGS[type].name}: ${BUILDINGS[type].description} Costs ${describeCost(type)}.${
                     isBuildingOpen(type, progress) ? '' : ` ${opensWhen(buildingOpenedBy(type))}.`
                   }`}
-                  look={isBuildingOpen(type, progress) ? 'plate' : 'line'}
-                  className={isBuildingOpen(type, progress) ? '' : 'border-dashed text-bone/50'}
+                  look="tile"
+                  className={`tool ${isBuildingOpen(type, progress) ? '' : 'border-dashed text-bone/50 [&>[data-picture]]:opacity-40'}`}
                   aria-pressed={model.building === type}
                   onClick={() => tools.chooseBuilding(type)}
                 >
-                  <kbd className="mr-1 text-bone/70">{BUILD_KEYS[i]}</kbd>
-                  {BUILDINGS[type].name}
+                  <Tool shortcut={BUILD_KEYS[i]} name={BUILDINGS[type].name}>
+                    <Sprite name={pictureOf(type)} size={1.75} />
+                  </Tool>
                 </Button>
               ) : null,
             )}
           </div>
         ))}
         <Button
-          className="ml-auto"
+          look="tile"
+          title="Demolish, for a full refund"
+          className="tool ml-auto"
           aria-pressed={model.mode === 'demolish'}
           onClick={() => tools.toggleDemolish()}
         >
-          <kbd className="mr-1 text-bone/70">X</kbd>
-          Demolish
+          <Tool shortcut="X" name="Demolish">
+            <span aria-hidden className="flex size-7 items-center justify-center text-xl">
+              ✕
+            </span>
+          </Tool>
         </Button>
       </div>
     </footer>
   );
 }
+
+/** What is on a tile. The name is always there for a screen reader, also where it has no room. */
+const Tool = ({
+  shortcut,
+  name,
+  children,
+}: {
+  shortcut: string | undefined;
+  name: string;
+  children: React.ReactNode;
+}) => (
+  <>
+    <kbd className="absolute top-0 left-1 z-1 text-bone/90 [text-shadow:0_0_3px_#000,0_0_3px_#000]">
+      {shortcut}
+    </kbd>{' '}
+    {children}
+    <span className="tool-name">{name}</span>
+  </>
+);

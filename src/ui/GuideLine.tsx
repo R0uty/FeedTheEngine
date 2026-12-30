@@ -11,7 +11,7 @@ export function GuideLine() {
   const progress = useProgress();
   if (!shown || !step) return null;
   return (
-    <p role="note" aria-label="Next step" className="mb-1">
+    <p role="note" aria-label="Next step" className="speech mb-1">
       <span className="mr-1.5 text-bone/70">Next</span>
       {guideText(step, progress, planet)}
     </p>

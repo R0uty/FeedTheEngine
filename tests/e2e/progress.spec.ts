@@ -134,3 +134,43 @@ test('a finished game says so', async ({ context }) => {
   }
   expect(problems).toEqual([]);
 });
+
+test('the build bar fits every window, and the Demonsmith covers nothing', async ({ context }) => {
+  await prepare(context, [stage4(100, 'auto-1', FINISHED)]);
+  const page = await context.newPage();
+  const problems = await openGame(page);
+  const smith = page.locator('.smith');
+  const footer = page.locator('footer');
+  const tools = footer.getByRole('button');
+  for (const [width, height, isThere] of [
+    [1920, 1080, true],
+    [1280, 720, true],
+    [1100, 700, false],
+    [1024, 640, false],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(smith).toBeVisible({ visible: isThere });
+    const boxes = await tools.evaluateAll((all) =>
+      all.map((tool) => tool.getBoundingClientRect().toJSON() as DOMRect),
+    );
+    const edge = isThere ? await smith.evaluate((him) => him.getBoundingClientRect().x) : width;
+    expect(boxes).toHaveLength(20);
+    // One row.
+    expect(new Set(boxes.map(({ y }) => Math.round(y))).size).toBe(1);
+    expect(Math.max(...boxes.map(({ right }) => right))).toBeLessThanOrEqual(edge);
+    expect(Math.max(...boxes.map(({ bottom }) => bottom))).toBeLessThanOrEqual(height);
+  }
+  // Without room for the names the tools still have them.
+  await tools.filter({ hasText: 'Furnace' }).first().click();
+  await expect(footer.getByRole('button', { name: '3 Furnace' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('checkbox', { name: /Demonsmith/ }).uncheck();
+  await expect(smith).toHaveCount(0);
+  await expect(page.getByRole('note', { name: 'Next step' })).toBeVisible();
+  expect(problems).toEqual([]);
+});

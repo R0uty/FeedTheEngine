@@ -10,6 +10,10 @@ An ancient industrial entity of unknown origin. Nobody knows who built it, why i
 
 The player has been sent to an abandoned foundry on a hostile, volcanic planet to restore production and feed the Engine. The Core, the last working part of the old facility, still answers.
 
+## The Demonsmith
+
+He was at the foundry when the Overseer came. He is on no list of the staff. He knows the next step and says it once, in the fewest words. He has been seen on every planet, already seated. **Never say who he is, or whom he works for.**
+
 ## The descent
 
 Ore, energy, souls, worlds. Production begins as ordinary industry. Each step is a reasonable answer to the Engine's next demand, and each is worse than the last. The first souls are those of the foundry's former workers, who lie in mass graves around it. Nobody recorded why. Souls become fuel, demonic entities become machinery, planets become factories.

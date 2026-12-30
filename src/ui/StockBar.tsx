@@ -3,6 +3,7 @@ import { ITEMS } from '../data/resources';
 import { ITEM_IDS } from '../shared/items';
 import { Button } from './Button';
 import { useHudStore } from './hudStore';
+import { Sprite } from './Sprite';
 
 /** What the Core holds, with production over the last minute on demand. */
 export function StockBar() {
@@ -20,7 +21,8 @@ export function StockBar() {
         Production
       </Button>
       {stock.map(({ item, count }) => (
-        <span key={item}>
+        <span key={item} className="flex items-center gap-1">
+          <Sprite name={`item-${item}`} size={1} />
           <span className="text-bone/70">{ITEMS[item].name}</span> {count}
         </span>
       ))}

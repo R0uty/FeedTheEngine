@@ -12,6 +12,14 @@ import {
   START,
 } from './helpers';
 
+// These look at the ground in every corner, also where the Demonsmith would cover it.
+test.beforeEach(({ context }) =>
+  context.addInitScript(() => {
+    if (location.protocol.startsWith('http'))
+      localStorage.setItem('settings', JSON.stringify({ smith: false }));
+  }),
+);
+
 /** Ash drifts through the picture, except in a pause. */
 async function holdStill(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Pause' }).click();

@@ -11,6 +11,7 @@ import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { BuildBar } from './BuildBar';
 import { Button } from './Button';
+import { Icon } from './Icon';
 import { Countdown, Summary } from './Departure';
 import { EngineStatus } from './EngineStatus';
 import { useHudStore } from './hudStore';
@@ -46,13 +47,13 @@ export function Hud({
   summary: DepartureSummary | null;
 } & PanelControls) {
   return (
-    <div className="flex h-full flex-col text-xs text-bone select-none">
+    <div className="hud flex h-full flex-col text-xs text-bone select-none">
       <TopBar clock={clock} view={view} {...panels} />
       <StockBar />
       <SaveNoticeBar saves={panels.saves} />
       {summary && <Summary summary={summary} />}
-      <Inspector tools={tools} />
-      <BuildBar tools={tools} />
+      <Inspector tools={tools} pictureOf={panels.pictureOf} />
+      <BuildBar tools={tools} pictureOf={panels.pictureOf} />
     </div>
   );
 }
@@ -110,21 +111,40 @@ function TopBar({
           >
             Insight {insight}
           </Button>
-          <Button aria-expanded={panel === 'saves'} onClick={() => toggle('saves')}>
-            Saves
+          <Button
+            aria-label="Saves"
+            title="Saves"
+            aria-expanded={panel === 'saves'}
+            onClick={() => toggle('saves')}
+          >
+            <Icon name="saves" />
           </Button>
-          <Button aria-expanded={panel === 'settings'} onClick={() => toggle('settings')}>
-            Settings
+          <Button
+            aria-label="Settings"
+            title="Settings"
+            aria-expanded={panel === 'settings'}
+            onClick={() => toggle('settings')}
+          >
+            <Icon name="settings" />
           </Button>
-          <Button title="F1" aria-expanded={panel === 'manual'} onClick={() => toggle('manual')}>
-            Manual
+          <Button
+            aria-label="Manual"
+            title="Manual (F1)"
+            aria-expanded={panel === 'manual'}
+            onClick={() => toggle('manual')}
+          >
+            <Icon name="manual" />
           </Button>
           {panel === 'insight' && <InsightPanel controls={research} />}
           {panel === 'saves' && <SavesPanel controls={saves} />}
           {panel === 'settings' && <SettingsPanel controls={settings} volume={volume} />}
         </div>
-        <Button className="w-16" title="Space" onClick={() => clock.togglePause()}>
-          {paused ? 'Resume' : 'Pause'}
+        <Button
+          aria-label={paused ? 'Resume' : 'Pause'}
+          title={`${paused ? 'Resume' : 'Pause'} (Space)`}
+          onClick={() => clock.togglePause()}
+        >
+          <Icon name={paused ? 'resume' : 'pause'} />
         </Button>
         <div role="group" aria-label="Speed" className="flex gap-1">
           {SPEEDS.map((option) => (

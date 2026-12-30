@@ -20,6 +20,8 @@ import { Overload } from './Departure';
 import { fieldText, opensWhen } from './guideText';
 import { useHudStore } from './hudStore';
 import { describeItems, ItemList } from './ItemList';
+import { useSettingsStore } from './settingsStore';
+import { Sprite, type PictureOf } from './Sprite';
 import { useToolStore } from './toolStore';
 import { useProgress } from './useProgress';
 
@@ -46,7 +48,8 @@ const CONVEYOR_STATUS: Record<ConveyorStatus, string> = {
   leads_nowhere: 'Blocked: leads nowhere',
 };
 
-export function Inspector({ tools }: { tools: ToolControls }) {
+export function Inspector({ tools, pictureOf }: { tools: ToolControls; pictureOf: PictureOf }) {
+  const smith = useSettingsStore((settings) => settings.smith);
   const selected = useToolStore((tool) => tool.selected);
   const inspection = useHudStore((hud) => hud.inspection);
   if (!selected) return null;
@@ -54,18 +57,23 @@ export function Inspector({ tools }: { tools: ToolControls }) {
 
   return (
     // Between the bars, however many lines they take.
-    <div className="relative min-h-0 flex-1">
+    <div data-smith={smith || undefined} className="above-smith relative min-h-0 flex-1">
       <aside
         aria-label="Selected building"
         className="pointer-events-auto absolute top-2 right-2 max-h-[calc(100%-1rem)] w-60 overflow-y-auto panel p-1 [scrollbar-color:var(--color-bronze)_transparent]"
       >
-        <h2 className="font-title text-[1.15em]">{name}</h2>
-        <p className="mt-1 text-bone/70">{description}</p>
+        <h2 className="border-b border-bronze/50 pb-1 text-center font-title text-[1.25em]">
+          {name}
+        </h2>
+        <div className="mt-2 flex items-center gap-2">
+          <Sprite name={pictureOf(selected.type)} size={4} />
+          <p className="text-bone/70">{description}</p>
+        </div>
         {/* Above the cargo, which may be a long list. */}
         {selected.type === 'gate' && (
           <p className="mt-1">Cargo arrives in the Core. It pays for construction.</p>
         )}
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
+        <dl className="mt-2 border-t border-bronze/50 pt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
           <Row label="Position">
             <span data-testid="position">
               {selected.x}, {selected.y}

@@ -6,7 +6,7 @@ const KEY = 'settings';
 /** Takes over whatever can be used, one by one, so that a later version may add settings. */
 export function loadSettings(place: Place): Settings {
   const value = readJson(place, KEY);
-  const { interfaceSize, cameraSpeed, calmEffects, guide } = (
+  const { interfaceSize, cameraSpeed, calmEffects, guide, smith } = (
     typeof value === 'object' && value !== null ? value : {}
   ) as Partial<Record<keyof Settings, unknown>>;
   const { least, most } = CAMERA_SPEED;
@@ -19,6 +19,7 @@ export function loadSettings(place: Place): Settings {
         : DEFAULT_SETTINGS.cameraSpeed,
     calmEffects: typeof calmEffects === 'boolean' ? calmEffects : DEFAULT_SETTINGS.calmEffects,
     guide: typeof guide === 'boolean' ? guide : DEFAULT_SETTINGS.guide,
+    smith: typeof smith === 'boolean' ? smith : DEFAULT_SETTINGS.smith,
   };
 }
 

@@ -22,6 +22,7 @@ describe('settings', () => {
       cameraSpeed: 150,
       calmEffects: true,
       guide: false,
+      smith: false,
     };
     storeSettings(() => place, settings);
     expect(loadSettings(() => place)).toEqual(settings);

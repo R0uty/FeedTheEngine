@@ -70,6 +70,12 @@ const PICTURES: readonly {
     change: cut('1172x328+186+348', '352x98'),
   },
   {
+    from: 'character/demonsmith.png',
+    to: 'demonsmith.webp',
+    // As high as he is with the largest text on a sharp screen.
+    change: ['-crop', '1206x1137+112+36', '+repage', '-resize', 'x480', '-quality', '90'],
+  },
+  {
     from: 'interface/title.png',
     to: 'title.webp',
     change: cut('1440x210+48+407', '960x140'),

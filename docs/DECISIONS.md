@@ -295,6 +295,8 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
 | 184 | No value was changed after the scripted player needed 55 to 68 minutes for Cinder, at the lower edge of the 60 to 100 that were aimed at | The script knows the map and makes no mistakes. The range was a first guess, and the owner's own game should decide |
 | 185 | Whoever loads a save of another planet keeps the last save of the one that is left: of every planet reached since, and of an earlier one that was played again. The game stays the same one. There is no limit on their number | Three autosaves of one planet would otherwise erase the other. A place among the five for other games would cost one of those. As with 167, each takes a whole departure |
 | 186 | Every save can be deleted, also autosaves and those that cannot be opened. The button asks once, and there is no undo | The owner wanted it. Some lists of saves have no limit, so only the player can shorten them |
+| 187 | The game screen follows the owner's second UI pack: tools with pictures, signs in the top bar, and the Demonsmith beside the build bar. Its build menu on the left and its categories "Defense" and "Special" were left out | The menu would list the same tools twice and cover the map, and the game has nothing for those categories |
+| 188 | The Demonsmith was taken as painted, though a hooded figure with a mask and tubes is not far from what rule 11 forbids | The owner decided it, knowing the risk. He carries none of its symbols. Other pictures of him in the pack, with a red robe and a cog staff, are closer and were not used |
 
 ## Open questions for the owner
 

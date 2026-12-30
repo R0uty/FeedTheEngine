@@ -66,6 +66,11 @@ export function SettingsPanel({
         on={settings.guide}
         onChange={(guide) => controls.change({ guide })}
       />
+      <Switch
+        label="Show the Demonsmith in a wide window"
+        on={settings.smith}
+        onChange={(smith) => controls.change({ smith })}
+      />
     </section>
   );
 }

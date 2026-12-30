@@ -51,6 +51,77 @@ body {
   --panel-rail: 1.75rem;
 }
 
+/*
+ * The build bar follows from the room there is, in `rem`, so also from the size of text: the names of
+ * the tools need a wide window, and the Demonsmith a wider one that is not low either.
+ */
+.hud {
+  container: hud / size;
+}
+.tool {
+  width: 2.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.tool-name {
+  @apply sr-only;
+}
+.smith {
+  display: none;
+}
+@container hud (min-width: 68rem) {
+  .tool {
+    flex: 1 1 2.9rem;
+    min-width: 0;
+    max-width: 5.5rem;
+  }
+  .tool-group:not(:first-child) > :first-child {
+    margin-left: 0.5rem;
+  }
+  .tool-name {
+    @apply not-sr-only text-[0.625rem] leading-tight tracking-tight whitespace-normal;
+  }
+}
+@container hud (min-width: 78rem) and (min-height: 40rem) {
+  footer[data-smith] {
+    padding-right: 12.25rem;
+  }
+  /* He leans on the edge of the window and looks over the bar. The pointer goes through him. */
+  .smith {
+    display: block;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 12rem;
+    aspect-ratio: 1206 / 1137;
+    background: url('/assets/demonsmith.webp') no-repeat bottom / contain;
+    pointer-events: none;
+  }
+  .above-smith[data-smith] {
+    margin-bottom: 4.5rem;
+  }
+  /* The next step is what he says. */
+  footer[data-smith] .speech {
+    position: relative;
+    width: fit-content;
+    margin-left: auto;
+    padding: 0 0.5rem;
+    /* Not a border: the bar has to stay as low as without him. */
+    box-shadow: 0 0 0 1px var(--color-bronze);
+    background: var(--color-charcoal);
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 100%;
+      translate: 0 -50%;
+      border: 0.4rem solid transparent;
+      border-left-color: var(--color-bronze);
+    }
+  }
+}
+
 /* A small button. Its colour shows inside the frame, so it can tell the state. */
 @utility plate {
   border: 3px solid transparent;
