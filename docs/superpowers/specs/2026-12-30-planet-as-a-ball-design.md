@@ -53,7 +53,7 @@ It is the same after a departure. Time stands still until the landing.
 
 | Told in words | From | What it means |
 |---|---|---|
-| Nearest crystal | in sight, near, far, very far | Needed from stage 4. Measured: usually 39 to 97 tiles |
+| Nearest crystal | in sight, near, far, very far | Needed from stage 5. Measured: usually 39 to 97 tiles |
 | Nearest mass grave | the same words | Needed from stage 7 |
 | Room | open, some lava, tight | How far conveyors must go around |
 | Old corruption | none near, near | Only on Rich and Scarred planets. Slows machines, but the Gate can stand on it |
