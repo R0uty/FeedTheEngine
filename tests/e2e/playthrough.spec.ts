@@ -133,6 +133,11 @@ async function playWithMouse(
     centre = { x: centre.x + dx, y: centre.y + dy };
   };
 
+  const isOverWorld = ([x, y]: readonly [number, number]) =>
+    page.evaluate(([left, top]) => !!document.elementFromPoint(left, top)?.closest('#world'), [
+      view.width / 2 + (x + 0.5 - centre.x) * size,
+      view.height / 2 + (y + 0.5 - centre.y) * size,
+    ] as const);
   const status = page.getByRole('status');
   let tool: BuildableType | null = null;
   let rotation: Rotation = 0;
@@ -145,6 +150,8 @@ async function playWithMouse(
   const drag = async (from: readonly [number, number], to: readonly [number, number]) => {
     for (;;) {
       await moveTo(...from);
+      // Under a panel, the press would do nothing, and nobody would notice before it is missed.
+      expect(await isOverWorld(from), `${from} is in the open`).toBe(true);
       await page.mouse.down();
       await moveTo(...to);
       await page.waitForTimeout(60);
@@ -293,12 +300,19 @@ async function playWithMouse(
   expect(problems).toEqual([]);
 }
 
+/** For what the inspector would otherwise lie over. */
+const LARGE_VIEW: View = {
+  width: 1600,
+  height: 1000,
+  centre: { x: 128.5, y: 127 },
+  follows: true,
+};
+
 // At 4x speed this takes many minutes, so it only runs with `npm run test:playthrough`. Each
 // part starts from the save that the one before would end with, so that they can run at the same time.
 test('a game with the mouse, from the start to the end of stage 6 @slow', async ({ page }) => {
   test.setTimeout(PART_MS);
-  const view = { width: 1600, height: 1000, centre: { x: 128.5, y: 127 } };
-  await playWithMouse(page, TO_RESONANCE, view, 'Exhumation');
+  await playWithMouse(page, TO_RESONANCE, LARGE_VIEW, 'Exhumation');
 });
 
 test('a game with the mouse, from stage 7 to the end of stage 9 @slow', async ({ context }) => {
@@ -329,12 +343,6 @@ test('a game with the mouse, on two planets to the end of the last stage @slow',
   await playWithMouse(await context.newPage(), TO_THE_SECOND_MOUTH, view, 'not satisfied');
 });
 
-const JOURNEY_VIEW: View = {
-  width: 1600,
-  height: 1000,
-  centre: { x: 128.5, y: 127 },
-  follows: true,
-};
 const newJourney = () => new Simulation({ seed: SEED, map: 'square', rules: 'journey' });
 const journeyRecord = (simulation: Simulation) => ({
   ...stage4(100, 'auto-1', serializeSave(simulation.state, 0)),
@@ -346,7 +354,7 @@ test('a journey with the mouse, from the start until Cinder has nothing more to 
 }) => {
   test.setTimeout(PART_MS);
   await prepare(context, [journeyRecord(newJourney())]);
-  await playWithMouse(await context.newPage(), TO_THE_GATE, JOURNEY_VIEW, 'not satisfied');
+  await playWithMouse(await context.newPage(), TO_THE_GATE, LARGE_VIEW, 'not satisfied');
 });
 
 test('a journey with the mouse, through the Gate to the end of stage 7 @slow', async ({
@@ -356,5 +364,5 @@ test('a journey with the mouse, through the Gate to the end of stage 7 @slow', a
   const simulation = newJourney();
   play(simulation, () => undefined, TO_THE_GATE, 100, 6);
   await prepare(context, [journeyRecord(simulation)]);
-  await playWithMouse(await context.newPage(), TO_BARROW, JOURNEY_VIEW, 'Refinement');
+  await playWithMouse(await context.newPage(), TO_BARROW, LARGE_VIEW, 'Refinement');
 });
