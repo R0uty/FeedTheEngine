@@ -1,6 +1,6 @@
 import { sceneryOf } from '../game/scenery';
 import type { ToolWorld } from '../game/tools';
-import type { WorldSource } from '../game/WorldScene';
+import type { WorldSource } from '../game/worldSource';
 import type { Placement } from '../shared/building';
 import type { PlanetId } from '../shared/planet';
 import type { ViewControls } from '../shared/view';

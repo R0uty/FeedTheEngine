@@ -1,6 +1,7 @@
 import { TILE_SIZE } from '../shared/grid';
 import type { PlanetId } from '../shared/planet';
-import { Brushes, BuildingsView } from './buildingsView';
+import { Brushes } from './brushes';
+import { BuildingsView } from './buildingsView';
 import { WorldCamera, type View } from './camera';
 import { COLORS, hex } from './colors';
 import { Dark } from './fog';
@@ -15,7 +16,7 @@ import { canvasSize, type Projection } from './render/projection';
 import { Shapes } from './render/shapes';
 import type { Scenery } from './scenery';
 import { startView } from './startView';
-import type { WorldSceneOptions } from './WorldScene';
+import type { WorldViewOptions } from './worldSource';
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/`;
 /** How many smaller copies a sheet gets, against flicker when zoomed out. The others get none. */
@@ -91,7 +92,7 @@ async function loadPictures(scenery: Scenery): Promise<Pictures> {
 
 /** The planet on the screen: draws it, and follows mouse and keys. */
 export class WorldView {
-  readonly #options: WorldSceneOptions;
+  readonly #options: WorldViewOptions;
   readonly #canvas = document.createElement('canvas');
   readonly #camera: WorldCamera;
   readonly #buildings: BuildingsView;
@@ -102,7 +103,7 @@ export class WorldView {
   #onGpu: OnGpu | null = null;
   #lastMs: number | null = null;
 
-  constructor(options: WorldSceneOptions) {
+  constructor(options: WorldViewOptions) {
     this.#options = options;
     const { element, source } = options;
     this.#planet = source.id;

@@ -1,29 +1,30 @@
-import { BARGE } from '../data/barges';
 import { BUILDINGS } from '../data/buildings';
-import { isTransportType, type PowerKind, type Tile } from '../shared/building';
+import type { Tile } from '../shared/building';
 import { TILE_SIZE } from '../shared/grid';
 import type { PlanetId } from '../shared/planet';
 import type { Building, Conveyor } from '../simulation/simulation';
 import { footprint } from '../world/placement';
-import { ahead, inputPorts, outputPort } from '../world/ports';
+import { addStanding, addWire, WIRE, type Brushes } from './brushes';
 import { COLORS, hex } from './colors';
-import { bargeAbove, glowsOf, poleTop, smokeOf, sparksOf } from './effects';
+import { bargeAbove, glowsOf, smokeOf, sparksOf } from './effects';
 import { itemPoint } from './itemPath';
-import { beltShape, engineLevel, engineShare, frameOf, isWorking, lightOf, markerOf } from './look';
+import {
+  beltShape,
+  engineLevel,
+  engineShare,
+  frameOf,
+  isWorking,
+  lightOf,
+  markerOf,
+  portsOf,
+  type PortMark,
+} from './look';
 import { ambientColour, flakes, haze, lavaLights, type GroundLight } from './mood';
-import type { Frame } from './render/atlas';
-import { Batch } from './render/batch';
-import type { Context, Texture } from './render/context';
-import { LightPass } from './render/lightPass';
+import type { Texture } from './render/context';
 import type { Projection } from './render/projection';
-import { Shapes, type ShapeList } from './render/shapes';
 import { GLOWS, type Scenery } from './scenery';
-import type { WorldSceneOptions } from './WorldScene';
+import type { WorldViewOptions } from './worldSource';
 
-export const WIRE: Readonly<Record<PowerKind, number>> = {
-  normal: hex(COLORS.copper),
-  infernal: hex(COLORS.blood),
-};
 const LIGHT = {
   fire: hex(COLORS.furnace),
   lamp: hex(COLORS.bone),
@@ -47,25 +48,14 @@ const WARM_UP = 30;
 const FLARE = 80;
 /** How far smoke and light reach beyond a building, in tiles. */
 const REACH = 5;
-/** Half the picture of a port, and half a tile. */
-const PORT_OFFSET = 12 / 64 + 0.5;
 const MAX_SMOKE = 1500;
-/** Buildings stand on their tiles and reach above them. */
-const STANDING = { originX: 0, originY: 1 };
-
-type Options = Pick<WorldSceneOptions, 'source' | 'tickFraction' | 'settings'>;
-
-interface Picture {
-  frame: string;
-  x: number;
-  y: number;
-}
+type Options = Pick<WorldViewOptions, 'source' | 'tickFraction' | 'settings'>;
 
 interface Drawn<T extends Building = Building> {
   building: T;
   rotation: number;
   /** The marks where items go in and out. */
-  ports: Picture[];
+  ports: readonly PortMark[];
   /** Which sides feed a conveyor. */
   shape: number;
   /** How well it has been burning lately, from 0 to 1. Fire and smoke come and go slowly. */
@@ -90,53 +80,6 @@ const isNear = ({ left, top, right, bottom }: View, { x, y }: Tile, size: number
   (y + size + margin) * TILE_SIZE > top &&
   (x - margin) * TILE_SIZE < right &&
   (y - margin) * TILE_SIZE < bottom;
-
-/** From mast to mast, hanging down a little. */
-export function addWire(shapes: ShapeList, a: Tile, b: Tile, colour: number): void {
-  const [from, to] = [poleTop(a), poleTop(b)];
-  const sag = Math.hypot(to.x - from.x, to.y - from.y) * 0.045;
-  const points = [0, 0.25, 0.5, 0.75, 1].map((t) => ({
-    x: from.x + (to.x - from.x) * t,
-    y: from.y + (to.y - from.y) * t + sag * 4 * t * (1 - t),
-  }));
-  shapes.line(points, 4, colour);
-}
-
-/** What the buildings are drawn with. All of it is on the GPU. */
-export class Brushes {
-  /** Conveyors, items, machines and ports, in this order. */
-  readonly standing: Batch;
-  readonly light: LightPass;
-  // Over the light, from below.
-  readonly glows: Batch;
-  readonly wires: Shapes;
-  readonly sparks: Batch;
-  readonly smoke: Batch;
-  readonly flakes: Batch;
-  readonly barges: Batch;
-  readonly markers: Batch;
-  /** Which wires there are now. */
-  wiresKey = '';
-
-  constructor(context: Context, frames: ReadonlyMap<string, Frame>, sheets: readonly Texture[]) {
-    const batch = () => new Batch(context, frames, sheets);
-    this.standing = batch();
-    this.light = new LightPass(context, frames, sheets);
-    this.glows = batch();
-    this.wires = new Shapes(context);
-    this.sparks = batch();
-    this.smoke = batch();
-    this.flakes = batch();
-    this.barges = batch();
-    this.markers = batch();
-  }
-
-  /** A frame that broke off leaves its pictures behind. */
-  clear(): void {
-    const { standing, glows, sparks, smoke, flakes, barges, markers } = this;
-    for (const batch of [standing, glows, sparks, smoke, flakes, barges, markers]) batch.clear();
-  }
-}
 
 /** Everything that stands on the ground, what moves on it, and its fire, smoke and light. */
 export class BuildingsView {
@@ -198,7 +141,14 @@ export class BuildingsView {
       let drawn = before.get(id);
       if (drawn?.rotation !== rotation) {
         const heat = isWorking(building, source) ? 1 : 0;
-        drawn = { building, rotation, ports: this.#portsOf(building), shape: 1, heat, frame: null };
+        drawn = {
+          building,
+          rotation,
+          ports: portsOf(building, planet),
+          shape: 1,
+          heat,
+          frame: null,
+        };
       }
       this.#drawn.set(id, drawn);
       if (isBelt(drawn)) {
@@ -210,22 +160,6 @@ export class BuildingsView {
     const edge = ({ building }: Drawn) => building.y + BUILDINGS[building.type].size;
     this.#southwards = this.#machines.toSorted((a, b) => edge(a) - edge(b));
     this.#shown = { planet, revision };
-  }
-
-  #portsOf(building: Building): Picture[] {
-    if (isTransportType(building.type)) return [];
-    const { type, rotation } = building;
-    const step = ahead({ x: 0, y: 0 }, rotation);
-    const mark = (kind: string, { x, y }: Tile, forward: number): Picture => ({
-      frame: `port-${kind}-${rotation}`,
-      x: (x + 0.5 + step.x * PORT_OFFSET * forward) * TILE_SIZE,
-      y: (y + 0.5 + step.y * PORT_OFFSET * forward) * TILE_SIZE,
-    });
-    // Barges are fuelled at home.
-    const fuel = type === 'barge_pad' && this.#options.source.id === 'home' ? BARGE.fuelPort : -1;
-    const ports = inputPorts(building).map((port, i) => mark(i === fuel ? 'fuel' : 'in', port, 1));
-    const out = outputPort(building);
-    return out ? [...ports, mark('out', out, -1)] : ports;
   }
 
   #hangWires(brushes: Brushes): void {
@@ -252,9 +186,7 @@ export class BuildingsView {
     const loaded: Conveyor[] = [];
     for (const { building, shape } of this.#belts) {
       if (!isNear(view, building, 1, 1)) continue;
-      const { x, y } = building;
-      const frame = frameOf(building, source, time, shape);
-      standing.add(frame, x * TILE_SIZE, (y + 1) * TILE_SIZE, STANDING);
+      addStanding(standing, frameOf(building, source, time, shape), building);
       if (building.items.length > 0) loaded.push(building);
     }
     const behind = 1 - tickFraction();
@@ -327,12 +259,8 @@ export class BuildingsView {
 
     for (const { building, frame } of this.#southwards) {
       if (!frame) continue;
-      const { type } = building;
-      const left = building.x * TILE_SIZE;
-      const bottom = (building.y + BUILDINGS[type].size) * TILE_SIZE;
-      standing.add(frame, left, bottom, STANDING);
-      if (type === 'engine')
-        standing.add(engine.frame, left, bottom, { ...STANDING, alpha: engine.alpha });
+      addStanding(standing, frame, building);
+      if (building.type === 'engine') addStanding(standing, engine.frame, building, engine.alpha);
     }
     for (const { ports, frame } of this.#machines)
       if (frame) for (const port of ports) standing.add(port.frame, port.x, port.y);

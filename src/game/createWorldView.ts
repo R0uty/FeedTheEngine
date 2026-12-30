@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { COLORS } from './colors';
-import { WorldScene, type WorldSceneOptions } from './WorldScene';
+import type { WorldViewOptions } from './worldSource';
+import { WorldScene } from './WorldScene';
 
-export function createWorldView(options: WorldSceneOptions): Phaser.Game {
+export function createWorldView(options: WorldViewOptions): Phaser.Game {
   return new Phaser.Game({
     // Phaser's Canvas renderer is deprecated and cannot draw the terrain layer.
     type: Phaser.WEBGL,

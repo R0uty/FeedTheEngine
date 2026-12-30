@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
 import { WorldView } from '../game/WorldView';
-import type { WorldSceneOptions } from '../game/WorldScene';
+import type { WorldViewOptions } from '../game/worldSource';
 import { PLACES } from '../data/journey';
 import { drawPlanet } from '../game/planetDiscs';
 import { pictureOf } from '../game/look';
@@ -215,7 +215,7 @@ const tools: Tools = new Tools(
 );
 
 const world = requireElement('world');
-const worldOptions: WorldSceneOptions = {
+const worldOptions: WorldViewOptions = {
   element: world,
   source: viewed,
   sound,

@@ -1,3 +1,4 @@
+import { BARGE } from '../data/barges';
 import { BUILDINGS, STORAGE_CAPACITY } from '../data/buildings';
 import { ENGINE_STAGES } from '../data/engine';
 import { isBuiltUp } from '../data/journey';
@@ -7,14 +8,17 @@ import {
   isDemonType,
   isGeneratorType,
   isMachineType,
+  isTransportType,
   type BuildingType,
   type Located,
   type Rotation,
   type Tile,
 } from '../shared/building';
+import { TILE_SIZE } from '../shared/grid';
 import type { EngineProgress } from '../shared/hud';
+import type { PlanetId } from '../shared/planet';
 import type { Building } from '../simulation/simulation';
-import { ahead, outputPort } from '../world/ports';
+import { ahead, inputPorts, outputPort } from '../world/ports';
 
 // Which picture a building shows. tools/art/sprites.ts draws them under these names.
 
@@ -143,6 +147,33 @@ export function stillFrame(building: Located, buildingAt: BuildingAt): string {
     default:
       return `${type}-still`;
   }
+}
+
+/** Half the picture of a port, and half a tile. */
+const PORT_OFFSET = 12 / 64 + 0.5;
+
+/** A picture with its middle at a place in the world. */
+export interface PortMark {
+  frame: string;
+  x: number;
+  y: number;
+}
+
+/** The marks where items go in and out of a building. */
+export function portsOf(building: Located, planet: PlanetId): PortMark[] {
+  const { type, rotation } = building;
+  if (isTransportType(type)) return [];
+  const step = ahead({ x: 0, y: 0 }, rotation);
+  const mark = (kind: string, { x, y }: Tile, forward: number): PortMark => ({
+    frame: `port-${kind}-${rotation}`,
+    x: (x + 0.5 + step.x * PORT_OFFSET * forward) * TILE_SIZE,
+    y: (y + 0.5 + step.y * PORT_OFFSET * forward) * TILE_SIZE,
+  });
+  // Barges are fuelled at home.
+  const fuel = type === 'barge_pad' && planet === 'home' ? BARGE.fuelPort : -1;
+  const ports = inputPorts(building).map((port, i) => mark(i === fuel ? 'fuel' : 'in', port, 1));
+  const out = outputPort(building);
+  return out ? [...ports, mark('out', out, -1)] : ports;
 }
 
 /** There is a picture and a sound of the Engine for each. On every planet it goes through all. */

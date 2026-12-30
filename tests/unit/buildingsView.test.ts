@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
-import { BuildingsView, type Brushes } from '../../src/game/buildingsView';
+import type { Brushes } from '../../src/game/brushes';
+import { BuildingsView } from '../../src/game/buildingsView';
 import type { Look } from '../../src/game/render/batch';
 import type { Texture } from '../../src/game/render/context';
 import type { Projection } from '../../src/game/render/projection';
-import type { WorldSource } from '../../src/game/WorldScene';
+import type { WorldSource } from '../../src/game/worldSource';
 import type { Building } from '../../src/simulation/simulation';
 
 // Node has no WebGL, so these brushes only write down what they are to draw.

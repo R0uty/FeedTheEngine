@@ -2,7 +2,7 @@ import type { WorldMap } from '../world/generateWorld';
 import { corruptionTiles, groundLayers, SHEETS } from './ground';
 import { TileGrid } from './render/groundPass';
 import type { Scenery } from './scenery';
-import type { WorldSource } from './WorldScene';
+import type { WorldSource } from './worldSource';
 
 /** Ticks between two looks at the corruption, which spreads slowly. */
 const CORRUPTION_EVERY = 20;
