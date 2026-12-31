@@ -7,7 +7,7 @@ import { BallCamera } from './ballCamera';
 import { COLORS, hex } from './colors';
 import { load, readImage } from './files';
 import { AIR } from './globe';
-import { FIRST_DEADLY, scarredTiles } from './ground';
+import { CORRUPTION_SHEET, FIRST_DEADLY, ORE_SHEET, scarredTiles } from './ground';
 import { PlanetGround } from './planetGround';
 import type { BallLight, Colour } from './render/ballLight';
 import { BallScreen } from './render/ballScreen';
@@ -72,10 +72,7 @@ export class OrbitView {
     this.#element = element;
     this.#planet = planet;
     this.#light = { air: AIR[look], shinesFrom: GLOWS[look] ? FIRST_DEADLY : null };
-    this.#stage = new Stage(
-      element,
-      'The planet cannot be drawn. Loading the page again may bring it back.',
-    );
+    this.#stage = new Stage(element, 'planet', 'Loading the page again may bring it back.');
     this.#open(look).catch((error: unknown) => this.#stage.fail(error));
   }
 
@@ -94,8 +91,9 @@ export class OrbitView {
     const land = { grid: GRID, radius: GRID.width / 2, terrainAt, depositAt: () => null };
     const ground = new PlanetGround(land, look, () => false);
     ground.corrupt({ key: 'old', tiles: () => scarredTiles(scars, GRID) }, 0);
-    // The last one would be the ore.
-    const layers = ground.layers.slice(0, scars.length > 0 ? 3 : 2);
+    const layers = ground.layers.filter(
+      ({ sheet }) => sheet !== ORE_SHEET && (sheet !== CORRUPTION_SHEET || scars.length > 0),
+    );
     const images = await Promise.all(layers.map(({ sheet }) => load(sheet, readImage)));
     if (this.#isStopped) return;
     this.#stage.open((context) => {
@@ -198,6 +196,8 @@ export class OrbitView {
         // Otherwise the middle button scrolls.
         event.preventDefault();
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        // Caught, if it was spinning.
+        this.camera.stop();
         const from = pointOf(event);
         this.#pointer = from;
         this.#held = { button, from, last: from, isDrag: false };
@@ -223,9 +223,10 @@ export class OrbitView {
         // The last of a quick drag may not have been in a frame yet.
         this.#follow();
         this.#held = null;
-        const at = pointOf(event);
-        this.#pointer = isOver(event) ? at : null;
-        const tile = held.isDrag || held.button !== LEFT ? null : this.#tileUnder(this.#pointer);
+        this.#pointer = isOver(event) ? pointOf(event) : null;
+        if (held.isDrag || held.button !== LEFT || !this.#pointer) return;
+        // What was pressed counts, also if the hand was not quite still.
+        const tile = this.#tileUnder(held.from);
         if (tile) this.onClick?.(tile);
       },
       { signal },

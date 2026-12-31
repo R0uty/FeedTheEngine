@@ -1,6 +1,7 @@
 import { DEPOSIT_RESOURCES } from '../data/resources';
+import { covers, discOf } from '../world/disc';
 import type { Scar, WorldMap } from '../world/generateWorld';
-import { squaredDistance, type Grid } from '../world/grid';
+import type { Grid } from '../world/grid';
 import type { Tile } from '../shared/building';
 import type { Scenery } from './scenery';
 
@@ -48,6 +49,10 @@ const UNDER_EDGE = 2;
 /** The first picture of what nothing stands on. No other pictures of the ground follow. */
 export const FIRST_DEADLY = DEADLY * GROUND_PATTERN ** 2;
 
+/** Files in public/assets, the same for every scenery. */
+export const CORRUPTION_SHEET = 'corruption.png';
+export const ORE_SHEET = 'deposits.png';
+
 /** What the pictures of the ground follow from. */
 export type Land = Pick<WorldMap, 'grid' | 'radius' | 'terrainAt' | 'depositAt'>;
 
@@ -71,15 +76,15 @@ export const SHEETS: Readonly<Record<Scenery, Sheets>> = {
 /** The tiles that old corruption covers, as the simulation has it when a game begins. */
 export function scarredTiles(scars: readonly Scar[], grid: Grid): Tile[] {
   const tiles = new Map<number, Tile>();
-  for (const { x, y, tiles: reach } of scars) {
+  for (const scar of scars) {
+    const { x, y, tiles: reach } = scar;
+    const disc = discOf(scar);
     const [left, top] = [Math.floor(x / 2) - reach, Math.floor(y / 2) - reach];
     for (let row = top; row <= top + 2 * reach; row++)
       for (let column = left; column <= left + 2 * reach; column++) {
         const tile = { x: grid.column(column), y: row };
-        const middle = { x: 2 * tile.x + 1, y: 2 * row + 1 };
         const key = grid.key(tile.x, row);
-        if (key >= 0 && squaredDistance(grid, { x, y }, middle, 2) <= (2 * reach) ** 2)
-          tiles.set(key, tile);
+        if (key >= 0 && covers(disc, tile, grid)) tiles.set(key, tile);
       }
   }
   return [...tiles.values()];

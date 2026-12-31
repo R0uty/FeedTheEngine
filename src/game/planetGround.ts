@@ -1,4 +1,11 @@
-import { corruptionTiles, groundLayers, SHEETS, type Land } from './ground';
+import {
+  CORRUPTION_SHEET,
+  ORE_SHEET,
+  corruptionTiles,
+  groundLayers,
+  SHEETS,
+  type Land,
+} from './ground';
 import { TileGrid } from './render/groundPass';
 import type { Scenery } from './scenery';
 import type { WorldSource } from './worldSource';
@@ -41,9 +48,9 @@ export class PlanetGround {
     this.layers = [
       { sheet: SHEETS[scenery].ground, tiles: grid(ground) },
       { sheet: SHEETS[scenery].borders, tiles: grid(borders) },
-      { sheet: 'corruption.png', tiles: this.#corruption },
+      { sheet: CORRUPTION_SHEET, tiles: this.#corruption },
       // Corruption must not hide what lies in the ground.
-      { sheet: 'deposits.png', tiles: this.#ore },
+      { sheet: ORE_SHEET, tiles: this.#ore },
     ];
   }
 

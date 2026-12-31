@@ -40,4 +40,6 @@ export function showPlanet(element: HTMLElement, hud: HTMLElement, planet: Syste
     write();
   };
   write();
+  // For the browser tests, which stop it as a screen of the game will.
+  Object.assign(window, { orbitView: view });
 }

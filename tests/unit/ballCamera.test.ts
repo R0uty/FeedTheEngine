@@ -131,6 +131,17 @@ describe('BallCamera', () => {
     expect(camera.view).toEqual(view);
   });
 
+  it('can be stopped, also while the last drag is not counted yet', () => {
+    const camera = setup();
+    fling(camera);
+    camera.spin({ x: 600, y: 360 }, { x: 560, y: 360 });
+    camera.stop();
+    const { view } = camera;
+    camera.update(FRAME);
+    camera.update(FRAME);
+    expect(camera.view).toEqual(view);
+  });
+
   it('stops a spin at once with calmer effects, which leave the tilt alone', () => {
     const camera = setup();
     fling(camera);

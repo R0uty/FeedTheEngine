@@ -78,6 +78,12 @@ export class BallCamera {
     this.#limit();
   }
 
+  /** Ends a spin at once. */
+  stop(): void {
+    this.#dragged = null;
+    this.#speed = { x: 0, y: 0 };
+  }
+
   /** Moves the view by a distance on the screen, as measured in its middle. */
   pan(dx: number, dy: number): void {
     this.#speed = { x: 0, y: 0 };

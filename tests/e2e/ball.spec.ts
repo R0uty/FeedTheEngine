@@ -3,7 +3,16 @@ import { BallCamera } from '../../src/game/ballCamera';
 import { toScreen, type BallView } from '../../src/game/render/projection';
 import { TILE_SIZE } from '../../src/shared/grid';
 import { gridOf } from '../../src/world/grid';
-import { calmly, compiled, giveBack, loseContexts, refuse, refuseShader } from './graphics';
+import type { OrbitView } from '../../src/game/OrbitView';
+import {
+  calmly,
+  compiled,
+  giveBack,
+  loseContexts,
+  refuse,
+  refuseShader,
+  type Lost,
+} from './graphics';
 import { changedBox, nextFrames, photo, VIEW } from './helpers';
 
 // A planet to spin, without a game. Its address is there during development only.
@@ -24,14 +33,14 @@ function screenOf(view: BallView, x: number, y: number) {
   return at;
 }
 
-async function openPlanet(page: Page): Promise<string[]> {
+async function openPlanet(page: Page, query = ''): Promise<string[]> {
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(String(error)));
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(message.text());
   });
   await page.setViewportSize(VIEW);
-  await page.goto(`/?planet=${SYSTEM}`);
+  await page.goto(`/?planet=${SYSTEM}${query}`);
   await expect(page.locator('#world')).toHaveAttribute('aria-busy', 'false');
   return problems;
 }
@@ -96,7 +105,7 @@ test('a drag turns the planet with the ground under the pointer, and is no click
 });
 
 test('a planet that is let go spins on and comes to rest', async ({ page }) => {
-  await openPlanet(page);
+  const problems = await openPlanet(page);
   await page.mouse.move(700, 360);
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) {
@@ -118,6 +127,36 @@ test('a planet that is let go spins on and comes to rest', async ({ page }) => {
       { timeout: 20_000 },
     )
     .toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test('a press catches a planet that spins, and marks the place that was pressed', async ({
+  page,
+}) => {
+  const problems = await openPlanet(page);
+  await page.evaluate(() => {
+    const { camera } = (window as unknown as { orbitView: OrbitView }).orbitView;
+    // As fast as a quick hand.
+    camera.spin({ x: 800, y: 360 }, { x: 500, y: 360 });
+    camera.update(16);
+  });
+  // Near the edge of the ball, where a tile is narrower than a hand is still.
+  await page.mouse.move(920, 360);
+  const before = await pointed(page);
+  await expect.poll(async () => (await pointed(page)).x).not.toBe(before.x);
+  await page.mouse.down();
+  const caught = await pointed(page);
+  // Much longer than a frame: a planet that still turned would be elsewhere by now.
+  await page.waitForTimeout(300);
+  expect(await pointed(page)).toEqual(caught);
+  await page.mouse.move(917, 360);
+  expect(await pointed(page)).not.toEqual(caught);
+  await page.mouse.up();
+  await expect(line(page)).toContainText(`Clicked: ${caught.x}, ${caught.y}.`);
+  await page.mouse.move(920, 360);
+  await page.waitForTimeout(300);
+  expect(await pointed(page)).toEqual(caught);
+  expect(problems).toEqual([]);
 });
 
 test('the wheel comes closer, towards the pointer', async ({ page }) => {
@@ -143,7 +182,7 @@ test('the wheel comes closer, towards the pointer', async ({ page }) => {
 });
 
 test('Page Up tilts the view, and Page Down back', async ({ page }) => {
-  await openPlanet(page);
+  const problems = await openPlanet(page);
   await page.mouse.move(640, 360);
   for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -100);
   await page.mouse.move(640, 120);
@@ -155,6 +194,7 @@ test('Page Up tilts the view, and Page Down back', async ({ page }) => {
   await page.keyboard.down('PageDown');
   await expect(line(page)).toContainText(`Pointed: ${straight.x}, ${straight.y}.`);
   await page.keyboard.up('PageDown');
+  expect(problems).toEqual([]);
 });
 
 test('clicks in space and on a cap do nothing', async ({ context, page }) => {
@@ -204,17 +244,127 @@ test('says so if the planet cannot be drawn, and tries again', async ({ page }) 
   await expect(page.getByRole('alert')).toContainText('planet cannot be drawn');
   expect(await compiled(page)).toBeGreaterThan(0);
   expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain('Could not draw the planet. Error: Shader:');
   await refuse(page, false);
   await loseContexts(page);
   await giveBack(page);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+type Watched = Window & { orbitView: OrbitView; gl: WebGL2RenderingContext | null; draws: number };
+
+/** Counts what is drawn, and keeps the context of the planet within reach after it is gone. */
+async function watch(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const watched = window as unknown as Watched;
+    watched.draws = 0;
+    const prototype = WebGL2RenderingContext.prototype;
+    for (const name of ['drawArrays', 'drawElements', 'clear'] as const) {
+      const original = prototype[name] as (...args: unknown[]) => void;
+      Object.assign(prototype, {
+        [name](this: WebGL2RenderingContext, ...args: unknown[]) {
+          watched.draws += 1;
+          original.apply(this, args);
+        },
+      });
+    }
+    watched.gl =
+      document.querySelector<HTMLCanvasElement>('#world canvas')?.getContext('webgl2') ?? null;
+  });
+}
+const stop = (page: Page) =>
+  page.evaluate(() => {
+    const watched = window as unknown as Watched;
+    watched.orbitView.stop();
+    watched.draws = 0;
+  });
+
+/** Nothing is left of a view that was stopped, and nothing wakes it. */
+async function expectGone(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as Watched).gl?.isContextLost()))
+    .toBe(true);
+  await expect(page.locator('#world canvas')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  const said = await line(page).textContent();
+  await page.evaluate(() => (window as unknown as Watched).orbitView.camera.goTo(9000, 3000));
+  await page.mouse.move(600, 300);
+  await page.mouse.click(660, 340);
+  await page.mouse.wheel(0, -300);
+  await nextFrames(page);
+  expect(await line(page).textContent()).toBe(said);
+  expect(await page.evaluate(() => (window as unknown as Watched).draws)).toBe(0);
+}
+
+test('a planet that is stopped leaves nothing behind', async ({ page }) => {
+  const problems = await openPlanet(page);
+  await watch(page);
+  // Otherwise the end would prove nothing.
+  await page.mouse.move(640, 360);
+  await pointed(page);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(() => page.evaluate(() => (window as unknown as Watched).draws)).not.toBe(0);
+  await stop(page);
+  await expectGone(page);
+  expect(problems).toEqual([]);
+});
+
+test('nor does one that could not be drawn', async ({ page }) => {
+  await refuseShader(page, 'uniform sampler2D plates');
+  const problems = await openPlanet(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await watch(page);
+  await stop(page);
+  await expectGone(page);
+  expect(problems).toHaveLength(1);
+});
+
+test('nor one that is stopped while its context is lost', async ({ page }) => {
+  const problems = await openPlanet(page);
+  await watch(page);
+  await loseContexts(page);
+  await nextFrames(page);
+  await stop(page);
+  await page.evaluate(() => {
+    const { lost } = window as Lost;
+    lost?.forEach(({ gl, extension }) => {
+      // The browser gives it back once, whoever still wants it.
+      gl.canvas.addEventListener('webglcontextrestored', () =>
+        document.body.setAttribute('data-restored', ''),
+      );
+      extension.restoreContext();
+    });
+  });
+  await expect(page.locator('body')).toHaveAttribute('data-restored', '');
+  await expectGone(page);
+  expect(problems).toEqual([]);
+});
+
+test('ore stays a secret: its pictures are not even loaded', async ({ page }) => {
+  const files: string[] = [];
+  page.on('request', (request) =>
+    files.push(new URL(request.url()).pathname.split('/').pop() ?? ''),
+  );
+  // It has old corruption, which is shown.
+  const problems = await openPlanet(page, '&place=3');
+  await expect(line(page)).toContainText('scarred');
+  expect(files).toContain('corruption.png');
+  expect(files).not.toContain('deposits.png');
+  expect(problems).toEqual([]);
+});
+
+test('the game itself does not know the address', async ({ page }) => {
+  await page.goto(`http://localhost:4173/?planet=${SYSTEM}`);
+  await expect(page.getByRole('button', { name: 'New Game' })).toBeVisible();
+  await expect(line(page)).toHaveCount(0);
+});
+
 test('neither loads nor saves', async ({ page }) => {
-  await openPlanet(page);
+  const problems = await openPlanet(page);
   const names = await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
   expect(names).toEqual([]);
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  expect(problems).toEqual([]);
 });
 
 test('without WebGL 2 there is the usual notice, and the address needs a number', async ({

@@ -8,7 +8,7 @@ import { FarView } from './farView';
 import type { FarewellPicture } from './farewell';
 import { load, readImage, readJson } from './files';
 import { Dark } from './fog';
-import { SHEETS } from './ground';
+import { CORRUPTION_SHEET, ORE_SHEET, SHEETS } from './ground';
 import { WorldInput } from './input';
 import { Overlay } from './overlay';
 import { addEdge, edgeRadius } from './planetEdge';
@@ -27,8 +27,8 @@ import type { WorldViewOptions } from './worldSource';
 /** How many smaller copies a sheet gets, against flicker when zoomed out. The others get none. */
 const SMALLER: Readonly<Record<string, number>> = {
   'borders.png': 12,
-  'corruption.png': 11,
-  'deposits.png': 11,
+  [CORRUPTION_SHEET]: 11,
+  [ORE_SHEET]: 11,
 };
 const SMALLER_SPRITES = 11;
 
@@ -62,7 +62,7 @@ interface Planet {
 async function loadPictures(scenery: Scenery): Promise<Pictures> {
   // Rime may come into view later. Which looks there are besides is known from the start.
   const sheets = [SHEETS.rime, SHEETS[scenery]].flatMap(({ ground, borders }) => [ground, borders]);
-  const files = [...new Set([...sheets, 'corruption.png', 'deposits.png'])];
+  const files = [...new Set([...sheets, CORRUPTION_SHEET, ORE_SHEET])];
   const [atlas, ...images] = await Promise.all([
     load('sprites.json', async (address) => readAtlas(await readJson(address))),
     ...files.map((file) => load(file, readImage)),
@@ -106,7 +106,8 @@ export class WorldView {
     this.#far = new FarView(element);
     this.#stage = new Stage(
       element,
-      'The world cannot be drawn. The game goes on without its picture. Loading the page again may bring it back, but what is not saved is lost.',
+      'world',
+      'The game goes on without its picture. Loading the page again may bring it back, but what is not saved is lost.',
     );
     this.#open().catch((error: unknown) => this.#stage.fail(error));
   }

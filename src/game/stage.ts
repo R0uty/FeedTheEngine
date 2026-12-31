@@ -13,16 +13,21 @@ export class Stage<OnGpu extends { readonly context: Context }> {
   readonly #element: HTMLElement;
   readonly #canvas = document.createElement('canvas');
   #make: ((context: Context) => OnGpu) | null = null;
+  /** Also there while it is lost, and if making everything else failed. */
+  #context: Context | null = null;
   /** `null` until `open`, and while the browser has taken the graphics context away. */
   #onGpu: OnGpu | null = null;
+  readonly #name: string;
   readonly #notice = document.createElement('p');
   #patience = 0;
   /** What last went wrong, to say it only once. */
   #fault = '';
   readonly #closing = new AbortController();
 
-  constructor(element: HTMLElement, notice: string) {
+  /** `advice` follows in the notice after what cannot be drawn. */
+  constructor(element: HTMLElement, name: 'world' | 'planet', advice: string) {
     this.#element = element;
+    this.#name = name;
     const { signal } = this.#closing;
     Object.assign(this.#canvas.style, { display: 'block', width: '100%', height: '100%' });
     this.#canvas.style.background = COLORS.iron;
@@ -39,11 +44,15 @@ export class Stage<OnGpu extends { readonly context: Context }> {
       },
       { signal },
     );
-    this.#canvas.addEventListener('webglcontextrestored', () => this.#prepare(), { signal });
+    this.#canvas.addEventListener('webglcontextrestored', () => {
+      // One that was lost when the stage was closed comes back once more.
+      if (signal.aborted) this.#release();
+      else this.#prepare();
+    });
     element.append(this.#canvas);
     this.#notice.role = 'alert';
     this.#notice.className = 'absolute inset-0 grid place-content-center p-8 text-center text-bone';
-    this.#notice.textContent = notice;
+    this.#notice.textContent = `The ${name} cannot be drawn. ${advice}`;
   }
 
   /** Gets ready to draw. `make` puts everything on the GPU, now and whenever the context is back. */
@@ -76,7 +85,7 @@ export class Stage<OnGpu extends { readonly context: Context }> {
   /** The page goes on without its picture. May be called in every frame. */
   fail(error: unknown): void {
     const fault = String(error);
-    if (fault !== this.#fault) console.error('Could not draw the world.', error);
+    if (fault !== this.#fault) console.error(`Could not draw the ${this.#name}.`, error);
     this.#fault = fault;
     if (!this.#notice.isConnected) this.#element.append(this.#notice);
   }
@@ -84,18 +93,22 @@ export class Stage<OnGpu extends { readonly context: Context }> {
   close(): void {
     this.#closing.abort();
     clearTimeout(this.#patience);
-    // Browsers allow only a few at a time, and take their time to notice that one is not needed.
-    this.#onGpu?.context.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.#release();
     this.#onGpu = null;
     this.#canvas.remove();
     this.#notice.remove();
+  }
+
+  /** Browsers allow only a few contexts, and take their time to notice that one is not needed. */
+  #release(): void {
+    this.#context?.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
   #prepare(): void {
     if (!this.#make) return;
     let context: Context | null = null;
     try {
-      context = new Context(this.#canvas);
+      context = this.#context = new Context(this.#canvas);
       this.#onGpu = this.#make(context);
       clearTimeout(this.#patience);
       this.#notice.remove();

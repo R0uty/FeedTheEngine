@@ -1,6 +1,7 @@
 import { BUILDINGS, WARD } from '../data/buildings';
 import { CORRUPTION, DECAY_PER_TICK, GROWTH_PER_TICK, PARTS_PER_TILE } from '../data/corruption';
 import { isDemonType, type Located, type Tile } from '../shared/building';
+import { covers, discOf } from '../world/disc';
 import type { Scar } from '../world/generateWorld';
 import type { Grid } from '../world/grid';
 import type { Corruption } from './state';
@@ -10,12 +11,6 @@ export const middleOf = ({ type, x, y }: Located): Tile => ({
   x: 2 * x + BUILDINGS[type].size,
   y: 2 * y + BUILDINGS[type].size,
 });
-
-/** Whether the middle of a tile lies within reach. In integers, so equal in every browser. */
-function covers({ x, y, reach }: Readonly<Corruption>, tile: Tile, grid: Grid): boolean {
-  const [dx, dy] = [grid.across(x, 2 * tile.x + 1, 2), 2 * tile.y + 1 - y];
-  return (dx * dx + dy * dy) * PARTS_PER_TILE ** 2 <= (2 * reach) ** 2;
-}
 
 /** `ward` is the north-west tile of one that has power. */
 function keepsClean(ward: Tile, { x, y }: Tile, grid: Grid): boolean {
@@ -109,8 +104,7 @@ export interface Source {
 }
 
 /** Old corruption as it is when the planet is reached. */
-export const oldCorruption = (scars: readonly Scar[]): Corruption[] =>
-  scars.map(({ x, y, tiles }) => ({ x, y, reach: tiles * PARTS_PER_TILE }));
+export const oldCorruption = (scars: readonly Scar[]): Corruption[] => scars.map(discOf);
 
 /** Spreads under sources that work, and recedes where none stands or it starves. */
 export function stepCorruption(
