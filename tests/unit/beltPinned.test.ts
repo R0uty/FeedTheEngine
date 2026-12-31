@@ -24,9 +24,9 @@ function groundOf(kind: PlanetKind, seed: number, at: Tile): string {
     .digest('hex');
 }
 
-// Chosen so that a small change of any number for belts moves at least one of them, be it in LANDING,
-// landingShare, LOST_WITHIN, character.ts, start.ts, belt.ts or kinds.ts. All but one: fewer TRIES
-// would not be noticed, as no known planet needs even half of them.
+// Chosen from many, as they react easily to the numbers in LANDING, landingShare, character.ts,
+// start.ts, belt.ts and kinds.ts. Seven belts cannot notice everything: LOST_WITHIN moves one at 24 but
+// none at 36, and fewer TRIES move none.
 test.each<[PlanetKind, number, Tile, string]>([
   [
     'ordinary',

@@ -339,7 +339,7 @@ export class ObedientPlayer {
     const placement = sites.find(({ x, y }) => !fields?.isEmpty(x, y)) ?? sites[0];
     if (placement) return this.#build(placement);
     if (!this.#makeRoom(type, item)) {
-      const [remote] = this.#sites(type, item, 0);
+      const [remote] = this.#sites(type, item, true);
       if (!remote) throw new Error(`No room for ${building} on ${item}`);
       return this.#build(remote);
     }
@@ -347,27 +347,25 @@ export class ObedientPlayer {
   }
 
   /**
-   * Row by row and so far from the edge of a flat map. On a belt the nearest first, and those beyond
-   * lava last: whoever is told of nothing else builds there, so that a wrong hint has its effect.
+   * On a flat map row by row and not near its edge, on a belt the nearest first and none beyond lava.
+   * `everywhere` is for whoever finds nothing else, so that a wrong hint has its effect.
    */
-  #tilesWith(item: ItemId, margin: number): Tile[] {
+  #tilesWith(item: ItemId, everywhere = false): Tile[] {
     const { grid, start, depositAt } = this.#planet.world;
     const isConnected = connectedInSight(this.#planet);
-    const edge = grid.wraps ? 0 : margin;
+    const edge = grid.wraps || everywhere ? 0 : 30;
     const tiles: Tile[] = [];
     for (let y = edge; y < grid.height - edge; y++)
       for (let x = edge; x < grid.width - edge; x++)
-        if (depositAt(x, y) === item) tiles.push({ x, y });
+        if (depositAt(x, y) === item && (everywhere || isConnected(x, y))) tiles.push({ x, y });
     if (!grid.wraps) return tiles;
-    const beyond = grid.width ** 2;
-    const away = (tile: Tile) =>
-      squaredDistance(grid, start, tile) + (isConnected(tile.x, tile.y) ? 0 : beyond);
+    const away = (tile: Tile) => squaredDistance(grid, start, tile);
     return tiles.sort((a, b) => away(a) - away(b));
   }
 
   /** Where such a machine can be placed on the item now. */
-  #sites(type: BuildableType, item: ItemId, margin = 30): Placement[] {
-    return this.#tilesWith(item, margin)
+  #sites(type: BuildableType, item: ItemId, everywhere = false): Placement[] {
+    return this.#tilesWith(item, everywhere)
       .map((tile): Placement => ({ type, ...tile, rotation: 0 }))
       .filter((placement) => this.#planet.checkPlacements([placement]).ok);
   }
@@ -375,7 +373,7 @@ export class ObedientPlayer {
   /** Demolishes the smaller machines that cover a deposit, where the large one fits. */
   #makeRoom(type: BuildableType, item: ItemId): boolean {
     const { world, buildingAt } = this.#planet;
-    for (const { x, y } of this.#tilesWith(item, 30)) {
+    for (const { x, y } of this.#tilesWith(item)) {
       const tiles = footprint({ type, x, y, rotation: 0 });
       if (tiles.some((tile) => world.depositAt(tile.x, tile.y) !== item)) continue;
       const inTheWay = tiles.flatMap((tile) => buildingAt(tile.x, tile.y) ?? []);

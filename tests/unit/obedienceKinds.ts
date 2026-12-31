@@ -4,7 +4,7 @@ import { BUILDINGS } from '../../src/data/buildings';
 import { KINDS } from '../../src/data/kinds';
 import type { PlanetKind, StarSystem } from '../../src/shared/planet';
 import { serializeSave } from '../../src/saves/saveGame';
-import type { Tile } from '../../src/shared/building';
+import { isPoleType, type Tile } from '../../src/shared/building';
 import type { Simulation } from '../../src/simulation/simulation';
 import { makePlanet } from '../../src/world/belt';
 import { choosePlace } from '../../src/world/landing';
@@ -71,6 +71,19 @@ function outOfReach(simulation: Simulation): string | null {
   return `${item} at ${found.at.x}, ${found.at.y}`;
 }
 
+/**
+ * Neither the guide nor the player may leave the land of the Engine. A player that mines an island would
+ * use ore that nobody can bring home. Only poles reach across lava.
+ */
+function expectInReach(simulation: Simulation): void {
+  expect(outOfReach(simulation)).toBeNull();
+  const { state, world } = simulation;
+  const beyondLava = state.planets.home.buildings.filter(
+    ({ type, x, y }) => !isPoleType(type) && !world.canReach(x, y),
+  );
+  expect(beyondLava.map(({ type, x, y }) => `${type} at ${x}, ${y}`)).toEqual([]);
+}
+
 /** The same from such a place on a belt. Returns where the Engine stood. */
 function leavesBelt({ system, planet, at }: Landing, name: string): Tile {
   const kind = system.planets[planet]?.kind;
@@ -78,7 +91,7 @@ function leavesBelt({ system, planet, at }: Landing, name: string): Tile {
   const { simulation } = player;
   const { engineSite } = simulation.world;
   const isLeft = () => {
-    expect(outOfReach(simulation)).toBeNull();
+    expectInReach(simulation);
     return simulation.state.journey?.countdown !== null;
   };
   obeyUntil(player, isLeft, 20);
@@ -148,7 +161,7 @@ export function finishesBelt(kind: PlanetKind, from: 'chosen' | 'worst'): void {
     const { minutes } = obeyUntil(
       player,
       () => {
-        expect(outOfReach(simulation)).toBeNull();
+        expectInReach(simulation);
         return engineOf(simulation).stage >= 12;
       },
       5,
