@@ -24,6 +24,8 @@ export interface ToolModel {
   deposit: ItemId | null;
   /** The save before the overload failed, so the overload waits for a second word. */
   isUnsaved: boolean;
+  /** A ball is seen from afar: tools do nothing, and the mouse spins it. */
+  isResting: boolean;
 }
 
 /** What the build bar may do. */

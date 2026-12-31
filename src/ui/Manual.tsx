@@ -32,7 +32,7 @@ const RESEARCH = 'Research and records';
 const CATEGORIES = ['logistics', 'production', 'power'] as const;
 
 /** These scroll the page that is open, instead of moving the camera. */
-const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'];
 
 /** Why a building cannot be built yet, or `null` if it is open. */
 function closedText(type: BuildableType, progress: Progress | undefined): string | null {

@@ -83,6 +83,11 @@ describe('looking for what was not found yet', () => {
     expect(guideText({ ...step, item: 'soul_essence', isFar: false, from: engine }, progress)).toBe(
       'No Mass Grave has been found yet. The way to one leads north-east from the Engine. Build along it to uncover the ground.',
     );
+    const cutOff: GuideStep = { ...step, isFar: false, cutOff: true, from: engine };
+    expect(guideText(cutOff, progress)).toMatch(/^The Crystal in sight lies beyond lava, where/);
+    expect(guideText(cutOff, progress, 'home', 'green')).toMatch(
+      /^The Crystal in sight lies beyond water, where/,
+    );
     expect(guideText({ ...step, isFar: false, glimpsed: true, from: engine }, progress)).toBe(
       'The Crystal in sight has no room for another Deep Extractor. The way to more leads north-east from the Engine. Build along it to uncover the ground.',
     );

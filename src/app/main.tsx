@@ -219,6 +219,7 @@ const tools: Tools = new Tools(
 );
 
 const world = requireElement('world');
+useWorldStore.setState({ isBall: viewed.world.grid.wraps });
 createWorldView({
   element: world,
   source: viewed,

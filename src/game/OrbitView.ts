@@ -5,6 +5,7 @@ import type { BeltPlanet } from '../world/belt';
 import { gridOf } from '../world/grid';
 import { BallCamera } from './ballCamera';
 import { load, readImage } from './files';
+import { pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
 import { AIR } from './globe';
 import { CORRUPTION_SHEET, FIRST_DEADLY, ORE_SHEET, scarredTiles } from './ground';
 import { PlanetGround } from './planetGround';
@@ -19,14 +20,6 @@ import { SKY } from './sky';
 import { Stage } from './stage';
 
 const GRID = gridOf('belt');
-/** Pixels that the pointer may move during a click. */
-const STEADY = 4;
-/** How much closer the wheel comes for each pixel it scrolls. A notch of a mouse has about 100. */
-const WHEEL = 0.0017;
-const PIXELS_PER_WHEEL_LINE = 40;
-const TILT_KEYS: Readonly<Record<string, number>> = { PageUp: 1, PageDown: -1 };
-/** Radians for each millisecond. */
-const TILT_SPEED = 0.001;
 const [LEFT, MIDDLE] = [0, 1];
 
 interface OnGpu {
@@ -128,7 +121,7 @@ export class OrbitView {
     const { width, height } = this.#element.getBoundingClientRect();
     camera.resize(width, height, devicePixelRatio);
     for (const code of this.#tilting)
-      camera.tiltBy((TILT_KEYS[code] ?? 0) * TILT_SPEED * Math.min(elapsedMs, 100));
+      camera.tiltBy((TILT_KEYS[code] ?? 0) * Math.min(elapsedMs, 100));
     this.#follow();
     camera.update(elapsedMs);
     this.#point();
@@ -237,10 +230,8 @@ export class OrbitView {
       'wheel',
       (event) => {
         event.preventDefault();
-        const isLines = event.deltaMode === WheelEvent.DOM_DELTA_LINE;
-        const delta = event.deltaY * (isLines ? PIXELS_PER_WHEEL_LINE : 1);
         const { x, y } = pointOf(event);
-        this.camera.zoomBy(Math.exp(-delta * WHEEL), x, y);
+        this.camera.scroll(pixelsScrolled(event), x, y);
       },
       { passive: false, signal },
     );

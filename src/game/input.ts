@@ -1,5 +1,8 @@
 import { BUILD_KEYS, BUILDABLE_TYPES } from '../shared/building';
+import { BallCamera } from './ballCamera';
 import type { WorldEye } from './camera';
+import { pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
+import { altitudeAt, type Point } from './render/projection';
 import type { Tools } from './tools';
 
 const PAN_KEYS: Readonly<Record<string, readonly [number, number]>> = {
@@ -16,24 +19,39 @@ const PAN_PIXELS_PER_SECOND = 1100;
 const LEFT = 0;
 const MIDDLE = 1;
 const RIGHT = 2;
+/** What `MouseEvent.buttons` holds for each button that is held. */
+const HELD: readonly number[] = [1, 4, 2];
 
-/** Wheel movement that makes one zoom step. A mouse notch is more; trackpads send many small ones. */
-const WHEEL_STEP = 50;
-const PIXELS_PER_WHEEL_LINE = 40;
+/** A ball that follows the pointer. */
+interface Turn {
+  readonly button: number;
+  readonly from: Point;
+  /** What was pressed. `null` in the sky. */
+  readonly ground: Point | null;
+  /** Up to where the ground has followed. */
+  last: Point;
+  /** Whether it is no click any more. */
+  isDrag: boolean;
+}
 
 /** Mouse and keyboard, translated into camera movement and tool actions. */
 export class WorldInput {
   readonly #element: HTMLElement;
   readonly #camera: WorldEye;
+  /** The same camera, if the planet is seen as a ball. */
+  readonly #ball: BallCamera | null;
   readonly #tools: Tools;
   readonly #togglePause: () => void;
   readonly #speed: () => number;
   readonly #switchPlanet: () => void;
   readonly #held = new Set<string>();
+  /** Of a flat map. */
   #panning = false;
-  #wheel = 0;
+  #turn: Turn | null = null;
+  /** Whether the last press led to another place. */
+  #hasGone = false;
   /** Pointer position on the element, or `null` when it is elsewhere, such as over the HUD. */
-  #pointer: { x: number; y: number } | null = null;
+  #pointer: Point | null = null;
 
   constructor(
     element: HTMLElement,
@@ -49,30 +67,43 @@ export class WorldInput {
     this.#speed = speed;
     this.#element = element;
     this.#camera = camera;
+    const ball = camera instanceof BallCamera ? camera : null;
+    this.#ball = ball;
     this.#tools = tools;
     this.#togglePause = togglePause;
 
     // Moves and releases are followed on the window, so a drag may leave the world and end anywhere.
     let dragging = false;
     let last = { x: 0, y: 0 };
+    const isOver = ({ target }: MouseEvent) => target instanceof Node && element.contains(target);
     const track = (event: MouseEvent) => {
-      const over = event.target instanceof Node && element.contains(event.target);
-      const bounds = element.getBoundingClientRect();
-      this.#pointer =
-        over || dragging || this.#panning
-          ? { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
-          : null;
+      const isHeld = dragging || this.#panning || this.#turn !== null;
+      this.#pointer = isOver(event) || isHeld ? this.#pointOf(event) : null;
       onPointer();
+    };
+    // Without a word of the button, for example when another window took the pointer.
+    const letGo = () => {
+      if (this.#turn) ball?.stop();
+      this.#turn = null;
+      dragging = false;
+      tools.abortDrag();
     };
 
     element.addEventListener('mousedown', (event) => {
       event.preventDefault();
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      ball?.stop();
       track(event);
+      // Something else lies there by now, so the second half of a double click means nothing.
+      const isSpare = this.#hasGone && event.detail > 1;
+      this.#hasGone = false;
       if (event.button === LEFT) {
+        if (isSpare) return;
+        if (ball?.isAfar) return this.#beginTurn(ball, event);
         dragging = true;
         tools.press();
       } else if (event.button === MIDDLE) {
+        if (ball) return this.#beginTurn(ball, event);
         this.#panning = true;
         last = { x: event.clientX, y: event.clientY };
       } else if (event.button === RIGHT) tools.cancel();
@@ -80,18 +111,26 @@ export class WorldInput {
     window.addEventListener('mousemove', (event) => {
       if (this.#panning) camera.pan(last.x - event.clientX, last.y - event.clientY);
       last = { x: event.clientX, y: event.clientY };
+      const held = this.#turn?.button ?? (dragging ? LEFT : null);
+      if (ball && held !== null && !(event.buttons & (HELD[held] ?? 0))) letGo();
       track(event);
+      const turn = this.#turn;
+      const at = this.#pointer;
+      if (turn && at && Math.hypot(at.x - turn.from.x, at.y - turn.from.y) > STEADY)
+        turn.isDrag = true;
     });
     window.addEventListener('mouseup', (event) => {
       track(event);
       if (event.button === LEFT && dragging) {
         dragging = false;
         tools.release();
-      } else if (event.button === MIDDLE) this.#panning = false;
+      } else if (ball && event.button === this.#turn?.button)
+        this.#endTurn(ball, this.#turn, isOver(event));
+      else if (event.button === MIDDLE) this.#panning = false;
       track(event);
     });
     document.documentElement.addEventListener('mouseleave', () => {
-      if (dragging || this.#panning) return;
+      if (dragging || this.#panning || this.#turn) return;
       this.#pointer = null;
       onPointer();
     });
@@ -100,19 +139,56 @@ export class WorldInput {
     window.addEventListener('keydown', (event) => this.#onKeyDown(event));
     window.addEventListener('keyup', (event) => this.#held.delete(event.code));
     window.addEventListener('blur', () => {
-      dragging = false;
       this.#panning = false;
       this.#held.clear();
-      tools.abortDrag();
+      letGo();
     });
   }
 
-  get pointer(): Readonly<{ x: number; y: number }> | null {
-    return this.#pointer;
+  /** For the tools. They rest while the ball is spun, however close it comes meanwhile. */
+  get pointer(): Readonly<Point> | null {
+    return this.#turn?.button === LEFT ? null : this.#pointer;
   }
 
-  /** Moves the camera while pan keys are held. */
+  /** Moves the camera while its keys are held, and the ball with the pointer. */
   update(elapsedMs: number): void {
+    this.#pan(elapsedMs);
+    if (!this.#ball) return;
+    for (const code of this.#held)
+      this.#ball.tiltBy((TILT_KEYS[code] ?? 0) * Math.min(elapsedMs, 100));
+    this.#follow(this.#ball);
+  }
+
+  #pointOf(event: MouseEvent): Point {
+    const bounds = this.#element.getBoundingClientRect();
+    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+  }
+
+  #beginTurn(ball: BallCamera, event: MouseEvent): void {
+    if (this.#turn) return;
+    const from = this.#pointOf(event);
+    const ground = ball.onBelt(from.x, from.y);
+    this.#turn = { button: event.button, from, ground, last: from, isDrag: false };
+  }
+
+  /** Once in each frame, also when the pointer rests, and once more at the end. */
+  #follow(ball: BallCamera): void {
+    const turn = this.#turn;
+    if (!turn?.isDrag || !this.#pointer) return;
+    ball.spin(turn.last, this.#pointer);
+    turn.last = this.#pointer;
+  }
+
+  /** A click from afar leads to what was pressed. */
+  #endTurn(ball: BallCamera, { button, ground, isDrag }: Turn, isOver: boolean): void {
+    this.#follow(ball);
+    this.#turn = null;
+    if (isDrag || button !== LEFT || !isOver || !ground || !ball.isAfar) return;
+    ball.goTo(ground.x, ground.y, altitudeAt(1, ball.view.height));
+    this.#hasGone = true;
+  }
+
+  #pan(elapsedMs: number): void {
     let dx = 0;
     let dy = 0;
     for (const code of this.#held) {
@@ -126,26 +202,14 @@ export class WorldInput {
 
   #onWheel(event: WheelEvent): void {
     event.preventDefault();
-    const delta =
-      event.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? event.deltaY * PIXELS_PER_WHEEL_LINE
-        : event.deltaY;
-    if (Math.sign(delta) !== Math.sign(this.#wheel)) this.#wheel = 0;
-    this.#wheel += delta;
-    if (Math.abs(this.#wheel) < WHEEL_STEP) return;
-    const bounds = this.#element.getBoundingClientRect();
-    this.#camera.step(
-      this.#wheel < 0 ? 1 : -1,
-      event.clientX - bounds.left,
-      event.clientY - bounds.top,
-    );
-    this.#wheel = 0;
+    const { x, y } = this.#pointOf(event);
+    this.#camera.scroll(pixelsScrolled(event), x, y);
   }
 
   #onKeyDown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLInputElement) return;
-    if (event.code in PAN_KEYS) {
+    if (event.code in PAN_KEYS || (this.#ball && event.code in TILT_KEYS)) {
       event.preventDefault();
       this.#held.add(event.code);
       return;

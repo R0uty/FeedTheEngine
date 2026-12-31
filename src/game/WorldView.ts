@@ -197,6 +197,10 @@ export class WorldView {
     const farewell = this.#options.farewell();
     if (!farewell) {
       this.#input?.update(elapsedMs);
+      if (this.#camera instanceof BallCamera) {
+        this.#camera.isCalm = this.#options.settings().calmEffects;
+        this.#camera.update(elapsedMs);
+      }
       // The camera may have moved under a still pointer.
       this.#updateHover();
       tools.refresh();
@@ -315,7 +319,9 @@ export class WorldView {
   #updateHover(): void {
     const { source, tools } = this.#options;
     const pointer = this.#input?.pointer;
-    if (!pointer || this.#camera.isAfar) {
+    const { isAfar } = this.#camera;
+    if (this.#isBall) tools.setAfar(isAfar);
+    if (!pointer || (isAfar && !this.#isBall)) {
       tools.hover(null);
       return;
     }

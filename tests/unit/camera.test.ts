@@ -29,6 +29,19 @@ describe('WorldCamera', () => {
     expect(camera.zoom).toBe(2);
   });
 
+  test('the wheel zooms in whole steps, however small its turns are', () => {
+    const camera = setup();
+    // A notch of a mouse.
+    camera.scroll(-100, 0, 0);
+    expect(camera.zoom).toBe(2);
+    camera.scroll(100, 0, 0);
+    // A trackpad. Turning back begins anew.
+    for (const turn of [30, 19, -30, 30, 19]) camera.scroll(turn, 0, 0);
+    expect(camera.zoom).toBe(1);
+    camera.scroll(1, 0, 0);
+    expect(camera.zoom).toBe(0.5);
+  });
+
   test('zoom stops at the first and last level', () => {
     const camera = setup();
     for (let i = 0; i < 10; i++) camera.step(-1, 0, 0);

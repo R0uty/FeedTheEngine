@@ -274,12 +274,15 @@ describe('BallCamera', () => {
     }
   });
 
-  it('comes twice as close with two steps', () => {
+  it('comes closer with the wheel, by as much as it turns', () => {
     const camera = setup(0.5);
     const { altitude } = camera.view;
-    camera.step(2, 100, 100);
-    expect(camera.view.altitude).toBeCloseTo(altitude / 2, 9);
-    camera.step(-2, 100, 100);
+    camera.scroll(-100, 100, 100);
+    const near = camera.view.altitude;
+    expect(altitude / near).toBeGreaterThan(1.1);
+    expect(altitude / near).toBeLessThan(1.3);
+    // A trackpad sends many small turns.
+    for (let i = 0; i < 25; i++) camera.scroll(4, 100, 100);
     expect(camera.view.altitude).toBeCloseTo(altitude, 9);
   });
 

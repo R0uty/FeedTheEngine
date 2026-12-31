@@ -58,6 +58,7 @@ export class Tools implements ToolControls {
   /** Where the current drag began, or `null` when no button is held. */
   #dragStart: Tile | null = null;
   #flipBend = false;
+  #isAfar = false;
   #selectedId: number | null = null;
   #published: ToolModel = {
     mode: 'select',
@@ -68,6 +69,7 @@ export class Tools implements ToolControls {
     cost: [],
     deposit: null,
     isUnsaved: false,
+    isResting: false,
   };
 
   /**
@@ -211,8 +213,20 @@ export class Tools implements ToolControls {
     this.#use({ mode: 'build', building: building.type });
   }
 
+  /** Seen from afar, tools rest. What a drag began to do before is still done. */
+  setAfar(isAfar: boolean): void {
+    if (isAfar === this.#isAfar) return;
+    this.#isAfar = isAfar;
+    this.refresh();
+  }
+
+  get #isResting(): boolean {
+    return this.#isAfar && (this.#dragStart === null || this.#tool.mode === 'select');
+  }
+
   /** Reports the tile under the pointer, or `null` when it is not over the world. */
-  hover(tile: Tile | null): void {
+  hover(pointed: Tile | null): void {
+    const tile = this.#isResting ? null : pointed;
     const previous = this.#hover;
     if (previous?.x === tile?.x && previous?.y === tile?.y) return;
     this.#hover = tile;
@@ -252,6 +266,8 @@ export class Tools implements ToolControls {
   refresh(): void {
     // Whoever turns away is asked from the start.
     if (this.#unsavedId !== this.#selectedId) this.#unsavedId = null;
+    // Also at the end of a drag.
+    if (this.#isResting) this.#hover = null;
     const { preview } = this;
     const hover = this.#hover;
     const model: ToolModel = {
@@ -265,6 +281,7 @@ export class Tools implements ToolControls {
         .map(([item, count]) => ({ item, count })),
       deposit: this.#isInSight ? this.#world.world.depositAt(hover?.x ?? -1, hover?.y ?? -1) : null,
       isUnsaved: this.#unsavedId !== null,
+      isResting: this.#isResting,
     };
     const last = this.#published;
     const same =
@@ -276,6 +293,7 @@ export class Tools implements ToolControls {
       model.selected?.rotation === last.selected?.rotation &&
       model.deposit === last.deposit &&
       model.isUnsaved === last.isUnsaved &&
+      model.isResting === last.isResting &&
       JSON.stringify(model.cost) === JSON.stringify(last.cost);
     if (same) return;
     this.#published = model;

@@ -363,18 +363,26 @@ It should look like a professional desktop strategy game: dense, compact and qui
 
 **Drawing conveyors.** A drag draws a line with at most one corner, along the longer side first; R flips the bend. Starting on a conveyor turns it, which continues a line around a corner. Ending on one joins it without turning it. Crossing one at a right angle builds a junction there; a line passes straight through a junction that exists. A line may also start behind or end before a splitter or junction. Any other overlap is refused. A line is built completely or not at all.
 
+**A planet with a belt** is played as a ball, close by and from afar.
+
+- The view goes around it without an end. In the north and south it stops at the edges of the belt. North is always up.
+- The wheel zooms without steps, from 2x to the whole planet. Page Up tilts the view up to 35 degrees towards the horizon, Page Down back. From far away the tilt gives way.
+- **From afar tools rest:** once tiles are smaller than 8 pixels, or the whole planet is in view. Nothing can be built, demolished or inspected there. A drag spins the planet, which runs on until it rests or is pressed; with calmer effects it stops at once. A click leads to that place, at 1x. In the sky and on the caps it does nothing. The hint line says so.
+- A drag ends as what it began as. A conveyor that was begun close by can be drawn while zooming out, and a spin never builds. A conveyor that is let go over the sky is not built.
+
 Avoid oversized cards, mobile-style buttons, large rounded panels, permanent quest panels and unnecessary popups.
 
 | Input | Action |
 |---|---|
 | WASD / arrows, middle-drag | Move the camera |
 | Wheel | Zoom towards the pointer. Past the furthest step out, the whole planet |
+| Page Up / Page Down | Tilt the view and back, on a planet with a belt |
 | 1 to 9, 0, E, F, G, T, V, B, N, C, H, K, L | Choose a building |
 | M | Look at the other planet, in a linked game |
 | R / Shift+R | Rotate, or flip the bend while drawing |
-| Left click / drag | Place or select / draw a belt line |
+| Left click / drag | Place or select / draw a belt line. From afar, on a planet with a belt: go there / spin it |
 | Right click, Esc | Step back: stop the drag, put the tool away, clear the selection |
 | X | Demolish mode |
 | Q | Pick the building under the pointer |
 | Space | Pause |
-| F1 | Open or close the manual. Esc closes it too, and the arrows scroll it |
+| F1 | Open or close the manual. Esc closes it too, and the arrows, Page Up and Page Down scroll it |

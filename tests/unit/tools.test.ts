@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { Tools } from '../../src/game/tools';
+import { parseSave } from '../../src/saves/saveGame';
 import type { ToolModel } from '../../src/shared/tools';
 import { Simulation } from '../../src/simulation/simulation';
 import { STARTING_STOCK } from '../../src/data/buildings';
@@ -10,7 +12,14 @@ import { editGate, withGate } from './gateSite';
 const arrows = ['>', 'v', '<', '^'];
 
 function setup(stage = 1) {
-  const simulation = sandbox(stage, STARTING_STOCK);
+  return around(sandbox(stage, STARTING_STOCK));
+}
+
+/** A small factory on both sides of the line where a belt meets itself. */
+const onBelt = () =>
+  around(new Simulation(parseSave(readFileSync('tests/fixtures/save-v12.json', 'utf8')).state));
+
+function around(simulation: Simulation) {
   const published: ToolModel[] = [];
   const tools = new Tools(simulation, (model) => published.push(structuredClone(model)));
   const settle = () => {
@@ -242,6 +251,95 @@ describe('drawing conveyors', () => {
     settle();
     expect(belts()).toBe('');
     expect(model()).toMatchObject({ mode: 'build', building: 'conveyor' });
+  });
+});
+
+describe('on a belt', () => {
+  const newIn = (simulation: Simulation, act: () => void) => {
+    const known = new Set(placed(simulation).map(({ id }) => id));
+    act();
+    return placed(simulation).filter(({ id }) => !known.has(id));
+  };
+
+  test('a conveyor takes the shorter way over the line, in both directions', () => {
+    const { simulation, tools, drag } = onBelt();
+    tools.chooseBuilding('conveyor');
+    const line = (from: number, to: number, y: number) =>
+      newIn(simulation, () => drag([from, y], [to, y])).map(
+        ({ x, rotation }) => `${x}${arrows[rotation]}`,
+      );
+    expect(line(382, 2, 20)).toEqual(['382>', '383>', '0>', '1>', '2>']);
+    expect(line(2, 382, 21)).toEqual(['2<', '1<', '0<', '383<', '382<']);
+  });
+
+  test('one that leads out of sight is refused, however far it goes', () => {
+    const { simulation, tools, drag, model } = onBelt();
+    tools.chooseBuilding('conveyor');
+    for (const to of [100, 193, 194, 195, 300]) {
+      expect(newIn(simulation, () => drag([2, 20], [to, 20]))).toEqual([]);
+      expect(model()?.problem).toBe('unseen');
+    }
+  });
+
+  test('a demolish drag over the line does not go around the planet', () => {
+    const { simulation, tools, drag } = onBelt();
+    tools.toggleDemolish();
+    const before = placed(simulation).length;
+    drag([383, 26], [1, 26]);
+    expect(placed(simulation)).toHaveLength(before - 3);
+  });
+});
+
+describe('seen from afar', () => {
+  test('tools rest, and say so', () => {
+    const { simulation, tools, model, click } = setup();
+    tools.chooseBuilding('furnace');
+    tools.hover({ x: 108, y: 108 });
+    tools.setAfar(true);
+    expect(model()).toMatchObject({ isResting: true, building: 'furnace', cost: [] });
+    expect(tools.preview).toBeNull();
+    click(108, 108);
+    expect(tools.hovered).toBeNull();
+    tools.toggleDemolish();
+    click(128, 128);
+    tools.cancel();
+    click(128, 128);
+    expect(tools.selected).toBeNull();
+    expect(placed(simulation)).toEqual([]);
+    tools.setAfar(false);
+    expect(model()).toMatchObject({ isResting: false });
+    click(128, 128);
+    expect(tools.selected?.type).toBe('engine');
+  });
+
+  test('a drag that began before goes on to its end', () => {
+    const { tools, model, belts, settle } = setup();
+    tools.chooseBuilding('conveyor');
+    tools.hover({ x: 100, y: 100 });
+    tools.press();
+    tools.setAfar(true);
+    expect(model()).toMatchObject({ isResting: false });
+    tools.hover({ x: 102, y: 100 });
+    tools.release();
+    settle();
+    expect(belts()).toBe('100,100> 101,100> 102,100>');
+    expect(model()).toMatchObject({ isResting: true });
+    expect(tools.preview).toBeNull();
+  });
+
+  test('once such a drag is stopped, tools rest at once', () => {
+    const { tools, model, belts, settle } = setup();
+    tools.chooseBuilding('conveyor');
+    tools.hover({ x: 100, y: 100 });
+    tools.press();
+    tools.setAfar(true);
+    tools.cancel();
+    expect(tools.hovered).toBeNull();
+    expect(model()).toMatchObject({ isResting: true });
+    tools.hover({ x: 102, y: 100 });
+    tools.release();
+    settle();
+    expect(belts()).toBe('');
   });
 });
 

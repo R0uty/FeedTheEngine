@@ -21,6 +21,7 @@ import { useSettingsStore } from './settingsStore';
 import { Sprite, type PictureOf } from './Sprite';
 import { useToolStore } from './toolStore';
 import { useProgress } from './useProgress';
+import { useWorldStore } from './worldStore';
 
 const PROBLEMS: Record<
   Exclude<ToolModel['problem'], null | 'locked' | 'locked_deposit' | 'lava'>,
@@ -45,6 +46,9 @@ const LAVA: Readonly<Record<Look, string>> = {
   cinder: 'Cannot build on lava',
   green: 'Cannot build on water',
 };
+
+const FROM_AFAR =
+  'From afar, tools rest · Drag to spin the planet · Click a place to go there · wheel to zoom';
 
 const CATEGORIES = ['logistics', 'production', 'power'] as const;
 
@@ -83,7 +87,11 @@ function groundText(deposit: ItemId | null, field: FieldLevel | null): string {
   return `${place ?? name}: ${fieldText(field)} · `;
 }
 
-function hint({ mode, building, cost, deposit }: ToolModel, field: FieldLevel | null): string {
+function hint(
+  { mode, building, cost, deposit }: ToolModel,
+  field: FieldLevel | null,
+  isBall: boolean,
+): string {
   if (mode === 'demolish') return 'Click or drag to demolish, for a full refund · Esc to stop';
   const price = cost.length > 0 ? `Costs ${listed(cost)} · ` : '';
   if (building === 'conveyor')
@@ -92,7 +100,7 @@ function hint({ mode, building, cost, deposit }: ToolModel, field: FieldLevel | 
   const isDrill = building && BUILDINGS[building].placement === 'deposit';
   if (building)
     return `${isDrill && field ? groundText(deposit, field) : ''}${price}Click to build · R to turn · Esc to stop`;
-  return `${groundText(deposit, field)}Click a building to inspect it · WASD or middle-drag to move · wheel to zoom`;
+  return `${groundText(deposit, field)}Click a building to inspect it · WASD or middle-drag to move · wheel to zoom${isBall ? ' · Page Up or Page Down to tilt' : ''}`;
 }
 
 export function BuildBar({ tools, pictureOf }: { tools: ToolControls; pictureOf: PictureOf }) {
@@ -103,6 +111,7 @@ export function BuildBar({ tools, pictureOf }: { tools: ToolControls; pictureOf:
   const landed = useHudStore((hud) => hud.landed);
   const look = useHudStore((hud) => hud.look);
   const field = useHudStore((hud) => hud.pointedField);
+  const isBall = useWorldStore((world) => world.isBall);
   // Said at once, before the pointer is over the world.
   const locked = building !== null && !isBuildingOpen(building, progress);
   const problem = locked ? opensWhen(buildingOpenedBy(building)) : problemText(model, look);
@@ -115,7 +124,7 @@ export function BuildBar({ tools, pictureOf }: { tools: ToolControls; pictureOf:
       {smith && <div aria-hidden className="smith" />}
       <GuideLine />
       <p role="status" className="mb-1 h-4">
-        {problem ? `✕ ${problem}` : hint(model, field)}
+        {model.isResting ? FROM_AFAR : problem ? `✕ ${problem}` : hint(model, field, isBall)}
         {!problem && landed && model.mode === 'select' && ' · M for the other planet'}
       </p>
       <div className="flex flex-wrap items-stretch gap-1">

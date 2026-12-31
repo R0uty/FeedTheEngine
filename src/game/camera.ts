@@ -22,12 +22,14 @@ export interface WorldEye {
   toWorld(screenX: number, screenY: number): Point | null;
   /** Moves the view by a distance in screen pixels. */
   pan(dx: number, dy: number): void;
-  /** Comes so many steps closer. What lies at this point of the screen stays there. */
-  step(steps: number, screenX: number, screenY: number): void;
+  /** Goes away by so many pixels of a wheel, or comes closer. What lies at this point stays there. */
+  scroll(pixels: number, screenX: number, screenY: number): void;
 }
 
 /** How far the view may go past the world's edge, in screen pixels, so the HUD never hides a tile. */
 const EDGE_MARGIN = 96;
+/** Wheel movement that makes one zoom step. A mouse notch is more; trackpads send many small ones. */
+const WHEEL_STEP = 50;
 
 /** Which part of the world the screen shows, and which point of it lies under the pointer. */
 export class WorldCamera implements WorldEye {
@@ -40,6 +42,8 @@ export class WorldCamera implements WorldEye {
   #y: number;
   #level: number;
   #isAfar = false;
+  /** What the wheel moved since the last step. */
+  #wheel = 0;
   readonly #canLeave: boolean;
 
   /** `canLeave` says whether there is a planet to be seen from afar, beyond the last zoom level. */
@@ -104,7 +108,15 @@ export class WorldCamera implements WorldEye {
     this.#clamp();
   }
 
-  /** From one zoom level to another. */
+  scroll(pixels: number, screenX: number, screenY: number): void {
+    if (Math.sign(pixels) !== Math.sign(this.#wheel)) this.#wheel = 0;
+    this.#wheel += pixels;
+    if (Math.abs(this.#wheel) < WHEEL_STEP) return;
+    this.step(this.#wheel < 0 ? 1 : -1, screenX, screenY);
+    this.#wheel = 0;
+  }
+
+  /** From one zoom level to another. What lies at this point of the screen stays there. */
   step(levels: number, screenX: number, screenY: number): void {
     if (this.#isAfar) {
       this.#isAfar = levels <= 0;

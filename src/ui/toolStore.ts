@@ -10,4 +10,5 @@ export const useToolStore = create<ToolModel>()(() => ({
   cost: [],
   deposit: null,
   isUnsaved: false,
+  isResting: false,
 }));

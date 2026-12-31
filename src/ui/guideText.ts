@@ -11,7 +11,7 @@ import { isPoleType, type BuildingType } from '../shared/building';
 import type { FieldLevel } from '../shared/hud';
 import type { ItemId } from '../shared/items';
 import type { GuideStep, Purpose } from '../shared/guide';
-import type { PlanetId } from '../shared/planet';
+import type { Look, PlanetId } from '../shared/planet';
 
 const named = (type: BuildingType): string => {
   const { name, category, single } = BUILDINGS[type];
@@ -34,7 +34,7 @@ const purpose = (what: Purpose): string => {
   return isPoleType(what) ? `${BUILDINGS[what].name}s` : named(what);
 };
 
-function exploreText(step: Extract<GuideStep, { kind: 'explore' }>): string {
+function exploreText(step: Extract<GuideStep, { kind: 'explore' }>, look: Look): string {
   const { item, building, from, direction, isFar, glimpsed, exhausted, cutOff } = step;
   const { name, deposit } = ITEMS[item];
   const what = deposit ?? name;
@@ -46,7 +46,7 @@ function exploreText(step: Extract<GuideStep, { kind: 'explore' }>): string {
   const none = glimpsed
     ? `The ${what} in sight ${exhausted ? 'is exhausted or ' : ''}has no room for another ${BUILDINGS[building].name}.`
     : cutOff
-      ? `The ${what} in sight lies beyond lava, where no conveyor can lead.`
+      ? `The ${what} in sight lies beyond ${look === 'green' ? 'water' : 'lava'}, where no conveyor can lead.`
       : `No ${what} has been found yet.`;
   return `${none} The way to ${glimpsed || cutOff ? 'more' : deposit ? 'one' : 'some'} leads ${isFar ? 'far ' : ''}${direction} from ${origin}. Build along it to uncover the ground.`;
 }
@@ -61,19 +61,24 @@ const engineIsDone = (item: ItemId): string =>
 const ANYWHERE: readonly GuideStep['kind'][] = ['research', 'feeding', 'done'];
 
 /** One sentence or two about the next step. Names its planet if that is not the one in view. */
-export function guideText(step: GuideStep, progress: Progress, viewed: PlanetId = 'home'): string {
-  const text = textOf(step, progress);
+export function guideText(
+  step: GuideStep,
+  progress: Progress,
+  viewed: PlanetId = 'home',
+  look: Look = 'cinder',
+): string {
+  const text = textOf(step, progress, look);
   const planet = step.on ?? 'home';
   if (planet === viewed || ANYWHERE.includes(step.kind)) return text;
   return `On ${PLANETS[planet].name}: ${text}`;
 }
 
-function textOf(step: GuideStep, progress: Progress): string {
+function textOf(step: GuideStep, progress: Progress, look: Look): string {
   switch (step.kind) {
     case 'extract':
       return `Place ${named(step.building)} on ${inGround(step.item)}, about ${step.distance} tiles ${step.direction} of ${step.on ? 'the Core' : 'the Engine'}.`;
     case 'explore':
-      return exploreText(step);
+      return exploreText(step, look);
     case 'build':
       if (step.building === 'barge_pad')
         return 'Build a Barge Pad. What the Engine wants next lies on another planet.';

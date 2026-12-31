@@ -18,8 +18,8 @@ const SOUTH = GRID.height * TILE_SIZE;
 const CLOSEST_ZOOM = 2;
 /** From the farthest, the ball fills this much of the shorter side of the screen. */
 const FILLED = 0.86;
-/** How much closer a step of `step` comes. */
-const STEP = Math.SQRT2;
+/** How much closer the wheel comes for each pixel it scrolls. A notch of a mouse has about 100. */
+const WHEEL = 0.0017;
 const MOST_TILT = (35 * Math.PI) / 180;
 /** Tiles smaller than this, in pixels, are too small for tools. */
 const TOO_SMALL = 8;
@@ -79,6 +79,12 @@ export class BallCamera implements WorldEye {
     return underPoint(this.view, screenX, screenY);
   }
 
+  /** The same, but `null` on a cap as well. */
+  onBelt(screenX: number, screenY: number): Point | null {
+    const ground = this.toWorld(screenX, screenY);
+    return isOnBelt(ground) ? ground : null;
+  }
+
   /** Whether tools rest: tiles are very small, or the whole planet is in view. */
   get isAfar(): boolean {
     const { view } = this;
@@ -133,8 +139,8 @@ export class BallCamera implements WorldEye {
     if (isOnBelt(ground)) this.#hold(ground, { x, y });
   }
 
-  step(steps: number, x: number, y: number): void {
-    this.zoomBy(STEP ** steps, x, y);
+  scroll(pixels: number, x: number, y: number): void {
+    this.zoomBy(Math.exp(-pixels * WHEEL), x, y);
   }
 
   /** Up is positive: more of the horizon comes into view. */
