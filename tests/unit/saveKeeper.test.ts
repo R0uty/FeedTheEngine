@@ -3,9 +3,16 @@ import { SaveKeeper } from '../../src/app/saveKeeper';
 import type { SaveRecord, SaveStore } from '../../src/saves/saveStore';
 import type { Carried, Choice } from '../../src/shared/menu';
 import { isArrival, type SavesModel } from '../../src/shared/savesModel';
-import { GATE } from '../../src/data/journey';
+import type { Tile } from '../../src/shared/building';
+import type { Ground, StarSystem } from '../../src/shared/planet';
+import { GATE, STARTER_KIT } from '../../src/data/journey';
 import { parseSave, serializeSave } from '../../src/saves/saveGame';
+import { depart } from '../../src/simulation/departure';
 import { Simulation } from '../../src/simulation/simulation';
+import { whereOf } from '../../src/ui/planetText';
+import { makePlanet } from '../../src/world/belt';
+import { judge, LANDING_SAMPLE } from '../../src/world/landing';
+import { placeOn, refusedPlace } from './beltLanding';
 import { build, editState, hash, leaveFor, run, ticks } from './factory';
 import { editGate, withGate } from './gateSite';
 
@@ -401,6 +408,115 @@ describe('the menu', () => {
     const grounds = [planet, { seed: 1, map: 'square' }];
     expect(read().saves.map(({ ground }) => ground)).toEqual(grounds);
     expect((await start(store)).read().saves.map(({ ground }) => ground)).toEqual(grounds);
+    const named = [...grounds, { seed: 7, map: 'belt' }] as const;
+    expect(named.map((ground) => whereOf({ ground: ground as Ground }))).toEqual([
+      ...['Planet 4711', 'The old square map', 'Planet 7'],
+    ]);
+  });
+
+  describe('on a belt', () => {
+    /** The second planet of a journey, reached from a round one. */
+    const onScarred = () => {
+      const { simulation } = withGate();
+      const end = editGate(simulation, (gate, { journey }) => {
+        Object.assign(gate, { built: { ...GATE.cost }, kit: { ...STARTER_KIT } });
+        if (journey) journey.countdown = 0;
+      });
+      const system = structuredClone(end.state.journey?.system) as StarSystem;
+      const planet = system.planets.findIndex(({ kind }) => kind === 'scarred');
+      const at = placeOn(system, planet);
+      return { end, system, planet, at, landed: new Simulation(depart(end.state, planet, at)) };
+    };
+
+    test('a planet is offered again after its save was lost, with the same ground', async () => {
+      const { planet, at, landed } = onScarred();
+      const store = new MemoryStore();
+      const text = serializeSave(landed.state, 0);
+      const one = await start(store, { kind: 'carry_on', text, game: 'mine' });
+      await one.keeper.save('slot-1');
+      const system = landed.state.journey?.system;
+      const ground = { seed: landed.state.seed, map: 'belt', rules: 'journey', at };
+      const whole = { ...ground, from: { system, planet } };
+      // The same as told by the page that saved it.
+      expect(one.read().saves.find(({ key }) => key === 'slot-1')?.ground).toEqual(whole);
+      // The end of the text is gone, but not what says where it was.
+      for (const key of [...store.records.keys()]) store.damage(key);
+      const { read } = await start(store);
+      const lost = read().saves.find(({ key }) => key.endsWith('slot-1'));
+      expect(lost).toMatchObject({ problem: 'damaged', ground: whole });
+      if (!lost?.ground) throw new Error('No ground');
+
+      const again = await start(store, { kind: 'new', ground: lost.ground });
+      const { state, world } = again.simulation;
+      expect(state).toMatchObject({ map: 'belt', landing: at, seed: landed.state.seed });
+      expect(state.look).toBe(landed.state.look);
+      expect(world.kind).toBe('scarred');
+      for (let y = 0; y < world.grid.height; y++)
+        for (let x = 0; x < world.grid.width; x++)
+          if (
+            world.terrainAt(x, y) !== landed.world.terrainAt(x, y) ||
+            world.depositAt(x, y) !== landed.world.depositAt(x, y)
+          )
+            throw new Error(`Other ground at ${x}, ${y}`);
+      // It is a new journey, on which no planet is gone. So it can be saved and opened.
+      expect(state.journey?.place).toBe(0);
+      expect(state.journey?.system.planets.some(({ isGone }) => isGone)).toBe(false);
+      await again.keeper.save('slot-2');
+      expect((await start(store)).simulation.state).toEqual(state);
+    });
+
+    test('the next planet is reached at the place given, and a refused one is not', async () => {
+      const { end, system, planet, at, landed } = onScarred();
+      const store = new MemoryStore();
+      const text = serializeSave(end.state, 0);
+      const { keeper, carried } = await start(store, { kind: 'carry_on', text, game: 'mine' });
+      await keeper.carryOn(planet, refusedPlace({ system, planet }, 'lava'));
+      expect(carried).toEqual([]);
+      await keeper.carryOn(planet, at);
+      expect(store.newest.ground).toMatchObject({ map: 'belt', at });
+      const next = await start(store, { kind: 'carry_on', ...(carried[0] as Carried) });
+      expect(hash(next.simulation)).toBe(hash(landed));
+    });
+
+    test('the same end of a planet can lead to two others, and both are kept', async () => {
+      const { end, system, planet, at } = onScarred();
+      const { seed = 0, kind = 'scarred' } = system.planets[planet] ?? {};
+      const elsewhere = LANDING_SAMPLE.places.find(
+        ({ x, y }) => (x !== at.x || y !== at.y) && judge(makePlanet(seed, kind), { x, y }).ok,
+      );
+      if (!elsewhere) throw new Error('No other place');
+      const other = system.planets.findIndex((_, i) => i > 0 && i !== planet);
+      const ways: [to: number, at?: Tile][][] = [
+        // Two places on one planet, and two planets on round maps.
+        [
+          [planet, at],
+          [planet, elsewhere],
+        ],
+        [[planet], [other]],
+      ];
+      for (const [first, second] of ways) {
+        const store = new MemoryStore();
+        const text = serializeSave(end.state, 0);
+        const page = await start(store, { kind: 'carry_on', text, game: 'mine' });
+        await page.keeper.save('slot-1');
+        /** Leaves from the end once more, plays on, and gives what was reached. */
+        const reach = async ([to, where]: [number, Tile?], saves: number) => {
+          const { keeper, carried } = await start(store, { kind: 'load', key: 'slot-1' });
+          await keeper.carryOn(to, where);
+          const next = await start(store, { kind: 'carry_on', ...(carried[0] as Carried) });
+          await playOn(next.keeper, next.simulation, saves);
+          return structuredClone(next.simulation.state);
+        };
+        if (!first || !second) throw new Error('Two ways');
+        const one = await reach(first, 3);
+        const two = await reach(second, 5);
+        // Going back moves the second to a place of its own, which must not be that of the first.
+        await start(store, { kind: 'load', key: 'slot-1' });
+        const saved = [...store.records.values()].map((record) => parseSave(record.text).state);
+        expect(saved).toContainEqual(one);
+        expect(saved).toContainEqual(two);
+      }
+    });
   });
 
   test('a damaged save is set aside before anything starts', async () => {

@@ -4,7 +4,13 @@ import { PLACES } from '../data/journey';
 import { LANDING_STOCK } from '../data/planets';
 import { bargeLoad, isRecipeOpen, type Progress } from '../data/progression';
 import { RECIPES } from '../data/recipes';
-import { isBuildableType, isDemonType, type Placement, type PowerKind } from '../shared/building';
+import {
+  isBuildableType,
+  isDemonType,
+  type Placement,
+  type PowerKind,
+  type Tile,
+} from '../shared/building';
 import type { EngineProgress, Inspection, ItemCount, ItemRate, PowerSummary } from '../shared/hud';
 import type { GuideStep } from '../shared/guide';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
@@ -24,8 +30,10 @@ import {
   departureProblem,
   newPlanet,
   overload,
+  placeProblem,
   type ChoiceProblem,
   type DepartureProblem,
+  type LandingProblem,
 } from './departure';
 import { advanceEngine, engineProgress } from './engine';
 import type { Abroad } from './expedition';
@@ -57,8 +65,8 @@ export type Command =
   | { type: 'research'; technologyId: string }
   /** Starts the countdown after which the planet is left through its Gate. */
   | { type: 'overload' }
-  /** Goes to that planet of the system, once the countdown is over. */
-  | { type: 'choose_planet'; planet: number };
+  /** Goes to that planet of the system, once the countdown is over. With a place, the Engine lands there on a belt. */
+  | { type: 'choose_planet'; planet: number; at?: Tile };
 
 export type CommandResult =
   | PlacementCheck
@@ -76,7 +84,8 @@ export type CommandResult =
         | 'no_fuel'
         | 'already_landed'
         | DepartureProblem
-        | ChoiceProblem;
+        | ChoiceProblem
+        | LandingProblem;
     };
 
 type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
@@ -349,9 +358,9 @@ export class Simulation {
   }
 
   #open(id: PlanetId, state: PlanetState): Planet {
-    const { seed, map, journey } = this.#state;
+    const { seed, map, landing, journey } = this.#state;
     const kind = journey?.system.planets[journey.planet]?.kind;
-    const world = generateWorld(seed, id, map, kind);
+    const world = generateWorld(seed, id, map, kind, landing ?? undefined);
     const planet = new Planet(
       id,
       world,
@@ -448,9 +457,9 @@ export class Simulation {
 
   #apply(command: Command): CommandResult {
     if (command.type === 'choose_planet') {
-      const problem = choiceProblem(this.#state, command.planet);
+      const problem = choiceProblem(this.#state, command.planet, command.at);
       if (problem) return { ok: false, reason: problem };
-      this.#settle(depart(this.#state, command.planet));
+      this.#settle(depart(this.#state, command.planet, command.at));
       return { ok: true };
     }
     if (this.isLeaving) return { ok: false, reason: 'already_leaving' };
@@ -546,23 +555,30 @@ const noStatistics = (): Statistics => ({
   lost: {},
 });
 
-function newState({ seed, map, rules, from }: PlanetGround): State {
+function newState({ seed, map, at, rules, from }: PlanetGround): State {
   const first = rules === 'journey' ? PLACES[0] : undefined;
   const stages = first ?? { from: 0, until: ENGINE_STAGES.length };
-  const look = map === 'round' ? lookOf(seed) : 'cinder';
   const { system, planet } = structuredClone(from) ?? {
-    system: systemAround(seed, look),
+    system: systemAround(seed, map === 'square' ? 'cinder' : lookOf(seed)),
     planet: 0,
   };
+  // It may come from a save, but nobody has left a planet of this journey yet.
+  for (const entry of system.planets) entry.isGone = false;
   const chosen = system.planets[planet];
   if (chosen?.seed !== seed) throw new Error('The system has another planet there');
-  const world = generateWorld(seed, 'home', map, first && chosen.kind);
+  if (map === 'belt') {
+    if (!first) throw new Error('Only a journey can begin on a belt');
+    const problem = at && placeProblem(chosen, at);
+    if (problem) throw new Error(`The Engine cannot land there: ${problem}`);
+  }
+  const world = generateWorld(seed, 'home', map, first && chosen.kind, at);
   const home = newPlanet(world, stages, 1, { ...STARTING_STOCK });
   return {
     tick: 0,
     seed,
     map,
-    look,
+    landing: map === 'belt' ? { ...world.start } : null,
+    look: chosen.look,
     nextId: 3,
     planets: { home, frozen: null },
     technologies: [],

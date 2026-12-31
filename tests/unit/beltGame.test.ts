@@ -30,6 +30,12 @@ vi.mock('../../src/world/generateWorld', async (load) => {
   };
 });
 
+// The judge would look at the real planet with that number.
+vi.mock('../../src/world/landing', async (load) => ({
+  ...(await load<typeof import('../../src/world/landing')>()),
+  judge: () => ({ ok: true }),
+}));
+
 /** Tests name every place by its distance from the start, to the east and to the south. */
 class Game {
   simulation: Simulation;
@@ -37,7 +43,12 @@ class Game {
 
   constructor(startX: number, ...ores: Ore[]) {
     this.world = map.belt = emptyBelt({ ...MIDDLE, x: startX }, ...ores);
-    this.simulation = new Simulation({ seed: 1, map: 'belt', rules: 'journey' });
+    this.simulation = new Simulation({
+      seed: 1,
+      map: 'belt',
+      rules: 'journey',
+      at: this.world.start,
+    });
     this.edit(({ technologies, planets }) => {
       technologies.push('storage');
       for (const building of planets.home.buildings) {

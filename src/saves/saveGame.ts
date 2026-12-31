@@ -16,11 +16,11 @@ import { firstSight, seenRow } from '../world/sight';
 import { systemAround } from '../world/system';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
-const SAVE_VERSION = 11;
+const SAVE_VERSION = 12;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
 
-/** Of every map that a save can have. */
+/** Of every map until version 11. */
 const FLAT = gridOf('square');
 /** The maps of version 6: both planets began in the middle. */
 const UNSEEN = { grid: FLAT, start: { x: 128, y: 128 } };
@@ -178,6 +178,11 @@ const MIGRATIONS: Migrations = {
     const credit = (given - spent) * INSIGHT.sets;
     return { ...save, state: { ...state, research: { chosen: null, done: {}, credit } } };
   },
+  // Then the player could choose where to land, on planets with a belt. All maps of before are flat.
+  11: (save) => {
+    const { state } = z.looseObject({ state: z.looseObject({}) }).parse(save);
+    return { ...save, state: { ...state, landing: null } };
+  },
 };
 
 const whole = z.number().int().nonnegative();
@@ -277,7 +282,8 @@ const planet = z.strictObject({
       'Building IDs must rise',
     ),
   corruption: z.array(z.strictObject({ x: whole, y: whole, reach: whole })),
-  seen: z.array(z.string().regex(seenRow(FLAT))).length(FLAT.height),
+  /** Its size depends on the map. */
+  seen: z.array(z.string()),
   taken: z
     .array(z.tuple([whole, whole]))
     .refine(
@@ -330,6 +336,7 @@ const stateSchema: z.ZodType<SimulationState> = z
     tick: whole,
     seed: z.number().int(),
     map: z.enum(MAP_KINDS),
+    landing: z.strictObject({ x: whole, y: whole }).nullable(),
     look: z.enum(LOOKS),
     nextId: whole,
     planets: z.strictObject({ home: planet, frozen: planet.nullable() }),
@@ -342,6 +349,18 @@ const stateSchema: z.ZodType<SimulationState> = z
     statistics,
     journey: journey.nullable(),
   })
+  .refine(
+    ({ map, landing }) => (landing !== null) === (map === 'belt'),
+    'There is a landing on a belt, and only there',
+  )
+  .refine(({ map, planets }) => {
+    const grid = gridOf(map);
+    const row = seenRow(grid);
+    return [planets.home, planets.frozen].every(
+      (entry) =>
+        !entry || (entry.seen.length === grid.height && entry.seen.every((text) => row.test(text))),
+    );
+  }, 'What was seen must fit the map')
   .refine(({ nextId, planets }) => {
     const ids = [planets.home, planets.frozen].flatMap(
       (entry) => entry?.buildings.map(({ id }) => id) ?? [],

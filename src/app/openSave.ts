@@ -1,6 +1,7 @@
 import { ENGINE_STAGES } from '../data/engine';
 import { COUNTDOWN_TICKS, GATE, PLACES, STARTER_KIT } from '../data/journey';
 import { LAB } from '../data/buildings';
+import { LANDING } from '../data/landing';
 import { gateCargo, isChoosable, offeredTechnologies, rulesOf } from '../data/progression';
 import { RECIPES } from '../data/recipes';
 import { TECHNOLOGIES } from '../data/technologies';
@@ -32,6 +33,7 @@ export function openSave(text: string): Simulation {
 
 function checkFactory(simulation: Simulation): void {
   const { state } = simulation;
+  checkLanding(simulation);
   checkJourney(state);
   checkResearch(simulation);
   checkGate(state);
@@ -39,6 +41,22 @@ function checkFactory(simulation: Simulation): void {
     const planet = simulation.planet(id);
     if (planet) checkPlanet(planet);
   }
+}
+
+/**
+ * The Engine of a belt stands where it landed. Whether it could land there today is not asked, as those
+ * rules may change.
+ */
+function checkLanding({ state: { map, landing, journey, planets }, world }: Simulation): void {
+  if (map !== 'belt') return;
+  const { grid, engineSite } = world;
+  const { first, last } = LANDING.rows;
+  if (!journey || !landing || grid.column(landing.x) !== landing.x)
+    throw new Error('No journey lands there');
+  if (landing.y < first || landing.y > last) throw new Error('The landing is too near a pole');
+  const engine = planets.home.buildings.find(({ type }) => type === 'engine');
+  if (engine?.x !== engineSite.x || engine.y !== engineSite.y)
+    throw new Error('The Engine does not stand where it landed');
 }
 
 /** Nothing can be known twice, or worked on before it can be chosen or after it is known. */
@@ -121,6 +139,13 @@ function checkGate({ journey, planets, technologies }: Simulation['state']): voi
 }
 
 function checkPlanet({ state, world, buildingAt }: PlanetView): void {
+  // The rules compare stored places, so each column must go by its one name.
+  const { grid } = world;
+  if (
+    state.buildings.some(({ x }) => grid.column(x) !== x) ||
+    state.corruption.some(({ x }) => grid.column(x, 2) !== x)
+  )
+    throw new Error('A place has another name than it should');
   for (const building of state.buildings) {
     const fits = footprint(building).every(
       ({ x, y }) => world.terrainAt(x, y) !== null && buildingAt(x, y)?.id === building.id,

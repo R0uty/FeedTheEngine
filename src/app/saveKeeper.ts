@@ -1,8 +1,9 @@
 import { SaveError, serializeSave } from '../saves/saveGame';
 import type { SaveRecord, SaveStore } from '../saves/saveStore';
+import type { Tile } from '../shared/building';
 import type { Carried, Choice } from '../shared/menu';
 import { itemEntries } from '../shared/items';
-import type { Ground } from '../shared/planet';
+import type { Ground, StarSystem } from '../shared/planet';
 import {
   arrivalSlot,
   departureSlots,
@@ -18,9 +19,12 @@ import {
 } from '../shared/savesModel';
 import { choiceProblem, depart } from '../simulation/departure';
 import { Simulation, type SimulationState } from '../simulation/simulation';
+import { groundIn } from '../world/system';
 import { openSave } from './openSave';
 
 type Journey = NonNullable<SimulationState['journey']>;
+/** A planet of a journey, and where the Engine landed on it. */
+type Reached = Journey & Partial<Pick<SimulationState, 'landing'>>;
 
 const AUTO_SLOTS = ['auto-1', 'auto-2', 'auto-3'];
 
@@ -136,7 +140,7 @@ export class SaveKeeper implements SaveControls {
     }
     this.#simulation = simulation;
     await this.#keepOthers(
-      await this.#keepPlanets(records, this.#game, simulation.state.journey, this.#opened),
+      await this.#keepPlanets(records, this.#game, reachedIn(simulation.state), this.#opened),
     );
     if (this.#hasCarriedOn && !records.some(({ text }) => stateIn(text) === this.#savedState)) {
       // The page before could not save it. If this one cannot either, the player has to know.
@@ -188,7 +192,7 @@ export class SaveKeeper implements SaveControls {
       if (!AUTO_SLOTS.includes(record.key) || !this.#isUsable(record.key) || done.has(game))
         continue;
       done.add(game);
-      records = await this.#keepPlanets(records, game, journeyIn(record.text), record.order);
+      records = await this.#keepPlanets(records, game, reachedBy(record.text), record.order);
       const left = LEFT_SLOTS.map((key) => this.#find(key));
       const same = left.find((save) => save && gameOf(save) === game);
       if (NOTHING_BUILT.test(record.text) || (same && same.order > record.order)) continue;
@@ -224,7 +228,7 @@ export class SaveKeeper implements SaveControls {
   async #keepPlanets(
     records: readonly SaveRecord[],
     game: string | undefined,
-    journey: Journey | null,
+    journey: Reached | null,
     opened: number,
   ): Promise<readonly SaveRecord[]> {
     if (!this.#store || !game || !journey) return records;
@@ -235,11 +239,11 @@ export class SaveKeeper implements SaveControls {
       if (!isReplaced || gameOf(record) !== game || !this.#isUsable(record.key)) continue;
       if (record.place === undefined) continue;
       if (record.place < journey.place && record.order < opened) continue;
-      const there = journeyIn(record.text);
+      const there = reachedBy(record.text);
       if (!there || done.has(planetOf(there))) continue;
       const kept = records.find((entry) => {
         if (!isArrival(entry) || gameOf(entry) !== game) return false;
-        const last = journeyIn(entry.text);
+        const last = reachedBy(entry.text);
         return last !== null && planetOf(last) === planetOf(there);
       });
       const isNewer = !kept || kept.order < record.order;
@@ -270,7 +274,7 @@ export class SaveKeeper implements SaveControls {
 
   /** Once more, if that failed when the game was opened. */
   async #keepAgain(): Promise<void> {
-    const journey = this.#simulation?.state.journey;
+    const journey = this.#simulation && reachedIn(this.#simulation.state);
     if (this.#blocked.size === 0 || this.#isKeeping || this.#left || !this.#store || !journey)
       return;
     this.#isKeeping = true;
@@ -321,14 +325,17 @@ export class SaveKeeper implements SaveControls {
     return this.#write(own?.key ?? free, false);
   }
 
-  /** Goes to a planet of the system once the countdown is over. The game that is drawn stays as it is. */
-  async carryOn(planet: number): Promise<void> {
+  /**
+   * Goes to a planet of the system once the countdown is over, and lands at a place if there is one. The
+   * game that is drawn stays as it is.
+   */
+  async carryOn(planet: number, at?: Tile): Promise<void> {
     const simulation = this.#simulation;
-    if (this.#left || !simulation || choiceProblem(simulation.state, planet)) return;
+    if (this.#left || !simulation || choiceProblem(simulation.state, planet, at)) return;
     // From now on, nothing may save the old planet over the new one.
     this.#left = true;
     try {
-      const state = depart(simulation.state, planet);
+      const state = depart(simulation.state, planet, at);
       const key = this.#oldestAutosave(null);
       const isSaved = await this.#keep(key, state, false);
       try {
@@ -494,7 +501,7 @@ export class SaveKeeper implements SaveControls {
         place: game.journey?.place,
         game: this.#game,
         at: here && { name: here.name, system: game.journey?.system.number ?? 0 },
-        ground: { seed: game.seed, map: game.map },
+        ground: groundOf(text),
         problem: null,
       };
       this.#highestTried = Math.max(this.#highestTried, info.order);
@@ -539,23 +546,31 @@ function infoOf(save: SaveInfo): SaveInfo {
 /** Older saves do not say which game they belong to, so each may be one of its own. */
 const gameOf = ({ game, key, order }: SaveInfo): string => game ?? `before-${key}-${order}`;
 
-/** The journey in a save, without opening it. `null` if there is none that can be read. */
-function journeyIn(text: string): Journey | null {
+const reachedIn = ({ journey, landing }: SimulationState): Reached | null =>
+  journey && { ...journey, landing };
+
+/** Where the journey in a save has got to, without opening it. `null` if there is none that can be read. */
+function reachedBy(text: string): Reached | null {
   try {
-    const { state } = JSON.parse(text) as { state?: { journey?: Journey | null } };
-    const journey = state?.journey ?? null;
-    if (journey) planetOf(journey);
-    return journey;
+    const { state } = JSON.parse(text) as { state?: SimulationState };
+    const reached = state ? reachedIn(state) : null;
+    if (reached) planetOf(reached);
+    return reached;
   } catch {
     return null;
   }
 }
 
-/** Tells planets of a game apart, also if two departures led to the same place. */
-const planetOf = ({ place, arrived, before }: Journey): string =>
+/**
+ * Tells planets of a game apart, also if two departures led to the same place in the journey. Older
+ * saves know neither the planet, which is the first one then, nor a landing.
+ */
+const planetOf = ({ place, arrived, before, planet = 0, landing = null }: Reached): string =>
   JSON.stringify([
     place,
     arrived,
+    planet,
+    landing && [landing.x, landing.y],
     ...[before.extracted, before.crafted, before.consumed, before.delivered].map(itemEntries),
   ]);
 
@@ -570,12 +585,27 @@ function canOpen({ text, problem }: SaveRecord): boolean {
 /** Only the Engine and the Core have an ID. */
 const NOTHING_BUILT = /"nextId":3,/;
 
-/** Without reading all of a save, which may be large. */
+/**
+ * Without reading all of a save, which may be large or cut off. The number is not enough to make a belt
+ * again: that takes the kind of the planet, which only its system tells, and the landing.
+ */
 function groundOf(text: string): Ground | undefined {
-  const seed = /"seed":(-?\d+)/.exec(text)?.[1];
-  return seed
-    ? { seed: Number(seed), map: text.includes('"map":"round"') ? 'round' : 'square' }
-    : undefined;
+  const digits = /"seed":(-?\d+)/.exec(text)?.[1];
+  if (!digits) return undefined;
+  const seed = Number(digits);
+  if (!text.includes('"map":"belt"'))
+    return { seed, map: text.includes('"map":"round"') ? 'round' : 'square' };
+  const [, x, y] = /"landing":\{"x":(\d+),"y":(\d+)\}/.exec(text) ?? [];
+  // Its planets hold no lists, so the first bracket ends them.
+  const system = /"system":(\{"number":\d+,"planets":\[[^\]]*\]\})/.exec(text)?.[1];
+  if (!x || !y || !system) return undefined;
+  try {
+    const from = JSON.parse(system) as StarSystem;
+    const planet = from.planets.findIndex((entry) => entry.seed === seed);
+    return groundIn(from, planet, { x: Number(x), y: Number(y) });
+  } catch {
+    return undefined;
+  }
 }
 
 /** The part of a save that does not depend on the time of saving. */

@@ -1,3 +1,4 @@
+import type { Tile } from './building';
 import type { LandingProblem } from './hud';
 import type { RuleSet } from './journey';
 
@@ -37,6 +38,8 @@ export interface StarSystem {
 export interface Ground {
   seed: number;
   map: MapKind;
+  /** Where the Engine lands. Only a belt has such a place, and needs it. */
+  at?: Tile;
   /** Of a new journey: the system, and which of its planets has that seed. */
   from?: { system: StarSystem; planet: number };
   /** Of a new game. Linked unless said otherwise. */

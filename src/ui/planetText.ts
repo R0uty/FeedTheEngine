@@ -64,7 +64,7 @@ export const kindText = (kind: PlanetKind): string => {
 
 /** The old square maps have no number that a player could type in. */
 const groundName = ({ seed, map }: Ground): string =>
-  map === 'round' ? `Planet ${seed}` : 'The old square map';
+  map === 'square' ? 'The old square map' : `Planet ${seed}`;
 
 /** On which planet a game was saved. Nothing if the save is damaged. */
 export const whereOf = ({ at, ground }: Pick<SaveInfo, 'at' | 'ground'>): string | undefined =>

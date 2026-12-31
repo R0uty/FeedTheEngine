@@ -1,17 +1,20 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { openSave } from '../../src/app/openSave';
 import { COUNTDOWN_TICKS, GATE, PLACES, STARTER_KIT } from '../../src/data/journey';
 import { isBuildingOpen, isRecipeOpen } from '../../src/data/progression';
 import { RECIPES } from '../../src/data/recipes';
-import { serializeSave } from '../../src/saves/saveGame';
+import { migrate, serializeSave } from '../../src/saves/saveGame';
 import { BUILDABLE_TYPES } from '../../src/shared/building';
 import { addItems, itemEntries, type ItemCounts, type ItemId } from '../../src/shared/items';
+import type { StarSystem } from '../../src/shared/planet';
 import { depart } from '../../src/simulation/departure';
 import { Simulation, type Command, type CommandResult } from '../../src/simulation/simulation';
 import { lookOf } from '../../src/world/character';
 import { footprint } from '../../src/world/placement';
 import { firstSight } from '../../src/world/sight';
 import { nextNumber } from '../../src/world/system';
+import { choose, placeOn, refusedPlace } from './beltLanding';
 import {
   build,
   coreOf,
@@ -434,6 +437,102 @@ describe('leaving', () => {
     expect(simulation.state.journey).toMatchObject({ before, left });
     expect(simulation.state.journey?.before).toEqual(before);
     expect(simulation.state.journey?.left).toEqual(left);
+  });
+});
+
+describe('a departure onto a belt', () => {
+  /** At the end of a journey on a round map, and a good place on the Scarred planet. */
+  const atTheEnd = () => {
+    const simulation = leavingIn(0);
+    const system = structuredClone(simulation.state.journey?.system) as StarSystem;
+    const planet = system.planets.findIndex(({ kind }) => kind === 'scarred');
+    return { simulation, system, planet, at: placeOn(system, planet) };
+  };
+
+  test('lands where the player chose, and is worked out without touching the state', () => {
+    const { simulation, system, planet, at } = atTheEnd();
+    const before = structuredClone(simulation.state);
+    const next = depart(simulation.state, planet, at);
+    expect(simulation.state).toEqual(before);
+    expect(choose(simulation, planet, at)).toEqual({ ok: true });
+    expect(simulation.state).toEqual(next);
+    expect(simulation.state).toMatchObject({
+      ...{ map: 'belt', landing: at, seed: system.planets[planet]?.seed },
+      journey: { place: 1, planet },
+    });
+    expect(simulation.world.start).toEqual(at);
+    expect(simulation.world.kind).toBe('scarred');
+    expect(engineOf(simulation)).toMatchObject({ ...simulation.world.engineSite, stage: 6 });
+    expect(coreOf(simulation).stock).toMatchObject(CARGO);
+    // Old corruption lies there from the start.
+    expect(simulation.state.planets.home.corruption).toHaveLength(6);
+
+    build(simulation, {
+      type: 'extractor',
+      ...(simulation.world.startDeposits.iron_ore ?? { x: 0, y: 0 }),
+      rotation: 0,
+    });
+    ticks(simulation, 100);
+    const loaded = openSave(serializeSave(simulation.state, 0));
+    ticks(simulation, 300);
+    ticks(loaded, 300);
+    expect(simulation.state.planets.home.taken).toHaveLength(1);
+    expect(hash(loaded)).toBe(hash(simulation));
+  });
+
+  test('is refused for a place where the Engine cannot land, which changes nothing', () => {
+    const { simulation, system, planet, at } = atTheEnd();
+    const waiting = hash(simulation);
+    const refused = (where: { x: number; y: number }, reason: string) => {
+      expect(choose(simulation, planet, where)).toEqual({ ok: false, reason });
+      expect(() => depart(simulation.state, planet, where)).toThrow();
+      expect(hash(simulation)).toBe(waiting);
+    };
+    for (const reason of ['lava', 'old_corruption'])
+      refused(refusedPlace({ system, planet }, reason), reason);
+    for (const y of [26, 97, NaN]) refused({ x: at.x, y }, 'near_pole');
+    refused({ x: at.x + 0.5, y: at.y }, 'lava');
+    // What speaks against the planet comes first.
+    expect(choose(simulation, 0, at)).toEqual({ ok: false, reason: 'planet_gone' });
+    expect(choose(simulation, 6, at)).toEqual({ ok: false, reason: 'not_a_planet' });
+    expect(choose(leavingIn(5), planet, at)).toEqual({ ok: false, reason: 'not_leaving' });
+    expect(choose(simulation, planet, at)).toEqual({ ok: true });
+  });
+
+  test('stores the one name of the column', () => {
+    const { simulation, planet, at } = atTheEnd();
+    const far = depart(simulation.state, planet, { x: at.x - 384, y: at.y });
+    expect(far).toEqual(depart(simulation.state, planet, at));
+    expect(far.landing).toEqual(at);
+  });
+
+  test('can lead from a belt to a round map, which has no landing', () => {
+    const { simulation, planet, at } = atTheEnd();
+    expect(choose(simulation, planet, at)).toEqual({ ok: true });
+    // As if this were the first planet, since only that can be left so far.
+    const onBelt = structuredClone(simulation.state) as EditableState;
+    const { journey } = onBelt;
+    if (!journey) throw new Error('No journey');
+    Object.assign(journey, { place: 0, countdown: 0 });
+    const gate = structuredClone(gateOf(leavingIn(0)));
+    onBelt.planets.home.buildings.push(gate as EditableState['planets']['home']['buildings'][0]);
+    const next = journey.system.planets.findIndex(({ isGone }, i) => !isGone && i !== planet);
+    expect(depart(onBelt, next)).toMatchObject({ map: 'round', landing: null });
+  });
+
+  test('can end a journey that version 11 saved', () => {
+    const v9 = readFileSync('tests/fixtures/save-v9.json', 'utf8');
+    const v11 = JSON.stringify(migrate(JSON.parse(v9) as { version: number }, 11));
+    expect(v11).toContain('"version":11');
+    expect(v11).not.toContain('"landing"');
+    const simulation = openSave(v11);
+    ticks(simulation, 400);
+    const system = structuredClone(simulation.state.journey?.system) as StarSystem;
+    const at = placeOn(system, 2);
+    expect(choose(simulation, 2, at)).toEqual({ ok: true });
+    const loaded = openSave(serializeSave(simulation.state, 0));
+    expect(loaded.state).toMatchObject({ map: 'belt', landing: at, journey: { planet: 2 } });
+    expect(coreOf(loaded).stock).toMatchObject({ iron_plate: 500, resonator: 151 });
   });
 });
 

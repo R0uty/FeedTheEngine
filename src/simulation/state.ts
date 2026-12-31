@@ -4,6 +4,7 @@ import type {
   MachineType,
   PoleType,
   Rotation,
+  Tile,
 } from '../shared/building';
 import type { SeenRows } from '../world/sight';
 import type { ItemCounts, ItemId } from '../shared/items';
@@ -248,6 +249,8 @@ export interface State {
   seed: number;
   /** Which kind of maps. Games from before there were round planets stay on their square ones. */
   map: MapKind;
+  /** Where the Engine of the first planet landed, which a belt is made from too. `null` on flat maps. */
+  landing: Tile | null;
   /** What the first planet looks like. Nothing in the simulation depends on it. */
   look: Look;
   /** No two buildings share an ID, not even on different planets. */

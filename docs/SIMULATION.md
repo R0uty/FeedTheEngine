@@ -27,6 +27,7 @@ interface State {
   tick: number;
   seed: number;              // the maps are generated from this, see ARCHITECTURE.md
   map: 'square' | 'round' | 'belt'; // square only in games from before there were round planets. See The grid
+  landing: { x: number; y: number } | null; // the tile around which the Engine landed on a belt. null on flat maps
   look: 'cinder' | 'green';  // what the home planet looks like. Nothing in the simulation depends on it
   nextId: number;            // shared, so no two buildings have the same ID on any planet
   planets: { home: PlanetState; frozen: PlanetState | null }; // null until the landing
@@ -53,7 +54,7 @@ interface Journey {
 interface PlanetState {
   buildings: BuildingState[]; // ascending ID; on the first planet, the Engine is ID 1 and the Core ID 2
   corruption: Corruption[];   // oldest first
-  seen: string[];             // one text for each row of the map, one bit for each tile: 256 of 64 hexadecimal digits on flat maps
+  seen: string[];             // one text for each row of the map, one bit for each tile: 256 of 64 hexadecimal digits on flat maps, 124 of 96 on a belt
   taken: [field: number, count: number][]; // from each ore field, ascending
 }
 
@@ -156,10 +157,17 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 ## The grid
 
-- `Grid` (`src/world/grid.ts`) is the shape of a map. Square and round maps lie in 256 x 256 tiles and end on all sides. A belt has 384 x 124, and column 0 lies beside column 383. No game begins on a belt yet: only tests play on one.
+- `Grid` (`src/world/grid.ts`) is the shape of a map. Square and round maps lie in 256 x 256 tiles and end on all sides. A belt has 384 x 124, and column 0 lies beside column 383. The interface starts no game on a belt yet: only tests play on one.
 - **A column has one name,** from 0 to 383 on a belt. Every place in the state and in `WorldMap` has it, also the middle of corruption, in half tiles from 0 to 767. `column` gives it.
 - What only looks at a tile may count on beyond the first or last column: `ahead`, `footprint`, ports and the area of a pole do. All questions about a tile take such numbers, as they go through `key`, the one number of a tile.
 - **Two columns are never subtracted or compared,** except through `across`, which takes the shorter way. Power, corruption, Wards, Heaters, sight, ports, conveyor lines, the search and the guide all do so. Rows are ordinary numbers.
+
+## Landing on a belt
+
+- **A new game or a departure with a place to land is on a belt,** and on a round map without one. The place is `Ground.at` of a new game and `at` of the command `choose_planet`. A linked game cannot begin on a belt.
+- `judge` (`src/world/landing.ts`) decides about the place, by the rules in [GAME_DESIGN.md](GAME_DESIGN.md#a-belt-around-the-planet). The command is refused with its reason, after what speaks against the planet itself, and nothing changes. A new game is not made.
+- The state keeps the place as `landing`, with the one name of its column. The map is made from the number and kind of the planet and from this place.
+- **No place is judged when a save is opened,** so that a place that is no longer allowed shuts nobody out. A save is damaged if a belt has no `landing` or a flat map has one, if it lies outside the rows in which an Engine can land, if the Engine does not stand there, if the game is linked, if a column of anything stored has another name than its own, or if `seen` does not have the size of the map.
 
 ## Ore fields
 
@@ -192,9 +200,9 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 - The command `overload` is refused with `already_leaving`, `last_place` (also under linked rules), `no_gate` while no Gate is built up, or `cannot_afford` while the Core lacks anything of `STARTER_KIT`. Otherwise it moves the kit from the Core into `kit` of the Gate, where nothing can spend it, and sets `countdown` to `COUNTDOWN_TICKS`.
 - The countdown cannot be stopped. The factory goes on, and the Gate takes cargo until the last tick. It cannot be demolished (`not_removable`); everything else can. While paused, the countdown stands still.
-- At 0, every other command is refused with `already_leaving`, also while paused. So the planet that is left is the one that was seen, and `depart` of that state gives exactly what the tick gives. Ticks change nothing then, `tick` included: the state waits for the command `choose_planet`, the only one that is not refused so. It is refused itself with `not_leaving` before that, `not_a_planet`, or `planet_gone`. Otherwise the state becomes `depart(state, planet)` (`src/simulation/departure.ts`), which changes nothing of the state it is given. In the app this command is never sent: the loop stops there, and `SaveKeeper.carryOn` opens the same state on a new page (`docs/ARCHITECTURE.md`).
+- At 0, every other command is refused with `already_leaving`, also while paused. So the planet that is left is the one that was seen, and `depart` of that state gives exactly what the tick gives. Ticks change nothing then, `tick` included: the state waits for the command `choose_planet`, the only one that is not refused so. It is refused itself with `not_leaving` before that, `not_a_planet`, `planet_gone`, or for the [place to land](#landing-on-a-belt) that it names. Otherwise the state becomes `depart(state, planet, at)` (`src/simulation/departure.ts`), which changes nothing of the state it is given. In the app this command is never sent: the loop stops there, and `SaveKeeper.carryOn` opens the same state on a new page (`docs/ARCHITECTURE.md`).
 - `depart` adds everything on the planet but the kit and the cargo to `lost`: what the buildings cost and what they hold, with the parts of the Gate and the inputs of unfinished crafts. Fuel and feed that are being burnt or digested were `consumed` already.
-- `tick` rises by one. `nextId`, `technologies`, `research` and `statistics` go on. The next planet is round, with the number, look and kind it has in the system, where the old one is marked `isGone`. It has nothing but its Engine, fed the stages of the next place, and its Core with the kit and the cargo. `journey.before` is a copy of the statistics, and `journey.left` says what the planet just left gave.
+- `tick` rises by one. `nextId`, `technologies`, `research` and `statistics` go on. The next planet is round, or has a belt if a place to land was given. It has the number, look and kind it has in the system, where the old one is marked `isGone`. It has nothing but its Engine, fed the stages of the next place, and its Core with the kit and the cargo. `journey.before` is a copy of the statistics, and `journey.left` says what the planet just left gave.
 - The rates of the last minute begin anew.
 - A save is damaged if its Gate holds more than it can, if the kit in it is not `STARTER_KIT` during a countdown and nothing otherwise, if there is a second Gate, or if a countdown has no built Gate, no place to go to or too many ticks. So it is if its planet is not that of its system, or gone.
 
@@ -308,6 +316,7 @@ A splitter or junction releases its item before the belt feeding it is processed
 - Belt throughput of 300 per minute over a long line, backpressure and release, even merging and splitting
 - Item accounting: `extracted + crafted + starting stock = consumed + delivered + lost + spent on standing buildings + present`, where `present` includes the Core's stock and the inputs of unfinished crafts. Fuel counts as `consumed` when a generator converts it to stored energy
 - The Demon Gate: where it can stand, that there is only one, building it up, cargo to the last item, demolishing, and saving in between
+- Landing on a belt: the refusals, playing and saving across the meeting line, departures onto one, and each kind of damage
 - Leaving: the refusals, the kit and the last cargo, what is lost, the next planet, commands that come too late, and saving at any moment of the countdown
 - Demon Engines: eating, starving, and that nothing is lost. Corruption: spreading, staying, receding, Wards with and without power, and saving in between
 - The landing and its refusals; barges with and without fuel, room, cargo and partner; the cold with and without Heaters; and that two planets lose nothing and save in between

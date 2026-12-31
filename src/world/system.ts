@@ -1,3 +1,4 @@
+import type { Tile } from '../shared/building';
 import {
   PLANET_KINDS,
   PLANET_NUMBERS,
@@ -113,9 +114,10 @@ export function systemAround(seed: number, look: Look, place = 0): StarSystem {
   return { number: seed, planets };
 }
 
-/** What a new journey on a planet of a system is made from. */
-export function groundIn(system: StarSystem, planet: number): Ground {
+/** What a new journey on a planet of a system is made from: on a belt with a place to land, else on a round map. */
+export function groundIn(system: StarSystem, planet: number, at?: Tile): Ground {
   const seed = system.planets[planet]?.seed;
   if (seed === undefined) throw new Error('No such planet');
-  return { seed, map: 'round', rules: 'journey', from: { system, planet } };
+  const journey = { rules: 'journey', from: { system, planet } } as const;
+  return at ? { seed, map: 'belt', at, ...journey } : { seed, map: 'round', ...journey };
 }

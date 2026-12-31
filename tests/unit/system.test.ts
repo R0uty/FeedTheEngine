@@ -9,9 +9,11 @@ import { PLANET_KINDS, STARS, type PlanetKind } from '../../src/shared/planet';
 import { Fields } from '../../src/simulation/fields';
 import { Simulation } from '../../src/simulation/simulation';
 import { kindText, traitsOf } from '../../src/ui/planetText';
+import { lookOf } from '../../src/world/character';
 import { FieldMap } from '../../src/world/fields';
 import { generateWorld } from '../../src/world/generateWorld';
 import { groundIn, makeSystem, starOf, systemAround } from '../../src/world/system';
+import { placeOn, refusedPlace } from './beltLanding';
 import { build, editState, machine, PLENTY, ticks } from './factory';
 import { gateAt, siteFor } from './gateSite';
 
@@ -61,6 +63,45 @@ describe('a star system', () => {
     expect(second.filter(({ isGone }) => isGone).map(({ name }) => name)).toEqual(['Cinder']);
     for (const seed of numbers)
       expect(new Set(systemAround(seed, 'cinder').planets.map((p) => p.seed)).size).toBe(6);
+  });
+});
+
+describe('a new game', () => {
+  const system = makeSystem(48213);
+  const planet = indexOf(system, 'scarred');
+  const at = placeOn(system, planet);
+
+  test('is on a belt with a place to land, and on a round map without', () => {
+    const { seed = 0, look } = system.planets[planet] ?? {};
+    const round = { seed, map: 'round', rules: 'journey', from: { system, planet } };
+    expect(groundIn(system, planet)).toStrictEqual(round);
+    expect(groundIn(system, planet, at)).toStrictEqual({ ...round, map: 'belt', at });
+    const { state, world } = new Simulation(groundIn(system, planet, at));
+    expect(state).toMatchObject({ seed, look, map: 'belt', landing: at, journey: { planet } });
+    expect(world.kind).toBe('scarred');
+    expect(new Simulation(groundIn(system, planet)).state).toMatchObject({
+      ...{ map: 'round', landing: null },
+    });
+    const far = { x: at.x + 384, y: at.y };
+    expect(new Simulation(groundIn(system, planet, far)).state).toEqual(state);
+  });
+
+  test('keeps the look of its planet, also in a system from before looks followed the number', () => {
+    const old = systemAround(7, 'cinder', 1);
+    expect(lookOf(7)).toBe('green');
+    const { state } = new Simulation(groundIn(old, 0));
+    expect(state.look).toBe('cinder');
+    // One planet of that system was gone. In a new journey, none is.
+    expect(openSave(serializeSave(state, 0)).state).toEqual(state);
+  });
+
+  test('does not begin on a belt where the Engine cannot land, or under linked rules', () => {
+    const lava = refusedPlace({ system, planet }, 'lava');
+    expect(() => new Simulation(groundIn(system, planet, lava))).toThrow('lava');
+    const belt = { seed: system.planets[planet]?.seed ?? 0, map: 'belt' } as const;
+    const from = { system, planet };
+    expect(() => new Simulation({ ...belt, at, from })).toThrow('journey');
+    expect(() => new Simulation({ ...belt, rules: 'journey', from })).toThrow('place to land');
   });
 });
 

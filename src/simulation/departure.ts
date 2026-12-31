@@ -1,8 +1,12 @@
 import { BUILDINGS } from '../data/buildings';
 import { COUNTDOWN_TICKS, PLACES, STARTER_KIT, type Place } from '../data/journey';
-import type { ChoiceProblem, DepartureProblem } from '../shared/hud';
+import type { Tile } from '../shared/building';
+import type { ChoiceProblem, DepartureProblem, LandingProblem } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
+import type { SystemPlanet } from '../shared/planet';
+import { makePlanet } from '../world/belt';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
+import { judge } from '../world/landing';
 import { firstSight } from '../world/sight';
 import { contentsOf } from './contents';
 import { oldCorruption } from './corruption';
@@ -10,7 +14,7 @@ import { isGateBuilt } from './gate';
 import type { SimulationState } from './simulation';
 import type { BuildingState, GateState, PlanetState, State } from './state';
 
-export type { ChoiceProblem, DepartureProblem } from '../shared/hud';
+export type { ChoiceProblem, DepartureProblem, LandingProblem } from '../shared/hud';
 
 /** A planet with nothing but its Engine and its Core, which get the ID given and the one after it. */
 export function newPlanet(
@@ -89,25 +93,39 @@ function difference(now: Readonly<ItemCounts>, before: Readonly<ItemCounts>): It
   return Object.fromEntries(itemEntries(counts));
 }
 
-/** Why the player cannot go to a planet of the system once the countdown is over. */
-export function choiceProblem({ journey }: SimulationState, planet: number): ChoiceProblem | null {
+/** Why the Engine cannot land there. Asked before a landing only: a save opens whatever the rules are by then. */
+export function placeProblem(
+  { seed, kind }: Pick<SystemPlanet, 'seed' | 'kind'>,
+  at: Tile,
+): LandingProblem | null {
+  const verdict = judge(makePlanet(seed, kind), at);
+  return verdict.ok ? null : verdict.reason;
+}
+
+/** Why the player cannot go to a planet of the system, or not to that place, once the countdown is over. */
+export function choiceProblem(
+  { journey }: SimulationState,
+  planet: number,
+  at?: Tile,
+): ChoiceProblem | LandingProblem | null {
   if (journey?.countdown !== 0) return 'not_leaving';
   const chosen = journey.system.planets[planet];
   if (!chosen) return 'not_a_planet';
-  return chosen.isGone || planet === journey.planet ? 'planet_gone' : null;
+  if (chosen.isGone || planet === journey.planet) return 'planet_gone';
+  return at ? placeProblem(chosen, at) : null;
 }
 
 /**
  * The state on the next planet, after `choiceProblem` found nothing against it. That takes a tick. The
- * state given stays as it is.
+ * state given stays as it is. With a place to land, the next planet has a belt, otherwise it is round.
  */
-export function depart(from: SimulationState, planet: number): State {
+export function depart(from: SimulationState, planet: number, at?: Tile): State {
   const state = structuredClone(from) as State;
   const { journey, planets, statistics } = state;
   const [place, gate] = [nextPlace(state), builtGate(planets.home)];
   const next = journey?.system.planets[planet];
   const old = journey?.system.planets[journey.planet];
-  if (!journey || !place || !gate || !next || !old || choiceProblem(from, planet))
+  if (!journey || !place || !gate || !next || !old || choiceProblem(from, planet, at))
     throw new Error('There is no way to another planet');
   addLost(statistics.lost, planets.home);
   const { cargo } = gate;
@@ -115,16 +133,19 @@ export function depart(from: SimulationState, planet: number): State {
   for (const [item, count] of itemEntries(cargo)) addItems(stock, item, count);
   const tick = state.tick + 1;
   const { seed, look, kind } = next;
+  const map = at ? 'belt' : 'round';
+  const world = generateWorld(seed, 'home', map, kind, at);
   old.isGone = true;
   return {
     ...state,
     tick,
     seed,
-    map: 'round',
+    map,
+    landing: at ? { ...world.start } : null,
     look,
     nextId: state.nextId + 2,
     planets: {
-      home: newPlanet(generateWorld(seed, 'home', 'round', kind), place, state.nextId, stock),
+      home: newPlanet(world, place, state.nextId, stock),
       frozen: null,
     },
     journey: {

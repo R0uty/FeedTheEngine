@@ -3,11 +3,27 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { openSave } from '../../src/app/openSave';
 import { migrate, parseSave, serializeSave } from '../../src/saves/saveGame';
+import { BASIC_DEPOSITS } from '../../src/data/resources';
+import type { Tile } from '../../src/shared/building';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { Simulation } from '../../src/simulation/simulation';
-import { systemAround } from '../../src/world/system';
+import { gridOf } from '../../src/world/grid';
+import { groundIn, systemAround } from '../../src/world/system';
+import { newPlanet } from '../../src/simulation/departure';
 import { generateWorld, type WorldMap } from '../../src/world/generateWorld';
-import { coreOf, engineOf, SEED, ticks, type EditableState } from './factory';
+import { buildAcrossTheLine, landingAtTheLine, placeOn, refusedPlace } from './beltLanding';
+import {
+  coreOf,
+  editState,
+  engineOf,
+  hash,
+  PLENTY,
+  SEED,
+  ticks,
+  type EditableState,
+} from './factory';
+
+const GRID = gridOf('belt');
 
 const V1 = readFileSync('tests/fixtures/save-v1.json', 'utf8');
 const V2 = readFileSync('tests/fixtures/save-v2.json', 'utf8');
@@ -23,6 +39,8 @@ const V9 = readFileSync('tests/fixtures/save-v9.json', 'utf8');
 const V10 = readFileSync('tests/fixtures/save-v10.json', 'utf8');
 /** A journey whose Lab is in the middle of a set. */
 const V11 = readFileSync('tests/fixtures/save-v11.json', 'utf8');
+/** A factory on both sides of the meeting line of a belt, reached by the journey of V9. */
+const V12 = readFileSync('tests/fixtures/save-v12.json', 'utf8');
 /** A factory on both planets, and the same one 2,400 ticks later, both from version 8. */
 const V8_FACTORY = readFileSync('tests/fixtures/save-v8-factory.json', 'utf8');
 const V8_FACTORY_LATER = readFileSync('tests/fixtures/save-v8-factory-later.json', 'utf8');
@@ -169,6 +187,7 @@ describe('saves of earlier versions', () => {
     ticks(simulation, 2400);
     // Read as it was written, since a migration would change both sides alike.
     const { state } = JSON.parse(V8_FACTORY_LATER) as { state: EditableState };
+    state.landing = null;
     state.journey = null;
     state.statistics.lost = {};
     // What its stages gave and nobody had spent.
@@ -218,12 +237,51 @@ describe('saves of earlier versions', () => {
 
   test('research goes on where version 11 saved it', () => {
     const simulation = openSave(V11);
-    expect(simulation.state).toEqual((JSON.parse(V11) as { state: unknown }).state);
+    const { state } = JSON.parse(V11) as { state: object };
+    expect(simulation.state).toEqual({ ...state, landing: null });
     const { chosen, done } = simulation.state.research;
     const before = chosen && done[chosen];
     expect(before).toBeGreaterThan(0);
     ticks(simulation, 200);
     expect(chosen && simulation.state.research.done[chosen]).toBeGreaterThan(before ?? 0);
+  });
+
+  test('a factory on a belt saved by version 12 opens where it landed, and runs', () => {
+    const simulation = openSave(V12);
+    expect(simulation.state).toEqual((JSON.parse(V12) as { state: unknown }).state);
+    expect(simulation.state).toMatchObject({
+      ...{ map: 'belt', landing: { x: 2, y: 38 }, journey: { place: 1, planet: 4 } },
+    });
+    expect(groundWithout(simulation.world, [])).toBe('acdb1697eb3cad2a');
+    const { extracted } = structuredClone(simulation.state.statistics);
+    const stock = { ...coreOf(simulation).stock };
+    ticks(simulation, 400);
+    // Each has an Extractor, and the way of one leads across the line.
+    for (const item of BASIC_DEPOSITS) {
+      expect(simulation.state.statistics.extracted[item]).toBeGreaterThan(extracted[item] ?? 0);
+      expect(coreOf(simulation).stock[item]).toBeGreaterThan(stock[item] ?? 0);
+    }
+  });
+
+  test.each([
+    ['v1', 'square', 'b85fe12ae982a8c6'],
+    ['v2', 'square', 'b85fe12ae982a8c6'],
+    ['v3', 'square', 'b85fe12ae982a8c6'],
+    ['v4', 'square', 'b85fe12ae982a8c6'],
+    ['v5', 'square', 'b85fe12ae982a8c6', '0be1e407c731a6db'],
+    ['v6', 'round', '0f5c33eab0fa491a'],
+    ['v7', 'round', '0f5c33eab0fa491a'],
+    ['v8', 'round', '3f1811026e9f3867'],
+    ['v8-factory', 'square', 'b85fe12ae982a8c6', '0be1e407c731a6db'],
+    ['v9', 'square', 'b85fe12ae982a8c6'],
+    ['v10', 'round', 'f81a590522503f0c'],
+    ['v11', 'square', 'b85fe12ae982a8c6'],
+  ])('save-%s stays on its flat map, with the ground it had', (name, map, home, rime?: string) => {
+    const simulation = openSave(readFileSync(`tests/fixtures/save-${name}.json`, 'utf8'));
+    expect(simulation.state).toMatchObject({ map, landing: null });
+    expect(groundWithout(simulation.world, [])).toBe(home);
+    const frozen = simulation.planet('frozen')?.world;
+    expect(frozen && groundWithout(frozen, [])).toBe(rime);
   });
 
   // Saves hold only the seed. If this changes, factories may stand on different ground.
@@ -290,6 +348,122 @@ const journeyTo = (place: number): EditableState['journey'] => ({
   arrived: 0,
   before: { extracted: {}, crafted: {}, consumed: {}, delivered: {}, lost: {} },
   left: null,
+});
+
+describe('a game on a belt', () => {
+  const landing = landingAtTheLine();
+  const newGame = ({ system, planet, at } = landing) =>
+    new Simulation(groundIn(system, planet, at));
+  /** With its Core full, and lines of conveyors across the meeting line. */
+  const playing = () => {
+    const simulation = editState(newGame(), ({ planets }) => {
+      for (const b of planets.home.buildings) if (b.type === 'core') b.stock = { ...PLENTY };
+    });
+    buildAcrossTheLine(simulation);
+    ticks(simulation, 700);
+    return simulation;
+  };
+
+  test('goes on after saving as if it had never stopped', () => {
+    const simulation = playing();
+    const { taken } = simulation.state.planets.home;
+    expect(taken).toHaveLength(4);
+    const loaded = openSave(serializeSave(simulation.state, 0));
+    expect(loaded.state).toEqual(simulation.state);
+    expect(loaded.state).toMatchObject({ map: 'belt', landing: landing.at });
+    for (const game of [simulation, loaded]) ticks(game, 900);
+    expect(hash(loaded)).toBe(hash(simulation));
+    // And as if it had been played again from the start.
+    const again = playing();
+    ticks(again, 900);
+    expect(hash(again)).toBe(hash(simulation));
+    expect(coreOf(loaded).stock.iron_ore).toBeGreaterThan(PLENTY.iron_ore ?? 0);
+  });
+
+  /** A new game with its Engine anywhere on the Scarred planet, allowed or not. */
+  const { system } = landing;
+  const planet = system.planets.findIndex(({ kind }) => kind === 'scarred');
+  const landedAt = (at: Tile): EditableState => {
+    const { seed = 0, look = 'cinder' } = system.planets[planet] ?? {};
+    const world = generateWorld(seed, 'home', 'belt', 'scarred', at);
+    const state = structuredClone(newGame().state) as EditableState;
+    if (state.journey) state.journey.planet = planet;
+    const home = newPlanet(world, { from: 0, until: 6 }, 1, {});
+    return { ...state, seed, look, landing: at, planets: { home, frozen: null } };
+  };
+
+  test('opens where the Engine could not land by the rules of today', () => {
+    const at = refusedPlace({ system, planet }, 'old_corruption');
+    expect(() => newGame({ system, planet, at })).toThrow('old_corruption');
+    const state = landedAt(at);
+    const simulation = openSave(serializeSave(state, 0));
+    expect(simulation.state).toEqual(state);
+    ticks(simulation, 10);
+    expect(engineOf(simulation)).toMatchObject({ x: GRID.column(at.x - 4), y: at.y - 4 });
+  });
+
+  const good = placeOn(system, planet);
+  const withSeen = (width: number, height: number) => {
+    const state = landedAt(good);
+    state.planets.home.seen = Array.from({ length: height }, () => '0'.repeat(width));
+    return state;
+  };
+  const withCorruptionAt = (x: number) => {
+    const state = landedAt(good);
+    state.planets.home.corruption.push({ x, y: 125, reach: 600 });
+    return state;
+  };
+  const withConveyorAt = (x: number) => {
+    const state = structuredClone(playing().state) as EditableState;
+    const conveyor = state.planets.home.buildings.find((b) => b.type === 'conveyor' && b.x === 0);
+    if (!conveyor) throw new Error('No conveyor in the first column');
+    conveyor.x = x;
+    return state;
+  };
+  const linked = () => {
+    const state = landedAt(good);
+    for (const b of state.planets.home.buildings) if (b.type === 'engine') b.until = 15;
+    return { ...state, journey: null };
+  };
+  const onFlat = () => ({ ...structuredClone(parseSave(V1).state), landing: { x: 128, y: 62 } });
+
+  test.each<[string, () => EditableState | Simulation['state'], string]>([
+    ['no landing', () => ({ ...landedAt(good), landing: null }), 'only there'],
+    ['a landing on a flat map', onFlat, 'only there'],
+    [
+      'an Engine beside its landing',
+      () => ({ ...landedAt(good), landing: { x: GRID.column(good.x + 1), y: good.y } }),
+      'does not stand where it landed',
+    ],
+    [
+      'another name for the column of the landing',
+      () => ({ ...landedAt(good), landing: { x: good.x + 384, y: good.y } }),
+      'No journey lands there',
+    ],
+    ['a landing too far north', () => landedAt({ x: good.x, y: 26 }), 'near a pole'],
+    ['a landing too far south', () => landedAt({ x: good.x, y: 97 }), 'near a pole'],
+    ['another name for the column of a building', () => withConveyorAt(384), 'another name'],
+    ['another name for the column of corruption', () => withCorruptionAt(768), 'another name'],
+    ['what was seen of a flat map', () => withSeen(64, 256), 'fit the map'],
+    ['rows that are too short', () => withSeen(64, 124), 'fit the map'],
+    ['too few rows', () => withSeen(96, 123), 'fit the map'],
+    ['linked rules', linked, 'No journey lands there'],
+  ])('with %s counts as damaged', (_, make, why) => {
+    const cause = expect.objectContaining({ message: expect.stringContaining(why) as string });
+    expect(() => openSave(serializeSave(make(), 0))).toThrow(
+      expect.objectContaining({ problem: 'damaged', cause }),
+    );
+  });
+
+  test.each<[string, () => EditableState]>([
+    ['in the first row', () => landedAt({ x: good.x, y: 27 })],
+    ['in the last row', () => landedAt({ x: good.x, y: 96 })],
+    ['with corruption in the last half column', () => withCorruptionAt(767)],
+    ['with a building in the first column', () => withConveyorAt(0)],
+    ['with rows of the right size', () => withSeen(96, 124)],
+  ])('opens %s', (_, make) => {
+    expect(() => openSave(serializeSave(make(), 0))).not.toThrow();
+  });
 });
 
 describe('saves that cannot be opened', () => {
