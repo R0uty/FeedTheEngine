@@ -63,6 +63,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - **The globe** (`src/game/globe.ts`) is a small WebGL shader of its own on its own canvas, shown when a round planet is seen from afar and when any planet breaks up (`src/game/farView.ts`). A planet with a belt is seen from afar as it is played. `paintPlanet` gives it one pixel for each tile. The middle of the map faces the viewer at first, and its edge comes together on the far side. The mountains on it are made up.
 - **The tech tree** (`src/ui/TechTree.tsx`) covers the whole window while the game goes on behind it. It keeps the keys of tools and camera from the game, as nobody could see what they do.
 - **The star map** (`src/ui/StarMap.tsx`) is shown before a new game, after a departure and, only to look at, during a game. It asks `Sky` (`src/shared/planet.ts`), which `src/app` wires, for systems and pictures. `src/game/planetDiscs.ts` draws each planet from its real map with the shader of the globe, all on one hidden canvas, because browsers allow only a few with a graphics context.
+- **The landing screen** (`src/ui/Approach.tsx`) has an element of its own for the planet, so it never shares `#world` with a game. It asks `Sky.approach`, which `src/app/approach.ts` wires: `OrbitView` draws, turns and tells the tile under the marker, `judge` and `choosePlace` decide. Each tile is judged once, for the outline and the words together. `Approaching.judge` returns the whole verdict, and the screen shows only the reason until the place is marked. Whoever opens the screen gives it `land`, which asks `judge` afresh and returns a reason instead of throwing, and `back`. Until new games begin on a belt, only `src/app/showPlanet.tsx` opens it, for `?planet=<number>` during development.
 - **What was in sight** is part of the state. `Sight` in `src/world/sight.ts` keeps it, one bit for each tile. `Search` in `src/simulation/search.ts` says where a machine has room on a deposit as far as the player can know, and else which way leads there. The renderer leaves out ore that was not in sight, instead of only darkening it, and the tools do not name it.
 
 ## The renderer
@@ -124,7 +125,7 @@ The rest of `src/game` says what is drawn. `WorldView.ts` loads the files and ru
 - **Menu and Load** inside a game autosave it and then reload the page, which shows the menu or opens the chosen save. If that autosave fails, the game is not left.
 - **Deleting** a save removes its record for good, in the menu or during a game, after a question on the button. The game that is played goes on and is autosaved again. A later save on the same page never gets the `order` of a deleted one.
 - Only one tab may save, guarded by a Web Lock. A second tab, or a browser without storage, plays without saving and says so.
-- The benchmark and `?planet=<number>` neither load nor save a game.
+- The benchmark and `?planet=<number>` neither load nor save a game. The latter begins with the choice of a place and then plays a real game without a store, which `SaveKeeper` says (`trial`). Both are there during development only.
 
 ## Performance targets
 

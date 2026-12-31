@@ -56,6 +56,8 @@ export function describeNotice(notice: SaveNotice): string {
       return 'This browser does not open the next planet. Nothing that was saved is lost. Try again, or reload the page and load a save.';
     case 'unavailable':
       return 'This browser does not allow the game to store anything. It will be lost when you close this tab.';
+    case 'trial':
+      return 'This game is only to try out. It is not saved.';
     case 'open_elsewhere':
       return 'The game is already open in another tab. Nothing is saved or loaded in this one.';
   }

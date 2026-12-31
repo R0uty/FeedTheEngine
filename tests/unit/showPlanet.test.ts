@@ -3,9 +3,9 @@ import { planetIn } from '../../src/app/showPlanet';
 import { makeSystem } from '../../src/world/system';
 
 it('reads from the address which planet of which system to show', () => {
-  const { planets } = makeSystem(4);
-  expect(planetIn('?planet=4')).toEqual(planets[0]);
-  expect(planetIn('?planet=4&place=6')).toEqual(planets[5]);
+  const system = makeSystem(4);
+  expect(planetIn('?planet=4')).toEqual({ system, planet: 0 });
+  expect(planetIn('?planet=4&place=6')).toEqual({ system, planet: 5 });
   for (const address of [
     '',
     '?planet=',

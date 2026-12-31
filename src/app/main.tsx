@@ -27,6 +27,7 @@ import { useSettingsStore } from '../ui/settingsStore';
 import { useToolStore } from '../ui/toolStore';
 import { useVolumeStore } from '../ui/volumeStore';
 import { useWorldStore } from '../ui/worldStore';
+import { approach } from './approach';
 import { summaryOf } from './arrival';
 import { forgetCarried, putCarried, readCarried } from './carried';
 import { GameLoop } from './gameLoop';
@@ -53,22 +54,13 @@ if (!document.createElement('canvas').getContext('webgl2')) {
   throw new Error('WebGL 2 is not available');
 }
 
-if (import.meta.env.DEV) {
-  const { planetIn, showPlanet } = await import('./showPlanet');
-  const planet = planetIn(location.search);
-  if (planet) {
-    showPlanet(requireElement('world'), requireElement('hud'), planet);
-    // No game starts, so nothing is loaded or saved.
-    await new Promise(() => undefined);
-  }
-}
-
 const sky: Sky = {
   system: makeSystem,
   star: starOf,
   character: ({ seed }) => characterOf(seed, 'home'),
   ground: groundIn,
   draw: drawPlanet,
+  approach: (element, planet) => approach(element, planet, useSettingsStore.getState().calmEffects),
 };
 const randomNumber = () => {
   const { least, most } = PLANET_NUMBERS;
@@ -85,9 +77,16 @@ const OPEN_KEY = 'open-save';
  */
 const benchmark = import.meta.env.DEV && /^\?benchmark=(factory|belt)$/.exec(location.search)?.[1];
 
+/**
+ * `?planet=<number>` begins with the choice of a place on a planet, during development only. The game
+ * that follows neither loads nor saves either.
+ */
+const trial = import.meta.env.DEV ? await import('./showPlanet') : null;
+const shown = trial?.planetIn(location.search) ?? null;
+
 let store: SaveStore | null = null;
-let reason: SaveNotice = { kind: 'unavailable' };
-if (!benchmark) {
+let reason: SaveNotice = { kind: shown ? 'trial' : 'unavailable' };
+if (!benchmark && !shown) {
   if (await isOnlyTab()) store = await openSaveStore().catch(() => null);
   else reason = { kind: 'open_elsewhere' };
 }
@@ -180,7 +179,9 @@ const simulation = !benchmark
         ? { kind: 'carry_on', ...carried }
         : requested
           ? { kind: 'load', key: requested }
-          : await askInMenu(),
+          : trial && shown
+            ? { kind: 'new', ground: await trial.askWhere(root, sky, shown) }
+            : await askInMenu(),
     )
   : new Simulation((await import('./benchmarkFactory')).benchmarkFactory(benchmark === 'belt'));
 // If it was not stored, not before it is open: until then, starting the page once more has to find it.

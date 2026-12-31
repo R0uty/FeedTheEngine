@@ -8,19 +8,26 @@ import { load, readImage } from './files';
 import { isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
 import { AIR } from './globe';
 import { CORRUPTION_SHEET, FIRST_DEADLY, ORE_SHEET, scarredTiles } from './ground';
+import { addSite, HALF_ENGINE } from './landingSite';
 import { PlanetGround } from './planetGround';
 import type { BallLight } from './render/ballLight';
 import { BallScreen } from './render/ballScreen';
 import { CapPass } from './render/capPass';
 import type { Context, Texture } from './render/context';
+import { cutFor } from './render/cut';
 import { GroundPass, SMALLEST_GROUND } from './render/groundPass';
-import { canvasSize, underPoint, type Point } from './render/projection';
+import { canvasSize, shrinkOf, underPoint, zoomFrom, type Point } from './render/projection';
+import { Shapes } from './render/shapes';
 import { GLOWS } from './scenery';
 import { SKY } from './sky';
 import { Stage } from './stage';
 
 const GRID = gridOf('belt');
 const [LEFT, MIDDLE] = [0, 1];
+/** After so many milliseconds, a third of the way to a place is left. */
+const GLIDE = 200;
+/** In pixels of the screen. Then the planet has arrived. */
+const THERE = 0.5;
 
 interface OnGpu {
   readonly context: Context;
@@ -28,20 +35,23 @@ interface OnGpu {
   readonly screen: BallScreen;
   readonly ground: GroundPass;
   readonly caps: CapPass;
+  readonly sites: Shapes;
 }
 
 /**
- * A planet on which no game is played yet. The player spins it and points at places. It shows ground,
- * lava and old corruption, but never ore: finding it is part of the game.
+ * A planet on which no game is played yet. The player spins it and points at places, where it shows the
+ * outline of the Engine. It shows ground, lava and old corruption, but never ore: finding it is part of
+ * the game.
  */
 export class OrbitView {
   readonly camera = new BallCamera();
-  /** Called with the tile under the pointer when it changes. `null` beside the belt. */
+  /** Called with the tile under the marker when it changes. `null` beside the belt. */
   onPoint: ((tile: Tile | null) => void) | null = null;
   /** Not called after a drag, nor beside the belt, nor for a press that caught a spin. */
   onClick: ((tile: Tile) => void) | null = null;
   readonly #element: HTMLElement;
   readonly #planet: BeltPlanet;
+  readonly #isAllowed: (at: Tile) => boolean;
   readonly #light: BallLight;
   readonly #stage: Stage<OnGpu>;
   readonly #closing = new AbortController();
@@ -58,16 +68,65 @@ export class OrbitView {
     isCaught: boolean;
   } | null = null;
   #pointed: Tile | null = null;
+  /** Where the keys have put the marker. It stays there until the mouse moves over the planet. */
+  #placed: Tile | null = null;
+  /** The place that the planet turns to. */
+  #goal: Tile | null = null;
+  #mark: Tile | null = null;
   #lastMs: number | null = null;
   /** What the canvas shows. */
   #drawn = '';
 
-  constructor(element: HTMLElement, planet: BeltPlanet, look: Look) {
+  constructor(
+    element: HTMLElement,
+    planet: BeltPlanet,
+    look: Look,
+    /** Whether the Engine can land with its middle there. Asked for each frame that is drawn. */
+    isAllowed: (at: Tile) => boolean,
+  ) {
     this.#element = element;
+    // The view before on the same element may have been ready.
+    element.ariaBusy = 'true';
     this.#planet = planet;
+    this.#isAllowed = isAllowed;
     this.#light = { air: AIR[look], shinesFrom: GLOWS[look] ? FIRST_DEADLY : null };
     this.#stage = new Stage(element, 'planet', 'Loading the page again may bring it back.');
-    this.#open(look).catch((error: unknown) => this.#stage.fail(error));
+    this.#open(look).catch((error: unknown) => {
+      if (this.#isStopped) return;
+      this.#stage.fail(error);
+      element.ariaBusy = 'false';
+    });
+  }
+
+  /** The tile under the marker. */
+  get pointed(): Tile | null {
+    return this.#pointed;
+  }
+
+  /** Shows where the player wants to land. */
+  set mark(at: Tile | null) {
+    this.#mark = at;
+  }
+
+  /** The marker goes by so many tiles, and the planet turns along. The Engine stays on the belt. */
+  move(dx: number, dy: number): void {
+    if (this.#held) return;
+    const { x, y } = this.camera.view;
+    const middle = { x: Math.floor(x / TILE_SIZE), y: Math.floor(y / TILE_SIZE) };
+    const from = this.#placed ?? this.#pointed ?? this.#mark ?? middle;
+    this.show({
+      x: GRID.column(from.x + dx),
+      y: Math.min(Math.max(from.y + dy, HALF_ENGINE), GRID.height - HALF_ENGINE),
+    });
+  }
+
+  /** Puts the marker on a place and turns the planet to it. */
+  show(at: Tile): void {
+    if (this.#isStopped) return;
+    this.camera.stop();
+    this.#placed = this.#goal = at;
+    // Not only in the next frame: a key may follow at once.
+    this.#point();
   }
 
   /** Takes everything away again. */
@@ -105,6 +164,7 @@ export class OrbitView {
         screen: new BallScreen(context),
         ground: new GroundPass(context),
         caps: new CapPass(context, GLOWS[look] ? 'molten' : 'ice'),
+        sites: new Shapes(context),
       };
     });
     this.#listen();
@@ -112,7 +172,7 @@ export class OrbitView {
       try {
         this.#frame(nowMs);
       } finally {
-        this.#element.ariaBusy = 'false';
+        if (!this.#isStopped) this.#element.ariaBusy = 'false';
       }
     });
   }
@@ -131,12 +191,13 @@ export class OrbitView {
       camera.tiltBy((TILT_KEYS[code] ?? 0) * Math.min(elapsedMs, 100));
     this.#follow();
     camera.update(elapsedMs);
+    this.#glide(elapsedMs);
     this.#point();
 
     const { view } = camera;
-    const picture = JSON.stringify(view);
+    const picture = JSON.stringify([view, this.#pointed, this.#mark]);
     if (picture === this.#drawn) return;
-    this.#stage.draw(({ context: { gl }, layers, screen, ground, caps }) => {
+    this.#stage.draw(({ context: { gl }, layers, screen, ground, caps, sites }) => {
       const size = canvasSize(view);
       this.#stage.resize(size);
       gl.viewport(0, 0, size.width, size.height);
@@ -146,6 +207,15 @@ export class OrbitView {
       ground.drawOnBall(layers, screen, view, this.#light);
       caps.drawCaps(screen, view, this.#light);
       caps.drawSky(screen, view, this.#light, SKY);
+      sites.clear();
+      sites.cut = cutFor(view);
+      const zoomAt = ({ y }: Tile) => zoomFrom(view) * shrinkOf(y * TILE_SIZE);
+      const [pointed, mark] = [this.#pointed, this.#mark];
+      const isMarked = pointed?.x === mark?.x && pointed?.y === mark?.y;
+      if (pointed && !isMarked)
+        addSite(sites, pointed, this.#isAllowed(pointed) ? 'allowed' : 'refused', zoomAt(pointed));
+      if (mark) addSite(sites, mark, 'marked', zoomAt(mark));
+      sites.draw(view);
       this.#drawn = picture;
     });
   }
@@ -159,8 +229,24 @@ export class OrbitView {
     held.last = this.#pointer;
   }
 
+  /** Turns the planet on towards its goal. With calmer effects it is there at once. */
+  #glide(elapsedMs: number): void {
+    const { camera } = this;
+    const goal = this.#goal;
+    if (!goal) return;
+    const { view } = camera;
+    // The middle of the Engine lies on a corner of its tile.
+    const [x, y] = [goal.x * TILE_SIZE, goal.y * TILE_SIZE];
+    const [east, south] = [GRID.across(view.x, x, TILE_SIZE), y - view.y];
+    const left = camera.isCalm ? 0 : Math.exp(-Math.min(elapsedMs, 100) / GLIDE);
+    if (Math.hypot(east, south) * left * zoomFrom(view) < THERE) {
+      camera.goTo(x, y);
+      this.#goal = null;
+    } else camera.goTo(view.x + east * (1 - left), view.y + south * (1 - left));
+  }
+
   #point(): void {
-    const tile = this.#held?.isDrag ? null : this.#tileUnder(this.#pointer);
+    const tile = this.#held?.isDrag ? null : (this.#placed ?? this.#tileUnder(this.#pointer));
     const last = this.#pointed;
     if (tile?.x === last?.x && tile?.y === last?.y) return;
     this.#pointed = tile;
@@ -181,6 +267,7 @@ export class OrbitView {
       const bounds = element.getBoundingClientRect();
       return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
     };
+    let lastAt: Point | null = null;
     const isOver = ({ target }: Event) => target instanceof Node && element.contains(target);
 
     element.addEventListener(
@@ -191,7 +278,9 @@ export class OrbitView {
         // Otherwise the middle button scrolls.
         event.preventDefault();
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        const isCaught = this.camera.stop();
+        const isGliding = this.#goal !== null;
+        const isCaught = this.camera.stop() || isGliding;
+        this.#goal = this.#placed = null;
         const from = pointOf(event);
         this.#pointer = from;
         this.#held = { button, from, last: from, isDrag: false, isCaught };
@@ -204,6 +293,9 @@ export class OrbitView {
       (event) => {
         const held = this.#held;
         const at = pointOf(event);
+        // Browsers also say so of a mouse that rests, when the page changes under it.
+        if (isOver(event) && (at.x !== lastAt?.x || at.y !== lastAt.y)) this.#placed = null;
+        lastAt = at;
         this.#pointer = held || isOver(event) ? at : null;
         if (held && Math.hypot(at.x - held.from.x, at.y - held.from.y) > STEADY) held.isDrag = true;
       },
@@ -236,6 +328,7 @@ export class OrbitView {
       'wheel',
       (event) => {
         event.preventDefault();
+        this.#goal = null;
         const { x, y } = pointOf(event);
         this.camera.scroll(pixelsScrolled(event), x, y);
       },

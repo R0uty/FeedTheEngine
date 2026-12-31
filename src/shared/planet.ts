@@ -89,6 +89,23 @@ export type Verdict =
 export const STARS = ['ember', 'pale', 'cold'] as const;
 export type Star = (typeof STARS)[number];
 
+/** A planet seen from its orbit, on which the player looks for a place to land. */
+export interface Approaching {
+  /** Whether the Engine can land with its middle there, and what is told about the place. */
+  judge(at: Tile): Verdict;
+  /** Puts the marker on a good place and turns the planet until that can be seen. It marks nothing. */
+  choose(): Tile;
+  /** Shows which place the player has decided on. */
+  mark(at: Tile | null): void;
+  /** Called with the tile under the marker, which follows the pointer or the keys. `null` if there is none. */
+  onPoint: ((at: Tile | null) => void) | null;
+  onClick: ((at: Tile) => void) | null;
+  /** The marker goes by so many tiles, and the planet turns along. */
+  move(dx: number, dy: number): void;
+  /** Takes everything away again. */
+  stop(): void;
+}
+
 /** What the star map asks. Wired in `src/app`, as the interface knows neither the maps nor the renderer. */
 export interface Sky {
   /** The system with a number from `PLANET_NUMBERS`. */
@@ -99,4 +116,6 @@ export interface Sky {
   ground(system: StarSystem, planet: number): Ground;
   /** Draws a planet from its real map. */
   draw(canvas: HTMLCanvasElement, planet: SystemPlanet): void;
+  /** Shows a planet in an element of the page, to choose a place on it. */
+  approach(element: HTMLElement, planet: SystemPlanet): Approaching;
 }

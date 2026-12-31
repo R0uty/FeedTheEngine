@@ -1,7 +1,16 @@
 import { FIELD } from '../data/journey';
 import { engineReach, KINDS } from '../data/kinds';
+import type { LandingProblem } from '../shared/hud';
 import type { SaveInfo } from '../shared/savesModel';
-import type { Ground, Look, OreKind, PlanetKind, TerrainKind } from '../shared/planet';
+import type {
+  Ground,
+  HowFar,
+  Look,
+  OreKind,
+  PlanetKind,
+  TerrainKind,
+  Verdict,
+} from '../shared/planet';
 
 export const TERRAINS: Readonly<Record<Look, Readonly<Record<TerrainKind, string>>>> = {
   cinder: {
@@ -61,6 +70,46 @@ export const kindText = (kind: PlanetKind): string => {
     ? `${traits.map(({ text }) => text).join('. ')}.`
     : 'Nothing special, good or bad.';
 };
+
+const HOW_FAR: Readonly<Record<HowFar, string>> = {
+  in_sight: 'in sight',
+  near: 'near',
+  far: 'far',
+  very_far: 'very far',
+};
+
+const LIQUID: Readonly<Record<Look, string>> = { cinder: 'lava', green: 'water' };
+
+/**
+ * Why the Engine cannot land at a place, after a sentence that names it. It must not give hidden ore away. So the last two never say
+ * more than that something is missing there, whichever rule it was.
+ */
+export function problemText(problem: LandingProblem, look: Look): string {
+  switch (problem) {
+    case 'lava':
+      return `There is ${LIQUID[look]} under it.`;
+    case 'near_pole':
+      return 'It is too near a pole.';
+    case 'old_corruption':
+      return 'It is too near old corruption.';
+    case 'cut_off':
+      return 'Too little of what it will need is within reach.';
+    case 'no_room':
+      return 'There is too little firm ground around it.';
+  }
+}
+
+/** What is told about a place that was marked. Never where anything lies. */
+export const placeLines = (
+  { crystal, graves, room, corruption }: Extract<Verdict, { ok: true }>,
+  look: Look,
+) =>
+  [
+    ['Nearest crystal', HOW_FAR[crystal]],
+    ['Nearest mass grave', HOW_FAR[graves]],
+    ['Room', { open: 'open', some_lava: `some ${LIQUID[look]}`, tight: 'tight' }[room]],
+    ['Old corruption', corruption === 'near' ? 'near' : 'none near'],
+  ] as const;
 
 /** The old square maps have no number that a player could type in. */
 const groundName = ({ seed, map }: Ground): string =>

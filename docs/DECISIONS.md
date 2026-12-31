@@ -332,6 +332,8 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 209 | On a belt, the Engine may land on hidden crystal and mass graves. What lies under it, the Core or the first ores is lost, and a field with less than half left does not count (owner) | A refusal on open ground gave hidden fields away, and finding them is part of the game, as 129 says |
 | 210 | On a belt, a place stays allowed even if its first iron line needs more than the 90 conveyors that the starting stock pays (owner) | It is so in about 10 of 160,000 allowed places. The longest way was 261 tiles |
 | 211 | On a belt, the guide asks first for what a slow machine waits for, and names no ore that only lies across lava. On flat maps its advice stays as it was | One test game asked for more iron for over an hour while the Gate waited for copper, and took 225 minutes instead of 95. In another, the nearest iron lay on an island, where no conveyor leads |
+| 212 | While pointing at a planet, the player learns only whether the Engine can land and which rule speaks against it. Crystal, mass graves, room and old corruption are told once a place is marked | The words would change from tile to tile and give hidden fields away. Ore has to be found (129) |
+| 213 | A click on a place where the Engine cannot land leaves the earlier mark, and says so | The player compares places, and a slip of the hand should not lose the one already found. The reason stands beside the words of the mark, so it is clear what "Land here" means |
 
 ## Open questions for the owner
 

@@ -173,7 +173,7 @@ Games begun before there were round planets stay on their square map of 256 x 25
 
 ### A belt around the planet
 
-**Not in the game yet:** no game begins on one. The [design](superpowers/specs/2026-12-30-planet-as-a-ball-design.md) says what it is for.
+**Not in the game yet:** only the address `/?planet=<number>` of the development server leads to one. The [design](superpowers/specs/2026-12-30-planet-as-a-ball-design.md) says what it is for.
 
 - **384 tiles around and 124 from north to south.** The last column lies beside the first. The outermost 3 rows are always lava, and lava is more likely in the outermost 9.
 - **Ground and ore** come in the same kinds as on round planets, with slightly other numbers for lava and rock (`src/world/character.ts`).
@@ -187,7 +187,7 @@ Games begun before there were round planets stay on their square map of 256 x 25
 | Too near a pole | The middle of the Engine lies in rows 27 to 96 |
 | Lava | No lava lies under the Engine |
 | Old corruption | Its middle is at least 26 tiles away |
-| Cut off by lava | At least two crystal fields and two mass graves can be reached over land, each with at least half of its tiles left after the landing |
+| Cut off | At least two crystal fields and two mass graves can be reached over land, each with at least half of its tiles left after the landing |
 | No room | There is ground for the Core, and for a first ore on each side with at least 90% of its tiles on land that can be reached |
 
 **Crystal and mass graves never refuse a place by lying under it,** as that would give them away. What lies under the Engine, the Core or a first ore is lost. A field with less than half left does not count, neither for this rule nor for what is told.
@@ -203,6 +203,14 @@ At least 15% of all places on a planet are allowed, 10% on a Scarred one. Where 
 | Old corruption | Near up to 48 tiles from its middle, else none |
 
 **The place chosen for the player** has no old corruption near, is not tight, loses no crystal and no mass grave that can be reached, and nothing is very far. Of those it has the shortest ways to crystal and a mass grave together. If there is none, it first accepts to lose ore, then to be tight, then old corruption near.
+
+**Choosing the place.** The planet is seen from its orbit, with its ground, lava and old corruption, but no ore. For now this screen opens only during development, and its game is not saved.
+
+- A marker follows the pointer: the outline of the Engine, 8 x 8 tiles, on the curved ground. It is pale where the Engine can land, and dark with a cross where it cannot.
+- **While pointing, the player learns only whether the Engine can land there,** and if not, which of the five rules above speaks against it. What the place is like is told only after it was marked with a click, as it would otherwise give hidden fields away one tile after the other.
+- "Cut off" and "no room" are told as too little within reach and too little firm ground. That is true whichever part of the rule was broken, and says nothing about ore.
+- A click on a refused place says why and leaves the mark where it was. A drag, a click in the sky or on a cap, and a press that stops a spin mark nothing.
+- "Choose for me" marks a good place and turns the planet there. Only "Land here" lands. It needs a mark, and the place is judged once more.
 
 The values are in `src/data/landing.ts`.
 
@@ -385,4 +393,6 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 | X | Demolish mode |
 | Q | Pick the building under the pointer |
 | Space | Pause |
+| Choosing where to land: arrows, Shift + arrows | Move the marker by one tile, or by 8. The planet turns along |
+| Choosing where to land: Enter, Esc | Mark the place, and land on it if it is marked already. Go back |
 | F1 | Open or close the manual. Esc closes it too, and the arrows, Page Up and Page Down scroll it |

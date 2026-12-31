@@ -50,9 +50,9 @@ export type Lost = Window & {
 };
 
 /** Takes the graphics contexts of the world away, as a driver that starts again does. */
-export const loseContexts = (page: Page) =>
-  page.evaluate(() => {
-    const contexts = [...document.querySelectorAll<HTMLCanvasElement>('#world canvas')]
+export const loseContexts = (page: Page, canvases = '#world canvas') =>
+  page.evaluate((canvases) => {
+    const contexts = [...document.querySelectorAll<HTMLCanvasElement>(canvases)]
       // Another kind of canvas has none of this kind.
       .map((canvas) => canvas.getContext('webgl2'))
       .filter((gl) => gl !== null);
@@ -65,7 +65,7 @@ export const loseContexts = (page: Page) =>
     (window as Lost).lost = lost;
     for (const { extension } of lost) extension.loseContext();
     return lost.length;
-  });
+  }, canvases);
 
 export async function giveBack(page: Page): Promise<void> {
   await nextFrames(page);

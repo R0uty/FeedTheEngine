@@ -1,9 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { BallCamera } from '../../src/game/ballCamera';
-import { toScreen, type BallView } from '../../src/game/render/projection';
+import { toScreen } from '../../src/game/render/projection';
 import { TILE_SIZE } from '../../src/shared/grid';
 import { gridOf } from '../../src/world/grid';
-import type { OrbitView } from '../../src/game/OrbitView';
 import {
   calmly,
   compiled,
@@ -16,44 +14,30 @@ import {
   refuseShader,
   type Lost,
 } from './graphics';
-import { changedBox, nextFrames, photo, VIEW } from './helpers';
+import { changedBox, nextFrames, photo } from './helpers';
+import {
+  CANVAS,
+  clicked,
+  DEVELOPMENT,
+  firstView,
+  openApproach,
+  planet,
+  pointed,
+  pointedNow,
+  screenOf,
+  type Shown,
+} from './approach';
 
-// A planet to spin, without a game. Its address is there during development only.
-test.use({ baseURL: 'http://localhost:4174' });
+// The planet of the landing screen, without what lies over it. Its address is there during development only.
+test.use({ baseURL: DEVELOPMENT });
 
 const SYSTEM = 4;
 const grid = gridOf('belt');
 
-/** What the page shows at first. */
-function firstView(): BallView {
-  const camera = new BallCamera();
-  camera.resize(VIEW.width, VIEW.height);
-  return camera.view;
-}
-function screenOf(view: BallView, x: number, y: number) {
-  const at = toScreen(view, (x + 0.5) * TILE_SIZE, (y + 0.5) * TILE_SIZE);
-  if (!at) throw new Error(`${x}, ${y} is not in view`);
-  return at;
-}
-
 async function openPlanet(page: Page, query = ''): Promise<string[]> {
-  const problems: string[] = [];
-  page.on('pageerror', (error) => problems.push(String(error)));
-  page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(message.text());
-  });
-  await page.setViewportSize(VIEW);
-  await page.goto(`/?planet=${SYSTEM}${query}`);
-  await expect(page.locator('#world')).toHaveAttribute('aria-busy', 'false');
+  const problems = await openApproach(page, `?planet=${SYSTEM}${query}`);
+  await page.addStyleTag({ content: 'main > :not([role=application]) { display: none; }' });
   return problems;
-}
-const line = (page: Page) => page.getByText('Pointed:');
-/** The tile that the page says lies under the pointer. */
-async function pointed(page: Page): Promise<{ x: number; y: number }> {
-  await nextFrames(page);
-  const [, x, y] = /Pointed: (\d+), (\d+)\./.exec((await line(page).textContent()) ?? '') ?? [];
-  if (!x || !y) throw new Error(`No tile: ${await line(page).textContent()}`);
-  return { x: Number(x), y: Number(y) };
 }
 
 test('draws a planet and finds the tile under the pointer, also across the meeting line', async ({
@@ -62,7 +46,9 @@ test('draws a planet and finds the tile under the pointer, also across the meeti
   const problems = await openPlanet(page);
   const view = firstView();
   const shown = await photo(page);
-  await page.locator('#world canvas').evaluate((canvas) => (canvas.style.opacity = '0'));
+  await planet(page)
+    .locator('canvas')
+    .evaluate((canvas) => (canvas.style.opacity = '0'));
   const box = await changedBox(page, shown, await photo(page));
   // The ball fills 86% of the height, and the stars reach the borders.
   expect((box?.bottom ?? 0) - (box?.top ?? 0)).toBeGreaterThan(600);
@@ -76,7 +62,7 @@ test('draws a planet and finds the tile under the pointer, also across the meeti
     await page.mouse.move(at.x, at.y);
     expect(await pointed(page)).toEqual({ x, y });
     await page.mouse.click(at.x, at.y);
-    await expect(line(page)).toContainText(`Clicked: ${x}, ${y}.`);
+    expect(await clicked(page)).toEqual({ x, y });
   }
   expect(problems).toEqual([]);
 });
@@ -100,7 +86,7 @@ test('a drag turns the planet with the ground under the pointer, and is no click
   expect(Math.abs(now.y - 60)).toBeLessThanOrEqual(1);
   const after = await photo(page);
   expect(after).not.toBe(before);
-  await expect(line(page)).toContainText('Clicked: none.');
+  expect(await clicked(page)).toBeNull();
   // With calmer effects it stays where it was left.
   await nextFrames(page);
   expect(await photo(page)).toBe(after);
@@ -140,7 +126,7 @@ test('a press catches a planet that spins and is no click, but the next one is',
   const problems = await openPlanet(page);
   await holdTime(page);
   await page.evaluate(() => {
-    const { camera } = (window as unknown as { orbitView: OrbitView }).orbitView;
+    const { camera } = (window as unknown as Shown).orbitView;
     // As fast as a quick hand.
     camera.spin({ x: 800, y: 360 }, { x: 500, y: 360 });
     camera.update(16);
@@ -162,11 +148,11 @@ test('a press catches a planet that spins and is no click, but the next one is',
   await passTime(page, 300);
   expect(await pointed(page)).toEqual(caught);
   // That was no click. The next press is one, and means what was pressed.
-  await expect(line(page)).toContainText('Clicked: none.');
+  expect(await clicked(page)).toBeNull();
   await page.mouse.down();
   await page.mouse.move(917, 360);
   await page.mouse.up();
-  await expect(line(page)).toContainText(`Clicked: ${caught.x}, ${caught.y}.`);
+  expect(await clicked(page)).toEqual(caught);
   expect(problems).toEqual([]);
 });
 
@@ -200,10 +186,10 @@ test('Page Up tilts the view, and Page Down back', async ({ page }) => {
   const straight = await pointed(page);
   await page.keyboard.down('PageUp');
   // Farther to the north, or even beyond the horizon.
-  await expect(line(page)).not.toContainText(`Pointed: ${straight.x}, ${straight.y}.`);
+  await expect.poll(() => pointedNow(page)).not.toEqual(straight);
   await page.keyboard.up('PageUp');
   await page.keyboard.down('PageDown');
-  await expect(line(page)).toContainText(`Pointed: ${straight.x}, ${straight.y}.`);
+  await expect.poll(() => pointedNow(page)).toEqual(straight);
   await page.keyboard.up('PageDown');
   expect(problems).toEqual([]);
 });
@@ -227,10 +213,10 @@ test('clicks in space and on a cap do nothing', async ({ context, page }) => {
     await page.mouse.move(at.x, at.y);
     await nextFrames(page);
     const before = await photo(page);
-    await expect(line(page)).toContainText('Pointed: none.');
+    expect(await pointedNow(page)).toBeNull();
     await page.mouse.click(at.x, at.y);
     await nextFrames(page);
-    await expect(line(page)).toContainText('Clicked: none.');
+    expect(await clicked(page)).toBeNull();
     expect(await photo(page)).toBe(before);
   }
   expect(problems).toEqual([]);
@@ -240,7 +226,7 @@ test('the planet comes back after a lost graphics context', async ({ context, pa
   await calmly(context);
   const problems = await openPlanet(page);
   const before = await photo(page);
-  expect(await loseContexts(page)).toBe(1);
+  expect(await loseContexts(page, CANVAS)).toBe(1);
   await nextFrames(page);
   expect(await photo(page)).not.toBe(before);
   await giveBack(page);
@@ -257,16 +243,16 @@ test('says so if the planet cannot be drawn, and tries again', async ({ page }) 
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain('Could not draw the planet. Error: Shader:');
   await refuse(page, false);
-  await loseContexts(page);
+  await loseContexts(page, CANVAS);
   await giveBack(page);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-type Watched = Window & { orbitView: OrbitView; gl: WebGL2RenderingContext | null; draws: number };
+type Watched = Shown & { gl: WebGL2RenderingContext | null; draws: number };
 
 /** Counts what is drawn, and keeps the context of the planet within reach after it is gone. */
 async function watch(page: Page): Promise<void> {
-  await page.evaluate(() => {
+  await page.evaluate((canvas) => {
     const watched = window as unknown as Watched;
     watched.draws = 0;
     const prototype = WebGL2RenderingContext.prototype;
@@ -279,9 +265,8 @@ async function watch(page: Page): Promise<void> {
         },
       });
     }
-    watched.gl =
-      document.querySelector<HTMLCanvasElement>('#world canvas')?.getContext('webgl2') ?? null;
-  });
+    watched.gl = document.querySelector<HTMLCanvasElement>(canvas)?.getContext('webgl2') ?? null;
+  }, CANVAS);
 }
 const stop = (page: Page) =>
   page.evaluate(() => {
@@ -295,15 +280,15 @@ async function expectGone(page: Page): Promise<void> {
   await expect
     .poll(() => page.evaluate(() => (window as unknown as Watched).gl?.isContextLost()))
     .toBe(true);
-  await expect(page.locator('#world canvas')).toHaveCount(0);
+  await expect(page.locator(CANVAS)).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  const said = await line(page).textContent();
+  const before = [await pointedNow(page), await clicked(page)];
   await page.evaluate(() => (window as unknown as Watched).orbitView.camera.goTo(9000, 3000));
   await page.mouse.move(600, 300);
   await page.mouse.click(660, 340);
   await page.mouse.wheel(0, -300);
   await nextFrames(page);
-  expect(await line(page).textContent()).toBe(said);
+  expect([await pointedNow(page), await clicked(page)]).toEqual(before);
   expect(await page.evaluate(() => (window as unknown as Watched).draws)).toBe(0);
 }
 
@@ -333,7 +318,7 @@ test('nor does one that could not be drawn', async ({ page }) => {
 test('nor one that is stopped while its context is lost', async ({ page }) => {
   const problems = await openPlanet(page);
   await watch(page);
-  await loseContexts(page);
+  await loseContexts(page, CANVAS);
   await nextFrames(page);
   await stop(page);
   await page.evaluate(() => {
@@ -358,7 +343,7 @@ test('ore stays a secret: its pictures are not even loaded', async ({ page }) =>
   );
   // It has old corruption, which is shown.
   const problems = await openPlanet(page, '&place=3');
-  await expect(line(page)).toContainText('scarred');
+  await expect(planet(page)).toHaveAccessibleName('Kesh from orbit');
   expect(files).toContain('corruption.png');
   expect(files).not.toContain('deposits.png');
   expect(problems).toEqual([]);
@@ -367,7 +352,7 @@ test('ore stays a secret: its pictures are not even loaded', async ({ page }) =>
 test('the game itself does not know the address', async ({ page }) => {
   await page.goto(`http://localhost:4173/?planet=${SYSTEM}`);
   await expect(page.getByRole('button', { name: 'New Game' })).toBeVisible();
-  await expect(line(page)).toHaveCount(0);
+  await expect(planet(page)).toHaveCount(0);
 });
 
 test('neither loads nor saves', async ({ page }) => {
