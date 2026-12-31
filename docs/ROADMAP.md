@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current: [The ball](#the-ball-after-milestone-9-asked-for-by-the-owner), slice 1 of two, the new renderer. It is not finished. Slice 2, the ball itself, has not begun.**
+**Current: [The ball](#the-ball-after-milestone-9-asked-for-by-the-owner), slice 1 of two, the new renderer. It is built and checked, but not finished: the last review of the whole branch is still to come, and the owner has not seen it. Slice 2, the ball itself, has not begun.**
 
 **[The first departure](#the-first-departure-after-milestone-9-asked-for-by-the-owner) is built (2026-12-29). Its exit criterion is open: the owner has not yet played it to the first explosion. So are those of the star system and the Research Lab. The owner asked for the ball before playing them, and they do not block it.**
 
@@ -290,7 +290,7 @@ The approved design is in [superpowers/specs/2026-12-30-planet-as-a-ball-design.
 
 - A renderer of our own in WebGL 2 in place of Phaser. The game looks and plays as before, and there is no ball to see yet
 
-**Status: in work.** The game draws itself with the new renderer, and Phaser is gone. Still open: the last run of all checks with the long playthrough, and the measurement of its speed.
+**Status: built 2026-12-31, not finished.** The game draws itself with the new renderer, and Phaser is gone. Both criteria below are met: pictures and tests on 2026-12-31, with whole games played by a script with the mouse, and every run of the benchmark faster than every run before (the figures are in [ARCHITECTURE.md](ARCHITECTURE.md#performance-targets)). Still open: the last review of the whole branch, and the owner, who has not seen it yet.
 
 **Acceptance criteria**
 - Pictures of the same saves before and after look alike, and every browser test passes.

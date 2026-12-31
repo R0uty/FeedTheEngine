@@ -152,3 +152,16 @@ All times of frames in the table below up to 2026-12-30 were measured with the p
 | 2026-12-29 | Tick of `save-v8-factory-later.json`, a game on both planets, before and after the same, six runs of each | Mean 0.113 to 0.117 ms before, 0.116 to 0.127 after |
 | 2026-12-29 | Tick of the scripted journey on Cinder while the Gate is being built up: 852 buildings, most of them conveyors | Mean 0.06 ms, p95 0.08 ms |
 | 2026-12-30 | The benchmark factory before and after the Research Lab, runs in turn, same computer. It has no Lab. Tick in Node 22, four runs of each. Frames at 1920 x 1080, headless Chromium without the display limit, three runs of each, 7 seconds each | Tick mean 0.56 to 0.59 ms before, 0.56 to 0.59 after. Frame mean 1.64 to 1.70 ms before, 1.66 to 1.71 after |
+| 2026-12-31 | The benchmark factory with the previous renderer, Phaser (`75e2470`), and with our own (`07a81a9`), three runs of each in turns, 7 seconds each. 1920 x 1080, pixel ratio 1, headless Chromium, development builds, Radeon RX 9070 XT, without the display limit. No other program took more than a sixth of a processor thread | Mean frame of each run, Phaser and then ours. At 0.25x: 3.07 to 3.10 ms and 1.04 to 1.08. At 0.5x: 1.58 to 1.63 and 0.46 to 0.48. At 1x: 1.11 to 1.14 and 0.30 to 0.31 |
+| 2026-12-31 | The same without a graphics card (SwiftShader), Ryzen 7 9800X3D, with the display limit, so that no frame is shorter than 16.7 ms. Also planet 398559 at the start of a game, at 0.5x, production builds | Mean frame of each run, Phaser and then ours. At 0.25x: 74.1 to 87.7 ms and 39.9 to 40.0. At 0.5x: 61.7 to 63.4 and 36.7 to 37.6. At 1x: 52.9 to 62.9 and 37.0 to 45.1. The planet: 47.1 to 51.0 and 32.5 to 33.3 |
+
+**The page to load,** measured on 2026-12-31 with the same two commits: what an empty browser receives, headers included, two visits of each, production builds.
+
+| Server | Moment | Phaser | Our renderer |
+|---|---|---|---|
+| `vite preview`, which compresses text | The menu | 1.08 MB | 0.68 MB |
+| | First picture of a new game on a green planet | 24.55 and 24.56 MB | 24.14 and 24.16 MB |
+| One that compresses nothing and lets nothing be used again | The menu | 2.62 MB | 1.10 MB |
+| | First picture of the same game | 39.59 MB | 24.82 and 24.84 MB |
+
+After that picture only the worker for the sound came, 5 KB that are not counted here. 22.9 MB are the PNG sheets of sprites, borders, corruption and ore. On the second server, the game with Phaser loaded four of them twice.
