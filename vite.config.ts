@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // Phaser alone is about 1.5 MB and is needed at start-up, so splitting it would not help.
-  build: { chunkSizeWarningLimit: 2000 },
+  // One file of about 580 kB. The usual limit of 500 would warn at every build.
+  build: { chunkSizeWarningLimit: 700 },
   test: { include: ['tests/unit/**/*.test.ts'] },
 });

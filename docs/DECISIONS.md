@@ -8,7 +8,7 @@ The owner asked for this revision after a review. **"Reviewed"** items were reco
 
 | # | Change | Reason | Origin |
 |---|---|---|---|
-| 1 | Phaser 4 instead of 3 | 4.x is the current line; the last 3.x minor was in May 2025. Checked in Milestones 0 and 1 | Reviewed |
+| 1 | Phaser 4 instead of 3. Replaced by 205 | 4.x is the current line; the last 3.x minor was in May 2025. Checked in Milestones 0 and 1 | Reviewed |
 | 2 | A basic Engine in Milestone 2, not 6 | It is the point of the game and must be tested early | Reviewed |
 | 3 | Top-down view instead of isometric | Simpler belts, rotation and selection, and far less art. Cost: less natural grandeur, so the Engine must supply it | Reviewed |
 | 4 | Milestones 7 to 10 are expansions | Keeps the first game finishable | Reviewed |
@@ -49,7 +49,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 27 | The tool model is separate from the HUD model | Tools must react at once, while simulation data stays limited to 5 updates per second |
 | 28 | `src/game` may import `src/world` | The tools need the belt planner, and the renderer needs the map. Both are pure |
 | 29 | Fixed zoom levels | Every level can be tested for pointer accuracy |
-| 30 | WebGL only | Phaser's Canvas renderer is deprecated and cannot draw the GPU terrain layer |
+| 30 | WebGL only. Replaced by 205 | Phaser's Canvas renderer is deprecated and cannot draw the GPU terrain layer |
 | 31 | `rename_factory` removed | It stood in for real commands, which now exist |
 
 ## 2026-12-28: Milestone 2
@@ -100,7 +100,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 56 | Sprites are solid shapes in code, drawn by a small renderer of our own | All pictures share one light, angle and palette, each can be changed and drawn again in seconds, and it needs neither a new dependency nor artwork of others |
 | 57 | The finished sheets are committed | The game can be built without drawing them, and changes to the art are seen in review |
 | 58 | Movement and effects are computed from the tick | A pause freezes them, and a stopped machine looks stopped, without extra code |
-| 59 | Only the base ground is a GPU layer | Without a graphics card, three such layers took 54 ms per frame instead of 16 to 19 |
+| 59 | Only the base ground is a GPU layer. Replaced by 206 | Without a graphics card, three such layers took 54 ms per frame instead of 16 to 19 |
 | 60 | Sounds are computed in code, one loop per kind of machine | No recordings to license. Tests can check for silence, clipping and clicks. A hundred furnaces are one roar, not a hundred |
 | 61 | Volume belongs to the browser, not to a save | Loading a game should not change how loud it is |
 | 62 | No blood red yet | It is kept for corruption, which comes with later milestones |
@@ -185,7 +185,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | # | Choice | Reason |
 |---|---|---|
 | 118 | The world is dark and lit by its fires, and every building is redrawn in black iron and rust (owner, after a sample of three) | The mood of the owner's concept images. Only the mood: the hooded figure, the walking giant and cog emblems in them are too close to an existing universe (rule 11) |
-| 119 | The light is a small picture, one pixel for eight of the screen, multiplied over the world. No library and no other engine | Phaser can do it already. With a graphics card, a frame takes about 0.2 ms longer |
+| 119 | The light is a small picture, one pixel for eight of the screen, multiplied over the world. No library and no other engine. The reason is replaced by 205 | Phaser can do it already. With a graphics card, a frame takes about 0.2 ms longer |
 | 120 | Banks of smoke are part of that picture and not images of their own | As images they took 8 ms of a frame without a graphics card. Such computers still draw more slowly than before |
 | 121 | Lights are combined so that they never add up to more than white | Added up, three furnaces side by side turned yellow-green |
 | 122 | Browser tests that compare single pixels pause the game first | Ash moves through the picture |
@@ -207,7 +207,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 
 | # | Decision | Reason |
 |---|---|---|
-| 131 | The planet is a globe from afar, and the factory stays flat (owner) | A grid of squares does not fit on a ball, and conveyors need the grid |
+| 131 | The planet is a globe from afar, and the factory stays flat (owner). To be replaced by 207 | A grid of squares does not fit on a ball, and conveyors need the grid |
 | 132 | The globe is a shader of about a hundred lines, not a 3D library | One ball needs no library. With a graphics card it keeps up with the screen. Without one, a frame takes about 24 ms at 1920 x 1080, half as long as the ground |
 | 133 | Ground has to be uncovered by building, and stays uncovered (owner) | Exploring becomes part of building the factory. There are no units to send |
 | 134 | The start uncovers 34 tiles, not the 30 first proposed | On round planets the first ores reach 33.2 tiles from the centre, measured on 250 of them |
@@ -318,6 +318,17 @@ What is built is in `GAME_DESIGN.md`. The alternatives that were weighed are in 
 | 202 | The guide suggests a Lab once, after everything else, and never a technology | None is needed. Said earlier, it hid that an ore field was exhausted |
 | 203 | Where ore runs out and every generator has gone out, the guide asks for more coal, and for no Demon Engine | Without technologies, the test player sat in the dark on a Burial planet: the coal it was told to bring was too little, and a Maw costs what only a factory with power makes |
 | 204 | The test player does no research any more, and its limit rose from 90,000 to 130,000 steps. No number of the game was changed for it | It has to prove that no stage needs research. It bought everything before, so it now takes longer: 294 instead of 249 minutes for all 15 stages of the same game |
+
+## 2026-12-30: Our own renderer, and the planet as a ball
+
+The alternatives that were weighed are in the approved design, `superpowers/specs/2026-12-30-planet-as-a-ball-design.md`.
+
+| # | Decision | Reason |
+|---|---|---|
+| 205 | The game draws itself with WebGL 2, without Phaser (owner). This replaces 1, 30 and the reason of 119. The light itself stays as 119 says | Phaser cannot bend its pictures over a ball. Inside it, all of the drawing would have been ours anyway. How it works is in `ARCHITECTURE.md` |
+| 206 | All layers of the ground are drawn in one pass that looks up each pixel. This replaces 59 | Without a graphics card it was faster than the layers of 59 at every zoom. With a rectangle for each tile of the upper layers, the ground took twice as long as those when zoomed out |
+| 207 | The factory will stand on the ball itself, on a belt around it, with a wild cap at each pole (owner). This replaces 131 once it is built. Until then the game is as 131 says | The owner wants to spin the planet inside the game and to choose where to land. A belt of squares that meets itself has no seam, and all artwork fits |
+| 208 | A sharp screen gets all its pixels, also without a graphics card, where a large factory is then very slow | Such a screen without a working graphics card is rare. A limit would be a small change if it turns out to be needed |
 
 ## Open questions for the owner
 

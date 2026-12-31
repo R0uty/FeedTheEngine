@@ -22,10 +22,10 @@ Reference the canonical file instead of restating it. If two files disagree, the
 
 ## Non-negotiable rules
 
-1. **`src/simulation`, `src/world` and `src/data` import no Phaser, React or DOM API.** Otherwise the simulation cannot be tested headless or moved to a worker. A lint rule enforces this.
+1. **`src/simulation`, `src/world` and `src/data` import no rendering code, React or DOM API.** Otherwise the simulation cannot be tested headless or moved to a worker. A lint rule enforces this.
 2. **The same initial state and the same commands at the same ticks give identical state.** A test compares state hashes. Saves, bug reports and balancing depend on it.
 3. **No `Math.random`, `Date` or `performance` in simulation or world code.** Randomness comes from the seeded generator stored in the state.
-4. **The simulation changes only through commands and ticks.** React and Phaser send commands and read read-models. They never write state.
+4. **The simulation changes only through commands and ticks.** React and `src/game` send commands and read read-models. They never write state.
 5. **Simulation state is plain JSON-serializable data.** `load(save(state))` equals `state`, tested from Milestone 2.
 6. **Content is data.** Resources, recipes, buildings and Engine stages live in `src/data`, validated by Zod. No machine code branches on a specific resource ID.
 7. **Items are never created or lost silently.** Every item is extracted, crafted, carried, stored, consumed or refunded, and a test accounts for them.
@@ -42,7 +42,7 @@ These versions were confirmed to work together in Milestone 0 (2026-12-28), and 
 |---|---|---|
 | Runtime | Node.js | 22 |
 | Language | typescript (strict) | 6.0 |
-| Rendering | phaser | 4.3 |
+| Rendering | our own, `src/game/render` | WebGL 2 |
 | UI | react | 19.3 |
 | Build | vite | 8.4 |
 | Styling | tailwindcss | 4.3 |

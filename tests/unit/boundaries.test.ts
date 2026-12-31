@@ -14,14 +14,14 @@ const core = ['src/simulation', 'src/world', 'src/data'];
 
 describe.each(core)('%s', (layer) => {
   test.each([
-    `import Phaser from 'phaser'; Phaser;`,
-    `import type { Scene } from 'phaser'; export type S = Scene;`,
+    `import { Batch } from '../game/render/batch'; Batch;`,
+    `import type { Frame } from '../game/render/atlas'; export type F = Frame;`,
     `import { useState } from 'react'; useState;`,
     `import { createRoot } from 'react-dom/client'; createRoot;`,
     `import { create } from 'zustand'; create;`,
     `import { Hud } from '../ui/Hud'; Hud;`,
     `import { GameLoop } from '../app/gameLoop'; GameLoop;`,
-    `export const load = () => import('phaser');`,
+    `export const load = () => import('../game/render/batch');`,
     `export const x = Math.random();`,
     `export const x = Date.now();`,
     `export const x = performance.now();`,
@@ -40,16 +40,53 @@ describe.each(core)('%s', (layer) => {
 test.each([
   ['src/ui/example.ts', '../game/createWorldView'],
   ['src/ui/example.ts', '../app/gameLoop'],
-  ['src/ui/example.ts', 'phaser'],
+  ['src/ui/example.ts', '../game/render/batch'],
   ['src/game/example.ts', '../ui/hudStore'],
   ['src/game/example.ts', 'react'],
   ['src/data/example.ts', '../simulation/simulation'],
   ['src/world/example.ts', '../simulation/simulation'],
   ['src/shared/example.ts', '../simulation/simulation'],
-  ['src/saves/example.ts', 'phaser'],
+  ['src/saves/example.ts', '../game/render/batch'],
+  ['src/shared/example.ts', '../game/render/batch'],
   ['src/saves/example.ts', '../ui/hudStore'],
 ])('%s may not import %s', async (file, source) => {
   expect(await violations(file, `import * as x from '${source}'; x;`)).not.toEqual([]);
+});
+
+describe('src/game/render', () => {
+  const inRender = (code: string) => violations('src/game/render/example.ts', code);
+
+  test.each([
+    `import { BUILDINGS } from '../../data/buildings'; BUILDINGS;`,
+    `import { footprint } from '../../world/placement'; footprint;`,
+    `import { Simulation } from '../../simulation/simulation'; Simulation;`,
+    `import type { BuildingType } from '../../data/buildings'; export type B = BuildingType;`,
+    `import type { WorldMap } from '../../world/generateWorld'; export type W = WorldMap;`,
+    `import type { Building } from '../../simulation/simulation'; export type B = Building;`,
+    `export * from '../../world/noise';`,
+    `export const load = () => import('../../data/buildings');`,
+    // Through the rest of src/game it would know all of them.
+    `import type { WorldSource } from '../worldSource'; export type W = WorldSource;`,
+    `import { serializeSave } from '../../saves/saveGame'; serializeSave;`,
+    `import { Hud } from '../../ui/Hud'; Hud;`,
+    `import { GameLoop } from '../../app/gameLoop'; GameLoop;`,
+    `import { useState } from 'react'; useState;`,
+  ])('rejects %s', async (code) => {
+    expect(await inRender(code)).not.toEqual([]);
+  });
+
+  test.each([
+    `import { TILE_SIZE } from '../../shared/grid'; TILE_SIZE;`,
+    `import { Batch } from './batch'; Batch;`,
+    `import { z } from 'zod'; z;`,
+  ])('allows %s', async (code) => {
+    expect(await inRender(code)).toEqual([]);
+  });
+
+  test('may be used by the rest of src/game', async () => {
+    const code = `import { Batch } from './render/batch'; Batch;`;
+    expect(await violations('src/game/example.ts', code)).toEqual([]);
+  });
 });
 
 describe.each(['src/ui', 'src/game', 'src/saves'])('%s', (layer) => {

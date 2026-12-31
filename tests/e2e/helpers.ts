@@ -92,8 +92,8 @@ export async function landOn(page: Page, name: string): Promise<void> {
 export async function openMenu(page: Page): Promise<string[]> {
   const problems: string[] = [];
   page.on('console', (message) => {
-    // Phaser only warns about a missing picture.
-    if (message.type() === 'error' || message.text().includes('has no frame'))
+    // The browser only warns when WebGL refuses a call.
+    if (message.type() === 'error' || message.text().includes('INVALID_'))
       problems.push(message.text());
   });
   page.on('pageerror', (error) => problems.push(error.message));

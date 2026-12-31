@@ -4,9 +4,9 @@ The simulation is the only authority on gameplay state. Everything else sends it
 
 ```text
 React UI ----commands----> +------------+ <---- src/data (definitions)
-Phaser   ----commands----> | simulation | <---- src/world (grid, terrain, deposits)
+src/game ----commands----> | simulation | <---- src/world (grid, terrain, deposits)
 React UI <---HUD model---- |            |
-Phaser   <---render view-- +------------+ <---> src/saves (serialized state)
+src/game <---render view-- +------------+ <---> src/saves (serialized state)
 ```
 
 ## Layers
@@ -17,7 +17,8 @@ Phaser   <---render view-- +------------+ <---> src/saves (serialized state)
 | `src/world` | Coordinates, occupancy, terrain, deposits, generation | `data`, `shared` |
 | `src/simulation` | Tick, commands, machines, belts, power, Engine | `world`, `data`, `shared` |
 | `src/saves` | Save format, migrations, IndexedDB | `simulation` types, `shared` |
-| `src/game` | Phaser scenes, camera, input, tools, sprites, effects | read models, commands, `world`, `data`, `shared` |
+| `src/game` | The picture of the world, camera, input, tools, effects, sound | read models, commands, `world`, `data`, `shared` |
+| `src/game/render` | Drawing with WebGL 2. It knows nothing of the game, see [The renderer](#the-renderer) | `shared` |
 | `src/ui` | React HUD, build bar, inspector, menus | read models, commands, `data`, `shared` |
 | `src/app` | Start-up, the clock driver, wiring | everything |
 | `tools/art` | Draws `public/assets`, or makes them from painted pictures. Not part of the game | `src/game/ground`, `data`, `world`, `shared` |
@@ -27,7 +28,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 ## Interfaces
 
 - **Commands** are plain typed objects, queued and applied at the next tick boundary, also while paused, so players can build during a pause. After it is applied, each reports success or a typed rejection reason that the UI can show. Placement previews call the same validation function, `checkPlacements` in `src/world`, which also checks that the Core can pay.
-- **Render view** is a read-only view of the current state plus the previous belt positions, so Phaser can interpolate. The previous positions are how far each item moved in the last tick (`itemMovement`), which is derived and not saved.
+- **Render view** is a read-only view of the current state plus the previous belt positions, so that the renderer can interpolate. The previous positions are how far each item moved in the last tick (`itemMovement`), which is derived and not saved.
 - **Links between belts and the power networks,** one set for each kind of power, are derived from the state and rebuilt when a building changes.
 - **Planets.** `Planet` in `src/simulation/planet.ts` holds what is derived for one planet: its map, links, networks and ground. `Simulation` holds one or two of them, and what they share: the tick, the Engine, statistics and technologies. When a planet is left, `depart` (`src/simulation/departure.ts`) works out the state on the next one without changing the old, and `Simulation` builds everything derived anew from it, as when a save is loaded.
 - **The planet in view** (`src/app/viewedPlanet.ts`) stands between the simulation and the tools and the renderer. They see one planet and do not know that there is another. Which one is in view is not part of the state, and each keeps its own camera position.
@@ -53,21 +54,46 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 - Square integer grid. X grows east, Y grows south.
 - The view is top-down orthographic. Sprites are drawn at a slight angle, but logic and picking use the plain grid.
-- Every map lies in a grid of 256 x 256 tiles. A round planet has a radius of 124, and beyond it `terrainAt` gives `null`, as outside the grid. `src/world/character.ts` holds what makes planets differ, and `src/game/planetEdge.ts` draws the smooth edge, the air and the stars. The ground is drawn by Phaser's GPU tilemap layer as a single quad, so it needs no chunks. Borders and deposits are mostly empty and use ordinary tile layers, which draw only what is in view. So does corruption, on a layer of its own: the scene looks once in 20 ticks whether it changed, and then changes only the tiles that differ. WebGL is required.
+- Every map lies in a grid of 256 x 256 tiles. A round planet has a radius of 124, and beyond it `terrainAt` gives `null`, as outside the grid. `src/world/character.ts` holds what makes planets differ, and `src/game/planetEdge.ts` draws the smooth edge, the air and the stars. `src/game/planetGround.ts` says which pictures lie on each tile. It looks once in 20 ticks whether the corruption changed, and then changes only the tiles that differ.
 - Terrain and deposits are generated from the seed and the kind of map in the state and never change, so saves hold only these two. Crystal and then mass graves are placed last and only on free ground, so they moved nothing. Tests pin the ground of several seeds of both kinds, because changing the generator would move the ground under saved factories.
 - `FieldMap` in `src/world/fields.ts` works out which tiles of a deposit belong together, once for each map. What was taken from them is state, and `Fields` in `src/simulation/fields.ts` keeps it. The renderer darkens the ore of empty fields as far as it was in sight. How much is left goes to the HUD with the model that is published at most 5 times per second.
 - The map of Rime comes from the same seed with a salt of its own, so it changed nothing at home. Both maps have the same size.
-- `WorldCamera` is the only place that converts between screen and world. Zoom levels are 0.25x, 0.5x, 1x and 2x. Beyond the last one, a round planet is seen from afar. The camera keeps its place meanwhile, and tools get no pointer.
+- `WorldCamera` (`src/game/camera.ts`) says which part of the world is in view, and which point of it lies under the pointer. Zoom levels are 0.25x, 0.5x, 1x and 2x. Beyond the last one, a round planet is seen from afar. The camera keeps its place meanwhile, and tools get no pointer.
 - **The globe** (`src/game/globe.ts`) is a small WebGL shader of its own on its own canvas, shown when zoomed far out and when a planet breaks up (`src/game/farView.ts`). `paintPlanet` gives it one pixel for each tile. The middle of the map faces the viewer at first, and its edge comes together on the far side. The mountains on it are made up.
 - **The tech tree** (`src/ui/TechTree.tsx`) covers the whole window while the game goes on behind it. It keeps the keys of tools and camera from the game, as nobody could see what they do.
 - **The star map** (`src/ui/StarMap.tsx`) is shown before a new game, after a departure and, only to look at, during a game. It asks `Sky` (`src/shared/planet.ts`), which `src/app` wires, for systems and pictures. `src/game/planetDiscs.ts` draws each planet from its real map with the shader of the globe, all on one hidden canvas, because browsers allow only a few with a graphics context.
 - **What was in sight** is part of the state. `Sight` in `src/world/sight.ts` keeps it, one bit for each tile. `Search` in `src/simulation/search.ts` says where a machine has room on a deposit as far as the player can know, and else which way leads there. The renderer leaves out ore that was not in sight, instead of only darkening it, and the tools do not name it.
 
+## The renderer
+
+`src/game/render` draws and knows nothing of the game. Its files import only each other, `src/shared` and Zod, not even the rest of `src/game`. A lint rule enforces this.
+
+| File | Does |
+|---|---|
+| `context.ts` | Holds the WebGL 2 of a canvas. Compiles shaders, uploads pictures, draws rectangles |
+| `projection.ts` | Says where a point of the map lies on the screen |
+| `atlas.ts` | Reads the list of the sprite sheets |
+| `batch.ts` | Draws pictures from the sheets in the order in which they were added |
+| `groundPass.ts` | Draws the ground |
+| `lightPass.ts` | Paints light and dark, and lays them over the world |
+| `shapes.ts` | Draws lines, rectangles, circles and triangles |
+
+The rest of `src/game` says what is drawn. `WorldView.ts` loads the files, owns the canvas and runs the frames. `buildingsView.ts`, `overlay.ts`, `planetGround.ts`, `planetEdge.ts` and `fog.ts` each fill in a part.
+
+- **WebGL 2 is required.** Where it is missing, `src/app/main.tsx` says so and starts nothing.
+- **One place decides where a map point lies on the screen:** `projection.ts`. All shaders that draw something of the map take `onScreen` or its reverse, `underScreen`, from it. The camera gives it the part in view. `WorldCamera.toWorld` finds the point under the pointer with a sum of its own, and a test holds the two together.
+- **The layers, from below:** first the ground with its borders, corruption and ore, then the edge of a round planet, both in `WorldView`. The rest is in `Brushes.draw` (`src/game/brushes.ts`): what stands on the ground (conveyors, items, machines from north to south, ports), light and dark, glows, wires, sparks, smoke, ash or snow, barges, the preview of what is about to be built, outlines and reach, and markers. So nothing from the glows on is darkened.
+- **The ground is one rectangle over the screen.** For each pixel the shader looks up which pictures lie on that tile, in one texture that holds the grids of all layers. So it needs no chunks. Only rows that changed are sent again.
+- **Pictures are rectangles of four vertices with an index buffer, not instances.** Without a graphics card, each instance costs about 5.4 microseconds, however small it is, and a large factory shows thousands of items. All sheets are bound at once, so within a layer a new call is needed only where the blending changes.
+- **One pixel of the canvas for each pixel of the screen.** `WorldView` reads size and `devicePixelRatio` in every frame. Camera, pointer and projection count in CSS pixels. Two things are soft and have fewer: the light has one pixel for 8 x 8 CSS pixels, and the globe at most 900 on each side.
+- **What is on the GPU is kept apart from what it is made of.** Pictures, tile grids and the dark stay in ordinary memory. Everything on the GPU is in one object, `OnGpu` in `WorldView.ts`, together with the notes of what was sent. What is packed for the GPU (`Packer`, `ShapeList`, `TileGrid`) knows no WebGL, so tests run in Node.
+- **A browser may take the graphics context away,** for example when the driver starts again. `OnGpu` is then dropped, the canvas is hidden, and the game goes on. When the context returns, a new `OnGpu` is made and fills itself. If that takes more than 5 seconds, a notice tells the player that the world cannot be drawn. The factory still runs and is saved as usual, and the notice goes away once the world is drawn again. The same notice comes when drawing fails for another reason. The globe has a context of its own and is made anew in the same way.
+
 ## Pictures, effects and sound
 
-- **What moves follows the simulation.** Every picture, puff of smoke, spark and flicker is computed from the tick and the fraction towards the next one, never from Phaser's clock. A pause therefore freezes everything, which a browser test checks. Extractors and assemblers turn with the progress of their craft.
-- **Darkness is one layer.** `src/game/lightLayer.ts` draws every light into a small picture, which is multiplied over the world below the wires, sparks and markers. The fog is laid over that small picture too (`src/game/fog.ts`). `src/game/mood.ts` says how dark it is and what hangs in the air.
-- **Smoke, sparks and light keep no state.** `src/game/effects.ts` computes them for what is in view, and `ImagePool` reuses the images. Only the warmth of a fire, which rises and falls over 1.5 seconds, is remembered by the scene.
+- **What moves follows the simulation.** Every picture, puff of smoke, spark and flicker is computed from the tick and the fraction towards the next one, never from a clock. A pause therefore freezes everything, which a browser test checks. Only the globe turns on, and the farewell runs, with the time of the frames. Extractors and assemblers turn with the progress of their craft.
+- **Darkness is one layer.** `src/game/render/lightPass.ts` draws every light into a small picture, which is multiplied over the world. The fog is laid over that small picture too (`src/game/fog.ts`). `src/game/mood.ts` says how dark it is and what hangs in the air.
+- **Smoke, sparks and light keep no state.** `src/game/effects.ts` computes them for what is in view. Only the warmth of a fire, which rises and falls over 1.5 seconds, is remembered, by `src/game/buildingsView.ts`.
 - **The shape of a conveyor** follows from what feeds it and is worked out when a building changes.
 - **Sound** is played by `src/game/sound.ts` through one `AudioContext`, opened at the first click or key, as browsers demand. A worker computes the samples then, because the longest take over 30 ms. There is one loop per kind of machine, as loud as the number of them working in view, not one per machine. A pause and a hidden tab are silent.
 - **Volume and the other settings** belong to the browser. `src/app/volumeStorage.ts` and `src/app/settingsStorage.ts` keep them in `localStorage`; they are not part of a save.
@@ -85,7 +111,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 - **Menu and Load** inside a game autosave it and then reload the page, which shows the menu or opens the chosen save. If that autosave fails, the game is not left.
 - **Deleting** a save removes its record for good, in the menu or during a game, after a question on the button. The game that is played goes on and is autosaved again. A later save on the same page never gets the `order` of a deleted one.
 - Only one tab may save, guarded by a Web Lock. A second tab, or a browser without storage, plays without saving and says so.
-- The benchmarks neither load nor save.
+- The benchmark neither loads nor saves.
 
 ## Performance targets
 
@@ -96,6 +122,10 @@ Measured with `src/app/benchmarkFactory.ts` (`/?benchmark=factory` on the develo
 - 4x speed allows 12.5 ms of wall time per tick, rendering included
 
 Profile before optimizing.
+
+**Known limit:** at a pixel ratio of 2 without a graphics card, a large factory takes about 175 ms a frame (the benchmark factory at 1920 x 1080 CSS pixels). See decision 208.
+
+All times of frames up to 2026-12-30 were measured with the previous renderer, Phaser (decision 205). They say nothing about the present one. Times of ticks do not depend on it.
 
 | Date | Measurement | Result |
 |---|---|---|

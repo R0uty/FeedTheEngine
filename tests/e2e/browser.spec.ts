@@ -150,8 +150,10 @@ test('a context that is lost while the world opens does not stop the game', asyn
         isFirst = false;
         const extension = context.getExtension('WEBGL_lose_context');
         extension?.loseContext();
-        this.addEventListener('webglcontextlost', () =>
-          setTimeout(() => extension?.restoreContext(), 300),
+        this.addEventListener(
+          'webglcontextlost',
+          () => setTimeout(() => extension?.restoreContext(), 300),
+          { once: true },
         );
       }
       return context;

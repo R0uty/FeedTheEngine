@@ -1,6 +1,8 @@
 # Roadmap
 
-**Current: [The first departure](#the-first-departure-after-milestone-9-asked-for-by-the-owner) is built (2026-12-29). Its exit criterion is open: the owner has not yet played it to the first explosion. Nothing further is started before that.**
+**Current: [The ball](#the-ball-after-milestone-9-asked-for-by-the-owner), slice 1 of two, the new renderer. It is not finished. Slice 2, the ball itself, has not begun.**
+
+**[The first departure](#the-first-departure-after-milestone-9-asked-for-by-the-owner) is built (2026-12-29). Its exit criterion is open: the owner has not yet played it to the first explosion. So are those of the star system and the Research Lab. The owner asked for the ball before playing them, and they do not block it.**
 
 **Milestone 9 was built on 2026-12-28. The exit criteria of Milestones 7 to 9 are met by scripted games with the mouse. Nobody has played any of the three by hand. The exit criterion of Milestone 6 is still open: it needs a new player who gets to the last stage without help. Of the three players the fun gate of Milestone 2 asks for, one has played: the owner, who found it fun and started Milestone 4.**
 
@@ -279,6 +281,39 @@ Slice 2 of the same design.
 - The benchmark still meets its targets.
 
 **Exit:** the owner has researched something in a journey, and says whether the Lab was worth its ore.
+
+## The ball (after Milestone 9, asked for by the owner)
+
+The approved design is in [superpowers/specs/2026-12-30-planet-as-a-ball-design.md](superpowers/specs/2026-12-30-planet-as-a-ball-design.md).
+
+### Slice 1: the new renderer
+
+- A renderer of our own in WebGL 2 in place of Phaser. The game looks and plays as before, and there is no ball to see yet
+
+**Status: in work.** The game draws itself with the new renderer, and Phaser is gone. Still open: the last run of all checks with the long playthrough, and the measurement of its speed.
+
+**Acceptance criteria**
+- Pictures of the same saves before and after look alike, and every browser test passes.
+- The benchmark is no slower than before, with and without a graphics card.
+
+### Slice 2: the ball itself
+
+- A belt of land around the planet, with a wild cap at each pole
+- The player chooses where to land
+- Camera, dark, farewell and star map on the ball
+
+**Status: not begun.** It waits for slice 1 and the owner.
+
+**Acceptance criteria**
+- On 300 systems, every planet offers at least the share of landing places that the design asks for, and holds all fields that its kind promises.
+- The test player that only follows the guide leaves each of the six kinds from the place that "Choose for me" marks, and from the worst allowed place that the tests find.
+- A conveyor around the planet carries items without losing any. Power, corruption, sight and hints are tested across the line where the grid meets itself.
+- A scripted game with the mouse chooses a place, lands, and builds across that line.
+- Determinism, and saving and loading, hold. Saves of version 11 and older open on their flat maps.
+- It can be used at 1024 x 640 with the largest interface.
+- The manual and the hints explain landing and moving.
+
+**Exit:** the owner has chosen a place, built around the ball, and says whether the choice mattered.
 
 ## Expansions
 

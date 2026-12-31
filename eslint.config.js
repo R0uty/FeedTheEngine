@@ -6,7 +6,6 @@ import tseslint from 'typescript-eslint';
 // Layer boundaries: docs/ARCHITECTURE.md and rules 1 and 3 in AGENTS.md.
 // tests/unit/boundaries.test.ts proves that these rules catch violations.
 
-const phaser = { regex: '^phaser(/|$)', message: 'Only src/game may use Phaser.' };
 const react = {
   regex: '^(react|react-dom|zustand)(/|$)',
   message: 'Only src/ui and src/app may use React and its state library.',
@@ -15,6 +14,11 @@ const layers = (...names) => ({
   regex: `^\\.\\./(.*/)?(${names.join('|')})(/|$)`,
   message: 'This layer may not import that one. See docs/ARCHITECTURE.md.',
 });
+/** From src/game/render, everything outside it but src/shared. */
+const theGame = {
+  regex: '^\\.\\./(?!\\.\\./shared/)',
+  message: 'src/game/render knows nothing of the game. See docs/ARCHITECTURE.md.',
+};
 const restrict = (files, ...patterns) => ({
   files,
   rules: { 'no-restricted-imports': ['error', { patterns }] },
@@ -35,7 +39,6 @@ const browserAndClockGlobals = [
   'requestAnimationFrame',
   'globalThis',
   'self',
-  'Phaser',
   'React',
 ].map((name) => ({
   name,
@@ -76,19 +79,24 @@ export default defineConfig(
   },
   restrict(
     ['src/shared/**'],
-    phaser,
     react,
     layers('data', 'world', 'simulation', 'saves', 'game', 'ui', 'app'),
   ),
-  restrict(
-    ['src/data/**'],
-    phaser,
-    react,
-    layers('world', 'simulation', 'saves', 'game', 'ui', 'app'),
-  ),
-  restrict(['src/world/**'], phaser, react, layers('simulation', 'saves', 'game', 'ui', 'app')),
-  restrict(['src/simulation/**'], phaser, react, layers('saves', 'game', 'ui', 'app')),
-  restrict(['src/saves/**'], phaser, react, layers('game', 'ui', 'app')),
+  restrict(['src/data/**'], react, layers('world', 'simulation', 'saves', 'game', 'ui', 'app')),
+  restrict(['src/world/**'], react, layers('simulation', 'saves', 'game', 'ui', 'app')),
+  restrict(['src/simulation/**'], react, layers('saves', 'game', 'ui', 'app')),
+  restrict(['src/saves/**'], react, layers('game', 'ui', 'app')),
   restrict(['src/game/**'], react, layers('saves', 'ui', 'app')),
-  restrict(['src/ui/**'], phaser, layers('saves', 'game', 'app')),
+  // Takes the place of the line above for these files.
+  restrict(['src/game/render/**'], react, theGame),
+  {
+    files: ['src/game/render/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ImportExpression', message: 'No dynamic imports in this layer.' },
+      ],
+    },
+  },
+  restrict(['src/ui/**'], layers('saves', 'game', 'app')),
 );
