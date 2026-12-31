@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current: [The ball](#the-ball-after-milestone-9-asked-for-by-the-owner), slice 1 of two, the new renderer. It is built, checked and reviewed, but not finished: the owner has not seen it. Slice 2, the ball itself, has not begun.**
+**Current: [The ball](#the-ball-after-milestone-9-asked-for-by-the-owner), slice 1 of two, the new renderer. It is built, checked and reviewed. Slice 2, the ball itself, has begun.**
 
 **[The first departure](#the-first-departure-after-milestone-9-asked-for-by-the-owner) is built (2026-12-29). Its exit criterion is open: the owner has not yet played it to the first explosion. So are those of the star system and the Research Lab. The owner asked for the ball before playing them, and they do not block it.**
 
@@ -298,13 +298,13 @@ The approved design is in [superpowers/specs/2026-12-30-planet-as-a-ball-design.
 
 ### Slice 2: the ball itself
 
-The plan is in [superpowers/plans/2026-12-31-planet-as-a-ball.md](superpowers/plans/2026-12-31-planet-as-a-ball.md) and waits for the owner.
+The plan is in [superpowers/plans/2026-12-31-planet-as-a-ball.md](superpowers/plans/2026-12-31-planet-as-a-ball.md), approved by the owner on 2026-12-31.
 
 - A belt of land around the planet, with a wild cap at each pole
 - The player chooses where to land
 - Camera, dark, farewell and star map on the ball
 
-**Status: not begun.** It waits for slice 1 and the owner.
+**Status: begun on 2026-12-31.**
 
 **Acceptance criteria**
 - On 300 systems, every planet offers at least the share of landing places that the design asks for, with old corruption, and holds all fields that its kind promises.

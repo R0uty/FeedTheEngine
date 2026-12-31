@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development or superpowers:executing-plans, task by task. Steps use checkboxes.
 
-**Status: written on 2026-12-31, waiting for the owner.** Nothing of it is built.
+**Status: approved by the owner on 2026-12-31.** Built task by task, with a review after each.
 
 **Goal:** Slice 2 of the [design](../specs/2026-12-30-planet-as-a-ball-design.md): the player chooses where to land on a 3D planet, builds on it, spins it, and sees it break up.
 
