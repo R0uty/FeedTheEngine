@@ -8,7 +8,10 @@ import {
   calmly,
   compiled,
   giveBack,
+  holdTime,
   loseContexts,
+  ownTime,
+  passTime,
   refuse,
   refuseShader,
   type Lost,
@@ -133,7 +136,9 @@ test('a planet that is let go spins on and comes to rest', async ({ page }) => {
 test('a press catches a planet that spins and is no click, but the next one is', async ({
   page,
 }) => {
+  await ownTime(page);
   const problems = await openPlanet(page);
+  await holdTime(page);
   await page.evaluate(() => {
     const { camera } = (window as unknown as { orbitView: OrbitView }).orbitView;
     // As fast as a quick hand.
@@ -143,17 +148,18 @@ test('a press catches a planet that spins and is no click, but the next one is',
   // Near the edge of the ball, where a tile is narrower than a hand is still.
   await page.mouse.move(920, 360);
   const before = await pointed(page);
-  await expect.poll(async () => (await pointed(page)).x).not.toBe(before.x);
+  await passTime(page, 100);
+  expect((await pointed(page)).x).not.toBe(before.x);
   await page.mouse.down();
   const caught = await pointed(page);
-  // Much longer than a frame: a planet that still turned would be elsewhere by now.
-  await page.waitForTimeout(300);
+  // A planet that still turned would be elsewhere by now.
+  await passTime(page, 300);
   expect(await pointed(page)).toEqual(caught);
   await page.mouse.move(917, 360);
   expect(await pointed(page)).not.toEqual(caught);
   await page.mouse.up();
   await page.mouse.move(920, 360);
-  await page.waitForTimeout(300);
+  await passTime(page, 300);
   expect(await pointed(page)).toEqual(caught);
   // That was no click. The next press is one, and means what was pressed.
   await expect(line(page)).toContainText('Clicked: none.');

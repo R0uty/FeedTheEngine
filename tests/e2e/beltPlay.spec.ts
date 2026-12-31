@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { BallCamera } from '../../src/game/ballCamera';
 import { altitudeAt } from '../../src/game/render/projection';
 import { parseSave } from '../../src/saves/saveGame';
+import { holdTime, ownTime, passTime } from './graphics';
 import { leaveWorld, nextFrames, photo } from './helpers';
 import { BELT, boxOf, firstCamera, openBelt } from './savedBelt';
 import { database } from './savedGame';
@@ -48,6 +49,13 @@ const scrollTo = async (page: Page, camera: BallCamera, zoom: number) => {
 };
 
 type Buildings = ReturnType<typeof parseSave>['state']['planets']['home']['buildings'];
+
+/** Holds a key for so long in the time of the game. */
+async function hold(page: Page, key: string, ms: number) {
+  await page.keyboard.down(key);
+  await passTime(page, ms);
+  await page.keyboard.up(key);
+}
 
 /** What the game saves now, in a free slot. */
 async function buildingsOf(page: Page): Promise<Buildings> {
@@ -118,12 +126,12 @@ test('demolishing by a drag over the line takes all that lies under it, and noth
 test('Page Up tilts the view, and an Extractor stands where the pointer is', async ({
   context,
 }) => {
+  await ownTime(context);
   const { page, problems } = await openBelt(context);
+  await holdTime(page);
   const camera = firstCamera();
   const flat = await photo(page);
-  await page.keyboard.down('PageUp');
-  await page.waitForTimeout(1500);
-  await page.keyboard.up('PageUp');
+  await hold(page, 'PageUp', 1500);
   // As far as it goes, which is told by the camera itself.
   camera.tiltBy(10);
   expect(await photo(page)).not.toBe(flat);
@@ -143,9 +151,7 @@ test('Page Up tilts the view, and an Extractor stands where the pointer is', asy
   await inspector(page).getByTestId('position').hover();
   await page.keyboard.press('Escape');
 
-  await page.keyboard.down('PageDown');
-  await page.waitForTimeout(1500);
-  await page.keyboard.up('PageDown');
+  await hold(page, 'PageDown', 1500);
   camera.tiltBy(-10);
   await clickOn(page, camera, 9, 18);
   await expect(inspector(page).getByTestId('position')).toHaveText('9, 18');
@@ -282,7 +288,9 @@ test('a conveyor that ends in the sky, or whose drag breaks off, is not built', 
 test('the middle button and the keys turn the planet, and it stops when the window is left', async ({
   context,
 }) => {
+  await ownTime(context);
   const { page, problems } = await openBelt(context);
+  await holdTime(page);
   const camera = firstCamera();
   const [from, to] = [
     { x: 300, y: 300 },
@@ -301,10 +309,11 @@ test('the middle button and the keys turn the planet, and it stops when the wind
   await leaveWorld(page);
   const middle = await photo(page);
   await page.keyboard.down('d');
-  await page.waitForTimeout(300);
+  await passTime(page, 300);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   const still = await photo(page);
   expect(still).not.toBe(middle);
+  await passTime(page, 300);
   expect(await photo(page)).toBe(still);
   await page.keyboard.up('d');
   expect(problems).toEqual([]);
@@ -330,33 +339,28 @@ test('the guide counts the shorter way, over the line', async ({ context }) => {
 });
 
 test('a planet that spins on is stopped by a press', async ({ context }) => {
+  await ownTime(context);
   const { page, problems } = await openBelt(context);
+  await holdTime(page);
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel(/calm/i).uncheck();
   await page.getByRole('button', { name: 'Settings' }).click();
   const camera = firstCamera();
   for (let i = 0; i < 20; i++) await scroll(page, camera, 100);
-  /** Lets the planet go in the middle of a quick drag. */
-  const spin = async (from: number, to: number) => {
-    await page.mouse.move(from, 360);
-    await page.mouse.down();
-    for (let i = 1; i <= 10; i++) {
-      await page.mouse.move(from + ((to - from) * i) / 10, 360);
-      await page.evaluate(() => new Promise(requestAnimationFrame));
-    }
-    await page.mouse.up();
-  };
+  await page.mouse.move(400, 360);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) {
+    await page.mouse.move(400 + 40 * i, 360);
+    await passTime(page, 16);
+  }
+  await page.mouse.up();
   const isMoving = async () => {
     const first = await photo(page);
-    await page.waitForTimeout(200);
+    await passTime(page, 200);
     return first !== (await photo(page));
   };
-  // By itself it goes on for longer than it takes to look.
-  await spin(400, 800);
+  // By itself it would go on for seconds.
   expect(await isMoving()).toBe(true);
-  await page.mouse.click(800, 360);
-
-  await spin(800, 400);
   await page.mouse.down();
   expect(await isMoving()).toBe(false);
   const caught = await photo(page);
@@ -370,15 +374,13 @@ test('a planet that spins on is stopped by a press', async ({ context }) => {
 });
 
 test('Page Up and Page Down belong to a panel with the focus that scrolls', async ({ context }) => {
+  await ownTime(context);
   const { page, problems } = await openBelt(context);
+  await holdTime(page);
   // Low, so that the panel has to scroll.
   await page.setViewportSize({ width: 1280, height: 300 });
   const before = await photo(page);
-  const press = async (key: string) => {
-    await page.keyboard.down(key);
-    await page.waitForTimeout(500);
-    await page.keyboard.up(key);
-  };
+  const press = (key: string) => hold(page, key, 500);
   // Research covers the planet, so nobody would see it tilt.
   await page.getByRole('button', { name: /^Research/ }).click();
   await press('PageUp');

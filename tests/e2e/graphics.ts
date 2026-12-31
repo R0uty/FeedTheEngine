@@ -10,6 +10,30 @@ export const calmly = (context: BrowserContext) =>
       localStorage.setItem('settings', JSON.stringify({ smith: false, calmEffects: true }));
   });
 
+type Timed = Window & { heldAt: number | null };
+
+/** Lets a test hold the time of the frames. To be called before the page is opened. */
+export const ownTime = (on: Pick<Page, 'addInitScript'>) =>
+  on.addInitScript(() => {
+    const timed = window as unknown as Timed;
+    timed.heldAt = null;
+    const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (draw) => real((nowMs) => draw(timed.heldAt ?? nowMs));
+  });
+/** Frames go on, but no time passes in them, however long they take. */
+export const holdTime = (page: Page) =>
+  page.evaluate(() => void ((window as unknown as Timed).heldAt = performance.now()));
+/** Lets so many milliseconds pass, in frames of at most 100, which is the most that the game takes. */
+export const passTime = (page: Page, ms: number) =>
+  page.evaluate(async (ms) => {
+    const timed = window as unknown as Timed;
+    for (let left = ms; left > 0; left -= 100) {
+      timed.heldAt = (timed.heldAt ?? 0) + Math.min(left, 100);
+      // In the first of them, the game may have been drawn before.
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    }
+  }, ms);
+
 export async function pause(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
