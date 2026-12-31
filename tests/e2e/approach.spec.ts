@@ -437,10 +437,9 @@ test('a view that is stopped before its first picture does not say that the next
   ).toBe('true');
 });
 
-test('a screen reader hears where the marker rests, not every tile', async ({ context, page }) => {
-  await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
-  await page.evaluate(() => {
+/** Collects what a screen reader is told from now on. */
+const listen = (page: Page) =>
+  page.evaluate(() => {
     const heard: string[] = [];
     const status = document.querySelector('[role=status]');
     if (!status) throw new Error('Nothing to hear');
@@ -451,12 +450,22 @@ test('a screen reader hears where the marker rests, not every tile', async ({ co
     });
     Object.assign(window, { heard });
   });
-  const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
-  const show = (at: Tile) =>
-    page.evaluate((at) => (window as unknown as Shown).orbitView.show(at), at);
-  // From now on, time passes only when the test says so.
+const heardOn = (page: Page) =>
+  page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+/** From now on, time passes only when the test says so. */
+const holdClock = async (page: Page) => {
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 60_000);
+};
+
+test('a screen reader hears where the marker rests, not every tile', async ({ context, page }) => {
+  await calmly(context);
+  const problems = await openApproach(page, ORDINARY.query);
+  await listen(page);
+  const heard = () => heardOn(page);
+  const show = (at: Tile) =>
+    page.evaluate((at) => (window as unknown as Shown).orbitView.show(at), at);
+  await holdClock(page);
   const allowed = find(ORDINARY, isAllowed, NEAR_MIDDLE);
   const lava = find(ORDINARY, isRefused, NEAR_MIDDLE);
   for (const at of [allowed, lava, allowed]) {
@@ -478,6 +487,165 @@ test('a screen reader hears where the marker rests, not every tile', async ({ co
   expect(first).toContain('✕ The Engine cannot land there.');
   expect(second).toBe(first);
   expect(problems).toEqual([]);
+});
+
+test('a move and a click before the next frame are told once', async ({ context, page }) => {
+  await calmly(context);
+  const problems = await openApproach(page, ORDINARY.query);
+  await listen(page);
+  await holdClock(page);
+  const tile = find(ORDINARY, isAllowed, NEAR_MIDDLE);
+  await page.evaluate(
+    ({ x, y }) => {
+      const at = { clientX: x, clientY: y, button: 0, bubbles: true };
+      const place = document.elementFromPoint(x, y);
+      for (const type of ['mousemove', 'mousedown', 'mouseup'])
+        place?.dispatchEvent(new MouseEvent(type, at));
+    },
+    screenOf(firstView(), tile.x, tile.y),
+  );
+  await page.clock.runFor(2000);
+  await expect(told(page)).toHaveText('✓ The Engine can land here.');
+  await expectMarked(page, ORDINARY, tile);
+  expect(await heardOn(page)).toEqual([expect.stringContaining('Marked.')]);
+  expect(problems).toEqual([]);
+});
+
+test('a marker of the keys never gets out of sight', async ({ page }) => {
+  await ownTime(page);
+  const problems = await openApproach(page, ORDINARY.query);
+  await holdTime(page);
+  const elsewhere = { x: 850, y: 300 };
+  const inMiddle = async (size = VIEW) => {
+    const [at, view] = [await pointed(page), await viewNow(page)];
+    const seen = toScreen(view, at.x * TILE_SIZE, at.y * TILE_SIZE);
+    expect(Math.abs((seen?.x ?? NaN) - size.width / 2)).toBeLessThan(1);
+    expect(Math.abs((seen?.y ?? NaN) - size.height / 2)).toBeLessThan(1);
+    return at;
+  };
+  await page.mouse.move(elsewhere.x, elsewhere.y);
+  await nextFrames(page);
+  await page.keyboard.press('ArrowUp');
+  const placed = await pointed(page);
+  // Before the planet has turned there, and after.
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
+  await passTime(page, 4000);
+  expect(await inMiddle()).toEqual(placed);
+  const { altitude } = await viewNow(page);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
+  await nextFrames(page);
+  expect(await inMiddle()).toEqual(placed);
+  expect((await viewNow(page)).altitude).toBeLessThan(altitude);
+  // Tilted as far as it goes, and the way out again.
+  await page.keyboard.down('PageUp');
+  await passTime(page, 1000);
+  await page.keyboard.up('PageUp');
+  expect((await viewNow(page)).tilt).toBeGreaterThan(0.5);
+  expect(await inMiddle()).toEqual(placed);
+  for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 100);
+  await nextFrames(page);
+  expect(await inMiddle()).toEqual(placed);
+  const small = { width: 700, height: 500 };
+  await page.setViewportSize(small);
+  await expect.poll(async () => (await viewNow(page)).width).toBe(small.width);
+  expect(await inMiddle(small)).toEqual(placed);
+  await page.setViewportSize(VIEW);
+  await expect.poll(async () => (await viewNow(page)).width).toBe(VIEW.width);
+
+  // A press takes the marker back to the pointer, and it is there again after the drag.
+  await page.mouse.down();
+  expect(await pointed(page)).not.toEqual(placed);
+  await page.mouse.move(elsewhere.x - 300, elsewhere.y + 100, { steps: 3 });
+  expect(await pointedNow(page)).toBeNull();
+  await page.mouse.up();
+  const after = await pointed(page);
+  const seen = screenOf(await viewNow(page), after.x, after.y);
+  expect(Math.hypot(seen.x - elsewhere.x + 300, seen.y - elsewhere.y - 100)).toBeLessThan(64);
+  expect(problems).toEqual([]);
+});
+
+type Slow = Shown & { starts: number; finish: () => void; fail: () => void };
+/** The landing waits until the test ends it. */
+const landSlowly = (page: Page) =>
+  page.evaluate(() => {
+    const slow = window as unknown as Slow;
+    slow.starts = 0;
+    slow.landing.start = () => {
+      slow.starts += 1;
+      return new Promise((resolve, reject) => {
+        slow.finish = resolve;
+        slow.fail = () => reject(new Error('No room on the disk'));
+      });
+    };
+  });
+
+test('while the Engine lands, nothing else counts, and a failure can be tried again', async ({
+  context,
+  page,
+}) => {
+  await calmly(context);
+  const problems = await openApproach(page, ORDINARY.query);
+  await landSlowly(page);
+  const tile = find(ORDINARY, isAllowed, NEAR_MIDDLE);
+  const other = find(ORDINARY, ({ ok }) => !ok, NEAR_MIDDLE);
+  const starts = () => page.evaluate(() => (window as unknown as Slow).starts);
+  const back = page.getByRole('button', { name: 'Back' });
+  const landing = page.getByTestId('landing');
+  await clickOn(page, tile);
+  await expectMarked(page, ORDINARY, tile);
+  const marked = await place(page).locator('dd').allTextContents();
+  // Frames come only with the time, too.
+  await holdClock(page);
+  await landHere(page).focus();
+  await page.keyboard.press('Enter');
+  await page.clock.runFor(200);
+  await expect(landing).toHaveCount(0);
+  await page.clock.runFor(200);
+  await expect(landing).toHaveText('The Engine is landing.');
+  await expect(said(page)).toHaveText('The Engine is landing.');
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  for (const button of [
+    landHere(page),
+    back,
+    page.getByRole('button', { name: 'Choose for me' }),
+  ]) {
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    // Playwright would wait until it is enabled.
+    await button.click({ force: true });
+  }
+  const at = screenOf(firstView(), other.x, other.y);
+  await page.mouse.move(at.x, at.y);
+  await page.clock.runFor(100);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowUp');
+  await page.clock.runFor(2000);
+  expect(await page.evaluate(() => (window as unknown as Shown).orbitView.pointed)).toEqual(other);
+  await expect(planet(page)).toBeVisible();
+  await expect(page.getByTestId('refused')).toHaveCount(0);
+  await expect(place(page).locator('dd')).toHaveText(marked);
+  await expect(said(page)).toHaveText('The Engine is landing.');
+  expect(await starts()).toBe(1);
+
+  await page.evaluate(() => (window as unknown as Slow).fail());
+  await expect(landing).toContainText('✕ The landing failed.');
+  await expect(said(page)).toContainText('✕ The landing failed.');
+  await expect(back).toHaveAttribute('aria-disabled', 'false');
+  // It can be used again.
+  await page.clock.resume();
+  await clickOn(page, other);
+  await expect(page.getByTestId('refused')).toBeVisible();
+  await expect(landing).toHaveCount(0);
+  await expectMarked(page, ORDINARY, tile);
+  await landHere(page).click();
+  await expect.poll(starts).toBe(2);
+  await page.evaluate(() => (window as unknown as Slow).finish());
+  await expectLanded(page, ORDINARY, tile);
+  // Only what the failure itself has written.
+  expect(problems).toEqual([expect.stringContaining('Could not land.')]);
 });
 
 test('has room for everything in a small window with the largest interface', async ({

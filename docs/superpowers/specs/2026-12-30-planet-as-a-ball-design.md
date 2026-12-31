@@ -43,7 +43,7 @@ Everything else below was proposed here and approved as a whole, with Phaser rep
 
 1. The star map chooses the planet, as now. "Land" becomes **"Approach"**.
 2. The planet fills the screen. The player drags to spin it and uses the wheel to come closer. Ground, lava and old corruption can be seen. Ore cannot, as finding it is part of the game (decision 129).
-3. Where the pointer is, the outline of the Engine shows whether it can land there. If not, the reason is given in words: lava, too near a pole, old corruption, or cut off by lava.
+3. Where the pointer is, the outline of the Engine shows whether it can land there. If not, the reason is given in words. The rules are in `docs/GAME_DESIGN.md`, "A belt around the planet".
 4. The first click marks the place and tells what it is like. "Land here" decides, or another click marks another place. "Back" returns to the star map.
 5. **"Choose for me"** marks a good place. Keyboard: the arrows move the marker, Enter marks and lands.
 

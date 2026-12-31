@@ -42,6 +42,9 @@ export function askWhere(root: Root, wired: Sky, { system, planet }: Shown): Pro
       return approaching;
     },
   };
+  // Tests can make a landing take its time, or fail.
+  const landing = { start: () => Promise.resolve() };
+  Object.assign(window, { landing });
   return new Promise((resolve) => {
     const show = () =>
       root.render(
@@ -49,9 +52,10 @@ export function askWhere(root: Root, wired: Sky, { system, planet }: Shown): Pro
           <Approach
             planet={entry}
             sky={sky}
-            land={(at) => {
+            land={async (at) => {
               const verdict = judge(makePlanet(entry.seed, entry.kind), at);
               if (!verdict.ok) return verdict.reason;
+              await landing.start();
               resolve(groundIn(system, planet, at));
               return null;
             }}

@@ -19,6 +19,8 @@ export type Shown = Window & {
   approaching: Approaching;
   orbitView: OrbitView;
   clicked: Tile | null;
+  /** Has to be done before the game begins. */
+  landing: { start: () => Promise<void> };
 };
 
 /** Opens it and collects errors, which the test should expect to be empty at the end. */

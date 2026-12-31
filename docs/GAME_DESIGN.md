@@ -210,7 +210,8 @@ At least 15% of all places on a planet are allowed, 10% on a Scarred one. Where 
 - **While pointing, the player learns only whether the Engine can land there,** and if not, which of the five rules above speaks against it. What the place is like is told only after it was marked with a click, as it would otherwise give hidden fields away one tile after the other.
 - "Cut off" is told as a place where a factory could not last, and "no room" as too little firm ground. That is true whichever part of the rule was broken, and says nothing about ore, nor that any is missing.
 - A click on a refused place says why and leaves the mark where it was. A drag, a click in the sky or on a cap, and a press that stops a spin mark nothing.
-- "Choose for me" marks a good place and turns the planet there. Only "Land here" lands. It needs a mark, and the place is judged once more.
+- "Choose for me" marks a good place and turns the planet there. Only "Land here" lands. It needs a mark, and the place is judged once more. While the Engine lands, nothing else can be chosen. If the landing fails, the screen says so and the mark stays.
+- A marker moved by the keys stays in the middle of the view: the wheel then zooms around it. It goes back to the pointer as soon as the mouse moves over the planet or presses on it.
 
 The values are in `src/data/landing.ts`.
 

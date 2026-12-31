@@ -4,7 +4,8 @@ import { addSite } from '../../src/game/landingSite';
 import { ShapeList, STRIDE } from '../../src/game/render/shapes';
 import type { Tile } from '../../src/shared/building';
 import type { LandingProblem } from '../../src/shared/hud';
-import { LOOKS, type Verdict } from '../../src/shared/planet';
+import { LOOKS, type Sky, type SystemPlanet, type Verdict } from '../../src/shared/planet';
+import { Approach } from '../../src/ui/Approach';
 import { placeLines, problemText } from '../../src/ui/planetText';
 
 it('asks the judge once for each tile, by any name of its column', () => {
@@ -24,6 +25,15 @@ it('asks the judge once for each tile, by any name of its column', () => {
     { x: 1, y: 30 },
     { x: 1, y: 3 },
   ]);
+});
+
+it('begins anew for another planet, and only then', () => {
+  const planet: SystemPlanet = { seed: 1, name: 'A', kind: 'rich', look: 'cinder', isGone: false };
+  const keyOf = (planet: SystemPlanet) =>
+    Approach({ planet, sky: {} as Sky, land: () => Promise.resolve(null), back: () => undefined })
+      .key;
+  expect(keyOf({ ...planet })).toBe(keyOf(planet));
+  expect(keyOf({ ...planet, seed: 2 })).not.toBe(keyOf(planet));
 });
 
 const PROBLEMS: readonly LandingProblem[] = [

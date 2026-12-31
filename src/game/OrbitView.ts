@@ -68,7 +68,10 @@ export class OrbitView {
     isCaught: boolean;
   } | null = null;
   #pointed: Tile | null = null;
-  /** Where the keys have put the marker. It stays there until the mouse moves over the planet. */
+  /**
+   * Where the keys have put the marker. It stays there until the mouse moves over the planet. As long as
+   * it does, the planet turns to it and then around it, so that it cannot get out of sight.
+   */
   #placed: Tile | null = null;
   /** The place that the planet turns to. */
   #goal: Tile | null = null;
@@ -313,6 +316,8 @@ export class OrbitView {
         if (held.isDrag || held.isCaught || held.button !== LEFT || !this.#pointer) return;
         // What was pressed counts, also if the hand was not quite still.
         const tile = this.#tileUnder(held.from);
+        // The mouse may have come here since the last frame. That is told before the click.
+        this.#point();
         if (tile) this.onClick?.(tile);
       },
       { signal },
@@ -328,8 +333,10 @@ export class OrbitView {
       'wheel',
       (event) => {
         event.preventDefault();
-        this.#goal = null;
-        const { x, y } = pointOf(event);
+        // The marker of the keys lies in the middle, or the planet still turns to it.
+        this.#goal = this.#placed;
+        const { width, height } = element.getBoundingClientRect();
+        const { x, y } = this.#placed ? { x: width / 2, y: height / 2 } : pointOf(event);
         this.camera.scroll(pixelsScrolled(event), x, y);
       },
       { passive: false, signal },

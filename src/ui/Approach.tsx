@@ -17,24 +17,32 @@ const STEPS: Readonly<Record<string, readonly [number, number]>> = {
 const LARGE_STEP = 8;
 /** The marker has to rest so long before a screen reader is told what is under it. */
 const REST_MS = 600;
+/** A landing that takes longer is worth a word. */
+const SLOW_MS = 300;
 
 type Allowed = Extract<Verdict, { ok: true }>;
 /** What is told of the place under the marker. What it is like is told only once it is marked. */
 type Pointed = 'none' | 'allowed' | LandingProblem;
 
-/** The player looks at a planet from its orbit and chooses where the Engine lands. */
-export function Approach({
-  planet,
-  sky,
-  land,
-  back,
-}: {
+interface Props {
   planet: SystemPlanet;
   sky: Sky;
-  /** Lands there, or says why the Engine cannot. */
-  land: (at: Tile) => LandingProblem | null;
+  /**
+   * Lands there, or says why the Engine cannot. Until it has answered, and for good once it has landed,
+   * the screen takes no more orders. If it fails, the player can try again.
+   */
+  land: (at: Tile) => Promise<LandingProblem | null>;
   back: () => void;
-}) {
+}
+
+/** The player looks at a planet from its orbit and chooses where the Engine lands. */
+export function Approach(props: Props) {
+  const { seed, kind, look } = props.planet;
+  // Nothing of what was marked or said on one planet is true of another.
+  return <Orbit key={`${seed} ${kind} ${look}`} {...props} />;
+}
+
+function Orbit({ planet, sky, land, back }: Props) {
   const { name, kind, look, seed } = planet;
   const element = useRef<HTMLDivElement>(null);
   const approaching = useRef<Approaching | null>(null);
@@ -44,9 +52,13 @@ export function Approach({
   const [pointed, setPointed] = useState<Pointed>('none');
   const [marked, setMarked] = useState<{ at: Tile; place: Allowed } | null>(null);
   const [refused, setRefused] = useState<LandingProblem | null>(null);
+  /** Known at once, so that two quick presses land once. */
+  const isLanding = useRef(false);
+  const [landing, setLanding] = useState<'none' | 'slow' | 'failed'>('none');
   // Counted, so that the same words are read out again.
   const [said, setSaid] = useState({ text: '', count: 0 });
   const resting = useRef(0);
+  const slow = useRef(0);
 
   const say = (text: string) => {
     clearTimeout(resting.current);
@@ -57,6 +69,8 @@ export function Approach({
     say(refusalText(problem, look, keepsMark));
   };
   const mark = (at: Tile) => {
+    if (isLanding.current) return;
+    setLanding('none');
     const verdict = approaching.current?.judge(at);
     if (!verdict) return;
     if (!verdict.ok) return refuse(verdict.reason, marked !== null);
@@ -66,13 +80,33 @@ export function Approach({
     const lines = placeLines(verdict, look).map((line) => line.join(': '));
     say(`Marked. ${lines.join('. ')}.`);
   };
-  const landOnMark = () => {
-    if (!marked) return;
-    const problem = land(marked.at);
-    if (!problem) return;
-    approaching.current?.mark(null);
-    setMarked(null);
-    refuse(problem, false);
+  const landOnMark = async () => {
+    if (!marked || isLanding.current) return;
+    isLanding.current = true;
+    clearTimeout(resting.current);
+    setLanding('none');
+    setRefused(null);
+    slow.current = window.setTimeout(() => {
+      setLanding('slow');
+      say(LANDING.slow);
+    }, SLOW_MS);
+    try {
+      const problem = await land(marked.at);
+      if (!problem) return;
+      approaching.current?.mark(null);
+      setMarked(null);
+      setLanding('none');
+      refuse(problem, false);
+    } catch (error) {
+      console.error('Could not land.', error);
+      setLanding('failed');
+      say(LANDING.failed);
+    }
+    clearTimeout(slow.current);
+    isLanding.current = false;
+  };
+  const leave = () => {
+    if (!isLanding.current) back();
   };
   const point = (at: Tile | null) => {
     marker.current = at;
@@ -84,10 +118,11 @@ export function Approach({
     // It would seem to speak against the place that is pointed at now.
     if (now === 'allowed') setRefused(null);
     clearTimeout(resting.current);
-    if (now !== 'none')
+    if (now !== 'none' && !isLanding.current)
       resting.current = window.setTimeout(() => say(pointedText(now, look)), REST_MS);
   };
   const press = (event: KeyboardEvent) => {
+    if (isLanding.current) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const step = STEPS[event.code];
     if (step) {
@@ -100,11 +135,11 @@ export function Approach({
     }
     // Whoever holds Enter to mark a place does not want to land at once.
     if (event.repeat) return;
-    if (event.code === 'Escape') back();
+    if (event.code === 'Escape') leave();
     if (event.key !== 'Enter' || event.target instanceof HTMLButtonElement) return;
     const at = marker.current;
     if (!at) return;
-    if (at.x === marked?.at.x && at.y === marked.at.y) landOnMark();
+    if (at.x === marked?.at.x && at.y === marked.at.y) void landOnMark();
     else mark(at);
   };
 
@@ -125,11 +160,14 @@ export function Approach({
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       clearTimeout(resting.current);
+      clearTimeout(slow.current);
       approaching.current = null;
       shown.stop();
     };
   }, [sky, seed, kind, look]);
 
+  // Not `disabled`, which would take the focus away from the one that was pressed.
+  const whileLanding = { 'aria-disabled': landing === 'slow' };
   return (
     <main
       aria-label="Landing place"
@@ -151,7 +189,12 @@ export function Approach({
             {name}, {KINDS[kind].name.toLowerCase()} planet
           </p>
         </div>
-        <Button className="pointer-events-auto" title="Esc" onClick={back}>
+        <Button
+          {...whileLanding}
+          className={`pointer-events-auto ${RESTS}`}
+          title="Esc"
+          onClick={leave}
+        >
           Back
         </Button>
       </header>
@@ -185,6 +228,11 @@ export function Approach({
           ) : (
             <p className="text-bone/70">None yet.</p>
           )}
+          {landing !== 'none' && (
+            <p className="mt-1" data-testid="landing">
+              {LANDING[landing]}
+            </p>
+          )}
           {refused && (
             <p className="mt-1" data-testid="refused">
               {refusalText(refused, look, marked !== null)}
@@ -193,15 +241,22 @@ export function Approach({
         </section>
         <div className="flex gap-2">
           <Button
-            className="flex-1"
+            {...whileLanding}
+            className={`flex-1 ${RESTS}`}
             onClick={() => {
+              if (isLanding.current) return;
               const at = approaching.current?.choose();
               if (at) mark(at);
             }}
           >
             Choose for me
           </Button>
-          <Button className="flex-1" disabled={!marked} onClick={landOnMark}>
+          <Button
+            {...whileLanding}
+            className={`flex-1 ${RESTS}`}
+            disabled={!marked}
+            onClick={() => void landOnMark()}
+          >
             Land here
           </Button>
         </div>
@@ -212,6 +267,13 @@ export function Approach({
     </main>
   );
 }
+
+/** Looks like a button that is disabled. */
+const RESTS = 'aria-disabled:cursor-default aria-disabled:opacity-50';
+const LANDING = {
+  slow: 'The Engine is landing.',
+  failed: '✕ The landing failed. The marked place stays, and you can try again.',
+};
 
 const pointedText = (pointed: Pointed, look: SystemPlanet['look']): string =>
   pointed === 'none'
