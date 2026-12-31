@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { BallCamera } from '../../src/game/ballCamera';
 import { altitudeAt } from '../../src/game/render/projection';
 import { parseSave } from '../../src/saves/saveGame';
-import { changedBox, leaveWorld, nextFrames, photo } from './helpers';
+import { leaveWorld, nextFrames, photo } from './helpers';
 import { BELT, boxOf, firstCamera, openBelt } from './savedBelt';
 import { database } from './savedGame';
 
@@ -192,12 +192,12 @@ test('from afar tools rest, a drag spins, and only a click on the planet leads t
   expect(await photo(page)).toBe(spun);
   await expect(hint(page)).toContainText(FROM_AFAR);
 
-  // On the Core, which nothing selects from here. The second click would build where the first one led.
+  // On the Core, which nothing selects from here. The other clicks would build where the first one led.
   await page.keyboard.press('1');
   const core = middleOf(camera, 379, 28);
   const place = camera.toWorld(core.x, core.y);
   if (!place) throw new Error('The Core is not in view');
-  await page.mouse.dblclick(core.x, core.y);
+  await page.mouse.click(core.x, core.y, { clickCount: 3 });
   camera.goTo(place.x, place.y, altitudeAt(1, 720));
   await expect(hint(page)).toContainText('Drag to draw');
   await page.keyboard.press('Escape');
@@ -336,20 +336,73 @@ test('a planet that spins on is stopped by a press', async ({ context }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
   const camera = firstCamera();
   for (let i = 0; i < 20; i++) await scroll(page, camera, 100);
-  const moved = async () => {
-    const first = await photo(page);
-    return changedBox(page, first, await photo(page));
+  /** Lets the planet go in the middle of a quick drag. */
+  const spin = async (from: number, to: number) => {
+    await page.mouse.move(from, 360);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) {
+      await page.mouse.move(from + ((to - from) * i) / 10, 360);
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    await page.mouse.up();
   };
-  await page.mouse.move(400, 360);
+  const isMoving = async () => {
+    const first = await photo(page);
+    await page.waitForTimeout(200);
+    return first !== (await photo(page));
+  };
+  // By itself it goes on for longer than it takes to look.
+  await spin(400, 800);
+  expect(await isMoving()).toBe(true);
+  await page.mouse.click(800, 360);
+
+  await spin(800, 400);
   await page.mouse.down();
-  for (let i = 1; i <= 10; i++) {
-    await page.mouse.move(400 + 40 * i, 360);
-    await page.evaluate(() => new Promise(requestAnimationFrame));
-  }
+  expect(await isMoving()).toBe(false);
+  const caught = await photo(page);
   await page.mouse.up();
-  expect(await moved()).not.toBeNull();
-  await page.mouse.down();
-  expect(await moved()).toBeNull();
-  await page.mouse.up();
+  // It was no click, so it leads nowhere.
+  expect(await photo(page)).toBe(caught);
+  await expect(hint(page)).toContainText(FROM_AFAR);
+  await page.mouse.click(640, 360);
+  await expect(hint(page)).not.toContainText(FROM_AFAR);
+  expect(problems).toEqual([]);
+});
+
+test('Page Up and Page Down belong to a panel with the focus that scrolls', async ({ context }) => {
+  const { page, problems } = await openBelt(context);
+  // Low, so that the panel has to scroll.
+  await page.setViewportSize({ width: 1280, height: 300 });
+  const before = await photo(page);
+  const press = async (key: string) => {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(500);
+    await page.keyboard.up(key);
+  };
+  // Research covers the planet, so nobody would see it tilt.
+  await page.getByRole('button', { name: /^Research/ }).click();
+  await press('PageUp');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('region', { name: 'Research' })).toBeHidden();
+  expect(await photo(page)).toBe(before);
+
+  const saves = page.getByRole('button', { name: 'Saves' });
+  const panel = page.getByRole('region', { name: 'Saves' });
+  await saves.click();
+  await panel.getByRole('button').first().focus();
+  const scrolled = () => panel.evaluate((element) => element.scrollTop);
+  await panel.evaluate((element) => element.scrollTo(0, 0));
+  expect(await panel.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
+  await press('PageDown');
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  await press('PageUp');
+  await expect.poll(scrolled).toBe(0);
+  await saves.click();
+  await expect(panel).toBeHidden();
+  expect(await photo(page)).toBe(before);
+  // A button of the bar does not scroll, so with the focus on it the view tilts.
+  await saves.focus();
+  await press('PageUp');
+  expect(await photo(page)).not.toBe(before);
   expect(problems).toEqual([]);
 });

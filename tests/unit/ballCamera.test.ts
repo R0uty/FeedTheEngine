@@ -135,7 +135,8 @@ describe('BallCamera', () => {
     const camera = setup();
     fling(camera);
     camera.spin({ x: 600, y: 360 }, { x: 560, y: 360 });
-    camera.stop();
+    expect(camera.stop()).toBe(true);
+    expect(camera.stop()).toBe(false);
     const { view } = camera;
     camera.update(FRAME);
     camera.update(FRAME);

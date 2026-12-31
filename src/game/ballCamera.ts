@@ -102,10 +102,12 @@ export class BallCamera implements WorldEye {
     this.#limit();
   }
 
-  /** Ends a spin at once. */
-  stop(): void {
+  /** Ends a spin at once. Says whether there was one: a press that catches the planet is no click. */
+  stop(): boolean {
+    const wasSpinning = [this.#speed, this.#dragged].some((way) => way && (way.x || way.y));
     this.#dragged = null;
     this.#speed = { x: 0, y: 0 };
+    return wasSpinning;
   }
 
   /** Moves the view by a distance on the screen, as measured in its middle. */

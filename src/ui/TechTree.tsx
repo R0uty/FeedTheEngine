@@ -76,7 +76,7 @@ export function TechTree({
     // Nobody can see what the keys of the tools and of the camera would do.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code === 'Escape') close.current();
-      else if (!/^(Key|Digit|Arrow)/.test(event.code)) return;
+      else if (!/^(Key|Digit|Arrow|Page)/.test(event.code)) return;
       event.stopPropagation();
     };
     window.addEventListener('keydown', onKeyDown, { capture: true });

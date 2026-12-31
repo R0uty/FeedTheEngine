@@ -3,6 +3,19 @@ export const STEADY = 4;
 /** The keys that tilt the view of a ball, in radians for each millisecond. */
 export const TILT_KEYS: Readonly<Record<string, number>> = { PageUp: 0.001, PageDown: -0.001 };
 
+/** Whether a key is meant for the tilt, and not for a panel with the focus that can scroll. */
+export function isTilt({ code, target }: KeyboardEvent): boolean {
+  if (!(code in TILT_KEYS) || target instanceof HTMLInputElement) return false;
+  let element = target instanceof Element ? target : null;
+  for (; element; element = element.parentElement)
+    if (
+      element.scrollHeight > element.clientHeight &&
+      /auto|scroll/.test(getComputedStyle(element).overflowY)
+    )
+      return false;
+  return true;
+}
+
 const PIXELS_PER_WHEEL_LINE = 40;
 
 /** How far a wheel was turned. Away from the player is negative. */

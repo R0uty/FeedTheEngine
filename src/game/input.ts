@@ -1,7 +1,7 @@
 import { BUILD_KEYS, BUILDABLE_TYPES } from '../shared/building';
 import { BallCamera } from './ballCamera';
 import type { WorldEye } from './camera';
-import { pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
+import { isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
 import { altitudeAt, type Point } from './render/projection';
 import type { Tools } from './tools';
 
@@ -26,7 +26,7 @@ const HELD: readonly number[] = [1, 4, 2];
 interface Turn {
   readonly button: number;
   readonly from: Point;
-  /** What was pressed. `null` in the sky. */
+  /** Where a click leads. `null` in the sky, and if the press caught a ball that was spinning. */
   readonly ground: Point | null;
   /** Up to where the ground has followed. */
   last: Point;
@@ -48,7 +48,7 @@ export class WorldInput {
   /** Of a flat map. */
   #panning = false;
   #turn: Turn | null = null;
-  /** Whether the last press led to another place. */
+  /** Whether a press of this row of clicks led to another place. */
   #hasGone = false;
   /** Pointer position on the element, or `null` when it is elsewhere, such as over the HUD. */
   #pointer: Point | null = null;
@@ -92,18 +92,17 @@ export class WorldInput {
     element.addEventListener('mousedown', (event) => {
       event.preventDefault();
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      ball?.stop();
+      const isCaught = ball?.stop() ?? false;
       track(event);
-      // Something else lies there by now, so the second half of a double click means nothing.
-      const isSpare = this.#hasGone && event.detail > 1;
-      this.#hasGone = false;
+      // Something else lies there by now, so the rest of a double or triple click means nothing.
+      if (event.detail <= 1) this.#hasGone = false;
       if (event.button === LEFT) {
-        if (isSpare) return;
-        if (ball?.isAfar) return this.#beginTurn(ball, event);
+        if (this.#hasGone) return;
+        if (ball?.isAfar) return this.#beginTurn(ball, event, isCaught);
         dragging = true;
         tools.press();
       } else if (event.button === MIDDLE) {
-        if (ball) return this.#beginTurn(ball, event);
+        if (ball) return this.#beginTurn(ball, event, isCaught);
         this.#panning = true;
         last = { x: event.clientX, y: event.clientY };
       } else if (event.button === RIGHT) tools.cancel();
@@ -164,10 +163,10 @@ export class WorldInput {
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   }
 
-  #beginTurn(ball: BallCamera, event: MouseEvent): void {
+  #beginTurn(ball: BallCamera, event: MouseEvent, isCaught: boolean): void {
     if (this.#turn) return;
     const from = this.#pointOf(event);
-    const ground = ball.onBelt(from.x, from.y);
+    const ground = isCaught ? null : ball.onBelt(from.x, from.y);
     this.#turn = { button: event.button, from, ground, last: from, isDrag: false };
   }
 
@@ -209,7 +208,7 @@ export class WorldInput {
   #onKeyDown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLInputElement) return;
-    if (event.code in PAN_KEYS || (this.#ball && event.code in TILT_KEYS)) {
+    if (event.code in PAN_KEYS || (this.#ball && isTilt(event))) {
       event.preventDefault();
       this.#held.add(event.code);
       return;

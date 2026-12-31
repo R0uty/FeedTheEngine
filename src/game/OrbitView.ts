@@ -5,7 +5,7 @@ import type { BeltPlanet } from '../world/belt';
 import { gridOf } from '../world/grid';
 import { BallCamera } from './ballCamera';
 import { load, readImage } from './files';
-import { pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
+import { isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
 import { AIR } from './globe';
 import { CORRUPTION_SHEET, FIRST_DEADLY, ORE_SHEET, scarredTiles } from './ground';
 import { PlanetGround } from './planetGround';
@@ -38,7 +38,7 @@ export class OrbitView {
   readonly camera = new BallCamera();
   /** Called with the tile under the pointer when it changes. `null` beside the belt. */
   onPoint: ((tile: Tile | null) => void) | null = null;
-  /** Not called after a drag, nor beside the belt. */
+  /** Not called after a drag, nor beside the belt, nor for a press that caught a spin. */
   onClick: ((tile: Tile) => void) | null = null;
   readonly #element: HTMLElement;
   readonly #planet: BeltPlanet;
@@ -49,7 +49,14 @@ export class OrbitView {
   /** `null` when it is elsewhere, such as over a button. */
   #pointer: Point | null = null;
   /** The button that is held, where it was pressed, and up to where the ground has followed. */
-  #held: { button: number; from: Point; last: Point; isDrag: boolean } | null = null;
+  #held: {
+    button: number;
+    from: Point;
+    last: Point;
+    isDrag: boolean;
+    /** Whether the planet was spinning. */
+    isCaught: boolean;
+  } | null = null;
   #pointed: Tile | null = null;
   #lastMs: number | null = null;
   /** What the canvas shows. */
@@ -184,11 +191,10 @@ export class OrbitView {
         // Otherwise the middle button scrolls.
         event.preventDefault();
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        // Caught, if it was spinning.
-        this.camera.stop();
+        const isCaught = this.camera.stop();
         const from = pointOf(event);
         this.#pointer = from;
-        this.#held = { button, from, last: from, isDrag: false };
+        this.#held = { button, from, last: from, isDrag: false, isCaught };
       },
       { signal },
     );
@@ -212,7 +218,7 @@ export class OrbitView {
         this.#follow();
         this.#held = null;
         this.#pointer = isOver(event) ? pointOf(event) : null;
-        if (held.isDrag || held.button !== LEFT || !this.#pointer) return;
+        if (held.isDrag || held.isCaught || held.button !== LEFT || !this.#pointer) return;
         // What was pressed counts, also if the hand was not quite still.
         const tile = this.#tileUnder(held.from);
         if (tile) this.onClick?.(tile);
@@ -238,7 +244,7 @@ export class OrbitView {
     window.addEventListener(
       'keydown',
       (event) => {
-        if (!(event.code in TILT_KEYS) || event.target instanceof HTMLInputElement) return;
+        if (!isTilt(event)) return;
         event.preventDefault();
         this.#tilting.add(event.code);
       },

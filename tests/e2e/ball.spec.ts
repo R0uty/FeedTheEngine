@@ -130,7 +130,7 @@ test('a planet that is let go spins on and comes to rest', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
-test('a press catches a planet that spins, and marks the place that was pressed', async ({
+test('a press catches a planet that spins and is no click, but the next one is', async ({
   page,
 }) => {
   const problems = await openPlanet(page);
@@ -152,10 +152,15 @@ test('a press catches a planet that spins, and marks the place that was pressed'
   await page.mouse.move(917, 360);
   expect(await pointed(page)).not.toEqual(caught);
   await page.mouse.up();
-  await expect(line(page)).toContainText(`Clicked: ${caught.x}, ${caught.y}.`);
   await page.mouse.move(920, 360);
   await page.waitForTimeout(300);
   expect(await pointed(page)).toEqual(caught);
+  // That was no click. The next press is one, and means what was pressed.
+  await expect(line(page)).toContainText('Clicked: none.');
+  await page.mouse.down();
+  await page.mouse.move(917, 360);
+  await page.mouse.up();
+  await expect(line(page)).toContainText(`Clicked: ${caught.x}, ${caught.y}.`);
   expect(problems).toEqual([]);
 });
 

@@ -366,8 +366,8 @@ It should look like a professional desktop strategy game: dense, compact and qui
 **A planet with a belt** is played as a ball, close by and from afar.
 
 - The view goes around it without an end. In the north and south it stops at the edges of the belt. North is always up.
-- The wheel zooms without steps, from 2x to the whole planet. Page Up tilts the view up to 35 degrees towards the horizon, Page Down back. From far away the tilt gives way.
-- **From afar tools rest:** once tiles are smaller than 8 pixels, or the whole planet is in view. Nothing can be built, demolished or inspected there. A drag spins the planet, which runs on until it rests or is pressed; with calmer effects it stops at once. A click leads to that place, at 1x. In the sky and on the caps it does nothing. The hint line says so.
+- The wheel zooms without steps, from 2x to the whole planet. Page Up tilts the view up to 35 degrees towards the horizon, Page Down back, unless a panel that scrolls has the focus: then they scroll it. From far away the tilt gives way.
+- **From afar tools rest:** once tiles are smaller than 8 pixels, or the whole planet is in view. Nothing can be built, demolished or inspected there. A drag spins the planet, which runs on until it rests or is pressed; with calmer effects it stops at once. A click leads to that place, at 1x, but a press that stops a spin is no click. In the sky and on the caps it does nothing. The hint line says so.
 - A drag ends as what it began as. A conveyor that was begun close by can be drawn while zooming out, and a spin never builds. A conveyor that is let go over the sky is not built.
 
 Avoid oversized cards, mobile-style buttons, large rounded panels, permanent quest panels and unnecessary popups.
