@@ -307,8 +307,7 @@ export class WorldView {
     if (known) return known;
     const edge = new Shapes(context);
     addEdge(edge, world, scenery);
-    const made = { edge, dark: context.texture(dark.picture, 0) };
-    if (world.grid.wraps) context.repeat(made.dark);
+    const made = { edge, dark: dark.onGpu(context) };
     planets.set(id, made);
     return made;
   }

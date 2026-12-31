@@ -142,6 +142,9 @@ export class LightPass {
   readonly #lights: Batch;
   readonly #context: Context;
   readonly #lay: WebGLProgram;
+  // Kept, as the context looks them up by all of their source.
+  #day: WebGLProgram | null = null;
+  readonly #darks: Partial<Record<Projection['kind'], WebGLProgram>> = {};
   readonly #array: WebGLVertexArrayObject;
   readonly #framebuffer: WebGLFramebuffer;
   readonly #texture: WebGLTexture;
@@ -254,7 +257,7 @@ export class LightPass {
   /** Fills the light of a ball, where it differs from place to place. */
   #paintDay(view: BallView, ambient: readonly number[]): void {
     const gl = this.#gl;
-    const program = this.#context.program(darkVertex, dayFragment);
+    const program = (this.#day ??= this.#context.program(darkVertex, dayFragment));
     gl.useProgram(program);
     setProjection(gl, program, view);
     setBallLight(gl, program, view, {});
@@ -267,7 +270,10 @@ export class LightPass {
   #useDark(light: Projection): void {
     const gl = this.#gl;
     const isFlat = light.kind === 'flat';
-    const program = this.#context.program(darkVertex, isFlat ? darkFragment : darkFragmentOnBall);
+    const program = (this.#darks[light.kind] ??= this.#context.program(
+      darkVertex,
+      isFlat ? darkFragment : darkFragmentOnBall,
+    ));
     gl.useProgram(program);
     setProjection(gl, program, light);
     if (!isFlat) gl.uniform4f(gl.getUniformLocation(program, 'beyond'), ...this.#beyond);

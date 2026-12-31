@@ -43,7 +43,7 @@ export interface Point {
 /** The belt in tiles, as in `src/world/grid.ts`. */
 export const BELT = { around: 384, across: 124 } as const;
 /** Of the ball, in world pixels. Tiles have their full size on its equator. */
-export const BALL_RADIUS = (BELT.around * TILE) / (2 * Math.PI);
+const BALL_RADIUS = (BELT.around * TILE) / (2 * Math.PI);
 const EQUATOR = (BELT.across * TILE) / 2;
 /** Half the height of the screen, as seen from a distance of 1: the field of view is 40 degrees. */
 const HALF = Math.tan((20 * Math.PI) / 180);

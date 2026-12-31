@@ -1,12 +1,27 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { Brushes } from '../../src/game/brushes';
+import { Dark } from '../../src/game/fog';
 import type { Frame } from '../../src/game/render/atlas';
 import { Batch } from '../../src/game/render/batch';
+import { farnessOf, setBallLight } from '../../src/game/render/ballLight';
 import { Context } from '../../src/game/render/context';
 import { LightPass } from '../../src/game/render/lightPass';
-import { altitudeAt, type BallView, type FlatView } from '../../src/game/render/projection';
+import {
+  altitudeAt,
+  altitudeOfWhole,
+  type BallView,
+  type FlatView,
+} from '../../src/game/render/projection';
 import { Shapes, STRIDE as SHAPE } from '../../src/game/render/shapes';
+import { generateWorld } from '../../src/world/generateWorld';
+import { emptyBelt } from './emptyBelt';
+
+afterEach(() => vi.unstubAllGlobals());
 
 // Node has no WebGL. This stands in for it: it draws nothing, but writes down what it is asked.
+
+const isNamed = (location: unknown, uniform: string) =>
+  (location as { of: unknown }).of === uniform;
 
 function pretend(driver = 'A card') {
   const calls: { name: string; args: unknown[] }[] = [];
@@ -19,13 +34,21 @@ function pretend(driver = 'A card') {
           ? name
           : (...args: unknown[]) => {
               calls.push({ name, args });
-              return name === 'getParameter' ? driver : { name };
+              if (name === 'getParameter') return driver;
+              return { name, of: args[1] };
             },
     },
   );
   const canvas = { getContext: () => gl } as unknown as HTMLCanvasElement;
   return {
     context: new Context(canvas),
+    gl: gl as WebGL2RenderingContext,
+    names: () => calls.map(({ name }) => name),
+    /** All values that a uniform of one number was given. */
+    given: (uniform: string) =>
+      calls
+        .filter(({ name, args }) => name === 'uniform1f' && isNamed(args[0], uniform))
+        .map(({ args }) => args[1]),
     argsOf: (name: string) => calls.filter((call) => call.name === name).map(({ args }) => args),
     count: (name: string) => calls.filter((call) => call.name === name).length,
     /** How many pictures or shapes each call drew. */
@@ -215,4 +238,90 @@ it('leaves lights behind the horizon out', () => {
   light.add(192 * 64, 60 * 64, 300, 0xffffff, 1);
   light.end();
   expect(drawn()).toEqual([]);
+});
+
+/** From where the whole planet is in view, and it is night on one side. */
+const afar: BallView = { ...ball, altitude: altitudeOfWhole(ball) };
+
+it('darkens at night what is drawn over the light but does not shine', () => {
+  const { context, given } = pretend();
+  const brushes = new Brushes(context, frames, sheets);
+  const dark = { texture: {}, width: 384, height: 124 };
+  const night = farnessOf(afar);
+  expect(night).toBe(1);
+  const shadeOf = (add: () => void) => {
+    const before = given('shade').length;
+    brushes.wires.clear();
+    brushes.begin(afar);
+    brushes.light.begin(afar, 0);
+    add();
+    brushes.draw(afar, dark);
+    // The light that is laid over the ground holds the night. It always comes first.
+    const [light, ...shades] = given('shade').slice(before);
+    expect(light).toBe(night);
+    return shades;
+  };
+  const [x, y] = [ball.x, ball.y];
+  expect(shadeOf(() => undefined)).toEqual([]);
+  const { wires, overlay } = brushes;
+  for (const layer of ['smoke', 'barges'] as const)
+    expect(shadeOf(() => brushes[layer].add('glow', x, y))).toEqual([night]);
+  expect(shadeOf(() => wires.rect(x, y, 9, 9, 0))).toEqual([night]);
+  for (const layer of ['glows', 'sparks', 'flakes', 'preview', 'markers'] as const)
+    expect(shadeOf(() => brushes[layer].add('glow', x, y))).toEqual([0]);
+  expect(shadeOf(() => overlay.rect(x, y, 9, 9, 0))).toEqual([0]);
+});
+
+it('leaves the night out of what the light is laid over later', () => {
+  const { gl, given } = pretend();
+  setBallLight(gl, {}, afar, { isLitLater: true });
+  setBallLight(gl, {}, afar, {});
+  expect(given('shade')).toEqual([0, farnessOf(afar)]);
+  expect(given('night')).toEqual([farnessOf(afar), farnessOf(afar)]);
+});
+
+it('draws the sky after the light, and what shines over both', () => {
+  const { context, names } = pretend();
+  const brushes = new Brushes(context, frames, sheets);
+  brushes.begin(ball);
+  brushes.light.begin(ball, 0);
+  brushes.standing.add('glow', ball.x, ball.y);
+  brushes.glows.add('glow', ball.x, ball.y);
+  let before: string[] = [];
+  const start = names().length;
+  brushes.draw(ball, { texture: {}, width: 384, height: 124 }, undefined, () => {
+    before = names().slice(start);
+  });
+  const isDrawing = (name: string) => name.startsWith('draw');
+  // What stands there, then the day, the dark, and both over the canvas.
+  expect(before.filter(isDrawing)).toEqual([
+    'drawElements',
+    'drawArrays',
+    'drawArrays',
+    'drawArrays',
+  ]);
+  expect(
+    names()
+      .slice(start + before.length)
+      .filter(isDrawing),
+  ).toEqual(['drawElements']);
+});
+
+it('repeats the dark in the east and west of a belt, but not of a flat map', () => {
+  vi.stubGlobal(
+    'ImageData',
+    class {
+      constructor(
+        readonly width: number,
+        readonly height: number,
+      ) {}
+    },
+  );
+  const repeats = (world: ConstructorParameters<typeof Dark>[0]) => {
+    const { context, argsOf } = pretend();
+    new Dark(world).onGpu(context);
+    return argsOf('texParameteri').filter(([, , value]) => value === 'REPEAT');
+  };
+  expect(repeats(emptyBelt())).toEqual([['TEXTURE_2D', 'TEXTURE_WRAP_S', 'REPEAT']]);
+  expect(repeats(generateWorld(1))).toEqual([]);
 });

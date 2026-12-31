@@ -1,5 +1,6 @@
 import type { WorldMap } from '../world/generateWorld';
 import { hashUnit } from '../world/noise';
+import type { Context, Texture } from './render/context';
 import type { Shade } from './render/lightPass';
 
 /** Nearly black, but rock and lava can still be made out. From 0 to 255. */
@@ -62,9 +63,11 @@ function paint(picture: ImageData, world: WorldMap, isSeen: IsSeen): void {
 /** A picture of the dark with one pixel for each tile, for the light pass to lay over its light. */
 export class Dark {
   readonly picture: ImageData;
+  readonly #wraps: boolean;
   #shown = '';
 
   constructor({ grid }: WorldMap) {
+    this.#wraps = grid.wraps;
     this.picture = new ImageData(grid.width, grid.height);
   }
 
@@ -74,5 +77,12 @@ export class Dark {
     this.#shown = key;
     paint(this.picture, world, isSeen);
     return true;
+  }
+
+  /** On a belt it goes on beyond the last column. */
+  onGpu(context: Context): Texture {
+    const texture = context.texture(this.picture, 0);
+    if (this.#wraps) context.repeat(texture);
+    return texture;
   }
 }

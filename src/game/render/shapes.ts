@@ -263,6 +263,7 @@ export class Shapes extends ShapeList {
   readonly #context: Context;
   readonly #buffer: WebGLBuffer;
   readonly #array: WebGLVertexArrayObject;
+  readonly #programs: Partial<Record<Projection['kind'], WebGLProgram>> = {};
   /** The revision that the buffer holds. */
   #sent = 0;
 
@@ -282,10 +283,11 @@ export class Shapes extends ShapeList {
       gl.bufferData(gl.ARRAY_BUFFER, fourTimes(this.data, this.count), gl.DYNAMIC_DRAW);
     }
     const isBall = projection.kind === 'ball';
-    const program = this.#context.program(
+    // Kept, as the context looks it up by all of its source.
+    const program = (this.#programs[projection.kind] ??= this.#context.program(
       isBall ? vertexShaderOnBall : vertexShader,
       fragmentShader,
-    );
+    ));
     gl.useProgram(program);
     setProjection(gl, program, projection);
     if (isBall) setBallLight(gl, program, projection, { isLitLater: !isInSun });
