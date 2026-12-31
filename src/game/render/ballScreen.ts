@@ -62,7 +62,7 @@ function partsWithin(corners: readonly { y: number; steep: number }[]): Part[] {
   const rows = corners.map(({ y }) => y / TILE);
   let [north, south] = [Math.min(...rows), Math.max(...rows)];
   // Between the corners, the rows bend. They do so most at the edge of the ball.
-  const spare = 1 + (south - north) * (isSky ? 1 : 0.25);
+  const spare = 0.05 + (south - north) * (isSky ? 1 : 0.25);
   // Not a number if both are the pole itself.
   if (spare >= 0) [north, south] = [north - spare, south + spare];
   const end = BELT.across;
