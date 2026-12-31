@@ -168,9 +168,13 @@ test('from afar tools rest, a drag spins, and only a click on the planet leads t
   await expect(hint(page)).toContainText('Click a place to go there');
   const afar = await photo(page);
 
-  // Beside the ball.
-  await page.mouse.click(60, 360);
-  expect(await photo(page)).toBe(afar);
+  // Beside the ball, and on the cap in the north.
+  const cap = { x: 640, y: 80 };
+  expect(camera.toWorld(cap.x, cap.y)?.y).toBeLessThan(0);
+  for (const { x, y } of [{ x: 60, y: 360 }, cap]) {
+    await page.mouse.click(x, y);
+    expect(await photo(page)).toBe(afar);
+  }
 
   const [from, to] = [
     { x: 640, y: 360 },
@@ -179,7 +183,6 @@ test('from afar tools rest, a drag spins, and only a click on the planet leads t
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 5 });
-  await nextFrames(page);
   await page.mouse.up();
   camera.spin(from, to);
   camera.update(16);
@@ -189,13 +192,14 @@ test('from afar tools rest, a drag spins, and only a click on the planet leads t
   expect(await photo(page)).toBe(spun);
   await expect(hint(page)).toContainText(FROM_AFAR);
 
-  // On the Core, which nothing removes or selects from here.
+  // On the Core, which nothing selects from here. The second click would build where the first one led.
+  await page.keyboard.press('1');
   const core = middleOf(camera, 379, 28);
   const place = camera.toWorld(core.x, core.y);
   if (!place) throw new Error('The Core is not in view');
   await page.mouse.dblclick(core.x, core.y);
   camera.goTo(place.x, place.y, altitudeAt(1, 720));
-  await expect(hint(page)).toContainText('Click or drag to demolish');
+  await expect(hint(page)).toContainText('Drag to draw');
   await page.keyboard.press('Escape');
   await expect(inspector(page)).toBeHidden();
   // A conveyor that has to be where a zoom of 1 shows it.
