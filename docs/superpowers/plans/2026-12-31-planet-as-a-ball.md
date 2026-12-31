@@ -14,6 +14,8 @@
 
 ## What the owner can see, and when
 
+The work does not stop for these. They are shown while it goes on, and what the owner says is taken in.
+
 1. **After task 3:** a real planet of ash or moss, to spin and to zoom from space down to the ground. Nothing stands on it yet. It opens at an address for development, `?planet=<number>`.
 2. **After task 8:** choosing the place, with everything that is told about it.
 3. **After task 10:** the whole game on the ball.
@@ -24,7 +26,7 @@ Until task 10, new games start on today's round map, so the game can be played a
 
 1. **When tools rest.** The design says: once a tile is smaller than 8 pixels. In a window 1080 pixels high, a tile still has 8 when the whole planet is in view, and more in a higher window. A left drag would never spin it there. So tools rest when a tile is smaller than 8 pixels **or the whole planet is in view**.
 2. **A fifth reason for "you cannot land here".** The design has four: lava, too near a pole, old corruption, cut off by lava. A place can also fail because the first four ores do not fit, or because a hidden crystal field or grave is in the way. Both say **"No room for the first ore fields here"**, so that nothing hidden is given away.
-3. **Sharpness without a graphics card.** There, the ground changes between its picture sizes in steps instead of smoothly. That saves about 40 of 90 ms for each frame.
+3. **Sharpness without a graphics card.** If the ground is too slow there otherwise (task 3), it changes between its picture sizes in steps instead of smoothly. That saves roughly 15 to 20 ms for each frame. With a card it is always smooth.
 4. **Keys for the tilt:** Page Up and Page Down.
 
 ## Measured before writing this
@@ -37,7 +39,7 @@ Throwaway sketches, outside the repository.
 | Are 10% possible on Scarred planets with eight fields of each? | Yes, if each amount of lava gets two arrangements of fields and corruption. With one, 3 of 300 failed. The most tries needed were 23 |
 | Do kinds of terrain stay different, although lava is taken away? | Yes. In the middle, "seas" keep 15 to 27% lava, plains 12 to 16%, highlands 9 to 10%, pools 7 to 11% |
 | What does a planet cost? | 40 to 90 ms on average with several scripts side by side, as more than half need more than one try |
-| Can the ball be drawn without a graphics card? | At 1920 x 1080 the ground took 34 to 46 ms, against 30 to 32 flat, without the caps. One run each. With smooth sizes and caps in the same shader: 76 to 95. With a card: under 1 ms |
+| Can the ball be drawn without a graphics card? | At 1920 x 1080 the ground took 34 to 46 ms, against 30 to 32 flat, with sizes in steps and without the caps. With both caps and smooth sizes in one shader: 73 to 97. Smooth sizes with the caps apart were not timed. Single runs, so the numbers are rough. With a card: under 1 ms |
 
 ## Global constraints
 
@@ -83,11 +85,12 @@ function gridOf(map: MapKind): Grid; // 256 x 256, or 384 x 124 that wraps
 // WorldMap: `size` goes, `grid: Grid` and `start: Tile` come. `start` is 128, 128 on flat maps.
 ```
 
-- [ ] Before any change, a test stores hashes of the state after 2,000 ticks for `save-v11`, `save-v8-factory-later`, a round journey and a linked game with Rime. It stays, and holds after this task.
+- [ ] Before any change, a test stores hashes of planets, statistics and research after 2,000 ticks for `save-v11`, `save-v8-factory-later`, a round journey and a linked game with Rime. It stays, and holds in every later task. Not the whole state, as task 4 adds to it.
 - [ ] Tests for the grid: `across(383, 0) === 1`, `across(0, 383) === -1`, `across(0, 192) === 192`; in half tiles `across(767, 0, 2) === 1`; `key(384, 5) === key(0, 5)`; `key(3, -1) === -1` and `key(3, 124) === -1`; flat grids wrap nothing.
-- [ ] `size` is removed instead of kept, so that the compiler names every place. What it does not name: `corruption.ts` (`covers`, `keepsClean`, `affects`, and `stepCorruption`, which matches sources by their exact middle), `cold.ts` (`covers`), `logistics.ts:177` (compares ports), `search.ts` (its middle is now `start`), `guide.ts:712` and `expedition.ts:222` (distance to a generator), `directionTo`.
+- [ ] `WorldMap.size` and `MAP_SIZE` are removed instead of kept, so that the compiler names every place. Sight and its text take the grid, and migration 6 names the square one. What the compiler does not name: `corruption.ts` (`covers`, `keepsClean`, `affects`, and `stepCorruption`, which matches sources by their exact middle), `cold.ts` (`covers`), `logistics.ts:177` (compares ports), `search.ts` (its middle is now `start`), `guide.ts:712` and `expedition.ts:222` (distance to a generator), `directionTo`.
+- [ ] In `src/game`, too: `look.ts:63-76` compares `ahead` with a tile, `Overlay.#plan` finds tiles by a text, and `Ground.tiles()` gives columns below 0, with which `corruptionTiles` and `TileGrid.set` would fail. It must give the names of the columns.
 - [ ] `ahead` stays without a grid, as `itemPath.ts:19` and `look.ts:166` use it for a step from 0, 0. Whoever looks up a tile goes through `key`. Every position that is **stored** is a `column`.
-- [ ] Tests on an empty belt made by hand, each across the meeting line and again in the middle, with equal results: two poles and a machine, a Demon Engine whose corruption spreads, a Ward, sight, a field of ore with one key, `Search`, the guide's direction, `planBeltLine` from 380 to 4 (9 conveyors, all facing east), overlapping buildings refused.
+- [ ] Tests on an empty belt made by hand, each across the meeting line and again in the middle, with equal results: two poles and a machine, a Demon Engine whose corruption spreads, a Ward, sight, a field of ore with one key, `Search`, the guide's direction, `planBeltLine` from 380 to 4 (9 conveyors, all facing east, all with the picture of a straight one), the tiles of corruption, overlapping buildings refused.
 - [ ] A conveyor around the planet into itself, with 200 items, runs 20,000 ticks: all 200 are still there and all move.
 - [ ] Commit.
 
@@ -100,9 +103,10 @@ function gridOf(map: MapKind): Grid; // 256 x 256, or 384 x 124 that wraps
 // belt.ts: all that does not depend on the landing
 interface BeltPlanet { readonly seed: number; readonly kind: PlanetKind; readonly character: Character; readonly scars: readonly Scar[]; terrainAt(x: number, y: number): Terrain | null; /* and its fields, for landing.ts only */ }
 function makePlanet(seed: number, kind: PlanetKind): BeltPlanet; // remembers the last 12
-function landOn(planet: BeltPlanet, at: Tile): WorldMap;         // throws if `judge` refuses
+function landOn(planet: BeltPlanet, at: Tile): WorldMap;         // never throws: first ores that do not fit are left out
 // landing.ts: the only judge, for the generator, the outline, "Choose for me" and the command
 type LandingProblem = 'lava' | 'near_pole' | 'old_corruption' | 'cut_off' | 'no_room'; // in shared/hud.ts
+// HowFar and Verdict in shared/planet.ts, as the interface shows them
 type HowFar = 'in_sight' | 'near' | 'far' | 'very_far';
 type Verdict = { ok: false; reason: LandingProblem } | { ok: true; crystal: HowFar; graves: HowFar; room: 'open' | 'some_lava' | 'tight'; corruption: 'none' | 'near' };
 function judge(planet: BeltPlanet, at: Tile): Verdict;
@@ -120,7 +124,7 @@ function choosePlace(planet: BeltPlanet): Tile;
 - A try stops being judged once the share is reached or can no longer be reached.
 - How far, to the middle of the field: in sight up to 34 tiles, near to 50, far to 80, then very far. Corruption is near up to 48 tiles from its middle.
 - Room, by the share of land within 32 tiles: open from 95%, some lava from 80%, else tight.
-- `choosePlace`: no corruption near, not tight, nothing very far, and of those the smallest sum of both distances. It gives up tight first, then corruption, never "very far".
+- `choosePlace`: no corruption near, not tight, nothing very far, and of those the smallest sum of both distances. It gives up tight first, then corruption. "Very far" only if a planet had nothing else, which the test of 300 systems rules out.
 
 - [ ] Tests: the same seed and kind give the same planet; terrain is equal before and after landing at ten places; no jump in the noise between columns 383 and 0; every kind holds its fields and scars; the four first ores lie at their distances, one on each side; old corruption is as far away as the design says; two of each deep field can be reached.
 - [ ] Test of 300 systems, all six planets each, in four files that run side by side: every share is reached, `choosePlace` finds a place that is not "very far", and each word for the room fits at least 5% of all allowed places. If the last fails, its two limits move.
@@ -150,15 +154,15 @@ class OrbitView { constructor(element: HTMLElement, planet: BeltPlanet, look: Lo
 
 - [ ] Tile to ball: longitude = x / 384 · 2π, latitude = atan(sinh((62 − y) / R)). Tiles stay square. The field of view is 40 degrees, and `altitude` for a zoom is `(screen height / 2 · 2.747) / (zoom · 64 · R)`.
 - [ ] Tests: `toScreen` and `underPoint` agree within 0.01 tiles at both ends of the zoom, at 0 and 35 degrees, across the meeting line and at both edges; both give `null` where there is nothing.
-- [ ] The ground stays one pass. For each pixel, the ray meets the ball, and the place is reckoned **from the middle of the screen**, or single-precision numbers make the ground tremble close by. `cellsAt` wraps, its neighbour too. The size of the picture is chosen for each pixel, in whole steps if `isSlow`.
+- [ ] The ground stays one pass. For each pixel, the ray meets the ball, and the place is reckoned **from the middle of the screen**, or single-precision numbers make the ground tremble close by. `cellsAt` wraps, its neighbour too. The size of the picture is chosen for each pixel, smoothly. Only if that misses the time below, it goes in whole steps where `isSlow`.
 - [ ] Caps are a pass of their own: molten rock or ice from a texture that is reckoned once, frayed over the first 3 rows. Behind the ball: air and stars, as in `globe.ts`.
-- [ ] From afar one side lies in the night. The change begins at an altitude of 0.7 radii.
+- [ ] From afar one side lies in the night. The change begins at an altitude of 1.5 radii, about 0.25x in a window 1080 pixels high, and is complete once the whole planet is in view.
 - [ ] Camera: the ground stays under the pointer while dragging, a spin from afar runs out by itself, and calmer effects stop it at once. They do not change the tilt. The wheel goes without steps from 2x to the whole planet, towards the pointer. Close by, the middle of the view stays within the belt. Tests for each, and for `isAfar` as in call 1.
 - [ ] `?planet=<number>` shows that planet in development, like `?benchmark=factory`. It neither loads nor saves.
 - [ ] Browser test: it draws, a drag turns it, the wheel comes closer, clicks in space and on a cap do nothing, a lost context comes back, no error in the console.
 - [ ] Pictures while it turns slowly, with and without a card: no trembling, no crawling rings where the size changes. Pictures of today's flat maps equal those of slice 1.
 - [ ] Speed at 1920 x 1080 without a card, three runs each: ground with caps at most 55 ms, near, tilted and whole. The flat ground is not slower than before.
-- [ ] Commit. **The owner is shown this.**
+- [ ] Commit. **The owner is shown this, and the work goes on.**
 
 ### Task 4: The landing in the state and in saves
 
@@ -175,9 +179,10 @@ function choiceProblem(state: SimulationState, planet: number, at?: Tile): Choic
 ```
 
 - [ ] With `at`, a new game or a departure is on a belt. Without it, on a round map as today. Task 10 removes that second way.
-- [ ] Migration 11 to 12 adds `landing: null`. Rows of `seen` are checked by the kind of map: 256 of 64 digits, or 124 of 96. A belt without a landing, or with one that `judge` refuses, is damaged.
-- [ ] Four places take everything but `round` for square: `saveKeeper.ts:497` and `:577`, `planetText.ts:67`, `simulation.ts:555`. All must know the belt and carry `at`.
-- [ ] Tests: `load(save(state))` on a belt; the same commands give the same hash; a refused place changes nothing; versions 1 to 11 open on their flat maps with the ground they had; a version 11 journey departs onto a belt; a planet is offered again after a save was lost, with its landing.
+- [ ] Migration 11 to 12 adds `landing: null`. Rows of `seen` are checked by the kind of map: 256 of 64 digits, or 124 of 96. A belt is damaged if it has no landing, if that lies outside rows 27 to 96, or if the Engine does not stand there. **`judge` is not asked when a save is opened:** if its rules ever change, old saves must still open. It is asked by the command and for a new game.
+- [ ] Four places take everything but `round` for square: `saveKeeper.ts:497` and `:577`, `planetText.ts:67`, `simulation.ts:555`. All must know the belt.
+- [ ] To offer a planet again, a belt needs more than its number: `groundOf` reads `landing`, the rules and the whole system from the save, as the kind decides which fields there are, and the system of an older journey cannot be made from its number.
+- [ ] Tests: `load(save(state))` on a belt; the same commands give the same hash; a refused place changes nothing; versions 1 to 11 open on their flat maps with the ground they had; a version 11 journey departs onto a belt; a Scarred planet is offered again after its save was lost, with the same ground and landing; a save whose landing `judge` would refuse still opens.
 - [ ] `docs/SIMULATION.md`. Commit.
 
 ### Task 5: The game can be finished from every kind and place
@@ -190,6 +195,7 @@ No drawing. This is the largest risk after the renderer, so it comes before more
 - [ ] The player that only follows the guide leaves each of the six kinds, from `choosePlace` and from `worstPlace`, within the limits of `obedienceKinds.ts`.
 - [ ] One of these games has its Engine on the meeting line.
 - [ ] If the worst place fails because of the guide, the guide is mended. **If it fails because of the distance itself, the rule for allowed places has to change. That is the owner's design, so the work stops there and asks.**
+- [ ] Now that the rule stands, hashes of six belt grounds, one of each kind, are stored in a test. A later change to the generator or the judge would move the ground under old saves, and this test says so.
 - [ ] Commit.
 
 ### Task 6: Buildings, light and dark on the ball
@@ -231,7 +237,7 @@ interface Approaching { judge(at: Tile): Verdict; choose(): Tile; mark(at: Tile 
 - [ ] The screen as in the design: the Engine's outline under the pointer, allowed or with one of the five reasons; the first click marks and tells; "Land here", "Back", "Choose for me"; arrows move the marker, Enter marks, Enter again lands.
 - [ ] Ground, lava and old corruption are shown. **Ore is not, and is not sent to the GPU.**
 - [ ] Browser tests: the whole way by mouse, the whole way by keyboard, each reason in words, a lost context, no overlap at 1024 x 640 with the largest interface.
-- [ ] Until task 10 the screen opens only at `?planet=<number>`, where "Land here" starts a game on the ball. It is not saved. Commit. **The owner is shown this.**
+- [ ] Until task 10 the screen opens only at `?planet=<number>`, where "Land here" starts a game on the ball. It is not saved. Commit. **The owner is shown this, and the work goes on.**
 
 ### Task 9: The end of a planet on the same ball
 
