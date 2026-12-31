@@ -255,8 +255,10 @@ test('a click on a refused place says why and keeps the mark, another moves it',
   await clickOn(page, refused);
   await expect(page.getByTestId('refused')).toContainText('The marked place stays.');
   await expectMarked(page, ORDINARY, first);
-  await clickOn(page, next);
+  await moveTo(page, next);
   await expect(page.getByTestId('refused')).toHaveCount(0);
+  await expectMarked(page, ORDINARY, first);
+  await clickOn(page, next);
   await expectMarked(page, ORDINARY, next);
   // Beside the belt there is nothing to say.
   await page.mouse.click(640, 5);

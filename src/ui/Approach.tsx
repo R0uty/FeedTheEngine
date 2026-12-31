@@ -81,6 +81,8 @@ export function Approach({
     if (now === told.current) return;
     told.current = now;
     setPointed(now);
+    // It would seem to speak against the place that is pointed at now.
+    if (now === 'allowed') setRefused(null);
     clearTimeout(resting.current);
     if (now !== 'none')
       resting.current = window.setTimeout(() => say(pointedText(now, look)), REST_MS);
