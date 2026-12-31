@@ -208,7 +208,7 @@ At least 15% of all places on a planet are allowed, 10% on a Scarred one. Where 
 
 - A marker follows the pointer: the outline of the Engine, 8 x 8 tiles, on the curved ground. It is pale where the Engine can land, and dark with a cross where it cannot.
 - **While pointing, the player learns only whether the Engine can land there,** and if not, which of the five rules above speaks against it. What the place is like is told only after it was marked with a click, as it would otherwise give hidden fields away one tile after the other.
-- "Cut off" and "no room" are told as too little within reach and too little firm ground. That is true whichever part of the rule was broken, and says nothing about ore.
+- "Cut off" is told as a place where a factory could not last, and "no room" as too little firm ground. That is true whichever part of the rule was broken, and says nothing about ore, nor that any is missing.
 - A click on a refused place says why and leaves the mark where it was. A drag, a click in the sky or on a cap, and a press that stops a spin mark nothing.
 - "Choose for me" marks a good place and turns the planet there. Only "Land here" lands. It needs a mark, and the place is judged once more.
 

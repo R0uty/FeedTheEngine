@@ -42,6 +42,8 @@ describe.each(LOOKS)('on a planet that looks %s', (look) => {
     expect(new Set(texts).size).toBe(PROBLEMS.length);
     for (const text of texts) {
       expect(text).not.toMatch(/crystal|grave|\bore|field|iron|copper|coal|stone|under the/i);
+      // That something is missing would tell of ore, too.
+      expect(text).not.toMatch(/need|reach|lack|supply/i);
       expect(text).not.toMatch(/north|south|east|west/i);
       expect(text).not.toMatch(other);
     }

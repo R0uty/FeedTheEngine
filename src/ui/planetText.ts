@@ -81,8 +81,9 @@ const HOW_FAR: Readonly<Record<HowFar, string>> = {
 const LIQUID: Readonly<Record<Look, string>> = { cinder: 'lava', green: 'water' };
 
 /**
- * Why the Engine cannot land at a place, after a sentence that names it. It must not give hidden ore away. So the last two never say
- * more than that something is missing there, whichever rule it was.
+ * Why the Engine cannot land at a place, after a sentence that names it. It must not give hidden ore
+ * away. So the last two never say more than that the place is no good, whichever part of the rule was
+ * broken.
  */
 export function problemText(problem: LandingProblem, look: Look): string {
   switch (problem) {
@@ -93,7 +94,7 @@ export function problemText(problem: LandingProblem, look: Look): string {
     case 'old_corruption':
       return 'It is too near old corruption.';
     case 'cut_off':
-      return 'Too little of what it will need is within reach.';
+      return 'A factory could not last in this place.';
     case 'no_room':
       return 'There is too little firm ground around it.';
   }
