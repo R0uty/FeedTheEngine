@@ -266,7 +266,7 @@ Everything is built from **the Core**, the foundry's surviving heart. It stands 
 **There must be no dead end.** Test this, and keep it when changing costs.
 
 - **Building never ruins anyone.** While a planet is played, Core stock plus the value of standing buildings never falls. There are two exceptions. The landing on Rime moves some of it there and is refused unless the starting stock remains. The overload moves the starter kit from the Core into the Gate, for the next planet.
-- **The starting stock is enough to begin:** an extractor, a furnace and up to 90 belts, so an iron line back to the Core. Basic extraction and smelting need no power, so a blackout cannot lock the player out either.
+- **The starting stock is enough to begin:** an extractor, a furnace and up to 90 belts, so an iron line back to the Core. At about 10 of 160,000 allowed landing places on a belt it is not, as the way around lava is longer there, up to 261 tiles. They stay allowed. Basic extraction and smelting need no power, so a blackout cannot lock the player out either.
 - **In a journey, an empty field still gives a tenth.** So everything a planet asks for can still be made there, only slowly.
 - **Leaving a planet writes off its factory,** and is refused without the starter kit, which holds more than the starting stock.
 

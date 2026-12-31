@@ -66,10 +66,10 @@ export class Fields {
     return { item: field.item, left: this.#left[index] ?? 0, holds: this.#holds(field) };
   }
 
-  /** Of every field of an item, seen or not. */
+  /** Of every field of an item that is in reach, seen or not. */
   levels(item: ItemId): FieldLevel[] {
     return this.#map.all.flatMap((field, index) =>
-      field.item === item
+      field.item === item && field.inReach
         ? [{ item, left: this.#left[index] ?? 0, holds: this.#holds(field) }]
         : [],
     );

@@ -302,7 +302,12 @@ describe('across the line where a belt meets itself', () => {
       const tiles = Array.from({ length: 25 }, (_, i) =>
         grid.key(game.x(-10 + (i % 5)), game.y(11 + Math.floor(i / 5))),
       );
-      expect(field).toEqual({ key: Math.min(...tiles), item: 'iron_ore', tiles: 25 });
+      expect(field).toEqual({
+        key: Math.min(...tiles),
+        item: 'iron_ore',
+        tiles: 25,
+        inReach: true,
+      });
       expect(fields.at(game.x(-10), game.y(11))).toBe(field);
       expect(fields.at(game.x(-6), game.y(15))).toBe(field);
       // Both take from the same one.

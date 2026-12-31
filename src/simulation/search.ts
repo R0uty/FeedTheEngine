@@ -81,6 +81,7 @@ export class Search {
         const x = grid.column(west + i);
         if (world.depositAt(x, y) !== item) continue;
         glimpsed ||= isSeen(x, y);
+        if (!world.canReach(x, y)) continue;
         if (!evenEmpty && fields?.isEmpty(x, y)) {
           exhausted ||= isSeen(x, y);
           continue;
@@ -130,6 +131,8 @@ export class Search {
       for (const [dx, dy] of SIDES) {
         const terrain = terrainAt(x + dx, y + dy);
         if (terrain === null || terrain === 'lava' || terrain === 'chasm') continue;
+        // Two pieces of land may touch by a corner, which no conveyor crosses.
+        if (!world.canReach(x + dx, y + dy)) continue;
         const other = grid.key(x + dx, y + dy);
         if (steps[other]) continue;
         steps[other] = (steps[tile] ?? 0) + 1;

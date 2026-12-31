@@ -330,6 +330,8 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 207 | The factory will stand on the ball itself, on a belt around it, with a wild cap at each pole (owner). This replaces 131 once it is built. Until then the game is as 131 says | The owner wants to spin the planet inside the game and to choose where to land. A belt of squares that meets itself has no seam, and all artwork fits |
 | 208 | A sharp screen gets all its pixels, also without a graphics card, where a large factory is then very slow | Such a screen without a working graphics card is rare. A limit would be a small change if it turns out to be needed |
 | 209 | On a belt, the Engine may land on hidden crystal and mass graves. What lies under it, the Core or the first ores is lost, and a field with less than half left does not count (owner) | A refusal on open ground gave hidden fields away, and finding them is part of the game, as 129 says |
+| 210 | On a belt, a place stays allowed even if its first iron line needs more than the 90 conveyors that the starting stock pays (owner) | It is so in about 10 of 160,000 allowed places. The longest way was 261 tiles |
+| 211 | On a belt, the guide asks first for what a slow machine waits for, and names no ore that only lies across lava. On flat maps its advice stays as it was | One test game asked for more iron for over an hour while the Gate waited for copper, and took 225 minutes instead of 95. In another, the nearest iron lay on an island, where no conveyor leads |
 
 ## Open questions for the owner
 

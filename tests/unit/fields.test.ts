@@ -109,7 +109,7 @@ describe('the fields of a map', () => {
 
   test('a field ends at the edge of the map and where nothing lies', () => {
     const fields = new FieldMap(generateWorld(SEED, 'home', 'square'));
-    expect(fields.at(130, 105)).toEqual({ key: IRON, item: 'iron_ore', tiles: 39 });
+    expect(fields.at(130, 105)).toMatchObject({ key: IRON, item: 'iron_ore', tiles: 39 });
     for (const [x, y] of [
       [120, 120],
       [-1, 5],

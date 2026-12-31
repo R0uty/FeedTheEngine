@@ -14,7 +14,7 @@ export function explorer(planet: PlanetView, from: Tile, direction: Direction): 
   const tiles: { x: number; y: number; cost: number }[] = [];
   for (let y = 0; y < world.grid.height; y++)
     for (let x = 0; x < world.grid.width; x++) {
-      if (!isSeen(x, y) || world.depositAt(x, y)) continue;
+      if (!isSeen(x, y) || world.depositAt(x, y) || !world.canReach(x, y)) continue;
       const uncovers = DIRECTIONS.some((_, i) => {
         const way = (i * Math.PI) / 4;
         const nx = Math.round(x + (SIGHT - 1) * Math.cos(way));
@@ -22,7 +22,7 @@ export function explorer(planet: PlanetView, from: Tile, direction: Direction): 
         return world.terrainAt(nx, ny) !== null && !isSeen(nx, ny);
       });
       if (!uncovers) continue;
-      const [dx, dy] = [x - from.x, y - from.y];
+      const [dx, dy] = [world.grid.across(from.x, x), y - from.y];
       const along = dx * Math.cos(angle) + dy * Math.sin(angle);
       const across = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle));
       // Straight on first, then ever further to the sides.

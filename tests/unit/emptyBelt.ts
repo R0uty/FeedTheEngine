@@ -47,6 +47,7 @@ export function emptyBelt(start: Tile = MIDDLE, ...ores: Ore[]): WorldMap {
       still_iron: middles('still_iron'),
     },
     terrainAt: (x, y) => (grid.key(x, y) < 0 ? null : 'ash'),
+    canReach: (x, y) => grid.key(x, y) >= 0,
     depositAt: (x, y) =>
       ores.find(
         ({ east, south, reach }) =>

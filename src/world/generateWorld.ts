@@ -20,7 +20,7 @@ export type Terrain = 'ash' | 'rock' | 'lava' | 'snow' | 'ice' | 'chasm';
 
 /**
  * The unchanging ground. It is derived from the seed, so saves hold only the seed. All places in it
- * have the names of their columns. The two questions at the end take any name.
+ * have the names of their columns. The questions at the end take any name.
  */
 export interface WorldMap {
   readonly planet: PlanetId;
@@ -48,6 +48,8 @@ export interface WorldMap {
   readonly distantDeposits: Readonly<Record<DistantDeposit, readonly Tile[]>>;
   /** `null` outside the map, also in the corners around a round one. */
   terrainAt(x: number, y: number): Terrain | null;
+  /** Whether conveyors can lead there from the start. Only a belt knows, a flat map always says yes. */
+  canReach(x: number, y: number): boolean;
   depositAt(x: number, y: number): DepositResource | null;
 }
 
@@ -323,6 +325,7 @@ function tryWorld(
     distantDeposits,
     terrainAt: (x, y) =>
       inside(x, y) ? (TERRAINS[planet][terrain[y * SIZE + x] ?? 0] ?? null) : null,
+    canReach: () => true,
     depositAt: (x, y) =>
       inside(x, y) ? (DEPOSIT_RESOURCES[(deposits[y * SIZE + x] ?? 0) - 1] ?? null) : null,
   };

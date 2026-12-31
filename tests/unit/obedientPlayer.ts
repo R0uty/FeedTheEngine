@@ -1,3 +1,4 @@
+import { squaredDistance } from '../../src/world/grid';
 import { footprint } from '../../src/world/placement';
 import { expect } from 'vitest';
 import { BARGE } from '../../src/data/barges';
@@ -222,11 +223,11 @@ export class ObedientPlayer {
 
   /** A place on corrupted ground. What stands in its way is demolished, as the hint says. */
   #gate(): void {
-    const middle = 128;
+    const { grid, start, canReach } = this.#planet.world;
     const tiles = Array.from({ length: 60 * 60 }, (_, i) => ({
-      x: middle - 30 + (i % 60),
-      y: middle - 30 + Math.floor(i / 60),
-    }));
+      x: grid.column(start.x - 30 + (i % 60)),
+      y: start.y - 30 + Math.floor(i / 60),
+    })).filter(({ x, y }) => canReach(x, y));
     const site = tiles.find(
       (tile) => this.#planet.checkPlacements([{ type: 'gate', ...tile, rotation: 0 }]).ok,
     );
@@ -237,6 +238,7 @@ export class ObedientPlayer {
   #clearing(corners: readonly Tile[]): Tile {
     const { size } = BUILDINGS.gate;
     const { ground } = this.simulation;
+    const { terrainAt } = this.#planet.world;
     let best: { tile: Tile; ids: number[] } | null = null;
     for (const tile of corners) {
       const covered = Array.from({ length: size * size }, (_, i) => ({
@@ -244,6 +246,7 @@ export class ObedientPlayer {
         y: tile.y + Math.floor(i / size),
       }));
       if (!covered.every(({ x, y }) => ground.isCorrupted(x, y))) continue;
+      if (covered.some(({ x, y }) => ['lava', null].includes(terrainAt(x, y)))) continue;
       const inTheWay = covered.flatMap(({ x, y }) => this.#planet.buildingAt(x, y) ?? []);
       if (inTheWay.some(({ type }) => type === 'engine' || type === 'core')) continue;
       const ids = [...new Set(inTheWay.map(({ id }) => id))];
@@ -285,14 +288,16 @@ export class ObedientPlayer {
     const large = BUILDINGS[type].size > 4;
     const step = large ? 8 : 5;
     const { world } = this.#planet;
-    const middle = 128;
-    const grid = Array.from({ length: Math.ceil(200 / step) }, (_, i) => 28 + i * step);
-    const away = ({ x, y }: Tile) => Math.hypot(x - middle, y - middle) * (large ? -1 : 1);
-    const tiles = grid.flatMap((y) => grid.map((x) => ({ x, y })));
-    for (const tile of tiles.sort((a, b) => away(a) - away(b))) {
+    const { grid, start } = world;
+    const offsets = Array.from({ length: Math.ceil(200 / step) }, (_, i) => i * step - 100);
+    const away = ({ x, y }: Tile) => Math.hypot(x, y) * (large ? -1 : 1);
+    const ways = offsets.flatMap((y) => offsets.map((x) => ({ x, y })));
+    for (const { x, y } of ways.sort((a, b) => away(a) - away(b))) {
+      const tile = { x: grid.column(start.x + x), y: start.y + y };
       const placement = { type, ...tile, rotation: 0 } as const;
       // Ore is too good to be built over.
-      if (footprint(placement).some(({ x, y }) => world.depositAt(x, y))) continue;
+      const tiles = footprint(placement);
+      if (tiles.some(({ x, y }) => world.depositAt(x, y) || !world.canReach(x, y))) continue;
       const free = this.#planet.checkPlacements([placement]);
       if (free.ok || free.reason === 'cannot_afford') return tile;
     }
@@ -319,36 +324,42 @@ export class ObedientPlayer {
     this.#extract(building, item);
   }
 
-  /** Where such a machine can be placed on the item now, so far from the edge of the map. */
+  /** Row by row and so far from the edge of a flat map. On a belt, the nearest first. */
+  #tilesWith(item: ItemId, margin: number): Tile[] {
+    const { grid, start, depositAt, canReach } = this.#planet.world;
+    const edge = grid.wraps ? 0 : margin;
+    const tiles: Tile[] = [];
+    for (let y = edge; y < grid.height - edge; y++)
+      for (let x = edge; x < grid.width - edge; x++)
+        if (depositAt(x, y) === item && canReach(x, y)) tiles.push({ x, y });
+    if (!grid.wraps) return tiles;
+    const away = (tile: Tile) => squaredDistance(grid, start, tile);
+    return tiles.sort((a, b) => away(a) - away(b));
+  }
+
+  /** Where such a machine can be placed on the item now. */
   #sites(type: BuildableType, item: ItemId, margin = 30): Placement[] {
-    const { world } = this.#planet;
-    const sites: Placement[] = [];
-    for (let y = margin; y < world.grid.height - margin; y++)
-      for (let x = margin; x < world.grid.width - margin; x++) {
-        const placement = { type, x, y, rotation: 0 } as const;
-        if (world.depositAt(x, y) === item && this.#planet.checkPlacements([placement]).ok)
-          sites.push(placement);
-      }
-    return sites;
+    return this.#tilesWith(item, margin)
+      .map((tile): Placement => ({ type, ...tile, rotation: 0 }))
+      .filter((placement) => this.#planet.checkPlacements([placement]).ok);
   }
 
   /** Demolishes the smaller machines that cover a deposit, where the large one fits. */
   #makeRoom(type: BuildableType, item: ItemId): boolean {
     const { world, buildingAt } = this.#planet;
-    for (let y = 30; y < 226; y++)
-      for (let x = 30; x < 226; x++) {
-        const tiles = footprint({ type, x, y, rotation: 0 });
-        if (tiles.some((tile) => world.depositAt(tile.x, tile.y) !== item)) continue;
-        const inTheWay = tiles.flatMap((tile) => buildingAt(tile.x, tile.y) ?? []);
-        if (
-          inTheWay.length === 0 ||
-          inTheWay.some((b) => BUILDINGS[b.type].size >= BUILDINGS[type].size)
-        )
-          continue;
-        for (const id of new Set(inTheWay.map((b) => b.id)))
-          expect(run(this.simulation, { type: 'remove_building', id })).toEqual({ ok: true });
-        return true;
-      }
+    for (const { x, y } of this.#tilesWith(item, 30)) {
+      const tiles = footprint({ type, x, y, rotation: 0 });
+      if (tiles.some((tile) => world.depositAt(tile.x, tile.y) !== item)) continue;
+      const inTheWay = tiles.flatMap((tile) => buildingAt(tile.x, tile.y) ?? []);
+      if (
+        inTheWay.length === 0 ||
+        inTheWay.some((b) => BUILDINGS[b.type].size >= BUILDINGS[type].size)
+      )
+        continue;
+      for (const id of new Set(inTheWay.map((b) => b.id)))
+        expect(run(this.simulation, { type: 'remove_building', id })).toEqual({ ok: true });
+      return true;
+    }
     return false;
   }
 
@@ -392,6 +403,7 @@ export class ObedientPlayer {
 
   /** Poles from a generator to every building of the type. The Core pays, as for anyone. */
   #wire(type: string, power: PowerKind): void {
+    const { grid } = this.#planet.world;
     const { buildings } = this.#planet.state;
     const generator = buildings.find((b) => BUILDINGS[b.type].generator?.kind === power);
     const pole = power === 'infernal' ? 'infernal_pole' : 'power_pole';
@@ -410,8 +422,8 @@ export class ObedientPlayer {
       let distance = Infinity;
       for (let y = from.y - reach; y <= from.y + reach; y++)
         for (let x = from.x - reach; x <= from.x + reach; x++) {
-          const d = Math.hypot(x - to.x, y - to.y);
-          if (d < distance && free(x, y)) [best, distance] = [{ x, y }, d];
+          const d = Math.hypot(grid.across(x, to.x), y - to.y);
+          if (d < distance && free(x, y)) [best, distance] = [{ x: grid.column(x), y }, d];
         }
       return best;
     };
@@ -420,7 +432,7 @@ export class ObedientPlayer {
       const { size } = BUILDINGS[kind];
       const side = size + 4;
       for (let i = 0; i < side * side; i++) {
-        const tile = { x: x - 2 + (i % side), y: y - 2 + Math.floor(i / side) };
+        const tile = { x: grid.column(x - 2 + (i % side)), y: y - 2 + Math.floor(i / side) };
         if (free(tile.x, tile.y)) return tile;
       }
       throw new Error(`No room for a pole beside ${kind}`);
@@ -444,11 +456,12 @@ export class ObedientPlayer {
 
   /** The fewest poles around lava that is too wide for a line of sight. */
   #wayAround(from: Tile, to: Tile, free: (x: number, y: number) => boolean): Tile[] | null {
+    const { grid } = this.#planet.world;
     const steps = [-7, -5, -3, 0, 3, 5, 7];
     const cameFrom = new Map<string, Tile | null>([[`${from.x},${from.y}`, null]]);
     const open = [from];
     for (const tile of open) {
-      if (Math.max(Math.abs(tile.x - to.x), Math.abs(tile.y - to.y)) <= POLE_RANGE) {
+      if (Math.max(Math.abs(grid.across(tile.x, to.x)), Math.abs(tile.y - to.y)) <= POLE_RANGE) {
         const way = [to];
         for (let at: Tile | null = tile; at; at = cameFrom.get(`${at.x},${at.y}`) ?? null)
           way.unshift(at);
@@ -456,7 +469,7 @@ export class ObedientPlayer {
       }
       for (const dx of steps)
         for (const dy of steps) {
-          const [x, y] = [tile.x + dx, tile.y + dy];
+          const [x, y] = [grid.column(tile.x + dx), tile.y + dy];
           if (cameFrom.has(`${x},${y}`) || !free(x, y)) continue;
           cameFrom.set(`${x},${y}`, tile);
           open.push({ x, y });
@@ -597,7 +610,7 @@ export function playObediently(game: number | Ground, limit = 130_000) {
 type Player = { player: ObedientPlayer; minutes: number; kinds: Set<GuideStep['kind']> };
 
 /** Plays a journey until something is reached, `every` so many ticks one step. */
-function obeyUntil(
+export function obeyUntil(
   player: ObedientPlayer,
   isReached: (simulation: Simulation) => boolean,
   every: number,

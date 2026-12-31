@@ -755,6 +755,7 @@ describe('the search in a journey', () => {
         : null;
     },
     terrainAt: (x: number, y: number) => (x < 0 || y < 0 || x >= size || y >= size ? null : 'rock'),
+    canReach: () => true,
     startDeposits: { iron_ore: [{ x: 30, y: 30 }] },
     distantDeposits: {},
   } as unknown as WorldMap;

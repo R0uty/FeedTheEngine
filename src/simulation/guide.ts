@@ -28,6 +28,7 @@ import type { FieldLevel, PowerSummary } from '../shared/hud';
 import { directionTo, type GuideStep, type Purpose } from '../shared/guide';
 import { itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import type { WorldMap } from '../world/generateWorld';
+import { squaredDistance } from '../world/grid';
 import { ahead } from '../world/ports';
 import { currentStage, engineRoomFor } from './engine';
 import { Expedition, isImported, type Abroad, type AtHome } from './expedition';
@@ -391,20 +392,27 @@ class Chain implements AtHome {
       : { kind: 'wait', item };
   }
 
-  /** What Demon Engines lack, to eat or to work with. */
+  /** What a machine waits for, to eat or to work with. */
+  #missing({ type, recipeId, crafting, input, feed }: Readonly<MachineState>): ItemId[] {
+    const missing: ItemId[] = [];
+    if (feed && isDemonType(type)) {
+      const { item: food } = feedOf(type);
+      if (feed.left === 0 && !feed.items[food]) missing.push(food);
+    }
+    const recipe = RECIPES[recipeId ?? ''] ?? recipesOf(type)[0]?.[1];
+    if (!crafting)
+      for (const [item, needed] of itemEntries(recipe?.inputs ?? {}))
+        if ((input[item] ?? 0) < needed) missing.push(item);
+    return missing;
+  }
+
+  /** What Demon Engines lack. */
   demons(): GuideStep | null {
     let waiting: GuideStep | null = null;
     for (const machine of this.#machines) {
-      const { id, type, recipeId, crafting, input, feed } = machine;
-      if (!feed || !isDemonType(type)) continue;
-      const missing: ItemId[] = [];
-      const { item: food } = feedOf(type);
-      if (feed.left === 0 && !feed.items[food]) missing.push(food);
-      const recipe = RECIPES[recipeId ?? ''] ?? recipesOf(type)[0]?.[1];
-      if (!crafting)
-        for (const [item, needed] of itemEntries(recipe?.inputs ?? {}))
-          if ((input[item] ?? 0) < needed) missing.push(item);
-      for (const item of missing) {
+      const { id, type } = machine;
+      if (!isDemonType(type)) continue;
+      for (const item of this.#missing(machine)) {
         const step = this.make(item) ?? this.lead(item, type, (building) => building.id === id);
         if (isWaiting(step)) waiting ??= step;
         else return step;
@@ -485,7 +493,7 @@ class Chain implements AtHome {
     // A Maw on a grave digs up what it eats.
     if (this.#followed.has(item)) return null;
     this.#followed.add(item);
-    const { core, progress, lastMinute, groundPercent, fields, search } = this.#view;
+    const { core, progress, lastMinute, groundPercent, fields, search, world } = this.#view;
     const last = lastMinute(item);
     if (!last) return null;
     if (isImported(item)) return this.expedition.slowest(item, last);
@@ -530,6 +538,14 @@ class Chain implements AtHome {
       const { recipeId } = makers.find((maker) => maker.type === type) ?? first;
       const inputs = itemEntries(RECIPES[recipeId ?? '']?.inputs ?? {}).map(([input]) => input);
       if (isDemonType(type)) inputs.push(feedOf(type).item);
+      // Others may use up all of an input that these have enough of, so what they wait for comes first.
+      // On flat maps, the advice stays as it always was.
+      if (world.grid.wraps) {
+        const missing = makers.flatMap((maker) =>
+          maker.type === type ? this.#missing(maker) : [],
+        );
+        inputs.sort((a, b) => Number(missing.includes(b)) - Number(missing.includes(a)));
+      }
       for (const input of inputs) {
         const step = this.slowest(input, type, isDark);
         if (step) return step;
@@ -694,11 +710,17 @@ class Chain implements AtHome {
 
   #way(from: Tile, item: ItemId, building: BuildingType) {
     const place = this.#view.search(item, building);
-    const { grid, startDeposits, distantDeposits } = this.#view.world;
+    const { grid, startDeposits, distantDeposits, canReach } = this.#view.world;
     if (place.kind === 'here') return directionTo(from, place.at, grid);
     // All of it is taken, so something has to make room.
     const near = Object.entries(startDeposits).find(([resource]) => resource === item)?.[1];
-    const far = Object.entries(distantDeposits).find(([resource]) => resource === item)?.[1][0];
+    const all = Object.entries(distantDeposits).find(([resource]) => resource === item)?.[1] ?? [];
+    // On a belt they stand in no order.
+    const far = grid.wraps
+      ? all
+          .filter(({ x, y }) => canReach(x, y))
+          .sort((a, b) => squaredDistance(grid, from, a) - squaredDistance(grid, from, b))[0]
+      : all[0];
     const site = near ?? far ?? from;
     return directionTo(from, site, grid);
   }

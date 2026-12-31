@@ -8,6 +8,8 @@ export interface Field {
   readonly key: number;
   readonly item: DepositResource;
   readonly tiles: number;
+  /** Whether conveyors can lead from there to the Engine, as far as the map knows. */
+  readonly inReach: boolean;
 }
 
 interface Found {
@@ -45,7 +47,7 @@ export class FieldMap {
   }
 }
 
-function findFields({ grid, depositAt }: WorldMap): Found {
+function findFields({ grid, depositAt, canReach }: WorldMap): Found {
   const { width } = grid;
   const all: Field[] = [];
   const onTile = new Uint16Array(width * grid.height);
@@ -68,7 +70,8 @@ function findFields({ grid, depositAt }: WorldMap): Found {
         tiles.push(next);
       }
     }
-    all.push({ key, item, tiles: tiles.length });
+    const inReach = canReach(key % width, Math.floor(key / width));
+    all.push({ key, item, tiles: tiles.length, inReach });
   }
   return { all, onTile };
 }

@@ -164,6 +164,7 @@ export function landOn(planet: BeltPlanet, place: Tile): WorldMap {
   const at = { x: GRID.column(place.x), y: place.y };
   const start = firstOres(planet, at);
   const { core, sites } = start;
+  const here = planet.land[GRID.key(at.x, at.y)];
   const deposits = new Uint8Array(WIDTH * HEIGHT); // 0 = none, otherwise resource index + 1
   const lay = (item: DepositResource, tiles: readonly number[]) => {
     for (const key of tiles)
@@ -197,6 +198,7 @@ export function landOn(planet: BeltPlanet, place: Tile): WorldMap {
     startDeposits: sites,
     distantDeposits: { ...deep, still_iron: [] },
     terrainAt: planet.terrainAt,
+    canReach: (x, y) => !!here && planet.land[GRID.key(x, y)] === here,
     depositAt: (x, y) => DEPOSIT_RESOURCES[(deposits[GRID.key(x, y)] ?? 0) - 1] ?? null,
   };
 }

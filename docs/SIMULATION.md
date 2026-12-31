@@ -179,6 +179,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - The guide counts what was made on this planet only, since `journey.before`. Where ore runs out, it takes a line that stands for slow rather than missing, asks for coal rather than another Generator when one has no fuel, asks for more coal rather than another conveyor when all of them went out, and then for no Demon Engine, as those cost what only a factory with power makes, and has something make stone and iron plates before the last of them is spent. Linked games get the advice they always got.
 - `field_low` (below a fifth) and `field_empty` are said of an item only while no machine works a field of it with more than a fifth left. Nothing is said of an item that only the Core takes, such as Stone, while it holds plenty of it. They come after everything that holds the factory up, corruption and what is on its way included. If no such field is left on the planet (`isLast`), they come after everything else and do not speak of a fuller one. If a field is exhausted, a fuller one can be reached and none has room in sight, the step is `explore` instead, unless the Core holds plenty of the item.
 - In a journey, `collect` ("more is on its way") gives way if what is missing would take over five minutes at the pace of the last minute, and the guide knows what holds it up: a missing conveyor, power, or the slowest machine and the way to more ore. It never gives way to advice to demolish. While the wait is short enough, `instead` holds what would be said otherwise, so that `SteadyGuide` can tell the two that waver at this limit.
+- On a belt, the search for the slowest machine follows first what the machines before it wait for, and then their other inputs. On flat maps it keeps to the order of the recipe.
 - A save that took from a field that does not exist, or more than one holds, is damaged.
 
 ## Star systems
@@ -234,7 +235,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - `place_buildings` is refused with `unseen` if any tile of the list was not in sight before the command. This is checked before anything that would tell what lies there.
 - The dead Engine on Rime uncovers nothing.
 - A save from before version 7 gets the circle of the start and those of all its buildings.
-- The guide's step `explore` never says where a deposit is. It names the building nearest to where the way over land leaves the ground in sight, tells how to find that one from the Engine or the Core, and gives one of eight directions from there. Whoever builds that way always comes closer, also around lava. Tests follow it on twelve planets.
+- The guide's step `explore` never says where a deposit is. It names the building nearest to where the way over land leaves the ground in sight, tells how to find that one from the Engine or the Core, and gives one of eight directions from there. Whoever builds that way always comes closer, also around lava. Tests follow it on twelve planets. On a belt, the map knows what can be reached over land from the start (`canReach`), and neither the search nor what is told about other fields counts ore elsewhere.
 
 ## Two planets
 
