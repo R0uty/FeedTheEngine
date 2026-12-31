@@ -95,7 +95,8 @@ export class FarView {
   }
 
   #resize(): void {
-    const { clientWidth: width, clientHeight: height } = this.#box;
+    // Not rounded, as in WorldView.
+    const { width, height } = this.#box.getBoundingClientRect();
     const ratio = devicePixelRatio;
     const size = `${width},${height},${ratio}`;
     if (size === this.#size) return;
