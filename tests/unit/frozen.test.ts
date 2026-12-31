@@ -107,7 +107,7 @@ describe('the frozen planet', () => {
       const world = generateWorld(seed, 'frozen');
       const { engineSite, coreSite, padSite, startDeposits, distantDeposits } = world;
       const lying = new Set<string>();
-      for (let y = 0; y < world.grid.width; y++)
+      for (let y = 0; y < world.grid.height; y++)
         for (let x = 0; x < world.grid.width; x++) {
           const deposit = world.depositAt(x, y);
           if (deposit) lying.add(deposit);

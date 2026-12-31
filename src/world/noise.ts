@@ -14,14 +14,27 @@ export function hashUnit(seed: number, x: number, y: number): number {
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
-/** Smooth noise from 0 to 1. Features are about `scale` tiles wide. */
-export function valueNoise(seed: number, x: number, y: number, scale: number): number {
+/** `around`: after how many cells the noise repeats from west to east. */
+function noise(seed: number, x: number, y: number, scale: number, around: number): number {
   const cellX = Math.floor(x / scale);
   const cellY = Math.floor(y / scale);
   const tx = smooth(x / scale - cellX);
   const ty = smooth(y / scale - cellY);
-  const north = hashUnit(seed, cellX, cellY) * (1 - tx) + hashUnit(seed, cellX + 1, cellY) * tx;
-  const south =
-    hashUnit(seed, cellX, cellY + 1) * (1 - tx) + hashUnit(seed, cellX + 1, cellY + 1) * tx;
+  const [west, east] = [cellX % around, (cellX + 1) % around];
+  const north = hashUnit(seed, west, cellY) * (1 - tx) + hashUnit(seed, east, cellY) * tx;
+  const south = hashUnit(seed, west, cellY + 1) * (1 - tx) + hashUnit(seed, east, cellY + 1) * tx;
   return north * (1 - ty) + south * ty;
 }
+
+/** Smooth noise from 0 to 1. Features are about `scale` tiles wide. */
+export const valueNoise = (seed: number, x: number, y: number, scale: number): number =>
+  noise(seed, x, y, scale, Infinity);
+
+/** The same, but it repeats after `period` tiles from west to east. `scale` divides `period`. */
+export const periodicNoise = (
+  seed: number,
+  x: number,
+  y: number,
+  scale: number,
+  period: number,
+): number => noise(seed, x, y, scale, period / scale);

@@ -12,7 +12,7 @@ export function explorer(planet: PlanetView, from: Tile, direction: Direction): 
   const angle = (DIRECTIONS.indexOf(direction) * Math.PI) / 4;
   const { world, isSeen } = planet;
   const tiles: { x: number; y: number; cost: number }[] = [];
-  for (let y = 0; y < world.grid.width; y++)
+  for (let y = 0; y < world.grid.height; y++)
     for (let x = 0; x < world.grid.width; x++) {
       if (!isSeen(x, y) || world.depositAt(x, y)) continue;
       const uncovers = DIRECTIONS.some((_, i) => {

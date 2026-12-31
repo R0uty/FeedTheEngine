@@ -19,7 +19,7 @@ describe('generateWorld', () => {
   test('gives the same map for the same seed and another for another seed', () => {
     const describeMap = (world: WorldMap) => {
       const rows: string[] = [];
-      for (let y = 0; y < world.grid.width; y++)
+      for (let y = 0; y < world.grid.height; y++)
         for (let x = 0; x < world.grid.width; x++)
           rows.push(`${world.terrainAt(x, y)}${world.depositAt(x, y)}`);
       return rows.join();
@@ -58,7 +58,7 @@ describe('generateWorld', () => {
   test('has lava elsewhere, never under a deposit', () => {
     const world = generateWorld(1);
     let lava = 0;
-    for (let y = 0; y < world.grid.width; y++)
+    for (let y = 0; y < world.grid.height; y++)
       for (let x = 0; x < world.grid.width; x++)
         if (world.terrainAt(x, y) === 'lava') {
           lava++;

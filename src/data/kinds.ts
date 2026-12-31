@@ -8,7 +8,7 @@ export interface Kind {
   readonly name: string;
   /** How many items of iron, copper, coal and stone lie below each tile. */
   readonly basicPerTile: number;
-  /** Of these there are four fields instead of two. */
+  /** Of these there are four fields instead of two, and on a belt eight instead of four. */
   readonly doubled: readonly Extract<DistantDeposit, 'crystal' | 'soul_essence'>[];
   /** Patches of old corruption, which never recede. */
   readonly scars: number;
@@ -31,6 +31,10 @@ export const KINDS: Readonly<Record<PlanetKind, Kind>> = {
     engineStep: 3,
   },
 };
+
+/** How many fields of a kind there are on a belt, which is longer than a round planet is wide. */
+export const beltFields = (kind: PlanetKind, item: Kind['doubled'][number]): number =>
+  KINDS[kind].doubled.includes(item) ? 8 : 4;
 
 /** How many tiles a patch of old corruption reaches from its middle. */
 export const SCAR = { least: 10, most: 14 } as const;

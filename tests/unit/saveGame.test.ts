@@ -29,7 +29,7 @@ const V8_FACTORY_LATER = readFileSync('tests/fixtures/save-v8-factory-later.json
 
 function groundWithout(world: WorldMap, later: readonly string[]): string {
   let text = '';
-  for (let y = 0; y < world.grid.width; y++)
+  for (let y = 0; y < world.grid.height; y++)
     for (let x = 0; x < world.grid.width; x++) {
       const deposit = world.depositAt(x, y);
       text +=

@@ -1,3 +1,4 @@
+import type { Tile } from '../shared/building';
 import type { MapKind } from '../shared/planet';
 
 /**
@@ -47,3 +48,7 @@ const FLAT = makeGrid(256, 256, false);
 const BELT = makeGrid(384, 124, true);
 
 export const gridOf = (map: MapKind): Grid => (map === 'belt' ? BELT : FLAT);
+
+/** The square of the distance between two places, the shorter way. */
+export const squaredDistance = (grid: Grid, a: Tile, b: Tile, perTile = 1): number =>
+  grid.across(a.x, b.x, perTile) ** 2 + (b.y - a.y) ** 2;

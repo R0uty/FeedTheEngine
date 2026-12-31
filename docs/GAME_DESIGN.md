@@ -171,6 +171,39 @@ In a linked game, a Rime goes with the first planet.
 
 Games begun before there were round planets stay on their square map of 256 x 256 tiles, which was the same for everyone.
 
+### A belt around the planet
+
+**Not in the game yet:** no game begins on one. The [design](superpowers/specs/2026-12-30-planet-as-a-ball-design.md) says what it is for.
+
+- **384 tiles around and 124 from north to south.** The last column lies beside the first. The outermost 3 rows are always lava, and lava is more likely in the outermost 9.
+- **Ground and ore** come in the same kinds as on round planets, with slightly other numbers for lava and rock (`src/world/character.ts`).
+- **More crystal and graves,** as the ring is longer than a disc is wide: four fields of each, and eight where the [kind](#the-star-system) has twice as many. There is one in each equal part of the ring, and their middles are at least 16 tiles apart. Patches of old corruption are at least 32 tiles apart.
+- **The player chooses where the Engine lands.** The planet does not depend on it, except for ore: the first four are laid around the landing as on a round planet, only where there is no lava, and no other basic field has its middle within 48 tiles.
+
+**A place is allowed** if all of this holds:
+
+| Told if not | Rule |
+|---|---|
+| Too near a pole | The middle of the Engine lies in rows 27 to 96 |
+| Lava | No lava lies under the Engine |
+| Old corruption | Its middle is at least 26 tiles away |
+| Cut off by lava | At least two crystal fields and two mass graves can be reached over land |
+| No room | There is ground for the Core, and for a first ore on each side with at least 90% of its tiles on land that can be reached. No crystal and no mass grave lies under any of these or under the Engine |
+
+At least 15% of all places on a planet are allowed, 10% on a Scarred one. Where there are fewer, the planet is made again with other places for ore and corruption, and with less lava after every second try.
+
+**What is told about a place.** Never where anything lies, only this:
+
+| About | Words |
+|---|---|
+| The nearest crystal and the nearest mass grave that can be reached, to the middle of the field | In sight up to 34 tiles, near up to 50, far up to 80, then very far |
+| Room: how much of the ground within 32 tiles is land. Beyond the edge of the belt there is none | Open from 95%, some lava from 80%, else tight |
+| Old corruption | Near up to 48 tiles from its middle, else none |
+
+**The place chosen for the player** has no old corruption near, is not tight, and nothing is very far. Of those it has the shortest ways to crystal and a mass grave together. If there is none, it gives up room first, then clean ground.
+
+The values are in `src/data/landing.ts`.
+
 ## Demon Engines and corruption
 
 The Maw and the Demon Forge are **Demon Engines**. They do the work of many machines, and the player pays in other ways.

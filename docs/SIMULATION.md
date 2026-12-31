@@ -156,7 +156,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 ## The grid
 
-- `Grid` (`src/world/grid.ts`) is the shape of a map. Square and round maps lie in 256 x 256 tiles and end on all sides. A belt has 384 x 124, and column 0 lies beside column 383. No planet is made on a belt yet: only tests play on one.
+- `Grid` (`src/world/grid.ts`) is the shape of a map. Square and round maps lie in 256 x 256 tiles and end on all sides. A belt has 384 x 124, and column 0 lies beside column 383. No game begins on a belt yet: only tests play on one.
 - **A column has one name,** from 0 to 383 on a belt. Every place in the state and in `WorldMap` has it, also the middle of corruption, in half tiles from 0 to 767. `column` gives it.
 - What only looks at a tile may count on beyond the first or last column: `ahead`, `footprint`, ports and the area of a pole do. All questions about a tile take such numbers, as they go through `key`, the one number of a tile.
 - **Two columns are never subtracted or compared,** except through `across`, which takes the shorter way. Power, corruption, Wards, Heaters, sight, ports, conveyor lines, the search and the guide all do so. Rows are ordinary numbers.

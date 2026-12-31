@@ -1,3 +1,4 @@
+import type { LandingProblem } from './hud';
 import type { RuleSet } from './journey';
 
 /** Where the player can build. The first one is where every game starts. */
@@ -65,6 +66,21 @@ export interface Character {
   readonly terrain: TerrainKind;
   readonly ore: OreKind;
 }
+
+/** How far it is to a field. The limits are in src/data/landing.ts. */
+export type HowFar = 'in_sight' | 'near' | 'far' | 'very_far';
+
+/** What the player is told about a place to land. It never says where anything lies. */
+export type Verdict =
+  | { ok: false; reason: LandingProblem }
+  | {
+      ok: true;
+      /** The nearest field that can be reached over land. */
+      crystal: HowFar;
+      graves: HowFar;
+      room: 'open' | 'some_lava' | 'tight';
+      corruption: 'none' | 'near';
+    };
 
 /** What burns in the middle of a system. Only a look. */
 export const STARS = ['ember', 'pale', 'cold'] as const;

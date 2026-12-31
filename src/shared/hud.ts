@@ -164,6 +164,17 @@ export type DepartureProblem = 'no_gate' | 'cannot_afford' | 'already_leaving' |
 /** Why the player cannot go to a planet of the system. */
 export type ChoiceProblem = 'not_leaving' | 'not_a_planet' | 'planet_gone';
 
+/** Why the Engine cannot land at a place. */
+export type LandingProblem =
+  /** Under the Engine. */
+  | 'lava'
+  | 'near_pole'
+  | 'old_corruption'
+  /** Lava lies between the place and too much of the crystal or the mass graves. */
+  | 'cut_off'
+  /** For the Core and the first four ores. */
+  | 'no_room';
+
 /** Where a journey stands. */
 export interface JourneyStatus {
   /** How many planets were left. */

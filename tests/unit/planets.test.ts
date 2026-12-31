@@ -67,7 +67,7 @@ describe.each(['home', 'frozen'] as const)('a round planet, %s', (planet) => {
   test('is round, with firm ground along its edge and nothing beyond it', () => {
     for (const number of numbers.slice(0, 12)) {
       const world = generateWorld(number, planet, 'round');
-      for (let y = 0; y < world.grid.width; y++)
+      for (let y = 0; y < world.grid.height; y++)
         for (let x = 0; x < world.grid.width; x++) {
           const away = Math.hypot(x + 0.5 - CENTRE, y + 0.5 - CENTRE);
           const terrain = world.terrainAt(x, y);
@@ -110,7 +110,7 @@ test('every basic ore has room for several Maws', () => {
     const world = generateWorld(number, 'home', 'round');
     const room: Record<string, number> = {};
     const taken = new Set<string>();
-    for (let y = 0; y < world.grid.width; y++)
+    for (let y = 0; y < world.grid.height; y++)
       for (let x = 0; x < world.grid.width; x++) {
         const kind = world.depositAt(x, y);
         if (!kind) continue;

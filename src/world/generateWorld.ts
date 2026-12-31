@@ -9,9 +9,11 @@ import {
 import type { Tile } from '../shared/building';
 import { KINDS, SCAR } from '../data/kinds';
 import type { Character, MapKind, PlanetId, PlanetKind } from '../shared/planet';
+import { landOn, makePlanet } from './belt';
 import { characterOf, rulesOf, SQUARE, type Rules } from './character';
 import { gridOf, type Grid } from './grid';
 import { hash, hashUnit, valueNoise } from './noise';
+import { coreOffset, FIRST_ORE, oreOffset, OTHER_ORE, SIDES, START_RADIUS } from './start';
 
 /** Low ground, high ground, and what nothing can stand on: first at home, then on the frozen planet. */
 export type Terrain = 'ash' | 'rock' | 'lava' | 'snow' | 'ice' | 'chasm';
@@ -25,7 +27,7 @@ export interface WorldMap {
   readonly grid: Grid;
   /** Where a game begins. On a flat map, that is its middle. */
   readonly start: Tile;
-  /** Of a round map, in tiles from its middle. Beyond it there is nothing. */
+  /** Of a round map, in tiles from its middle. Beyond it there is nothing. Half as wide as a belt. */
   readonly radius: number;
   readonly character: Character;
   readonly kind: PlanetKind;
@@ -74,16 +76,8 @@ const NOTHING = 3;
 const RADIUS = 124;
 const RIM = 3;
 
-/** Scattered deposits stay out of this area; the four starting ones are placed by hand. */
-const START_RADIUS = 48;
-/** The starting deposits lie on the four sides of the centre. The seed decides which goes where. */
-const SIDES = 4;
-/** How far out a starting deposit lies, and how far to the side. Seen from the centre, looking out. */
+/** Where all starting deposits lie on a square map. */
 const SQUARE_START = { out: 20, aside: 3 };
-
-/** The Core's north-west corner from the centre, if the first ore is at the last start site. */
-const CORE_OFFSET = { x: -9, y: -12 };
-const CORE_SIZE = 4;
 
 const CELL = 32;
 
@@ -142,8 +136,14 @@ export function generateWorld(
   planet: PlanetId = 'home',
   map: MapKind = 'square',
   kind: PlanetKind = 'ordinary',
+  /** Where a game begins on a belt, which needs it. */
+  at?: Tile,
 ): WorldMap {
-  if (map === 'belt') throw new Error('There are no planets on a belt yet');
+  if (map === 'belt') {
+    if (planet !== 'home' || !at)
+      throw new Error('A belt needs a place to land, and no Rime has one');
+    return landOn(makePlanet(gameSeed, kind), at);
+  }
   const seed = planet === 'home' ? gameSeed : hash(gameSeed, Salt.frozen, 0);
   const character: Character =
     map === 'round' ? characterOf(gameSeed, planet) : { terrain: 'plains', ore: 'even' };
@@ -210,17 +210,16 @@ function tryWorld(
     if (!name) continue;
     const { out, aside } =
       radius === null ? SQUARE_START : startSite(seed, side, name === firstOre());
-    const site = turned({ x: aside, y: -out }, side + 1);
+    const site = oreOffset(side, out, aside);
     site.x += CENTRE;
     site.y += CENTRE;
     addDeposit(site.x, site.y, rules.startRadius, DEPOSIT_RESOURCES.indexOf(name));
     startDeposits[name] = site;
   }
 
-  // The Core's place turns along with the ore. It is given by its corner, which turns into another.
+  // The Core's place turns along with the ore.
   const oreSide = Array.from({ length: SIDES }, (_, side) => kindAt(side)).indexOf(firstOre());
-  let core = CORE_OFFSET;
-  for (let i = 0; i < (oreSide + 1) % SIDES; i++) core = { x: -core.y - CORE_SIZE, y: core.x };
+  const core = coreOffset(oreSide);
 
   // On a square map without a free place, the ore fills what is there.
   const findDeadSite = () =>
@@ -326,13 +325,12 @@ function tryWorld(
   };
 }
 
-/** Where a starting deposit lies on a round planet. The first ore stays near, where it is in view. */
+/** Where a starting deposit lies on a round planet. */
 function startSite(seed: number, side: number, first: boolean) {
-  const roll = (salt: number, least: number, most: number) =>
+  const roll = (salt: number, [least, most]: readonly [number, number]) =>
     least + (hash(hash(seed, salt, 0), side, 0) % (most - least + 1));
-  return first
-    ? { out: roll(Salt.out, 17, 20), aside: roll(Salt.aside, 1, 6) }
-    : { out: roll(Salt.out, 18, 27), aside: roll(Salt.aside, -9, 9) };
+  const { out, aside } = first ? FIRST_ORE : OTHER_ORE;
+  return { out: roll(Salt.out, out), aside: roll(Salt.aside, aside) };
 }
 
 /** Patches of old corruption, anywhere on a planet but near its centre and its edge. */
@@ -353,13 +351,6 @@ function scarsOf(seed: number, count: number): Scar[] {
 }
 
 const squareDistance = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-
-/** Quarter turns around the centre, clockwise as seen on the screen. */
-function turned({ x, y }: Tile, quarters: number): { x: number; y: number } {
-  let tile = { x, y };
-  for (let i = 0; i < quarters % SIDES; i++) tile = { x: -tile.y, y: tile.x };
-  return tile;
-}
 
 /**
  * Where the dead Engine lies: anywhere at that distance that can be reached over land and takes
