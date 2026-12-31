@@ -19,10 +19,28 @@ const theGame = {
   regex: '^\\.\\./(?!\\.\\./shared/)',
   message: 'src/game/render knows nothing of the game. See docs/ARCHITECTURE.md.',
 };
+const packages = {
+  regex: '^(?!\\.|zod$)',
+  message: 'src/game/render uses no package but Zod. See docs/ARCHITECTURE.md.',
+};
+/** All but `./name/name` and `../../name/name`, such as `./../name`, which the other patterns miss. */
+const detour = {
+  regex: '^(?=\\.)(?!(\\./|(\\.\\./)+)(?!\\.)[^/]+(/(?!\\.)[^/]+)*$)',
+  message: 'Write the shortest path, so that the rules for the layers can read it.',
+};
 const restrict = (files, ...patterns) => ({
   files,
-  rules: { 'no-restricted-imports': ['error', { patterns }] },
+  rules: { 'no-restricted-imports': ['error', { patterns: [detour, ...patterns] }] },
 });
+
+const inlineTypeImport = {
+  selector: 'TSImportType',
+  message: 'Import the type at the top, where the rules for the layers can read it.',
+};
+const dynamicImport = {
+  selector: 'ImportExpression',
+  message: 'No dynamic imports in this layer.',
+};
 
 const browserAndClockGlobals = [
   'window',
@@ -58,10 +76,7 @@ export default defineConfig(
         'error',
         { object: 'Math', property: 'random', message: 'Use the seeded generator in the state.' },
       ],
-      'no-restricted-syntax': [
-        'error',
-        { selector: 'ImportExpression', message: 'No dynamic imports in this layer.' },
-      ],
+      'no-restricted-syntax': ['error', inlineTypeImport, dynamicImport],
     },
   },
   {
@@ -69,6 +84,7 @@ export default defineConfig(
     rules: {
       'no-restricted-syntax': [
         'error',
+        inlineTypeImport,
         {
           selector:
             'ImportDeclaration[importKind!="type"][source.value=/^\\.\\.\\/(.*\\/)?simulation(\\/|$)/]',
@@ -76,6 +92,10 @@ export default defineConfig(
         },
       ],
     },
+  },
+  {
+    files: ['src/shared/**'],
+    rules: { 'no-restricted-syntax': ['error', inlineTypeImport] },
   },
   restrict(
     ['src/shared/**'],
@@ -88,14 +108,11 @@ export default defineConfig(
   restrict(['src/saves/**'], react, layers('game', 'ui', 'app')),
   restrict(['src/game/**'], react, layers('saves', 'ui', 'app')),
   // Takes the place of the line above for these files.
-  restrict(['src/game/render/**'], react, theGame),
+  restrict(['src/game/render/**'], packages, theGame),
   {
     files: ['src/game/render/**'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        { selector: 'ImportExpression', message: 'No dynamic imports in this layer.' },
-      ],
+      'no-restricted-syntax': ['error', inlineTypeImport, dynamicImport],
     },
   },
   restrict(['src/ui/**'], layers('saves', 'game', 'app')),

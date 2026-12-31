@@ -10,7 +10,7 @@ export interface View {
 /** How far the view may go past the world's edge, in screen pixels, so the HUD never hides a tile. */
 const EDGE_MARGIN = 96;
 
-/** Which part of the world the screen shows. The only place that converts between the two. */
+/** Which part of the world the screen shows, and which point of it lies under the pointer. */
 export class WorldCamera {
   readonly #worldSize: number;
   #width = 1;

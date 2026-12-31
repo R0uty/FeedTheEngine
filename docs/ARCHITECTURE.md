@@ -66,7 +66,7 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 
 ## The renderer
 
-`src/game/render` draws and knows nothing of the game. Its files import only each other, `src/shared` and Zod, not even the rest of `src/game`. A lint rule enforces this.
+`src/game/render` draws and knows nothing of the game. Its files import only each other, `src/shared` and Zod, not even the rest of `src/game`, and no other package. Lint rules enforce this.
 
 | File | Does |
 |---|---|
@@ -81,19 +81,19 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 The rest of `src/game` says what is drawn. `WorldView.ts` loads the files, owns the canvas and runs the frames. `buildingsView.ts`, `overlay.ts`, `planetGround.ts`, `planetEdge.ts` and `fog.ts` each fill in a part.
 
 - **WebGL 2 is required.** Where it is missing, `src/app/main.tsx` says so and starts nothing.
-- **One place decides where a map point lies on the screen:** `projection.ts`. All shaders that draw something of the map take `onScreen` or its reverse, `underScreen`, from it. The camera gives it the part in view. `WorldCamera.toWorld` finds the point under the pointer with a sum of its own, and a test holds the two together.
+- **One place decides where a map point lies on the screen:** `projection.ts`. All shaders in `src/game/render` that draw something of the map take `onScreen` or its reverse, `underScreen`, from it. The globe does not: its shader wraps the map onto a ball with an `onMap` of its own. The camera gives `projection.ts` the part in view. `WorldCamera.toWorld` finds the point under the pointer with a sum of its own. A unit test compares it with `toScreen`, the same sum as `onScreen` but in TypeScript. No unit test runs the shaders. Browser tests check at every zoom level that the highlight is drawn under the pointer.
 - **The layers, from below:** first the ground with its borders, corruption and ore, then the edge of a round planet, both in `WorldView`. The rest is in `Brushes.draw` (`src/game/brushes.ts`): what stands on the ground (conveyors, items, machines from north to south, ports), light and dark, glows, wires, sparks, smoke, ash or snow, barges, the preview of what is about to be built, outlines and reach, and markers. So nothing from the glows on is darkened.
 - **The ground is one rectangle over the screen.** For each pixel the shader looks up which pictures lie on that tile, in one texture that holds the grids of all layers. So it needs no chunks. Only rows that changed are sent again.
 - **Pictures are rectangles of four vertices with an index buffer, not instances.** Without a graphics card, each instance costs about 5.4 microseconds, however small it is, and a large factory shows thousands of items. All sheets are bound at once, so within a layer a new call is needed only where the blending changes.
 - **One pixel of the canvas for each pixel of the screen.** `WorldView` reads size and `devicePixelRatio` in every frame. Camera, pointer and projection count in CSS pixels. Two things are soft and have fewer: the light has one pixel for 8 x 8 CSS pixels, and the globe at most 900 on each side.
-- **What is on the GPU is kept apart from what it is made of.** Pictures, tile grids and the dark stay in ordinary memory. Everything on the GPU is in one object, `OnGpu` in `WorldView.ts`, together with the notes of what was sent. What is packed for the GPU (`Packer`, `ShapeList`, `TileGrid`) knows no WebGL, so tests run in Node.
+- **What is on the GPU is kept apart from what it is made of.** Pictures, tile grids and the dark stay in ordinary memory. Everything that the world has on the GPU is in one object, `OnGpu` in `WorldView.ts`, together with the notes of what was sent. The globe holds its own, in `globe.ts`. What is packed for the GPU (`Packer`, `ShapeList`, `TileGrid`) knows no WebGL, so tests run in Node.
 - **A browser may take the graphics context away,** for example when the driver starts again. `OnGpu` is then dropped, the canvas is hidden, and the game goes on. When the context returns, a new `OnGpu` is made and fills itself. If that takes more than 5 seconds, a notice tells the player that the world cannot be drawn. The factory still runs and is saved as usual, and the notice goes away once the world is drawn again. The same notice comes when drawing fails for another reason. The globe has a context of its own and is made anew in the same way.
 
 ## Pictures, effects and sound
 
 - **What moves follows the simulation.** Every picture, puff of smoke, spark and flicker is computed from the tick and the fraction towards the next one, never from a clock. A pause therefore freezes everything, which a browser test checks. Only the globe turns on, and the farewell runs, with the time of the frames. Extractors and assemblers turn with the progress of their craft.
 - **Darkness is one layer.** `src/game/render/lightPass.ts` draws every light into a small picture, which is multiplied over the world. The fog is laid over that small picture too (`src/game/fog.ts`). `src/game/mood.ts` says how dark it is and what hangs in the air.
-- **Smoke, sparks and light keep no state.** `src/game/effects.ts` computes them for what is in view. Only the warmth of a fire, which rises and falls over 1.5 seconds, is remembered, by `src/game/buildingsView.ts`.
+- **Smoke, sparks and light keep no state.** `src/game/effects.ts` computes them for what is in view. Only two things are remembered for them, by `src/game/buildingsView.ts`: the warmth of each fire, which rises and falls over 1.5 seconds, and when the Engine last completed a stage, for the flare after it.
 - **The shape of a conveyor** follows from what feeds it and is worked out when a building changes.
 - **Sound** is played by `src/game/sound.ts` through one `AudioContext`, opened at the first click or key, as browsers demand. A worker computes the samples then, because the longest take over 30 ms. There is one loop per kind of machine, as loud as the number of them working in view, not one per machine. A pause and a hidden tab are silent.
 - **Volume and the other settings** belong to the browser. `src/app/volumeStorage.ts` and `src/app/settingsStorage.ts` keep them in `localStorage`; they are not part of a save.
@@ -123,9 +123,9 @@ Measured with `src/app/benchmarkFactory.ts` (`/?benchmark=factory` on the develo
 
 Profile before optimizing.
 
-**Known limit:** at a pixel ratio of 2 without a graphics card, a large factory takes about 175 ms a frame (the benchmark factory at 1920 x 1080 CSS pixels). See decision 208.
+**Known limit:** at a pixel ratio of 2 without a graphics card, a large factory takes about 175 ms a frame. Measured on 2026-12-31 with the present renderer: the benchmark factory at 1920 x 1080 CSS pixels, so 3840 x 2160 of the screen, Ryzen 7 9800X3D, one run each at 0.25x, 0.5x and 1x, 170 to 179 ms, while a game was running. See decision 208.
 
-All times of frames up to 2026-12-30 were measured with the previous renderer, Phaser (decision 205). They say nothing about the present one. Times of ticks do not depend on it.
+All times of frames in the table below up to 2026-12-30 were measured with the previous renderer, Phaser (decision 205). They say nothing about the present one. Times of ticks do not depend on it.
 
 | Date | Measurement | Result |
 |---|---|---|

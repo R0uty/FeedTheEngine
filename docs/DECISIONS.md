@@ -326,7 +326,7 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | # | Decision | Reason |
 |---|---|---|
 | 205 | The game draws itself with WebGL 2, without Phaser (owner). This replaces 1, 30 and the reason of 119. The light itself stays as 119 says | Phaser cannot bend its pictures over a ball. Inside it, all of the drawing would have been ours anyway. How it works is in `ARCHITECTURE.md` |
-| 206 | All layers of the ground are drawn in one pass that looks up each pixel. This replaces 59 | Without a graphics card it was faster than the layers of 59 at every zoom. With a rectangle for each tile of the upper layers, the ground took twice as long as those when zoomed out |
+| 206 | All layers of the ground are drawn in one pass that looks up each pixel. This replaces 59 | Without a graphics card it was faster than the layers of 59 at every zoom. With a rectangle for each tile of the upper layers, drawn as instances, the ground took twice as long as those when zoomed out |
 | 207 | The factory will stand on the ball itself, on a belt around it, with a wild cap at each pole (owner). This replaces 131 once it is built. Until then the game is as 131 says | The owner wants to spin the planet inside the game and to choose where to land. A belt of squares that meets itself has no seam, and all artwork fits |
 | 208 | A sharp screen gets all its pixels, also without a graphics card, where a large factory is then very slow | Such a screen without a working graphics card is rare. A limit would be a small change if it turns out to be needed |
 

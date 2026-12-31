@@ -305,7 +305,7 @@ The approved design is in [superpowers/specs/2026-12-30-planet-as-a-ball-design.
 **Status: not begun.** It waits for slice 1 and the owner.
 
 **Acceptance criteria**
-- On 300 systems, every planet offers at least the share of landing places that the design asks for, and holds all fields that its kind promises.
+- On 300 systems, every planet offers at least the share of landing places that the design asks for, with old corruption, and holds all fields that its kind promises.
 - The test player that only follows the guide leaves each of the six kinds from the place that "Choose for me" marks, and from the worst allowed place that the tests find.
 - A conveyor around the planet carries items without losing any. Power, corruption, sight and hints are tested across the line where the grid meets itself.
 - A scripted game with the mouse chooses a place, lands, and builds across that line.

@@ -22,6 +22,9 @@ describe.each(core)('%s', (layer) => {
     `import { Hud } from '../ui/Hud'; Hud;`,
     `import { GameLoop } from '../app/gameLoop'; GameLoop;`,
     `export const load = () => import('../game/render/batch');`,
+    // Other ways to write the same path.
+    `import { Batch } from './../game/render/batch'; Batch;`,
+    `import { Batch } from '../shared/../game/render/batch'; Batch;`,
     `export const x = Math.random();`,
     `export const x = Date.now();`,
     `export const x = performance.now();`,
@@ -53,6 +56,15 @@ test.each([
   expect(await violations(file, `import * as x from '${source}'; x;`)).not.toEqual([]);
 });
 
+test.each(['shared', 'data', 'world', 'simulation', 'saves', 'game', 'game/render', 'ui'])(
+  'src/%s may not name a type of another layer without an import',
+  async (layer) => {
+    const up = layer === 'game/render' ? '../..' : '..';
+    const code = `export type S = import('${up}/simulation/simulation').Simulation;`;
+    expect(await violations(`src/${layer}/example.ts`, code)).not.toEqual([]);
+  },
+);
+
 describe('src/game/render', () => {
   const inRender = (code: string) => violations('src/game/render/example.ts', code);
 
@@ -67,10 +79,13 @@ describe('src/game/render', () => {
     `export const load = () => import('../../data/buildings');`,
     // Through the rest of src/game it would know all of them.
     `import type { WorldSource } from '../worldSource'; export type W = WorldSource;`,
+    `import type { WorldSource } from './../worldSource'; export type W = WorldSource;`,
+    `import { noise } from '../../shared/../world/noise'; noise;`,
     `import { serializeSave } from '../../saves/saveGame'; serializeSave;`,
     `import { Hud } from '../../ui/Hud'; Hud;`,
     `import { GameLoop } from '../../app/gameLoop'; GameLoop;`,
     `import { useState } from 'react'; useState;`,
+    `import { openDB } from 'idb'; openDB;`,
   ])('rejects %s', async (code) => {
     expect(await inRender(code)).not.toEqual([]);
   });
@@ -90,8 +105,12 @@ describe('src/game/render', () => {
 });
 
 describe.each(['src/ui', 'src/game', 'src/saves'])('%s', (layer) => {
-  test('may not use the simulation at runtime', async () => {
-    const code = `import { Simulation } from '../simulation/simulation'; new Simulation().tick();`;
+  test.each([
+    '../simulation/simulation',
+    './../simulation/simulation',
+    '../shared/../simulation/simulation',
+  ])('may not use %s at runtime', async (source) => {
+    const code = `import { Simulation } from '${source}'; new Simulation().tick();`;
     expect(await violations(`${layer}/example.ts`, code)).not.toEqual([]);
   });
 
