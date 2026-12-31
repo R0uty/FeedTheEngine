@@ -187,8 +187,10 @@ Games begun before there were round planets stay on their square map of 256 x 25
 | Too near a pole | The middle of the Engine lies in rows 27 to 96 |
 | Lava | No lava lies under the Engine |
 | Old corruption | Its middle is at least 26 tiles away |
-| Cut off by lava | At least two crystal fields and two mass graves can be reached over land |
-| No room | There is ground for the Core, and for a first ore on each side with at least 90% of its tiles on land that can be reached. No crystal and no mass grave lies under any of these or under the Engine |
+| Cut off by lava | At least two crystal fields and two mass graves can be reached over land, each with at least half of its tiles left after the landing |
+| No room | There is ground for the Core, and for a first ore on each side with at least 90% of its tiles on land that can be reached |
+
+**Crystal and mass graves never refuse a place by lying under it,** as that would give them away. What lies under the Engine, the Core or a first ore is lost. A field with less than half left does not count, neither for this rule nor for what is told.
 
 At least 15% of all places on a planet are allowed, 10% on a Scarred one. Where there are fewer, the planet is made again with other places for ore and corruption, and with less lava after every second try.
 
@@ -200,7 +202,7 @@ At least 15% of all places on a planet are allowed, 10% on a Scarred one. Where 
 | Room: how much of the ground within 32 tiles is land. Beyond the edge of the belt there is none | Open from 95%, some lava from 80%, else tight |
 | Old corruption | Near up to 48 tiles from its middle, else none |
 
-**The place chosen for the player** has no old corruption near, is not tight, and nothing is very far. Of those it has the shortest ways to crystal and a mass grave together. If there is none, it gives up room first, then clean ground.
+**The place chosen for the player** has no old corruption near, is not tight, loses no crystal and no mass grave that can be reached, and nothing is very far. Of those it has the shortest ways to crystal and a mass grave together. If there is none, it first accepts to lose ore, then to be tight, then old corruption near.
 
 The values are in `src/data/landing.ts`.
 

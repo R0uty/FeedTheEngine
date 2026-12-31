@@ -329,6 +329,7 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 206 | All layers of the ground are drawn in one pass that looks up each pixel. This replaces 59 | Without a graphics card it was faster than the layers of 59 at every zoom. With a rectangle for each tile of the upper layers, drawn as instances, the ground took twice as long as those when zoomed out |
 | 207 | The factory will stand on the ball itself, on a belt around it, with a wild cap at each pole (owner). This replaces 131 once it is built. Until then the game is as 131 says | The owner wants to spin the planet inside the game and to choose where to land. A belt of squares that meets itself has no seam, and all artwork fits |
 | 208 | A sharp screen gets all its pixels, also without a graphics card, where a large factory is then very slow | Such a screen without a working graphics card is rare. A limit would be a small change if it turns out to be needed |
+| 209 | On a belt, the Engine may land on hidden crystal and mass graves. What lies under it, the Core or the first ores is lost, and a field with less than half left does not count (owner) | A refusal on open ground gave hidden fields away, and finding them is part of the game, as 129 says |
 
 ## Open questions for the owner
 

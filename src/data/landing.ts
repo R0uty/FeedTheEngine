@@ -9,6 +9,8 @@ export const LANDING = {
   fromScar: 26,
   /** The least share of a first ore that lies on land which can be reached. */
   oreOnLand: 0.9,
+  /** The least share of a crystal field or a mass grave that the landing must leave, or it does not count. */
+  oreLeft: 0.5,
   /** The least number of crystal fields, and of mass graves, that can be reached. */
   fields: 2,
 } as const;
@@ -30,5 +32,8 @@ export const howFar = (squared: number): HowFar =>
 /** Old corruption counts as near up to this distance to its middle. */
 export const CORRUPTION_NEAR = 48;
 
-/** The share of land among all tiles within `reach`. Below `someLava` a place is tight. */
+/**
+ * The share of land among all tiles within `reach`. Below `someLava` a place is tight.
+ * That fits only a little more than the 5% of all allowed places that the tests ask for.
+ */
 export const ROOM = { reach: 32, open: 0.95, someLava: 0.8 } as const;

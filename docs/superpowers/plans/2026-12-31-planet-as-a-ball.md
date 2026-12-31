@@ -25,7 +25,7 @@ Until task 10, new games start on today's round map, so the game can be played a
 ## Calls made here, for the owner to check
 
 1. **When tools rest.** The design says: once a tile is smaller than 8 pixels. In a window 1080 pixels high, a tile still has 8 when the whole planet is in view, and more in a higher window. A left drag would never spin it there. So tools rest when a tile is smaller than 8 pixels **or the whole planet is in view**.
-2. **A fifth reason for "you cannot land here".** The design has four: lava, too near a pole, old corruption, cut off by lava. A place can also fail because the first four ores do not fit, or because a hidden crystal field or grave is in the way. Both say **"No room for the first ore fields here"**, so that nothing hidden is given away.
+2. **A fifth reason for "you cannot land here".** The design has four: lava, too near a pole, old corruption, cut off by lava. A place can also fail because the first four ores do not fit: **"No room for the first ore fields here"**. Hidden crystal and graves never refuse a place by lying under it (owner, 2026-12-31): a refusal on open ground would give them away. What lies under the Engine, the Core or the first ores is lost.
 3. **Sharpness without a graphics card.** If the ground is too slow there otherwise (task 3), it changes between its picture sizes in steps instead of smoothly. That saves roughly 15 to 20 ms for each frame. With a card it is always smooth.
 4. **Keys for the tilt:** Page Up and Page Down.
 
@@ -122,9 +122,10 @@ function choosePlace(planet: BeltPlanet): Tile;
 - **All fields cut into lava when the planet is made, and the landing changes no terrain.** A basic field whose middle lies within 48 tiles of `at` only loses its ore. The first four put ore only on tiles without lava, and fit if at least 90% of their tiles are land connected to `at`.
 - Up to 32 tries: lava level 0.03 higher after every second, fields and corruption moved in each. The first try that reaches the share is taken (15%, Scarred 10%, of every fourth tile in both directions). If none does, the best one. It never throws.
 - A try stops being judged once the share is reached or can no longer be reached.
+- Crystal and graves under the Engine, the Core or a first ore are lost (owner, 2026-12-31). A field counts only if at least half of it is left. If fewer than two of a kind count, the reason is `cut_off`.
 - How far, to the middle of the field: in sight up to 34 tiles, near to 50, far to 80, then very far. Corruption is near up to 48 tiles from its middle.
 - Room, by the share of land within 32 tiles: open from 95%, some lava from 80%, else tight.
-- `choosePlace`: no corruption near, not tight, nothing very far, and of those the smallest sum of both distances. It gives up tight first, then corruption. "Very far" only if a planet had nothing else, which the test of 300 systems rules out.
+- `choosePlace`: no corruption near, not tight, nothing very far, and of those the smallest sum of both distances. Of those, it prefers places that lose no crystal and no grave. It gives that up first, then room, then clean ground. "Very far" only if a planet had nothing else, which the test of 300 systems rules out.
 
 - [ ] Tests: the same seed and kind give the same planet; terrain is equal before and after landing at ten places; no jump in the noise between columns 383 and 0; every kind holds its fields and scars; the four first ores lie at their distances, one on each side; old corruption is as far away as the design says; two of each deep field can be reached.
 - [ ] Test of 300 systems, all six planets each, in four files that run side by side: every share is reached, `choosePlace` finds a place that is not "very far", and each word for the room fits at least 5% of all allowed places. If the last fails, its two limits move.

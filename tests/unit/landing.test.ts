@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import type { Tile } from '../../src/shared/building';
-import { LAVA, landOn, survey, type OreField } from '../../src/world/belt';
+import { LAVA, landOn, survey } from '../../src/world/belt';
 import type { Scar } from '../../src/world/generateWorld';
 import { gridOf, squaredDistance } from '../../src/world/grid';
 import { choosePlace, judge, LANDING_SAMPLE } from '../../src/world/landing';
+import { tilesOf, type OreField } from '../../src/world/oreField';
 
 const GRID = gridOf('belt');
 const { width, height } = GRID;
@@ -117,11 +118,81 @@ describe('judging a place', () => {
     expect(judge(planetOf({ lava: (x, y) => east(x, y) && y > 0 }), AT).ok).toBe(true);
   });
 
-  test('refuses crystal and mass graves under the Engine', () => {
-    const verdict = (away: number) =>
-      judge(planetOf({ crystal: [field('crystal', away), field('crystal', 90)] }), AT);
-    expect(verdict(0)).toEqual({ ok: false, reason: 'no_room' });
-    expect(verdict(10)).toEqual({ ok: false, reason: 'no_room' });
+  describe('on open ground with hidden crystal and graves', () => {
+    const far = {
+      crystal: [field('crystal', 60), field('crystal', -60)],
+      graves: [field('soul_essence', 60, 30), field('soul_essence', -60, 30)],
+    };
+    const bare = landOn(planetOf(far), AT);
+    const { coreSite, startDeposits } = bare;
+    const under = {
+      Engine: AT,
+      Core: { x: coreSite.x + 2, y: coreSite.y + 2 },
+      ...startDeposits,
+    };
+    const allFieldsAt = ({ x, y }: Tile) =>
+      (['crystal', 'soul_essence'] as const).map((item): OreField => ({ x, y, radius: 6, item }));
+
+    test.each(Object.entries(under))('never refuses a place for a field under %s', (_, tile) => {
+      const [crystal, grave] = allFieldsAt(tile);
+      if (!crystal || !grave) throw new Error('No fields');
+      for (const planet of [
+        planetOf({ ...far, crystal: [...far.crystal, crystal] }),
+        planetOf({ ...far, graves: [...far.graves, grave] }),
+      ])
+        expect(judge(planet, AT)).toMatchObject({ ok: true, room: 'open', corruption: 'none' });
+    });
+
+    test.each(Object.entries(under))('loses just the tiles under %s and the rest', (_, tile) => {
+      for (const hidden of allFieldsAt(tile)) {
+        const planet = planetOf({
+          crystal: [...far.crystal, ...(hidden.item === 'crystal' ? [hidden] : [])],
+          graves: [...far.graves, ...(hidden.item === 'crystal' ? [] : [hidden])],
+        });
+        const world = landOn(planet, AT);
+        // The hidden ore changes nothing about where the first ores and the Core go.
+        expect(world.startDeposits).toEqual(startDeposits);
+        expect(world.coreSite).toEqual(coreSite);
+        const its = new Set(tilesOf(hidden, planet.ragged));
+        let lost = 0;
+        for (let key = 0; key < width * height; key++) {
+          const [x, y] = [key % width, Math.floor(key / width)];
+          const isUnder = (corner: Tile, size: number) => {
+            const [east, south] = [GRID.across(corner.x, x), y - corner.y];
+            return east >= 0 && east < size && south >= 0 && south < size;
+          };
+          const before = bare.depositAt(x, y);
+          const isBuilt = isUnder(world.engineSite, 8) || isUnder(world.coreSite, 4);
+          if (its.has(key) && (before || isBuilt)) lost++;
+          const isLeft = its.has(key) && !isBuilt;
+          expect(world.depositAt(x, y)).toBe(before ?? (isLeft ? hidden.item : null));
+        }
+        expect(lost).toBeGreaterThan(0);
+      }
+    });
+
+    test('counts a field only while at least half of it is left', () => {
+      const seen = { counts: 0, lost: 0 };
+      for (let east = 0; east <= 14; east++) {
+        const hidden = field('crystal', east);
+        const planet = planetOf({ ...far, crystal: [...far.crystal, hidden] });
+        const world = landOn(planet, AT);
+        const its = tilesOf(hidden, planet.ragged);
+        const left = its.filter(
+          (key) => world.depositAt(key % width, Math.floor(key / width)) === 'crystal',
+        );
+        const counts = left.length >= its.length / 2;
+        seen[counts ? 'counts' : 'lost']++;
+        expect(judge(planet, AT)).toMatchObject({ ok: true, crystal: counts ? 'in_sight' : 'far' });
+        expect(world.distantDeposits.crystal).toHaveLength(counts ? 3 : 2);
+        // With only two, the place cannot do without it.
+        const poor = planetOf({ ...far, crystal: [field('crystal', 60), hidden] });
+        expect(judge(poor, AT)).toMatchObject(
+          counts ? { ok: true } : { ok: false, reason: 'cut_off' },
+        );
+      }
+      expect(Math.min(seen.counts, seen.lost)).toBeGreaterThan(2);
+    });
   });
 
   test('gives a distance to the nearest field in words', () => {
@@ -195,19 +266,31 @@ describe('judging a place', () => {
 
 describe('choosing a place for the player', () => {
   const distance = (at: Tile, to: Tile) => Math.sqrt(squaredDistance(GRID, at, to));
-  const deep = {
-    crystal: [field('crystal', 0, -30), field('crystal', 190, -30)],
-    graves: [field('soul_essence', 0, 30), field('soul_essence', 190, 30)],
-  };
-
-  test('takes the one with the shortest ways to crystal and graves', () => {
+  test('takes the one with the shortest ways to crystal and graves of those that lose nothing', () => {
+    // The shortest ways of all would be from between the first two, which are close together.
+    const deep = {
+      crystal: [field('crystal', 0, -9), field('crystal', 190, -30)],
+      graves: [field('soul_essence', 0, 9), field('soul_essence', 190, 30)],
+    };
     const planet = planetOf(deep);
     const sum = (at: Tile) =>
       Math.min(...deep.crystal.map((to) => distance(at, to))) +
       Math.min(...deep.graves.map((to) => distance(at, to)));
-    const chosen = sum(choosePlace(planet));
-    for (const at of LANDING_SAMPLE.places)
-      if (judge(planet, at).ok) expect(sum(at)).toBeGreaterThanOrEqual(chosen);
+    const loses = (at: Tile) => {
+      const world = landOn(planet, at);
+      return [...deep.crystal, ...deep.graves].some(({ item, ...rest }) =>
+        tilesOf(rest, planet.ragged).some(
+          (key) => world.depositAt(key % width, Math.floor(key / width)) !== item,
+        ),
+      );
+    };
+    const at = choosePlace(planet);
+    expect(loses(at)).toBe(false);
+    const nearer = LANDING_SAMPLE.places.filter(
+      (other) => sum(other) < sum(at) && judge(planet, other).ok,
+    );
+    expect(nearer.length).toBeGreaterThan(0);
+    for (const other of nearer) expect(loses(other)).toBe(true);
   });
 
   /**

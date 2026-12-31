@@ -6,15 +6,10 @@ import type { Character, PlanetKind } from '../shared/planet';
 import { beltRulesOf, characterOf } from './character';
 import type { Scar, Terrain, WorldMap } from './generateWorld';
 import { gridOf, squaredDistance } from './grid';
-import { countAllowed, firstOres, LANDING_SAMPLE } from './landing';
+import { countAllowed, firstOres, LANDING_SAMPLE, whatIsLeft } from './landing';
 import { hash, hashUnit, periodicNoise } from './noise';
+import { raggedEdges, tilesOf, type OreField } from './oreField';
 import { START_RADIUS } from './start';
-
-/** A round patch of ore with a ragged edge. */
-export interface OreField extends Tile {
-  readonly radius: number;
-  readonly item: DepositResource;
-}
 
 /** What a planet is made of. `landing.test.ts` makes some by hand. */
 interface Parts {
@@ -35,8 +30,6 @@ export interface BeltPlanet extends Omit<Parts, 'terrain'> {
   // What follows, and `fields`, is for `landing.ts` and `landOn` only: the player must not learn of it.
   /** Tiles with the same number are connected over land. Lava has 0. */
   readonly land: Uint16Array;
-  /** Crystal and mass graves, with one tile more around them. Nothing else may lie there. */
-  readonly taken: Uint8Array;
   /** How far the ragged edge of a field reaches on each tile, as a share of its radius, squared. */
   readonly ragged: Float64Array;
   /** What `landOfOre` found out for each tile. -1 where nobody asked yet. */
@@ -133,7 +126,7 @@ function planetsOf(seed: number, kind: PlanetKind): (attempt: number) => BeltPla
         ground[y * WIDTH + x] = ROCK;
     }
   }
-  const ragged = raggedEdges(seed);
+  const ragged = raggedEdges(hash(seed, Salt.edge, 0));
 
   return (attempt) => {
     const { lava, deposits, startRadius } = beltRulesOf(character, attempt);
@@ -151,22 +144,11 @@ function planetsOf(seed: number, kind: PlanetKind): (attempt: number) => BeltPla
 /** Works out what `landing.ts` asks about every place. */
 export function survey(
   { terrain, ...parts }: Parts,
-  ragged: Float64Array = raggedEdges(parts.seed),
+  ragged: Float64Array = raggedEdges(hash(parts.seed, Salt.edge, 0)),
 ): BeltPlanet {
-  const taken = new Uint8Array(WIDTH * HEIGHT);
-  for (const { x, y, radius, item } of parts.fields) {
-    if (item !== 'crystal' && item !== 'soul_essence') continue;
-    const reach = radius + 1;
-    for (let dy = -reach; dy <= reach; dy++)
-      for (let dx = -reach; dx <= reach; dx++) {
-        const key = GRID.key(x + dx, y + dy);
-        if (key >= 0 && dx ** 2 + dy ** 2 <= reach ** 2) taken[key] = 1;
-      }
-  }
   return {
     ...parts,
     land: connected(terrain),
-    taken,
     ragged,
     oreLand: new Int32Array(WIDTH * HEIGHT).fill(-1),
     terrainAt: (x, y) => TERRAINS[terrain[GRID.key(x, y)] ?? -1] ?? null,
@@ -175,24 +157,31 @@ export function survey(
 
 /**
  * Lays the first four ores around the place and leaves out the basic fields that would lie near it.
+ * What lies under those ores, the Engine or the Core is lost.
  * Never fails: where the place is not allowed, first ores without room are left out too.
  */
 export function landOn(planet: BeltPlanet, place: Tile): WorldMap {
   const at = { x: GRID.column(place.x), y: place.y };
-  const { core, sites } = firstOres(planet, at);
+  const start = firstOres(planet, at);
+  const { core, sites } = start;
   const deposits = new Uint8Array(WIDTH * HEIGHT); // 0 = none, otherwise resource index + 1
-  const lay = (field: OreField) => {
-    for (const key of tilesOf(field, planet.ragged))
-      if (planet.land[key]) deposits[key] = DEPOSIT_RESOURCES.indexOf(field.item) + 1;
+  const lay = (item: DepositResource, tiles: readonly number[]) => {
+    for (const key of tiles)
+      if (planet.land[key]) deposits[key] = DEPOSIT_RESOURCES.indexOf(item) + 1;
   };
-  const middlesOf = (item: DepositResource) =>
-    planet.fields.filter((field) => field.item === item).map(({ x, y }) => ({ x, y }));
-  const isBasic = (item: DepositResource) => BASIC_DEPOSITS.some((basic) => basic === item);
-  for (const field of planet.fields)
-    if (!isBasic(field.item) || squaredDistance(GRID, at, field) > START_RADIUS ** 2) lay(field);
+  const deep: Record<'crystal' | 'soul_essence', Tile[]> = { crystal: [], soul_essence: [] };
+  for (const field of planet.fields) {
+    const { x, y, item } = field;
+    if (item === 'crystal' || item === 'soul_essence') {
+      const { tiles, isEnough } = whatIsLeft(planet, at, start, field);
+      lay(item, tiles);
+      if (isEnough) deep[item].push({ x, y });
+    } else if (squaredDistance(GRID, at, field) > START_RADIUS ** 2)
+      lay(item, tilesOf(field, planet.ragged));
+  }
   for (const item of BASIC_DEPOSITS) {
     const site = sites[item];
-    if (site) lay({ ...site, item, radius: planet.startRadius });
+    if (site) lay(item, tilesOf({ ...site, radius: planet.startRadius }, planet.ragged));
   }
   return {
     planet: 'home',
@@ -206,33 +195,10 @@ export function landOn(planet: BeltPlanet, place: Tile): WorldMap {
     coreSite: core,
     padSite: null,
     startDeposits: sites,
-    distantDeposits: {
-      crystal: middlesOf('crystal'),
-      soul_essence: middlesOf('soul_essence'),
-      still_iron: [],
-    },
+    distantDeposits: { ...deep, still_iron: [] },
     terrainAt: planet.terrainAt,
     depositAt: (x, y) => DEPOSIT_RESOURCES[(deposits[GRID.key(x, y)] ?? 0) - 1] ?? null,
   };
-}
-
-function raggedEdges(seed: number): Float64Array {
-  const edgeSeed = hash(seed, Salt.edge, 0);
-  return Float64Array.from(
-    { length: WIDTH * HEIGHT },
-    (_, key) => (0.75 + 0.25 * hashUnit(edgeSeed, key % WIDTH, Math.floor(key / WIDTH))) ** 2,
-  );
-}
-
-/** Those on the belt. */
-function tilesOf({ x, y, radius }: Omit<OreField, 'item'>, ragged: Float64Array): number[] {
-  const tiles: number[] = [];
-  for (let dy = -radius; dy <= radius; dy++)
-    for (let dx = -radius; dx <= radius; dx++) {
-      const key = GRID.key(x + dx, y + dy);
-      if (dx ** 2 + dy ** 2 <= radius ** 2 * (ragged[key] ?? 0)) tiles.push(key);
-    }
-  return tiles;
 }
 
 /** Crystal and mass graves, one of each in every equal part of the ring. */

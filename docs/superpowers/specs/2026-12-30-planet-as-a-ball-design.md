@@ -83,7 +83,8 @@ The worst places are told as "very far", and "Choose for me" never picks them.
 ### Always playable
 
 - **The planet does not depend on the place,** except for the first four ore fields. These are laid around the landing by today's rules: iron 17 to 20 tiles away, the others 18 to 27, one on each side. Other basic fields that would lie within 48 tiles are left out. The player never saw them, so nothing seems to move.
-- **A place is allowed** if the Engine and the Core have free ground, all four first fields fit, no crystal field or mass grave lies under any of these, the middle of old corruption is at least 26 tiles away, and at least two crystal fields and two mass graves can be reached over land.
+- **A place is allowed** if the Engine and the Core have free ground, all four first fields fit, the middle of old corruption is at least 26 tiles away, and at least two crystal fields and two mass graves can be reached over land, each with at least half of it left after the landing.
+- **What lies under the Engine, the Core or the first four fields is lost.** The owner changed this on 2026-12-31. Before, crystal or a mass grave under any of these refused the place. A refusal on open ground gave hidden fields away.
 - **At least 15% of the belt is allowed,** and at least 10% on Scarred planets. Where lava leaves less, the planet is made again with less of it, as the generator does now.
 
 Measured with a sketch of this generator, 150 planets for each kind, one tile in 16 judged as a landing place. The middle planet offered 16 to 18%. All reached 15% but Scarred ones: 24 of 150 did not. **Measured again on 2026-12-31:** all of 1,000 Scarred planets reached 10%, if each amount of lava gets two arrangements of fields and corruption. So they keep eight fields of each. Making a planet takes about 1 ms and judging it about 10 ms.

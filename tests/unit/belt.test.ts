@@ -132,7 +132,7 @@ describe('a planet on a belt', () => {
 
   test('is found even if no arrangement offers enough places, and is the best of them', () => {
     // Its first arrangement offers less than its kind asks for.
-    const [seed, kind] = [1, 'scarred'] as const;
+    const [seed, kind] = [36, 'scarred'] as const;
     const first = countAllowed(searchPlanet(seed, kind, 0));
     const enough = countAllowed(makePlanet(seed, kind));
     expect(first).toBeLessThan(enough);

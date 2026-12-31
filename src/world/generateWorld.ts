@@ -41,7 +41,10 @@ export interface WorldMap {
   readonly padSite: Tile | null;
   /** Middle of the deposit of each basic resource that lies near the centre. */
   readonly startDeposits: Readonly<Partial<Record<BasicDeposit, Tile>>>;
-  /** Middle of the deposits of each other resource, far from the centre. Empty if there are none. */
+  /**
+   * Middle of the deposits of each other resource, far from the centre. Empty if there are none. On a
+   * belt, those of which the landing left enough. The middle itself may have lost its ore.
+   */
   readonly distantDeposits: Readonly<Record<DistantDeposit, readonly Tile[]>>;
   /** `null` outside the map, also in the corners around a round one. */
   terrainAt(x: number, y: number): Terrain | null;

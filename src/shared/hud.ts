@@ -170,9 +170,9 @@ export type LandingProblem =
   | 'lava'
   | 'near_pole'
   | 'old_corruption'
-  /** Lava lies between the place and too much of the crystal or the mass graves. */
+  /** Too few crystal fields or mass graves are in reach over land and keep enough of their ore. */
   | 'cut_off'
-  /** For the Core and the first four ores. */
+  /** Not enough land for the Core, or for a first ore on each side. It never tells of hidden ore. */
   | 'no_room';
 
 /** Where a journey stands. */

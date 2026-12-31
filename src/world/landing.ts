@@ -7,6 +7,7 @@ import type { Verdict } from '../shared/planet';
 import type { BeltPlanet } from './belt';
 import { gridOf, squaredDistance } from './grid';
 import { hash } from './noise';
+import { tilesOf, type OreField } from './oreField';
 import {
   CORE_SIZE,
   coreOffset,
@@ -21,6 +22,8 @@ import {
 
 const GRID = gridOf('belt');
 const ENGINE_SIZE = 8;
+/** No first ore reaches a crystal field or a mass grave whose middle is further away. */
+const LOST_WITHIN = 40;
 
 /** Every fourth tile in both directions, without the rows where nobody can land. */
 const STEP = 4;
@@ -63,6 +66,8 @@ interface Place {
   crystal: number;
   graves: number;
   isCorrupted: boolean;
+  /** Whether the landing takes any of the crystal or the mass graves in reach. */
+  losesOre: boolean;
 }
 
 /** Whether the Engine can land with its middle there, and what is told about the place. */
@@ -78,20 +83,20 @@ export function judge(planet: BeltPlanet, at: Tile): Verdict {
   };
 }
 
-/** A good place: both kinds of field near, room to build, and no old corruption near. */
+/** A good place: both kinds of field near, none of them under the landing, room, and clean ground. */
 export function choosePlace(planet: BeltPlanet): Tile {
   let best = { at: { x: 0, y: GRID.height / 2 }, faults: Infinity, distance: Infinity };
   for (const at of SAMPLE) {
     const place = examine(planet, at);
     if (typeof place === 'string') continue;
     const distance = Math.sqrt(place.crystal) + Math.sqrt(place.graves);
-    // If no place has everything, it gives up room first, then clean ground.
+    // If no place has everything, it gives up ore first, then room, then clean ground.
     const isVeryFar = [place.crystal, place.graves].some((far) => howFar(far) === 'very_far');
-    let faults = (isVeryFar ? 4 : 0) + (place.isCorrupted ? 2 : 0);
+    let faults = (isVeryFar ? 8 : 0) + (place.isCorrupted ? 4 : 0) + (place.losesOre ? 1 : 0);
     const isBetter = () =>
       faults < best.faults || (faults === best.faults && distance < best.distance);
     // Room takes longest to work out, so only where it can matter.
-    if (isBetter() && roomAt(planet, at) === 'tight') faults += 1;
+    if (isBetter() && roomAt(planet, at) === 'tight') faults += 2;
     if (isBetter()) best = { at, faults, distance };
   }
   return best.at;
@@ -119,21 +124,68 @@ function examine(planet: BeltPlanet, at: Tile): Place | LandingProblem {
   for (const scar of planet.scars)
     toScar = Math.min(toScar, squaredDistance(GRID, { x: 2 * at.x, y: 2 * at.y }, scar, 2));
   if (toScar < (2 * LANDING.fromScar) ** 2) return 'old_corruption';
-  if (!isClear(planet, corner, ENGINE_SIZE)) return 'no_room';
-  const nearest = { crystal: Infinity, soul_essence: Infinity };
-  const reached = { crystal: 0, soul_essence: 0 };
-  for (const field of planet.fields) {
-    const { item } = field;
-    if ((item !== 'crystal' && item !== 'soul_essence') || landAt(planet, field) !== here) continue;
-    reached[item]++;
-    nearest[item] = Math.min(nearest[item], squaredDistance(GRID, at, field));
-  }
-  if (Math.min(reached.crystal, reached.soul_essence) < LANDING.fields) return 'cut_off';
-  if (!firstOres(planet, at).isWhole) return 'no_room';
+  const inReach = planet.fields.filter((field) => isDeep(field) && landAt(planet, field) === here);
+  if (!hasFields(inReach)) return 'cut_off';
+  const start = firstOres(planet, at);
+  if (!start.isWhole) return 'no_room';
+  let losesOre = false;
+  const left = inReach.filter((field) => {
+    if (squaredDistance(GRID, at, field) > LOST_WITHIN ** 2) return true;
+    const { isEnough, isWhole } = whatIsLeft(planet, at, start, field);
+    losesOre ||= !isWhole;
+    return isEnough;
+  });
+  if (!hasFields(left)) return 'cut_off';
+  const nearest = (item: OreField['item']) =>
+    Math.min(
+      ...left
+        .filter((field) => field.item === item)
+        .map((field) => squaredDistance(GRID, at, field)),
+    );
   return {
-    crystal: nearest.crystal,
-    graves: nearest.soul_essence,
+    crystal: nearest('crystal'),
+    graves: nearest('soul_essence'),
     isCorrupted: toScar <= (2 * CORRUPTION_NEAR) ** 2,
+    losesOre,
+  };
+}
+
+const isDeep = ({ item }: OreField) => item === 'crystal' || item === 'soul_essence';
+
+const hasFields = (fields: readonly OreField[]) =>
+  (['crystal', 'soul_essence'] as const).every(
+    (item) => fields.filter((field) => field.item === item).length >= LANDING.fields,
+  );
+
+/**
+ * What the landing leaves of a crystal field or a mass grave. All that lies under the Engine, the Core
+ * or a first ore is lost.
+ */
+export function whatIsLeft(
+  planet: BeltPlanet,
+  at: Tile,
+  { core, sites }: FirstOres,
+  field: OreField,
+) {
+  const engine = { x: at.x - ENGINE_SIZE / 2, y: at.y - ENGINE_SIZE / 2 };
+  const isUnder = (corner: Tile, size: number, { x, y }: Tile) => {
+    const [east, south] = [GRID.across(corner.x, x), y - corner.y];
+    return east >= 0 && east < size && south >= 0 && south < size;
+  };
+  const ores = Object.values(sites);
+  const all = tilesOf(field, planet.ragged);
+  const tiles = all.filter((key) => {
+    const tile = { x: key % GRID.width, y: Math.floor(key / GRID.width) };
+    if (isUnder(engine, ENGINE_SIZE, tile) || isUnder(core, CORE_SIZE, tile)) return false;
+    const reach = planet.startRadius ** 2 * (planet.ragged[key] ?? 0);
+    return ores.every((site) => squaredDistance(GRID, site, tile) > reach);
+  });
+  return {
+    /** Their keys. */
+    tiles,
+    /** Whether it still counts. */
+    isEnough: tiles.length >= LANDING.oreLeft * all.length,
+    isWhole: tiles.length === all.length,
   };
 }
 
@@ -170,7 +222,7 @@ export function firstOres(planet: BeltPlanet, at: Tile): FirstOres {
     const side = (from + i) % SIDES;
     const offset = coreOffset(side);
     const core = { x: GRID.column(at.x + offset.x), y: at.y + offset.y };
-    const hasCore = isLand(planet, core, CORE_SIZE, here) && isClear(planet, core, CORE_SIZE);
+    const hasCore = isLand(planet, core, CORE_SIZE, here);
     const sites: FirstOres['sites'] = {};
     BASIC_DEPOSITS.forEach((item, index) => {
       const own = (side + index - FIRST_INDEX + SIDES) % SIDES;
@@ -199,7 +251,7 @@ function landOfOre(planet: BeltPlanet, middle: Tile): number {
 }
 
 function findLandOfOre(planet: BeltPlanet, { x, y }: Tile): number {
-  const { land, taken, ragged, startRadius: radius } = planet;
+  const { land, ragged, startRadius: radius } = planet;
   const here = landAt(planet, { x, y });
   if (!here) return 0;
   let [tiles, good] = [0, 0];
@@ -207,7 +259,6 @@ function findLandOfOre(planet: BeltPlanet, { x, y }: Tile): number {
     for (let dx = -radius; dx <= radius; dx++) {
       const key = GRID.key(x + dx, y + dy);
       if (dx ** 2 + dy ** 2 > radius ** 2 * (ragged[key] ?? 1)) continue;
-      if (taken[key]) return 0;
       tiles++;
       if (land[key] === here) good++;
     }
@@ -221,13 +272,6 @@ function isLand(planet: BeltPlanet, corner: Tile, size: number, land: number): b
   for (let y = corner.y; y < corner.y + size; y++)
     for (let x = corner.x; x < corner.x + size; x++)
       if (!land || landAt(planet, { x, y }) !== land) return false;
-  return true;
-}
-
-/** Whether no crystal and no mass grave lies there. */
-function isClear({ taken }: BeltPlanet, corner: Tile, size: number): boolean {
-  for (let y = corner.y; y < corner.y + size; y++)
-    for (let x = corner.x; x < corner.x + size; x++) if (taken[GRID.key(x, y)]) return false;
   return true;
 }
 
