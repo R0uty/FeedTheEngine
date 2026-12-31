@@ -167,7 +167,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - **A new game or a departure with a place to land is on a belt,** and on a round map without one. The place is `Ground.at` of a new game and `at` of the command `choose_planet`. A linked game cannot begin on a belt.
 - `judge` (`src/world/landing.ts`) decides about the place, by the rules in [GAME_DESIGN.md](GAME_DESIGN.md#a-belt-around-the-planet). The command is refused with its reason, after what speaks against the planet itself, and nothing changes. A new game is not made.
 - The state keeps the place as `landing`, with the one name of its column. The map is made from the number and kind of the planet and from this place.
-- **No place is judged when a save is opened,** so that a place that is no longer allowed shuts nobody out. A save is damaged if a belt has no `landing` or a flat map has one, if it lies outside the rows in which an Engine can land, if the Engine does not stand there, if the game is linked, if a column of anything stored has another name than its own, or if `seen` does not have the size of the map.
+- **No place is judged when a save is opened,** so the place alone never shuts anyone out. The rules for landing decide the ground too, though: they count as part of the save format, see [Persistence](ARCHITECTURE.md#persistence). A save is damaged if a belt has no `landing` or a flat map has one, if it lies outside the rows in which an Engine can land, if the Engine does not stand there, if the game is linked, if a column of anything stored has another name than its own, or if `seen` does not have the size of the map.
 
 ## Ore fields
 

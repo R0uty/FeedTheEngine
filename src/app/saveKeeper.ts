@@ -550,7 +550,7 @@ const infoWithGround = (record: SaveRecord): SaveInfo => ({
 const gameOf = ({ game, key, order }: SaveInfo): string => game ?? `before-${key}-${order}`;
 
 const reachedIn = ({ journey, landing }: SimulationState): Reached | null =>
-  journey && { ...journey, landing };
+  journey ? { ...journey, landing } : null;
 
 /** Where the journey in a save has got to, without opening it. `null` if there is none that can be read. */
 function reachedBy(text: string): Reached | null {
@@ -596,8 +596,11 @@ function groundOf(text: string): Ground | undefined {
   const digits = /"seed":(-?\d+)/.exec(text)?.[1];
   if (!digits) return undefined;
   const seed = Number(digits);
-  if (!text.includes('"map":"belt"'))
-    return { seed, map: text.includes('"map":"round"') ? 'round' : 'square' };
+  const map = /"map":"(square|round|belt)"/.exec(text)?.[1];
+  // Before version 6 all maps were square, and no save said so. Later ones without a map are cut off.
+  if (!map)
+    return Number(/"version":(\d+)/.exec(text)?.[1]) < 6 ? { seed, map: 'square' } : undefined;
+  if (map !== 'belt') return { seed, map: map === 'round' ? 'round' : 'square' };
   const [, x, y] = /"landing":\{"x":(\d+),"y":(\d+)\}/.exec(text) ?? [];
   // Its planets hold no lists, so the first bracket ends them.
   const system = /"system":(\{"number":\d+,"planets":\[[^\]]*\]\})/.exec(text)?.[1];

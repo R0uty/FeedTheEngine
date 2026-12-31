@@ -43,7 +43,7 @@ export interface SaveInfo {
   game?: string | undefined;
   /** The planet, and the number of its star system. Unknown of older saves and linked games. */
   at?: { name: string; system: number } | undefined;
-  /** Unknown if the save is damaged. */
+  /** Unknown if the save is so damaged that nothing tells it any more. */
   ground?: Ground | undefined;
   /** Set for saves that could not be opened. They are kept, but never overwritten or continued. */
   problem: SaveProblem | null;

@@ -1,7 +1,10 @@
 import type { HowFar, PlanetKind } from '../shared/planet';
 import { START_SIGHT } from './sight';
 
-/** Where the Engine can land on a belt, and what is told about a place. Canonical: docs/GAME_DESIGN.md. In tiles. */
+/**
+ * Where the Engine can land on a belt, and what is told about a place. Canonical: docs/GAME_DESIGN.md. In tiles.
+ * These values decide the ground of a belt too, so old saves keep the old values: docs/ARCHITECTURE.md, Persistence.
+ */
 export const LANDING = {
   /** For the middle of the Engine. */
   rows: { first: 27, last: 96 },

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { SaveKeeper } from '../../src/app/saveKeeper';
 import type { SaveRecord, SaveStore } from '../../src/saves/saveStore';
@@ -454,6 +455,29 @@ describe('the menu', () => {
       expect(known?.ground !== undefined).toBe(aside.text.includes('"countdown"'));
     });
 
+    test('a text that ends within the kind of its map leaves the ground to the record', async () => {
+      const { landed } = onScarred();
+      const store = new MemoryStore();
+      const text = serializeSave(landed.state, 0);
+      const { keeper, read } = await start(store, { kind: 'carry_on', text, game: 'mine' });
+      await keeper.save('slot-1');
+      const whole = read().saves.find(({ key }) => key === 'slot-1')?.ground;
+      expect(whole?.map).toBe('belt');
+      for (const end of ['"map"', '"map":"belt', '"landing"']) {
+        store.damage('slot-1', () => text.slice(0, text.indexOf(end) + end.length));
+        const page = keeperOf(store);
+        await page.keeper.list();
+        const listed = () => page.read().saves.find(({ key }) => key === 'slot-1');
+        expect(listed()?.ground).toEqual(whole);
+        const record = store.records.get('slot-1');
+        if (!record) throw new Error('No save');
+        store.records.set('slot-1', { ...record, ground: undefined });
+        await page.keeper.list();
+        expect(listed()?.ground).toBeUndefined();
+        store.records.set('slot-1', record);
+      }
+    });
+
     test('a planet is offered again after its save was lost, with the same ground', async () => {
       const { planet, at, landed } = onScarred();
       const store = new MemoryStore();
@@ -543,6 +567,26 @@ describe('the menu', () => {
         expect(saved).toContainEqual(two);
       }
     });
+  });
+
+  test('says of saves from before there were kinds of maps that they are square', async () => {
+    const store = new MemoryStore();
+    const one = await start(store);
+    for (const [slot, version] of [
+      ['slot-1', 1],
+      ['slot-2', 5],
+    ] as const) {
+      await one.keeper.save(slot);
+      const text = readFileSync(`tests/fixtures/save-v${version}.json`, 'utf8');
+      expect(text).not.toContain('"map"');
+      store.records.set(slot, { ...store.newest, text, ground: undefined });
+    }
+    const { read } = await start(store);
+    const grounds = read().saves.map(({ ground }) => ground);
+    expect(grounds).toEqual([
+      { seed: 1, map: 'square' },
+      { seed: 1, map: 'square' },
+    ]);
   });
 
   test('a damaged save is set aside before anything starts', async () => {
@@ -1186,6 +1230,22 @@ describe('leaving a planet', () => {
       const back = await goBack(store);
       expect(back.simulation.state.journey?.place).toBe(0);
       expect(back.read().saves.filter(isArrival)).toMatchObject([{ tick: reached - 10 }]);
+    });
+
+    test('a kept planet whose save has no journey does not stop the start', async () => {
+      const store = new MemoryStore();
+      const reached = await leaveFor(store, await start(store, carry(built)));
+      await goBack(store);
+      const kept = [...store.records.values()].find(isArrival);
+      if (!kept) throw new Error('Nothing kept');
+      const text = '{"version":12,"savedAt":0,"state":{}}';
+      const newer = { ...kept, key: 'auto-1', order: store.newest.order + 1 };
+      store.records.set('auto-1', newer);
+      store.damage(kept.key, () => text);
+      const back = await goBack(store);
+      expect(back.simulation.state.journey?.place).toBe(0);
+      expect(store.records.get(kept.key)?.text).toBe(text);
+      expect(barrows(store)).toContain(reached);
     });
 
     test('nothing is replaced if it cannot be kept, which is told and tried again', async () => {
