@@ -86,7 +86,7 @@ The worst places are told as "very far", and "Choose for me" never picks them.
 - **A place is allowed** if the Engine and the Core have free ground, all four first fields fit, no crystal field or mass grave lies under any of these, the middle of old corruption is at least 26 tiles away, and at least two crystal fields and two mass graves can be reached over land.
 - **At least 15% of the belt is allowed,** and at least 10% on Scarred planets. Where lava leaves less, the planet is made again with less of it, as the generator does now.
 
-Measured with a sketch of this generator, 150 planets for each kind, one tile in 16 judged as a landing place. The middle planet offered 16 to 18%. All reached 15% but Scarred ones: 24 of 150 did not. That 10% is enough for those is not proven yet. If it is not, they get six fields of each instead of eight. Making a planet takes about 1 ms and judging it about 10 ms.
+Measured with a sketch of this generator, 150 planets for each kind, one tile in 16 judged as a landing place. The middle planet offered 16 to 18%. All reached 15% but Scarred ones: 24 of 150 did not. **Measured again on 2026-12-31:** all of 1,000 Scarred planets reached 10%, if each amount of lava gets two arrangements of fields and corruption. So they keep eight fields of each. Making a planet takes about 1 ms and judging it about 10 ms.
 
 A first idea, to leave all ore where it falls, offered only 1 to 3%, and nothing at all on some planets.
 

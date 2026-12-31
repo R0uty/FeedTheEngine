@@ -298,6 +298,8 @@ The approved design is in [superpowers/specs/2026-12-30-planet-as-a-ball-design.
 
 ### Slice 2: the ball itself
 
+The plan is in [superpowers/plans/2026-12-31-planet-as-a-ball.md](superpowers/plans/2026-12-31-planet-as-a-ball.md) and waits for the owner.
+
 - A belt of land around the planet, with a wild cap at each pole
 - The player chooses where to land
 - Camera, dark, farewell and star map on the ball
