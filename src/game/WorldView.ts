@@ -116,6 +116,8 @@ export class WorldView {
   /** For the player, if the world cannot be drawn. */
   readonly #notice = document.createElement('p');
   #patience = 0;
+  /** What last went wrong, to say it only once. */
+  #fault = '';
   #lastMs: number | null = null;
 
   constructor(options: WorldViewOptions) {
@@ -147,7 +149,7 @@ export class WorldView {
     this.#notice.role = 'alert';
     this.#notice.className = 'absolute inset-0 grid place-content-center p-8 text-center text-bone';
     this.#notice.textContent =
-      'The world cannot be drawn. Load the page again or try another browser.';
+      'The world cannot be drawn. The game goes on without its picture. Loading the page again may bring it back, but what is not saved is lost.';
     this.#open().catch((error: unknown) => this.#fail(error));
   }
 
@@ -191,10 +193,12 @@ export class WorldView {
     }
   }
 
-  /** The game goes on without its picture, so that it can still be saved. */
+  /** The game goes on without its picture, so that it can still be saved. May be called in every frame. */
   #fail(error: unknown): void {
-    console.error('Could not draw the world.', error);
-    this.#options.element.append(this.#notice);
+    const fault = String(error);
+    if (fault !== this.#fault) console.error('Could not draw the world.', error);
+    this.#fault = fault;
+    if (!this.#notice.isConnected) this.#options.element.append(this.#notice);
   }
 
   /** Makes everything on the GPU. The planets follow when they are in view. */
@@ -246,13 +250,15 @@ export class WorldView {
     if (onGpu && !onGpu.context.isLost && !isAfar && (farewell?.zoom ?? 0) < 1) {
       const { brushes } = onGpu;
       const projection = this.#projection(width, height);
-      brushes.clear();
-      heard = this.#buildings.add(brushes, projection, now);
-      this.#overlay.add(brushes, zoom);
       try {
+        brushes.clear();
+        heard = this.#buildings.add(brushes, projection, now);
+        this.#overlay.add(brushes, zoom);
         this.#draw(onGpu, planet, projection);
+        this.#fault = '';
+        this.#notice.remove();
       } catch (error) {
-        if (!onGpu.context.isLost) throw error;
+        if (!onGpu.context.isLost) this.#fail(error);
       }
     }
     if (farewell) this.#sound.farewell(farewell);

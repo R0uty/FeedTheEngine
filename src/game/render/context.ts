@@ -7,8 +7,8 @@ export interface Texture {
 /** The canvas's WebGL 2. After a lost context everything made with it must be made anew. */
 export class Context {
   readonly gl: WebGL2RenderingContext;
-  /** By their source. */
-  readonly #programs = new Map<string, WebGLProgram>();
+  /** By their source. Those that failed too, as each frame asks for them again. */
+  readonly #programs = new Map<string, { program: WebGLProgram } | { error: unknown }>();
   /** Which vertices make the triangles of `drawQuads`, and for how many of them. */
   readonly #corners: WebGLBuffer;
   #quads = 0;
@@ -53,10 +53,22 @@ export class Context {
 
   /** Compiled only once, so whoever uses it must set all of its uniforms that may differ. */
   program(vertex: string, fragment: string): WebGLProgram {
-    const { gl } = this;
     const source = vertex + fragment;
-    const known = this.#programs.get(source);
-    if (known) return known;
+    let known = this.#programs.get(source);
+    if (!known) {
+      try {
+        known = { program: this.#compile(vertex, fragment) };
+      } catch (error) {
+        known = { error };
+      }
+      this.#programs.set(source, known);
+    }
+    if ('error' in known) throw known.error;
+    return known.program;
+  }
+
+  #compile(vertex: string, fragment: string): WebGLProgram {
+    const { gl } = this;
     const program = gl.createProgram();
     for (const [type, text] of [
       [gl.VERTEX_SHADER, vertex],
@@ -77,7 +89,6 @@ export class Context {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       throw new Error(`Program: ${gl.getProgramInfoLog(program)}`);
     }
-    this.#programs.set(source, program);
     return program;
   }
 

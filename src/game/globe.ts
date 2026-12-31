@@ -155,6 +155,7 @@ export class Globe {
   private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.#canvas = canvas;
     this.#gl = gl;
+    this.#prepare();
     canvas.addEventListener('webglcontextlost', (event) => {
       // Otherwise it would never come back.
       event.preventDefault();
@@ -162,7 +163,6 @@ export class Globe {
       canvas.style.visibility = 'hidden';
     });
     canvas.addEventListener('webglcontextrestored', () => this.#prepare());
-    this.#prepare();
   }
 
   /** Makes everything on the GPU, at the start and whenever the graphics context is back. */

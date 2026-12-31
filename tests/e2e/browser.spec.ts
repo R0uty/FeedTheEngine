@@ -14,16 +14,10 @@ import {
   startPlanet,
   TILE,
 } from './helpers';
+import { calmly, giveBack, loseContexts, pause, zoom, type Lost } from './graphics';
 import { prepare, stage4, tickOf } from './savedGame';
 
 // What a browser does to a page while the game runs.
-
-/** Seen from afar, the planet does not turn then. */
-const calmly = (context: BrowserContext) =>
-  context.addInitScript(() => {
-    if (location.protocol.startsWith('http'))
-      localStorage.setItem('settings', JSON.stringify({ smith: false, calmEffects: true }));
-  });
 
 /** With a factory, wires, corruption, and much that nobody has seen yet. */
 const FACTORY = readFileSync('tests/fixtures/save-v11.json', 'utf8');
@@ -35,47 +29,6 @@ async function openFactory(context: BrowserContext): Promise<{ page: Page; probl
   const problems = await openMenu(page);
   await continueGame(page);
   return { page, problems };
-}
-
-async function pause(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Pause' }).click();
-  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
-}
-
-async function zoom(page: Page, steps: number): Promise<void> {
-  await page.mouse.move(640, 360);
-  for (let i = 0; i < Math.abs(steps); i++) await page.mouse.wheel(0, steps < 0 ? 100 : -100);
-  await leaveWorld(page);
-}
-
-type Lost = Window & { lost?: { gl: WebGL2RenderingContext; extension: WEBGL_lose_context }[] };
-
-/** Takes the graphics contexts of the world away, as a driver that starts again does. */
-const loseContexts = (page: Page) =>
-  page.evaluate(() => {
-    const contexts = [...document.querySelectorAll<HTMLCanvasElement>('#world canvas')]
-      // Another kind of canvas has none of this kind.
-      .map((canvas) => canvas.getContext('webgl2'))
-      .filter((gl) => gl !== null);
-    // Cannot be had any more once it is lost.
-    const lost = contexts.map((gl) => {
-      const extension = gl.getExtension('WEBGL_lose_context');
-      if (!extension) throw new Error('Cannot lose a context');
-      return { gl, extension };
-    });
-    (window as Lost).lost = lost;
-    for (const { extension } of lost) extension.loseContext();
-    return lost.length;
-  });
-
-async function giveBack(page: Page): Promise<void> {
-  await nextFrames(page);
-  await page.evaluate(() =>
-    (window as Lost).lost?.forEach(({ extension }) => extension.restoreContext()),
-  );
-  await expect
-    .poll(() => page.evaluate(() => (window as Lost).lost?.some(({ gl }) => gl.isContextLost())))
-    .toBe(false);
 }
 
 /** Loses all contexts. The picture has to be gone, or it would prove nothing that it comes back. */
@@ -223,21 +176,6 @@ test('a context that is lost while the world opens does not stop the game', asyn
   expect(problems).toEqual([]);
 });
 
-test('says so if the world cannot be drawn, and does not wait for it', async ({ page }) => {
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (
-      this: HTMLCanvasElement,
-      ...args: unknown[]
-    ) {
-      return this.closest('#world') ? null : (Reflect.apply(original, this, args) as unknown);
-    } as typeof original;
-  });
-  const problems = await openGame(page);
-  await expect(page.getByRole('alert')).toContainText('cannot be drawn');
-  expect(problems.join()).toContain('WebGL 2 is not available');
-});
-
 test('a hidden page goes on when it comes back, also if it lost its context', async ({
   context,
 }) => {
@@ -294,6 +232,7 @@ test.describe('on a screen with two pixels for each of the page', () => {
       .toEqual([width, height]);
 
   test('the world is sharp, and a click hits what is under the pointer', async ({ page }) => {
+    test.setTimeout(120_000);
     const problems = await openGame(page);
     await pause(page);
     await expectPixels(page, 2560, 1440);

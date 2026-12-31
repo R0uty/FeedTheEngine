@@ -68,11 +68,15 @@ export class FarView {
     /** Whether the planet was in view before the farewell, which then does not start on the ground. */
     wasAfar = false,
   ): void {
-    this.#box.hidden = false;
-    // Not before someone wants to see it.
-    if (!this.#box.isConnected) {
-      this.#parent.append(this.#box);
-      this.#globe = Globe.on(this.#canvas);
+    if (this.#box.hidden) {
+      this.#box.hidden = false;
+      // Not before someone wants to see it.
+      if (!this.#box.isConnected) this.#parent.append(this.#box);
+      if (!this.#globe) {
+        // If the browser refuses, it may not the next time.
+        this.#shown = '';
+        this.#globe = Globe.on(this.#canvas);
+      }
     }
     this.#resize();
     if (key !== this.#shown) {
