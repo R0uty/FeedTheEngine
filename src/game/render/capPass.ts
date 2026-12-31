@@ -2,7 +2,14 @@ import { TILE_SIZE as TILE } from '../../shared/grid';
 import { BALL_LIGHT, setBallLight, type BallLight, type Colour } from './ballLight';
 import { FRAYED, IN_PARTS, type BallScreen } from './ballScreen';
 import type { Context } from './context';
-import { BELT, canvasSize, setProjection, UNDER_SCREEN_ON_BALL, type BallView } from './projection';
+import {
+  BELT,
+  canvasSize,
+  setProjection,
+  UNDER_SCREEN_ON_BALL,
+  type BallView,
+  type Point,
+} from './projection';
 
 /** What lies around the poles, where nobody can build. */
 export type CapKind = 'molten' | 'ice';
@@ -166,18 +173,24 @@ ${isFrayed ? FRAY : '  const float cover = 1.0;'}
 }
 `;
 
-const skyShader = `#version 300 es
+/** GLSL: what the sky is given of a ball that breaks. */
+const AFTERGLOW = `uniform vec2 off; // how far the ball is off its place, in pixels of the canvas
+uniform float airLeft;
+uniform vec3 fire; // that the inside sheds on what is around it
+`;
+
+/** With `isWhole`, also behind the ball, for when it breaks. */
+const skyShader = (isWhole: boolean) => `#version 300 es
 precision highp float;
 precision highp int;
 ${UNDER_SCREEN_ON_BALL}${BALL_LIGHT}${NOISE}
 uniform float ratio; // pixels of the canvas for each CSS pixel
 uniform vec3 space;
 uniform vec3 star;
-out vec4 result;
+${isWhole ? AFTERGLOW : ''}out vec4 result;
 void main() {
-  Place place = underScreen(gl_FragCoord.xy);
-  if (place.steep > 0.0) discard;
-  // Each star has a square of the sky to itself.
+  Place place = underScreen(gl_FragCoord.xy${isWhole ? ' - off' : ''});
+${isWhole ? '' : '  if (place.steep > 0.0) discard;\n'}  // Each star has a square of the sky to itself.
   vec2 pixel = gl_FragCoord.xy / ratio;
   ivec2 cell = ivec2(pixel / 46.0);
   float size = 0.7 + 1.1 * pow(hash(cell + 311), 4.0);
@@ -185,7 +198,12 @@ void main() {
   float shine = 1.0 - smoothstep(size - 0.5, size + 0.5, distance(pixel, middle));
   vec3 sky = space + star * shine * (0.15 + 0.6 * hash(cell + 211));
   float outside = sqrt(1.0 - place.steep) - 1.0;
-  result = vec4(mix(sky, airlightAt(place.up), exp(-outside * 26.0)), 1.0);
+${
+  isWhole
+    ? `  sky = mix(sky, airlightAt(place.up), exp(-abs(outside) * 26.0) * airLeft);
+  result = vec4(sky + fire * exp(-max(outside + 0.1, 0.0) * 3.2), 1.0);`
+    : '  result = vec4(mix(sky, airlightAt(place.up), exp(-outside * 26.0)), 1.0);'
+}
 }
 `;
 
@@ -194,14 +212,18 @@ export class CapPass {
   readonly #context: Context;
   readonly #programs: Readonly<Record<'cap' | 'fray' | 'sky', WebGLProgram>>;
   readonly #plates: WebGLTexture;
+  #wholeSky: WebGLProgram | null = null;
+  /** Without attributes, as the vertex shader counts the corners. */
+  readonly #nothing: WebGLVertexArrayObject;
 
   constructor(context: Context, kind: CapKind) {
     this.#context = context;
+    this.#nothing = context.gl.createVertexArray();
     this.#plates = this.#paint();
     this.#programs = {
       cap: context.program(IN_PARTS, capShader(kind, false)),
       fray: context.program(IN_PARTS, capShader(kind, true)),
-      sky: context.program(IN_PARTS, skyShader),
+      sky: context.program(IN_PARTS, skyShader(false)),
     };
   }
 
@@ -235,6 +257,36 @@ export class CapPass {
     screen.fill('sky');
   }
 
+  /**
+   * The sky over all of the screen, for a ball that breaks: what is not covered by its pieces. The air
+   * goes from 1 to 0, and `fire` is the light of the inside around the ball.
+   */
+  drawWholeSky(
+    view: BallView,
+    light: BallLight,
+    { space, star }: SkyColours,
+    { off, airLeft, fire }: { off: Point; airLeft: number; fire: Colour },
+  ): void {
+    const { gl } = this.#context;
+    // Only at the end of a planet, so not made before.
+    const program = (this.#wholeSky ??= this.#context.program(wholePicture, skyShader(true)));
+    gl.disable(gl.BLEND);
+    gl.useProgram(program);
+    setProjection(gl, program, view);
+    setBallLight(gl, program, view, light);
+    const at = (name: string) => gl.getUniformLocation(program, name);
+    const ratio = canvasSize(view).height / view.height;
+    gl.uniform1f(at('ratio'), ratio);
+    gl.uniform3f(at('space'), ...space);
+    gl.uniform3f(at('star'), ...star);
+    gl.uniform2f(at('off'), off.x * ratio, off.y * ratio);
+    gl.uniform1f(at('airLeft'), airLeft);
+    gl.uniform3f(at('fire'), ...fire);
+    gl.bindVertexArray(this.#nothing);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+  }
+
   #use(part: 'cap' | 'fray' | 'sky', view: BallView, light: BallLight): WebGLProgram {
     const { gl } = this.#context;
     const program = this.#programs[part];
@@ -262,12 +314,9 @@ export class CapPass {
     gl.viewport(0, 0, SIDE, SIDE);
     gl.disable(gl.BLEND);
     gl.useProgram(this.#context.program(wholePicture, paintPlates));
-    // Without attributes, as the vertex shader counts the corners.
-    const array = gl.createVertexArray();
-    gl.bindVertexArray(array);
+    gl.bindVertexArray(this.#nothing);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);
-    gl.deleteVertexArray(array);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(framebuffer);
     gl.generateMipmap(gl.TEXTURE_2D);

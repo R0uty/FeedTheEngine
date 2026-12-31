@@ -30,10 +30,28 @@ const STEADY = 50;
 /** In pixels of the screen for each millisecond. */
 const STANDS_STILL = 0.01;
 
+/**
+ * What the camera looks at in the end, seen from the place that it leaves: so many tiles to the east,
+ * and this share as far from the equator. So the place lies a little to the side of the middle, towards
+ * the sun, where a hole in the ball looks deep.
+ */
+const ASIDE = { east: 20, row: 0.6 };
+
 const clamp = (value: number, least: number, most: number) =>
   Math.min(Math.max(value, least), most);
 const clampRow = (y: number) => clamp(y, 0, SOUTH);
 const isOnBelt = (at: Point | null): at is Point => at !== null && at.y >= 0 && at.y <= SOUTH;
+
+/** Where the camera was when it began to draw back. */
+interface Leaving extends Point {
+  readonly tilt: number;
+  /** As a share of the farthest. */
+  readonly altitude: number;
+  /** What was left of a spin then. */
+  readonly speed: Point;
+  /** How long ago that was. */
+  ms: number;
+}
 
 /** Which part of a planet with a belt the screen shows. What it looks at never leaves the belt. */
 export class BallCamera implements WorldEye {
@@ -50,6 +68,7 @@ export class BallCamera implements WorldEye {
   #dragged: Point | null = null;
   /** World pixels for each millisecond. */
   #speed: Point = { x: 0, y: 0 };
+  #leaving: Leaving | null = null;
 
   /** Without a `zoom`, the whole planet is in view. */
   constructor(start: Point & { zoom?: number } = { x: 0, y: SOUTH / 2 }) {
@@ -182,6 +201,38 @@ export class BallCamera implements WorldEye {
     this.#y = clampRow(this.#y + y * ms);
     const left = Math.exp(-ms / RUNS_OUT);
     this.#speed = { x: x * left, y: y * left };
+  }
+
+  /**
+   * Draws back from where it was at the first call, `share` 0, until at 1 the whole planet is in view
+   * with this place on it, by the shorter way round. To be called in every frame, in place of `update`:
+   * nothing else moves it any more. A spin still runs out on the way.
+   */
+  drawBack(from: Point, share: number, elapsedMs: number): void {
+    const leaving = (this.#leaving ??= {
+      ...{ x: this.#x, y: this.#y, tilt: this.#tilt, ms: 0 },
+      altitude: this.#altitude / this.#farthest,
+      speed: this.isCalm || !this.isAfar ? { x: 0, y: 0 } : this.#speed,
+    });
+    leaving.ms += clamp(elapsedMs, 0, 100);
+    const spun = RUNS_OUT * (1 - Math.exp(-leaving.ms / RUNS_OUT));
+    const { speed } = leaving;
+    const to = {
+      x: from.x + ASIDE.east * TILE_SIZE,
+      y: SOUTH / 2 + (from.y - SOUTH / 2) * ASIDE.row,
+    };
+    // Chosen for where the spin would have ended, so that it stays the same on the way.
+    const end = leaving.x + speed.x * RUNS_OUT;
+    const goal = end + GRID.across(end, to.x, TILE_SIZE);
+    // Close to the ground the same turn is faster on the screen. So it goes with the altitude.
+    const growth = -Math.log(leaving.altitude);
+    const turned = growth < 0.01 ? share : Math.expm1(growth * share) / Math.expm1(growth);
+    const mix = (a: number, b: number) => (turned >= 1 ? b : a + (b - a) * turned);
+    this.#x = GRID.column(mix(leaving.x + speed.x * spun, goal), TILE_SIZE);
+    this.#y = clampRow(mix(leaving.y + speed.y * spun, to.y));
+    this.#tilt = leaving.tilt;
+    this.#altitude = this.#farthest * leaving.altitude ** (1 - share);
+    this.#limit();
   }
 
   get #farthest(): number {

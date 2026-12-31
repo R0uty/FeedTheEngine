@@ -1,6 +1,6 @@
 import type { WorldMap } from '../world/generateWorld';
 import { hashUnit } from '../world/noise';
-import type { FarewellPicture } from './farewell';
+import { FLASH, lurchAt, type FarewellPicture } from './farewell';
 import { COLORS } from './colors';
 import { Globe } from './globe';
 import { paintPlanet } from './planetPicture';
@@ -13,12 +13,6 @@ const MOST_PIXELS = 900;
 const STARS = 420;
 /** The picture of the planet comes from so much closer when it is about to break up. */
 const CLOSER = 3;
-/**
- * How far the breaking planet lurches, in pixels, and how slowly, in milliseconds. Any faster, and the
- * edges of its bright cracks would make much of the screen flash more than three times a second.
- */
-const SHAKE = 14;
-const LURCH = { x: 380, y: 530 };
 
 /** The whole planet among the stars, in place of the ground. */
 export class FarView {
@@ -93,10 +87,9 @@ export class FarView {
   #shatter({ zoom, flash, shake }: FarewellPicture, nowMs: number, isCalm: boolean): void {
     this.#box.style.opacity = String(Math.min(zoom * 1.6, 1));
     const scale = isCalm ? 1 : 1 + CLOSER * (1 - zoom);
-    const x = Math.sin(nowMs / LURCH.x) * SHAKE * shake;
-    const y = Math.sin(nowMs / LURCH.y + 1) * SHAKE * shake;
+    const { x, y } = lurchAt(nowMs, shake);
     this.#canvas.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
-    this.#flash.style.opacity = String(flash * 0.85);
+    this.#flash.style.opacity = String(flash * FLASH);
   }
 
   #resize(): void {

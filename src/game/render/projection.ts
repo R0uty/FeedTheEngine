@@ -104,24 +104,54 @@ function sight(p: BallView, x: number, y: number) {
   };
 }
 
-/** `null` behind the horizon. On a flat map there is none. */
-export function toScreen(p: FlatView, x: number, y: number): Point;
-export function toScreen(p: Projection, x: number, y: number): Point | null;
-export function toScreen(p: Projection, x: number, y: number): Point | null {
-  if (p.kind === 'flat') return { x: (x - p.left) * p.zoom, y: (y - p.top) * p.zoom };
+/** To the right, to the top of the screen, and towards the viewer, from the middle of the ball. */
+export type Direction = readonly [number, number, number];
+
+/** Which way is up at a place of the map. */
+function upAt(p: BallView, x: number, y: number): Direction {
   const { sinTilt, cosTilt, sinRow, cosRow } = anglesOf(p);
   const turn = (x - p.x) / BALL_RADIUS;
   const [axis, ring] = [Math.tanh((EQUATOR - y) / BALL_RADIUS), shrinkOf(y)];
   const front = ring * Math.cos(turn);
   const north = axis * cosRow - front * sinRow;
   const out = axis * sinRow + front * cosRow;
-  const up = north * cosTilt + out * sinTilt;
-  const back = out * cosTilt - north * sinTilt;
+  return [ring * Math.sin(turn), north * cosTilt + out * sinTilt, out * cosTilt - north * sinTilt];
+}
+
+/** Which ways are east, north and up at a place of the map. */
+export function axesAt(
+  p: BallView,
+  x: number,
+  y: number,
+): readonly [east: Direction, north: Direction, up: Direction] {
+  const { sinTilt, cosTilt, sinRow, cosRow } = anglesOf(p);
+  const up = upAt(p, x, y);
+  const turn = (x - p.x) / BALL_RADIUS;
+  const east: Direction = [
+    Math.cos(turn),
+    Math.sin(turn) * (sinRow * cosTilt - cosRow * sinTilt),
+    -Math.sin(turn) * (cosRow * cosTilt + sinRow * sinTilt),
+  ];
+  const north: Direction = [
+    up[1] * east[2] - up[2] * east[1],
+    up[2] * east[0] - up[0] * east[2],
+    up[0] * east[1] - up[1] * east[0],
+  ];
+  return [east, north, up];
+}
+
+/** `null` behind the horizon. On a flat map there is none. */
+export function toScreen(p: FlatView, x: number, y: number): Point;
+export function toScreen(p: Projection, x: number, y: number): Point | null;
+export function toScreen(p: Projection, x: number, y: number): Point | null {
+  if (p.kind === 'flat') return { x: (x - p.left) * p.zoom, y: (y - p.top) * p.zoom };
+  const { sinTilt, cosTilt } = anglesOf(p);
+  const [right, up, back] = upAt(p, x, y);
   const eye = cosTilt + p.altitude;
   if (up * sinTilt + back * eye <= 1) return null;
   const size = p.height / (2 * HALF * (eye - back));
   return {
-    x: p.width / 2 + ring * Math.sin(turn) * size,
+    x: p.width / 2 + right * size,
     y: p.height / 2 - (up - sinTilt) * size,
   };
 }
@@ -356,6 +386,20 @@ Place underScreen(highp vec2 pixel) {
   highp float ring = max(length(place.onGlobe.xz), 0.001);
   place.scale = far * lens.y * 2.0 / viewPixels.y * RADIUS / ring / sqrt(max(sqrt(place.steep), 0.05));
   return place;
+}
+`;
+
+/**
+ * GLSL: where a point lies on the screen that may have left the ball, counted from the middle of the
+ * ball as in `Direction`. Only for a ball seen from afar, as such numbers are too coarse close by.
+ */
+export const IN_SPACE = `${BALL_UNIFORMS}
+highp vec4 inSpace(highp vec3 at) {
+  return vec4((at.xy - vec2(0.0, tilt.x)) / lens, 0.0, altitude + tilt.y - at.z);
+}
+// The sine of the angle at which a face there is looked at, 0 or less from behind.
+highp float sineInSpace(highp vec3 at, highp vec3 up) {
+  return dot(up, normalize(vec3(0.0, tilt.x, tilt.y + altitude) - at));
 }
 `;
 

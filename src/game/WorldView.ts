@@ -5,7 +5,7 @@ import { BuildingsView } from './buildingsView';
 import { BallCamera } from './ballCamera';
 import { WorldCamera, type View, type WorldEye } from './camera';
 import { FarView } from './farView';
-import type { FarewellPicture } from './farewell';
+import { breakingAt, FLASH, lurchAt, type FarewellPicture } from './farewell';
 import { load, readImage, readJson } from './files';
 import { BEYOND, Dark } from './fog';
 import { AIR } from './globe';
@@ -17,10 +17,11 @@ import { PlanetGround } from './planetGround';
 import { readAtlas } from './render/atlas';
 import type { BallLight } from './render/ballLight';
 import { BallScreen } from './render/ballScreen';
+import { BreakPass } from './render/breakPass';
 import { CapPass } from './render/capPass';
 import type { Context, Texture } from './render/context';
 import { GroundPass, SMALLEST_GROUND, type Layer } from './render/groundPass';
-import { canvasSize, type BallView, type Projection } from './render/projection';
+import { canvasSize, type BallView, type Point, type Projection } from './render/projection';
 import { Shapes } from './render/shapes';
 import { GLOWS, type Scenery } from './scenery';
 import { SKY } from './sky';
@@ -36,6 +37,9 @@ const SMALLER: Readonly<Record<string, number>> = {
   [ORE_SHEET]: 11,
 };
 const SMALLER_SPRITES = 11;
+
+/** The cracks of a planet that breaks up are thinner than anything on the screen until then. */
+const UNSEEN = 0.001;
 
 /** The files that the world is drawn from. `null` stands for one that could not be loaded. */
 interface Pictures {
@@ -55,7 +59,7 @@ interface OnGpu {
   brushes: Brushes;
   planets: Map<PlanetId, { edge: Shapes; dark: Texture }>;
   /** Only for a planet with a belt. */
-  ball: { screen: BallScreen; caps: CapPass } | null;
+  ball: { screen: BallScreen; caps: CapPass; breaking: BreakPass | null } | null;
 }
 
 /** What is kept of a planet that has been in view. */
@@ -178,6 +182,8 @@ export class WorldView {
         ? {
             screen: new BallScreen(context),
             caps: new CapPass(context, GLOWS[this.#options.source.scenery] ? 'molten' : 'ice'),
+            // Not before it is needed.
+            breaking: null,
           }
         : null,
     };
@@ -195,6 +201,8 @@ export class WorldView {
     const { width, height } = element.getBoundingClientRect();
     this.#camera.resize(width, height, devicePixelRatio);
     const farewell = this.#options.farewell();
+    if (farewell && this.#camera instanceof BallCamera)
+      this.#camera.drawBack(this.#engine, farewell.zoom, elapsedMs);
     if (!farewell) {
       this.#input?.update(elapsedMs);
       if (this.#camera instanceof BallCamera) {
@@ -210,12 +218,16 @@ export class WorldView {
     const now = this.#buildings.now();
     // A ball shows itself from afar.
     const isElsewhere = isAfar && !this.#isBall;
-    if (isElsewhere || farewell) this.#showFar(nowMs, farewell);
+    if (!this.#isBall && (isElsewhere || farewell)) this.#showFar(nowMs, farewell);
     else this.#far.hide();
     let heard = NOTHING_HEARD;
-    // During a farewell, the planet comes into view over the ground.
-    if (!isElsewhere && (farewell?.zoom ?? 0) < 1) {
+    // During a farewell, the planet comes into view over the ground. A ball is there all the time.
+    if (this.#isBall || (!isElsewhere && (farewell?.zoom ?? 0) < 1)) {
       this.#stage.draw((onGpu) => {
+        if (farewell && projection.kind === 'ball') {
+          this.#bidFarewell(onGpu, planet, projection, now, farewell);
+          return;
+        }
         const { brushes } = onGpu;
         brushes.begin(projection);
         const inView = this.#buildings.add(brushes, projection, now);
@@ -226,6 +238,74 @@ export class WorldView {
     }
     if (farewell) this.#sound.farewell(farewell);
     else this.#sound.hum(now.passed > 0, heard, zoom);
+  }
+
+  /** The middle of the Engine of a planet with a belt. */
+  get #engine(): Point {
+    const { x, y } = this.#options.source.world.start;
+    return { x: x * TILE_SIZE, y: y * TILE_SIZE };
+  }
+
+  /**
+   * The ball that was played on breaks up. Nothing on it moves any more, so once the camera has drawn
+   * back it is drawn as a whole only once, and then its pieces take that picture with them. Marks of the
+   * tools are left out.
+   */
+  #bidFarewell(
+    onGpu: OnGpu,
+    planet: Planet,
+    view: BallView,
+    now: ReturnType<BuildingsView['now']>,
+    farewell: FarewellPicture,
+  ): void {
+    const { context, brushes, ball } = onGpu;
+    if (!ball) return;
+    if (!ball.breaking) {
+      const { grid, start } = this.#options.source.world;
+      ball.breaking = new BreakPass(context, grid.key(start.x, start.y));
+      // Drivers finish a shader when it is first used, which would hold up the first crack. So it is used
+      // now, on a single pixel that is drawn over.
+      context.gl.viewport(0, 0, 1, 1);
+      this.#drawBreaking(ball.caps, ball.breaking, view, { ...farewell, crack: 1, flash: 1 });
+    }
+    const { breaking, caps } = ball;
+    if (!breaking.has(view)) {
+      brushes.begin(view);
+      this.#buildings.add(brushes, view, now);
+      this.#draw(onGpu, planet, view);
+      if (farewell.zoom === 1) breaking.photograph(view);
+      // Both in one frame would take long. No crack can be seen yet, unless the graphics context was lost
+      // and is back.
+      if (farewell.crack < UNSEEN) return;
+    }
+    this.#drawBreaking(caps, breaking, view, farewell);
+  }
+
+  #drawBreaking(
+    caps: CapPass,
+    breaking: BreakPass,
+    view: BallView,
+    farewell: FarewellPicture,
+  ): void {
+    const { opening, falling } = breakingAt(farewell);
+    const lurch = lurchAt(farewell.ms, farewell.shake);
+    const off = { x: lurch.x, y: -lurch.y };
+    const light = this.#light;
+    // Brightest while it bursts, and gone with the last fire.
+    const glow = 0.1 * opening ** 2 * (1 - falling) ** 2 + 0.55 * falling * (1 - falling) ** 4;
+    caps.drawWholeSky(view, light, SKY, {
+      off,
+      airLeft: Math.max(1 - falling * 3, 0),
+      fire: [glow, glow * 0.36, glow * 0.1],
+    });
+    const flash = farewell.flash * FLASH;
+    const colours = { space: SKY.space, flash: SKY.star };
+    breaking.draw(view, this.#engine, { opening, falling, flash, off }, light, colours);
+  }
+
+  /** Sun and air of a ball. */
+  get #light(): BallLight {
+    return { air: AIR[this.#options.source.scenery], shinesFrom: null };
   }
 
   #showFar(nowMs: number, farewell: FarewellPicture | null): void {
@@ -293,11 +373,7 @@ export class WorldView {
     const { ground, brushes, ball } = onGpu;
     if (!ball) return;
     const { screen, caps } = ball;
-    const light: BallLight = {
-      air: AIR[this.#options.source.scenery],
-      shinesFrom: null,
-      isLitLater: true,
-    };
+    const light: BallLight = { ...this.#light, isLitLater: true };
     screen.show(view);
     ground.drawOnBall(layers, screen, view, light);
     caps.drawCaps(screen, view, light);
