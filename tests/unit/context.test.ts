@@ -3,7 +3,7 @@ import type { Frame } from '../../src/game/render/atlas';
 import { Batch } from '../../src/game/render/batch';
 import { Context } from '../../src/game/render/context';
 import { LightPass } from '../../src/game/render/lightPass';
-import type { FlatView } from '../../src/game/render/projection';
+import { altitudeAt, type BallView, type FlatView } from '../../src/game/render/projection';
 import { Shapes, STRIDE as SHAPE } from '../../src/game/render/shapes';
 
 // Node has no WebGL. This stands in for it: it draws nothing, but writes down what it is asked.
@@ -43,6 +43,16 @@ const projection: FlatView = {
   height: 600,
   ratio: 1,
 };
+const ball: BallView = {
+  kind: 'ball',
+  x: 0,
+  y: 60 * 64,
+  altitude: altitudeAt(1, 600),
+  tilt: 0,
+  width: 800,
+  height: 600,
+  ratio: 1,
+};
 const frames = new Map<string, Frame>([['glow', { sheet: 0, x: 0, y: 0, w: 128, h: 128 }]]);
 const sheets = [{ texture: {}, width: 2048, height: 2048 }];
 
@@ -59,20 +69,24 @@ it.each([
 
 it('compiles the same program only once', () => {
   const { context, count } = pretend();
-  new Shapes(context);
-  new Shapes(context);
+  const draw = (layer: Shapes | Batch, add: () => void) => {
+    add();
+    layer.draw(projection);
+  };
+  for (const shapes of [new Shapes(context), new Shapes(context)])
+    draw(shapes, () => shapes.rect(0, 0, 1, 1, 0));
   expect(count('createProgram')).toBe(1);
-  new Batch(context, frames, sheets);
-  new Batch(context, frames, sheets);
+  for (const batch of [new Batch(context, frames, sheets), new Batch(context, frames, sheets)])
+    draw(batch, () => batch.add('glow', 0, 0));
   expect(count('createProgram')).toBe(2);
 });
 
-it('a batch that is cleared draws nothing of what it had', () => {
+it('a batch that begins anew draws nothing of what it had', () => {
   const { context, drawn } = pretend();
   const batch = new Batch(context, frames, sheets);
   batch.add('glow', 1, 2);
   batch.add('glow', 3, 4);
-  batch.clear();
+  batch.begin(projection);
   batch.draw(projection);
   expect(drawn()).toEqual([]);
   batch.add('glow', 5, 6);
@@ -175,4 +189,30 @@ it('reads the smaller copies of a picture in steps only where asked to', () => {
     'LINEAR_MIPMAP_LINEAR',
     'LINEAR_MIPMAP_NEAREST',
   ]);
+});
+
+it('cuts large lights on a ball, and paints them in one go over its day and night', () => {
+  const { context, argsOf, drawn, count } = pretend();
+  const light = new LightPass(context, frames, sheets);
+  light.begin(ball, 0);
+  light.add(0, 60 * 64, 300, 0xffffff, 1);
+  light.cover({ texture: {}, width: 384, height: 124 }, [0, 0, 0, 1]);
+  light.end();
+  expect(argsOf('viewport')).toEqual([
+    [0, 0, 100, 75],
+    [0, 0, 800, 600],
+  ]);
+  // 600 pixels wide, in pieces of at most four tiles.
+  expect(drawn()).toEqual([9]);
+  // The day, the dark, and all of it over the canvas.
+  expect(count('drawArrays')).toBe(3);
+});
+
+it('leaves lights behind the horizon out', () => {
+  const { context, drawn } = pretend();
+  const light = new LightPass(context, frames, sheets);
+  light.begin(ball, 0);
+  light.add(192 * 64, 60 * 64, 300, 0xffffff, 1);
+  light.end();
+  expect(drawn()).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { Dark, fogOf } from '../../src/game/fog';
+import { BEYOND, Dark, fogOf } from '../../src/game/fog';
 import { Simulation } from '../../src/simulation/simulation';
 import { generateWorld } from '../../src/world/generateWorld';
 import { emptyBelt } from './emptyBelt';
@@ -31,6 +31,15 @@ test('the border of what is in sight goes on where a belt meets itself', () => {
   const row = (x: number) => fog[60 * 384 + x] ?? 0;
   expect([0, 1, 2, 3].map(row)).toEqual([373, 372, 371, 370].map(row));
   expect([0, 1, 2, 3].map((x) => row(x) > 0)).toEqual([true, true, true, false]);
+});
+
+test('a cap that is never in sight is as dark as such ground', () => {
+  const dark = fogOf(emptyBelt(), () => false);
+  const alpha = BEYOND[3] * 255;
+  expect(Math.min(...dark)).toBeLessThanOrEqual(alpha + 1);
+  expect(Math.max(...dark)).toBeGreaterThanOrEqual(alpha);
+  // Premultiplied.
+  expect(BEYOND[0] / BEYOND[3]).toBeCloseTo(9 / 255);
 });
 
 test('the picture of the dark is made anew only when more can be seen', () => {

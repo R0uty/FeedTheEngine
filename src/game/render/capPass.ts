@@ -115,7 +115,7 @@ vec3 groundAt(vec2 large, vec2 small, float day) {
   float deep = smoothstep(0.70, 0.98, small.y) * 0.7;
   float open = smoothstep(0.80, 0.98, large.y);
   vec3 plate = mix(vec3(0.24, 0.31, 0.33), vec3(0.47, 0.52, 0.52), large.x);
-  plate *= 0.62 + 0.62 * small.x;
+  plate *= 0.46 + 0.46 * small.x;
   return mix(plate, vec3(0.06, 0.14, 0.16), max(deep, open)) * day;
 }`,
 };
@@ -209,29 +209,41 @@ export class CapPass {
    * To be drawn over the ground, into the bound framebuffer and viewport. `screen` must show the same
    * view.
    */
-  draw(screen: BallScreen, view: BallView, light: BallLight, { space, star }: SkyColours): void {
+  drawCaps(screen: BallScreen, view: BallView, light: BallLight): void {
     const { gl } = this.#context;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.#plates);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    for (const part of ['cap', 'fray', 'sky'] as const) {
+    const longitude = (view.x / (BELT.around * TILE)) * 2 * Math.PI;
+    for (const part of ['cap', 'fray'] as const) {
       if (!screen.has(part)) continue;
-      const program = this.#programs[part];
-      const at = (name: string) => gl.getUniformLocation(program, name);
-      gl.useProgram(program);
-      setProjection(gl, program, view);
-      setBallLight(gl, program, view, light);
-      if (part === 'sky') {
-        gl.uniform1f(at('ratio'), canvasSize(view).height / view.height);
-        gl.uniform3f(at('space'), ...space);
-        gl.uniform3f(at('star'), ...star);
-      } else {
-        const longitude = (view.x / (BELT.around * TILE)) * 2 * Math.PI;
-        gl.uniform2f(at('turn'), Math.sin(longitude), Math.cos(longitude));
-      }
+      const program = this.#use(part, view, light);
+      const turn = gl.getUniformLocation(program, 'turn');
+      gl.uniform2f(turn, Math.sin(longitude), Math.cos(longitude));
       screen.fill(part);
     }
+  }
+
+  /** The same for all that is beside the ball. It hides what stands beyond the horizon. */
+  drawSky(screen: BallScreen, view: BallView, light: BallLight, { space, star }: SkyColours): void {
+    if (!screen.has('sky')) return;
+    const { gl } = this.#context;
+    const program = this.#use('sky', view, light);
+    const at = (name: string) => gl.getUniformLocation(program, name);
+    gl.uniform1f(at('ratio'), canvasSize(view).height / view.height);
+    gl.uniform3f(at('space'), ...space);
+    gl.uniform3f(at('star'), ...star);
+    screen.fill('sky');
+  }
+
+  #use(part: 'cap' | 'fray' | 'sky', view: BallView, light: BallLight): WebGLProgram {
+    const { gl } = this.#context;
+    const program = this.#programs[part];
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(program);
+    setProjection(gl, program, view);
+    setBallLight(gl, program, view, light);
+    return program;
   }
 
   #paint(): WebGLTexture {

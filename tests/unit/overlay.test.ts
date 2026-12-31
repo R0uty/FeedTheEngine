@@ -161,6 +161,9 @@ it('looks across the line where a belt meets itself', () => {
     'belt-4-1-0',
     'belt-1-1-0',
   ]);
-  // One wire, to the pole on the other side.
-  expect(show({ selected: at('power_pole', 3, 0) }).kinds).toEqual(['rect', 'line', 'outline']);
+  // One wire, to the pole on the other side. It goes the shorter way.
+  const { kinds, shapes } = show({ selected: at('power_pole', 3, 0) });
+  expect(kinds).toEqual(['rect', 'line', 'outline']);
+  const points = shapes[1]?.[1] as { x: number }[];
+  expect((points[0]?.x ?? NaN) - (points.at(-1)?.x ?? NaN)).toBe(5 * 64);
 });

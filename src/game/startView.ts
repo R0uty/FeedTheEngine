@@ -8,11 +8,11 @@ import type { View } from './camera';
  * the barge comes down.
  */
 export function startView(world: WorldMap): View {
-  const { start } = world;
+  const { start, grid } = world;
   const deposit = world.planet === 'home' ? world.startDeposits[firstOre()] : undefined;
   const { x, y } = deposit ?? start;
   return {
-    x: ((start.x + x) / 2) * TILE_SIZE,
+    x: (start.x + grid.across(start.x, x) / 2) * TILE_SIZE,
     y: ((start.y + y) / 2) * TILE_SIZE,
     zoom: 0.5,
   };

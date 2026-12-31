@@ -90,7 +90,7 @@ export class Overlay {
     const { buildings, world } = this.#options.source;
     for (const other of buildings)
       if (other.type === type && polesConnect(pole, other, world.grid))
-        addWire(shapes, pole, other, colour);
+        addWire(shapes, pole, other, colour, world.grid);
   }
 
   /** How far corruption will spread around a Demon Engine, or what a Ward keeps clean. */

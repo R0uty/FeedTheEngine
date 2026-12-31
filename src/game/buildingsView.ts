@@ -19,8 +19,19 @@ import {
   portsOf,
   type PortMark,
 } from './look';
-import { ambientColour, flakes, haze, lavaLights, type GroundLight } from './mood';
-import type { FlatView } from './render/projection';
+import {
+  ambientColour,
+  beltFlakes,
+  beltHaze,
+  closeness,
+  flakes,
+  haze,
+  lavaLights,
+  type Bank,
+  type GroundLight,
+  type Speck,
+} from './mood';
+import { seenOnBall, shrinkOf, zoomFrom, type Projection } from './render/projection';
 import { GLOWS, type Scenery } from './scenery';
 import { SOUND_OF } from './soundMix';
 import type { LoopName } from './synth';
@@ -36,6 +47,8 @@ const LIGHT = {
 /** What fire does to the colours around it. Paler than the fire itself, or all would turn orange. */
 const SHINE = { fire: 0xff8a45, lamp: 0xffe2c0, pale: 0xb4c4a8, infernal: 0xff3a38 };
 const LAVA_LIGHT = 0xff6a28;
+/** In tiles. */
+const LAVA_REACH = 4.2;
 /** Smoke catches what light there is. As part of the light, large banks cost nothing. */
 const HAZE = 0xd8d0d4;
 const FLAKES: Readonly<Record<Scenery, number>> = {
@@ -51,6 +64,8 @@ const FLARE = 80;
 /** How far smoke and light reach beyond a building, in tiles. */
 const REACH = 5;
 const MAX_SMOKE = 1500;
+/** Where tiles have so many pixels, marks over buildings begin to show, and where all of them do. */
+const MARKED = { from: 8, all: 12 };
 type Options = Pick<WorldViewOptions, 'source' | 'sound' | 'tickFraction' | 'settings'>;
 
 /** In ticks, with fractions. Stands still in a pause. */
@@ -75,20 +90,63 @@ interface Drawn<T extends Building = Building> {
 
 const isBelt = (drawn: Drawn): drawn is Drawn<Conveyor> => drawn.building.type === 'conveyor';
 
-/** The part of the world that is on the screen, in pixels of the world. */
+/** What the screen shows. */
 interface View {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
+  readonly projection: Projection;
+  /** Pixels of the screen for each of the world, in the middle. */
+  readonly zoom: number;
+  /** Whether something is in view, or no further away than `margin` tiles. */
+  readonly isNear: (tile: Tile, size: number, margin: number) => boolean;
 }
 
-/** Whether something is in view, or no further away than `margin` tiles. */
-const isNear = ({ left, top, right, bottom }: View, { x, y }: Tile, size: number, margin: number) =>
-  (x + size + margin) * TILE_SIZE > left &&
-  (y + size + margin) * TILE_SIZE > top &&
-  (x - margin) * TILE_SIZE < right &&
-  (y - margin) * TILE_SIZE < bottom;
+function viewOf(projection: Projection): View {
+  if (projection.kind === 'ball') {
+    const isSeen = seenOnBall(projection);
+    return {
+      projection,
+      zoom: zoomFrom(projection) * shrinkOf(projection.y),
+      isNear: ({ x, y }, size, margin) => {
+        const half = size / 2;
+        const reach = (half + margin) * Math.SQRT2 * TILE_SIZE;
+        return isSeen((x + half) * TILE_SIZE, (y + half) * TILE_SIZE, reach);
+      },
+    };
+  }
+  const { left, top, zoom, width, height } = projection;
+  const [right, bottom] = [left + width / zoom, top + height / zoom];
+  return {
+    projection,
+    zoom,
+    isNear: ({ x, y }, size, margin) =>
+      (x + size + margin) * TILE_SIZE > left &&
+      (y + size + margin) * TILE_SIZE > top &&
+      (x - margin) * TILE_SIZE < right &&
+      (y - margin) * TILE_SIZE < bottom,
+  };
+}
+
+/** The banks of smoke in view, and the ash or snow. */
+function airIn(
+  { projection, zoom, isNear }: View,
+  time: number,
+): { banks: Bank[]; specks: Speck[] } {
+  const across = projection.width / zoom;
+  if (projection.kind === 'flat') {
+    const { left: x, top: y, height } = projection;
+    const area = { x, y, width: across, height: height / zoom };
+    return { banks: haze(area, time, 14), specks: flakes(area, time, zoom, 110) };
+  }
+  const share = closeness(across);
+  if (share === 0) return { banks: [], specks: [] };
+  const isIn = ({ x, y }: Tile, reach: number) =>
+    isNear({ x: x / TILE_SIZE, y: y / TILE_SIZE }, 0, reach / TILE_SIZE);
+  return {
+    banks: beltHaze(time)
+      .filter((bank) => isIn(bank, bank.radius))
+      .map((bank) => ({ ...bank, alpha: bank.alpha * share })),
+    specks: beltFlakes(projection, across, time, zoom).filter((speck) => isIn(speck, 0)),
+  };
+}
 
 /** Everything that stands on the ground, what moves on it, and its fire, smoke and light. */
 export class BuildingsView {
@@ -128,18 +186,17 @@ export class BuildingsView {
   }
 
   /** Adds everything in view to what the brushes will draw. Says what can be heard of it. */
-  add(brushes: Brushes, projection: FlatView, moment: Moment): Heard {
+  add(brushes: Brushes, projection: Projection, moment: Moment): Heard {
     const { source, settings } = this.#options;
     this.#sync();
     this.#hangWires(brushes);
-    const { left, top, zoom, width, height } = projection;
-    const view = { left, top, right: left + width / zoom, bottom: top + height / zoom };
+    const view = viewOf(projection);
     const { calmEffects: calm } = settings();
 
     brushes.light.begin(projection, ambientColour(source.scenery, calm));
-    this.#addAir(brushes, view, zoom, moment.time, calm);
+    this.#addAir(brushes, view, moment.time, calm);
     this.#addBelts(brushes, view, moment.time);
-    return this.#addMachines(brushes, view, zoom, moment, calm);
+    return this.#addMachines(brushes, view, moment, calm);
   }
 
   #sync(): void {
@@ -184,7 +241,7 @@ export class BuildingsView {
     brushes.wiresKey = key;
     brushes.wires.clear();
     for (const { kind, from, to } of source.powerLines)
-      addWire(brushes.wires, from, to, WIRE[kind]);
+      addWire(brushes.wires, from, to, WIRE[kind], source.world.grid);
   }
 
   #noticeStage(time: number): void {
@@ -204,7 +261,7 @@ export class BuildingsView {
     const { source, tickFraction } = this.#options;
     const loaded: Conveyor[] = [];
     for (const { building, shape } of this.#belts) {
-      if (!isNear(view, building, 1, 1)) continue;
+      if (!view.isNear(building, 1, 1)) continue;
       addStanding(standing, frameOf(building, source, time, shape), building);
       if (building.items.length > 0) loaded.push(building);
     }
@@ -220,18 +277,14 @@ export class BuildingsView {
   }
 
   /** What every other building does, with its smoke, sparks and light. */
-  #addMachines(
-    brushes: Brushes,
-    view: View,
-    zoom: number,
-    { time, passed }: Moment,
-    calm: boolean,
-  ): Heard {
+  #addMachines(brushes: Brushes, view: View, { time, passed }: Moment, calm: boolean): Heard {
     const { source } = this.#options;
     const { standing, light, glows, sparks, smoke, markers } = brushes;
     // The Engine with its fire at full height, drawn over the dark one.
     const engine = this.#engineFire(time, calm);
     const isTileSeen = (tile: Tile) => source.isSeen(tile.x, tile.y);
+    const { from, all } = MARKED;
+    const marked = Math.min(Math.max((view.zoom * TILE_SIZE - from) / (all - from), 0), 1);
     let smoking = 0;
     const heard = new Map<LoopName, number>();
     let isEngineHeard = false;
@@ -244,20 +297,21 @@ export class BuildingsView {
       const change = (works ? passed : -passed) / WARM_UP;
       drawn.heat = Math.min(Math.max(drawn.heat + change, 0), 1);
       drawn.frame = null;
-      if (!isNear(view, building, size, REACH)) continue;
+      if (!view.isNear(building, size, REACH)) continue;
 
       // Only the dead Engine can stand where nobody has been.
       const isSeen = type !== 'dead_engine' || footprint(building).some(isTileSeen);
-      if (isSeen && isNear(view, building, size, 1)) {
+      if (isSeen && view.isNear(building, size, 1)) {
         drawn.frame = frameOf(building, source, time);
         const loop = works ? SOUND_OF[type] : undefined;
         if (loop) heard.set(loop, (heard.get(loop) ?? 0) + 1);
         if (type === 'engine') isEngineHeard = true;
         const marker = markerOf(building, source);
-        if (marker)
+        if (marker && marked > 0)
           markers.add(marker, (x + size / 2) * TILE_SIZE, (y + size / 2) * TILE_SIZE, {
             // Also to be seen from far away.
-            scale: Math.max(1.2, 0.55 / zoom),
+            scale: Math.max(1.2, 0.55 / view.zoom),
+            alpha: marked,
           });
       }
       if (type === 'barge_pad') this.#addBarge(brushes, building);
@@ -315,21 +369,21 @@ export class BuildingsView {
   }
 
   /** The light of the lava, banks of smoke, and ash or snow. */
-  #addAir(brushes: Brushes, view: View, zoom: number, time: number, calm: boolean): void {
+  #addAir(brushes: Brushes, view: View, time: number, calm: boolean): void {
     const { id, scenery, world, isSeen } = this.#options.source;
     const lava = this.#lava.get(id) ?? (GLOWS[scenery] ? lavaLights(world) : []);
     this.#lava.set(id, lava);
-    const { left, top, right, bottom } = view;
-    const radius = 4.2 * TILE_SIZE;
     for (const { x, y, strength } of lava)
-      if (x + radius > left && y + radius > top && x - radius < right && y - radius < bottom)
-        brushes.light.add(x, y, radius, LAVA_LIGHT, strength * 0.9);
-    const area = { x: left, y: top, width: right - left, height: bottom - top };
-    for (const bank of haze(area, time, calm ? 0 : 14))
-      brushes.light.add(bank.x, bank.y, bank.radius, HAZE, bank.alpha, bank.frame);
-    for (const { x, y, scale, alpha } of flakes(area, time, zoom, calm ? 0 : 110)) {
+      if (view.isNear({ x: x / TILE_SIZE, y: y / TILE_SIZE }, 0, LAVA_REACH))
+        brushes.light.add(x, y, LAVA_REACH * TILE_SIZE, LAVA_LIGHT, strength * 0.9);
+    if (calm) return;
+    const { banks, specks } = airIn(view, time);
+    for (const { x, y, radius, alpha, frame } of banks)
+      brushes.light.add(x, y, radius, HAZE, alpha, frame);
+    for (const { x, y, scale, alpha } of specks) {
       // None beyond the edge of the world, nor in the dark.
-      const tile = [Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE)] as const;
+      const column = world.grid.column(Math.floor(x / TILE_SIZE));
+      const tile = [column, Math.floor(y / TILE_SIZE)] as const;
       if (!isSeen(...tile) || world.terrainAt(...tile) === null) continue;
       brushes.flakes.add('spark', x, y, { tint: FLAKES[scenery], scale, alpha, blend: 'add' });
     }

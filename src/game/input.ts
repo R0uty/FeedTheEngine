@@ -1,5 +1,5 @@
 import { BUILD_KEYS, BUILDABLE_TYPES } from '../shared/building';
-import type { WorldCamera } from './camera';
+import type { WorldEye } from './camera';
 import type { Tools } from './tools';
 
 const PAN_KEYS: Readonly<Record<string, readonly [number, number]>> = {
@@ -24,7 +24,7 @@ const PIXELS_PER_WHEEL_LINE = 40;
 /** Mouse and keyboard, translated into camera movement and tool actions. */
 export class WorldInput {
   readonly #element: HTMLElement;
-  readonly #camera: WorldCamera;
+  readonly #camera: WorldEye;
   readonly #tools: Tools;
   readonly #togglePause: () => void;
   readonly #speed: () => number;
@@ -37,7 +37,7 @@ export class WorldInput {
 
   constructor(
     element: HTMLElement,
-    camera: WorldCamera,
+    camera: WorldEye,
     tools: Tools,
     togglePause: () => void,
     onPointer: () => void,
@@ -134,7 +134,7 @@ export class WorldInput {
     this.#wheel += delta;
     if (Math.abs(this.#wheel) < WHEEL_STEP) return;
     const bounds = this.#element.getBoundingClientRect();
-    this.#camera.zoomBy(
+    this.#camera.step(
       this.#wheel < 0 ? 1 : -1,
       event.clientX - bounds.left,
       event.clientY - bounds.top,

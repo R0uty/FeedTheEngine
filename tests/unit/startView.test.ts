@@ -3,6 +3,7 @@ import { WorldCamera } from '../../src/game/camera';
 import { startView } from '../../src/game/startView';
 import { TILE_SIZE } from '../../src/shared/grid';
 import { generateWorld } from '../../src/world/generateWorld';
+import { emptyBelt } from './emptyBelt';
 
 /** The smallest window we support, and what the HUD covers of it. */
 const WINDOW = { width: 1024, height: 720 };
@@ -56,5 +57,13 @@ describe('startView', () => {
       expect((site.x + 4) * TILE_SIZE).toBeLessThan(to.x);
       expect((site.y + 4) * TILE_SIZE).toBeLessThan(to.y);
     }
+  });
+
+  test.each([2, 192, 382])('lies between the landing in column %i and the ore on a belt', (x) => {
+    const world = emptyBelt({ x, y: 40 }, { item: 'iron_ore', east: -8, south: 6, reach: 3 });
+    const view = startView(world);
+    // By any name of its column.
+    expect(world.grid.across(x * TILE_SIZE, view.x, TILE_SIZE)).toBe(-4 * TILE_SIZE);
+    expect(view.y).toBe(43 * TILE_SIZE);
   });
 });

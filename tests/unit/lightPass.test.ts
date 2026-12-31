@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { coarse } from '../../src/game/render/lightPass';
-import { canvasSize, toScreen } from '../../src/game/render/projection';
+import { altitudeAt, canvasSize, toScreen, type BallView } from '../../src/game/render/projection';
 
 test.each([
   { width: 1920, height: 1080, ratio: 1, size: { width: 242, height: 137 } },
@@ -19,4 +19,21 @@ test.each([
     expect(inLight.x).toBeCloseTo(onScreen.x / 8 + 1);
     expect(inLight.y).toBeCloseTo(onScreen.y / 8 + 1);
   }
+});
+
+test('the light of a ball shows the same view with an eighth of the pixels', () => {
+  const view: BallView = {
+    kind: 'ball',
+    x: 24_500,
+    y: 3000,
+    altitude: altitudeAt(0.5, 1080),
+    tilt: 0.4,
+    width: 1920,
+    height: 1080,
+    ratio: 1.5,
+  };
+  const light = coarse(view);
+  expect(canvasSize(light)).toEqual({ width: 240, height: 135 });
+  // Counted in CSS pixels, as on the canvas.
+  expect(toScreen(light, 40, 3100)).toEqual(toScreen(view, 40, 3100));
 });

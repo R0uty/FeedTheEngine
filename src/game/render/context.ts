@@ -4,6 +4,11 @@ export interface Texture {
   readonly height: number;
 }
 
+export interface Vertices {
+  readonly array: WebGLVertexArrayObject;
+  readonly buffer: WebGLBuffer;
+}
+
 /** The canvas's WebGL 2. After a lost context everything made with it must be made anew. */
 export class Context {
   readonly gl: WebGL2RenderingContext;
@@ -36,6 +41,23 @@ export class Context {
   /** Whether the browser took it away. What is made meanwhile is nothing, or fails. */
   get isLost(): boolean {
     return this.gl.isContextLost();
+  }
+
+  /** For vertices of so many numbers in each attribute, one after the other. */
+  vertices(sizes: readonly number[]): Vertices {
+    const { gl } = this;
+    const [array, buffer] = [gl.createVertexArray(), gl.createBuffer()];
+    gl.bindVertexArray(array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    const stride = sizes.reduce((sum, size) => sum + size, 0) * 4;
+    let offset = 0;
+    sizes.forEach((size, location) => {
+      gl.enableVertexAttribArray(location);
+      gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset);
+      offset += size * 4;
+    });
+    gl.bindVertexArray(null);
+    return { array, buffer };
   }
 
   /**
@@ -130,6 +152,13 @@ export class Context {
           ? { width: image.displayWidth, height: image.displayHeight }
           : { width: Number(image.width), height: Number(image.height) };
     return { texture, ...size };
+  }
+
+  /** Beside the last column of the picture lies the first one. */
+  repeat({ texture }: Texture): void {
+    const { gl } = this;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
   }
 
   /** Puts another picture of the same size in a texture that has no smaller copies. */

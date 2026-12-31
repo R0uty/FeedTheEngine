@@ -2,23 +2,28 @@ import { TILE_SIZE } from '../shared/grid';
 import type { PlanetId } from '../shared/planet';
 import { Brushes } from './brushes';
 import { BuildingsView } from './buildingsView';
-import { WorldCamera, type View } from './camera';
-import { COLORS, hex } from './colors';
+import { BallCamera } from './ballCamera';
+import { WorldCamera, type View, type WorldEye } from './camera';
 import { FarView } from './farView';
 import type { FarewellPicture } from './farewell';
 import { load, readImage, readJson } from './files';
-import { Dark } from './fog';
+import { BEYOND, Dark } from './fog';
+import { AIR } from './globe';
 import { CORRUPTION_SHEET, ORE_SHEET, SHEETS } from './ground';
 import { WorldInput } from './input';
 import { Overlay } from './overlay';
 import { addEdge, edgeRadius } from './planetEdge';
 import { PlanetGround } from './planetGround';
 import { readAtlas } from './render/atlas';
+import type { BallLight } from './render/ballLight';
+import { BallScreen } from './render/ballScreen';
+import { CapPass } from './render/capPass';
 import type { Context, Texture } from './render/context';
-import { GroundPass } from './render/groundPass';
-import { canvasSize, type FlatView } from './render/projection';
+import { GroundPass, SMALLEST_GROUND, type Layer } from './render/groundPass';
+import { canvasSize, type BallView, type Projection } from './render/projection';
 import { Shapes } from './render/shapes';
-import type { Scenery } from './scenery';
+import { GLOWS, type Scenery } from './scenery';
+import { SKY } from './sky';
 import { Stage } from './stage';
 import { startView } from './startView';
 import { NOTHING_HEARD, WorldSound } from './worldSound';
@@ -49,6 +54,8 @@ interface OnGpu {
   ground: GroundPass;
   brushes: Brushes;
   planets: Map<PlanetId, { edge: Shapes; dark: Texture }>;
+  /** Only for a planet with a belt. */
+  ball: { screen: BallScreen; caps: CapPass } | null;
 }
 
 /** What is kept of a planet that has been in view. */
@@ -80,7 +87,7 @@ async function loadPictures(scenery: Scenery): Promise<Pictures> {
 export class WorldView {
   readonly #options: WorldViewOptions;
   readonly #stage: Stage<OnGpu>;
-  readonly #camera: WorldCamera;
+  readonly #camera: WorldEye;
   readonly #buildings: BuildingsView;
   readonly #overlay: Overlay;
   readonly #sound: WorldSound;
@@ -95,11 +102,13 @@ export class WorldView {
     this.#options = options;
     const { element, source } = options;
     this.#planet = source.id;
-    this.#camera = new WorldCamera(
-      source.world.grid.width * TILE_SIZE,
-      startView(source.world),
-      edgeRadius(source.world) !== null,
-    );
+    this.#camera = this.#isBall
+      ? new BallCamera(startView(source.world))
+      : new WorldCamera(
+          source.world.grid.width * TILE_SIZE,
+          startView(source.world),
+          edgeRadius(source.world) !== null,
+        );
     this.#buildings = new BuildingsView(options);
     this.#overlay = new Overlay(options);
     this.#sound = new WorldSound(options);
@@ -110,6 +119,11 @@ export class WorldView {
       'The game goes on without its picture. Loading the page again may bring it back, but what is not saved is lost.',
     );
     this.#open().catch((error: unknown) => this.#stage.fail(error));
+  }
+
+  /** A planet with a belt is seen as a ball, near and from afar. No game has both kinds. */
+  get #isBall(): boolean {
+    return this.#options.source.world.grid.wraps;
   }
 
   async #open(): Promise<void> {
@@ -139,8 +153,12 @@ export class WorldView {
 
   /** Makes everything on the GPU. The planets follow when they are in view. */
   #putOnGpu(context: Context, { atlas, sprites, ground }: Pictures): OnGpu {
+    const isBall = this.#isBall;
     const texture = (image: HTMLImageElement | null, smaller: number) =>
-      image ? context.texture(image, smaller) : context.texture(new ImageData(1, 1), 0);
+      image
+        ? // A flat map has few zoom levels, where a mix of two sizes costs little.
+          context.texture(image, smaller, isBall && context.isSlow)
+        : context.texture(new ImageData(1, 1), 0);
     // Without the atlas there are none, but the shaders need one.
     const sheets = (sprites.length > 0 ? sprites : [null]).map((image) =>
       texture(image, SMALLER_SPRITES),
@@ -148,11 +166,20 @@ export class WorldView {
     return {
       context,
       sheets: new Map(
-        [...ground].map(([file, image]) => [file, texture(image, SMALLER[file] ?? 0)]),
+        [...ground].map(([file, image]) => [
+          file,
+          texture(image, isBall ? SMALLEST_GROUND : (SMALLER[file] ?? 0)),
+        ]),
       ),
       ground: new GroundPass(context),
       brushes: new Brushes(context, atlas.frames, sheets),
       planets: new Map(),
+      ball: isBall
+        ? {
+            screen: new BallScreen(context),
+            caps: new CapPass(context, GLOWS[this.#options.source.scenery] ? 'molten' : 'ice'),
+          }
+        : null,
     };
   }
 
@@ -166,7 +193,7 @@ export class WorldView {
     const { element, tools } = this.#options;
     // Not `clientWidth`, which is rounded: the canvas would miss a pixel of the screen at some ratios.
     const { width, height } = element.getBoundingClientRect();
-    this.#camera.resize(width, height);
+    this.#camera.resize(width, height, devicePixelRatio);
     const farewell = this.#options.farewell();
     if (!farewell) {
       this.#input?.update(elapsedMs);
@@ -175,18 +202,20 @@ export class WorldView {
       tools.refresh();
     }
 
-    const { isAfar, zoom } = this.#camera;
+    const { isAfar, zoom, projection } = this.#camera;
     const now = this.#buildings.now();
-    if (isAfar || farewell) this.#showFar(nowMs, farewell);
+    // A ball shows itself from afar.
+    const isElsewhere = isAfar && !this.#isBall;
+    if (isElsewhere || farewell) this.#showFar(nowMs, farewell);
     else this.#far.hide();
     let heard = NOTHING_HEARD;
     // During a farewell, the planet comes into view over the ground.
-    if (!isAfar && (farewell?.zoom ?? 0) < 1) {
-      const projection = this.#projection(width, height);
+    if (!isElsewhere && (farewell?.zoom ?? 0) < 1) {
       this.#stage.draw((onGpu) => {
         const { brushes } = onGpu;
-        brushes.clear();
-        heard = this.#buildings.add(brushes, projection, now);
+        brushes.begin(projection);
+        const inView = this.#buildings.add(brushes, projection, now);
+        if (!isAfar) heard = inView;
         this.#overlay.add(brushes, zoom);
         this.#draw(onGpu, planet, projection);
       });
@@ -209,26 +238,13 @@ export class WorldView {
     );
   }
 
-  /** What the screen shows of the ground. The ratio changes when the browser zooms, for example. */
-  #projection(width: number, height: number): FlatView {
-    const { x: left, y: top } = this.#camera.toWorld(0, 0);
-    return {
-      kind: 'flat',
-      left,
-      top,
-      zoom: this.#camera.zoom,
-      width,
-      height,
-      ratio: devicePixelRatio,
-    };
-  }
-
   /** The planet in view. Another one is shown where the camera last was. */
   #syncPlanet(): Planet {
     const { id, world, scenery, isSeen } = this.#options.source;
     const last = this.#planets.get(this.#planet);
     if (id === this.#planet && last) return last;
-    if (last) last.view = this.#camera.view;
+    const camera = this.#camera instanceof WorldCamera ? this.#camera : null;
+    if (last && camera) last.view = camera.view;
     this.#planet = id;
     const known = this.#planets.get(id);
     const planet = known ?? {
@@ -237,11 +253,11 @@ export class WorldView {
       view: startView(world),
     };
     this.#planets.set(id, planet);
-    this.#camera.show(planet.view);
+    camera?.show(planet.view);
     return planet;
   }
 
-  #draw(onGpu: OnGpu, { ground, dark }: Planet, projection: FlatView): void {
+  #draw(onGpu: OnGpu, { ground, dark }: Planet, projection: Projection): void {
     const { source } = this.#options;
     const { gl } = onGpu.context;
     const size = canvasSize(projection);
@@ -255,16 +271,33 @@ export class WorldView {
     if (isNewInSight) onGpu.context.update(planet.dark, dark.picture);
 
     gl.viewport(0, 0, size.width, size.height);
-    const space = hex(COLORS.iron);
-    gl.clearColor((space >> 16) / 255, ((space >> 8) & 0xff) / 255, (space & 0xff) / 255, 1);
+    gl.clearColor(...SKY.space, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const layers = ground.layers.flatMap(({ sheet, tiles }) => {
       const texture = onGpu.sheets.get(sheet);
       return texture ? [{ sheet: texture, tiles }] : [];
     });
-    onGpu.ground.draw(layers, projection);
-    planet.edge.draw(projection);
-    onGpu.brushes.draw(projection, planet.dark);
+    if (projection.kind === 'ball') this.#drawBall(onGpu, layers, planet.dark, projection);
+    else {
+      onGpu.ground.draw(layers, projection);
+      planet.edge.draw(projection);
+      onGpu.brushes.draw(projection, planet.dark);
+    }
+  }
+
+  #drawBall(onGpu: OnGpu, layers: readonly Layer[], dark: Texture, view: BallView): void {
+    const { ground, brushes, ball } = onGpu;
+    if (!ball) return;
+    const { screen, caps } = ball;
+    const light: BallLight = {
+      air: AIR[this.#options.source.scenery],
+      shinesFrom: null,
+      isLitLater: true,
+    };
+    screen.show(view);
+    ground.drawOnBall(layers, screen, view, light);
+    caps.drawCaps(screen, view, light);
+    brushes.draw(view, dark, BEYOND, () => caps.drawSky(screen, view, light, SKY));
   }
 
   /** What only this planet needs. */
@@ -275,6 +308,7 @@ export class WorldView {
     const edge = new Shapes(context);
     addEdge(edge, world, scenery);
     const made = { edge, dark: context.texture(dark.picture, 0) };
+    if (world.grid.wraps) context.repeat(made.dark);
     planets.set(id, made);
     return made;
   }
@@ -287,6 +321,10 @@ export class WorldView {
       return;
     }
     const at = this.#camera.toWorld(pointer.x, pointer.y);
+    if (!at) {
+      tools.hover(null);
+      return;
+    }
     const { grid, terrainAt } = source.world;
     const x = grid.column(Math.floor(at.x / TILE_SIZE));
     const y = Math.floor(at.y / TILE_SIZE);

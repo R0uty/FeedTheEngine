@@ -1,6 +1,6 @@
 import { TILE_SIZE as TILE } from '../../shared/grid';
-import { BALL_LIGHT, setBallLight, type BallLight } from './ballLight';
-import { IN_PARTS, type BallScreen } from './ballScreen';
+import { BALL_LIGHT, LAVA_LIGHT, setBallLight, type BallLight } from './ballLight';
+import { EVEN_CORNER, EVEN_WORLD, IN_PARTS, type BallScreen } from './ballScreen';
 import type { Context, Texture } from './context';
 import {
   setProjection,
@@ -133,14 +133,16 @@ const flat = (map: Size): Shape => ({
  * one before, and `GROUND_GAP` as well.
  */
 export const SMALLEST_GROUND = Math.log2(GROUND_GAP);
+const LIT = `${LAVA_LIGHT}
+vec4 lit(vec4 colour, uint cell, float day) {
+  return vec4(cell < shining ? colour.rgb * day : lavaAt(colour.rgb, day), colour.a);
+}`;
 const ball = (map: Size): Shape => ({
   vertex: IN_PARTS,
   head: `${UNDER_SCREEN_ON_BALL}${BALL_LIGHT}
 uniform uint shining; // the first cell of the lowest layer that shines by itself
 float level;
-vec4 lit(vec4 colour, uint cell, float day) {
-  return vec4(cell < shining ? colour.rgb * day : lavaAt(colour.rgb, day), colour.a);
-}`,
+${LIT}`,
   level: '',
   nameTile: `  tile += middleTile;
   if (uint(tile.y) >= ${map.height}u) return uvec4(0u);
@@ -155,7 +157,39 @@ vec4 lit(vec4 colour, uint cell, float day) {
   lightAbove: '  above.rgb *= day;\n',
   finish: '  result.rgb = throughAir(result.rgb, place.up, place.steep);\n',
 });
-const SHAPES = { flat, ball };
+/** The same in even squares, where only the corners are looked at closely: see `PARTS`. */
+const even = (map: Size): Shape => ({
+  ...ball(map),
+  vertex: `#version 300 es
+${UNDER_SCREEN_ON_BALL}${BALL_LIGHT}${EVEN_CORNER}
+out float level;
+out float scale;
+out float day;
+out vec4 haze;
+void main() {
+  passSquare();
+  Place place = underScreen((corner * 0.5 + 0.5) * viewPixels);
+  scale = place.scale;
+  level = clamp(log2(scale), 0.0, ${SMALLEST_GROUND}.0);
+  day = daylightAt(place.up);
+  float air = airBefore(sqrt(max(place.steep, 0.0)));
+  haze = vec4(airlightAt(place.up) * air, air);
+  gl_Position = vec4(corner, 0.0, 1.0);
+}
+`,
+  head: `
+uniform highp ivec2 middleTile;
+uniform uint shining;
+in float level;
+in float scale;
+in float day;
+in vec4 haze;
+${EVEN_WORLD}${LIT}`,
+  findWorld: '  vec2 world = evenWorld();',
+  zoom: '/ scale',
+  finish: '  result.rgb = result.rgb * (1.0 - haze.a) + haze.rgb;\n',
+});
+const SHAPES = { flat, ball, even };
 
 // All sizes are written into the shader. Read as uniforms or from the textures, they would make the
 // ground take a fifth longer without a graphics card.
@@ -275,15 +309,21 @@ export class GroundPass {
   /** The same on a ball, except for its caps. `screen` must show the same view. */
   drawOnBall(layers: readonly Layer[], screen: BallScreen, view: BallView, light: BallLight): void {
     const { gl } = this.#context;
-    const program = this.#program(layers, 'ball');
-    gl.useProgram(program);
-    setProjection(gl, program, view);
-    setBallLight(gl, program, view, light);
-    // One more than the number of the picture, as in `TileGrid`, which has none so high.
-    const shining = light.shinesFrom === null ? 0xffff : light.shinesFrom + 1;
-    gl.uniform1ui(gl.getUniformLocation(program, 'shining'), shining);
-    this.#bind(layers);
-    screen.fill('belt');
+    for (const [part, kind] of [
+      ['even', 'even'],
+      ['belt', 'ball'],
+    ] as const) {
+      if (!screen.has(part)) continue;
+      const program = this.#program(layers, kind);
+      gl.useProgram(program);
+      setProjection(gl, program, view);
+      setBallLight(gl, program, view, light);
+      // One more than the number of the picture, as in `TileGrid`, which has none so high.
+      const shining = light.shinesFrom === null ? 0xffff : light.shinesFrom + 1;
+      gl.uniform1ui(gl.getUniformLocation(program, 'shining'), shining);
+      this.#bind(layers);
+      screen.fill(part);
+    }
   }
 
   #bind(layers: readonly Layer[]): void {

@@ -21,7 +21,7 @@ describe('WorldCamera', () => {
     const camera = setup();
     const before = camera.toWorld(200, 600);
     for (const steps of [-1, -1, 1, 1, 1]) {
-      camera.zoomBy(steps, 200, 600);
+      camera.step(steps, 200, 600);
       const after = camera.toWorld(200, 600);
       expect(after.x).toBeCloseTo(before.x, 6);
       expect(after.y).toBeCloseTo(before.y, 6);
@@ -31,15 +31,15 @@ describe('WorldCamera', () => {
 
   test('zoom stops at the first and last level', () => {
     const camera = setup();
-    for (let i = 0; i < 10; i++) camera.zoomBy(-1, 0, 0);
+    for (let i = 0; i < 10; i++) camera.step(-1, 0, 0);
     expect(camera.zoom).toBe(ZOOM_LEVELS[0]);
-    for (let i = 0; i < 10; i++) camera.zoomBy(1, 0, 0);
+    for (let i = 0; i < 10; i++) camera.step(1, 0, 0);
     expect(camera.zoom).toBe(ZOOM_LEVELS.at(-1));
   });
 
   test('panning moves the world by the same number of screen pixels at any zoom', () => {
     const camera = setup();
-    camera.zoomBy(-1, 640, 360);
+    camera.step(-1, 640, 360);
     const before = camera.toWorld(300, 300);
     camera.pan(50, -20);
     const after = camera.toWorld(250, 320);
@@ -49,7 +49,7 @@ describe('WorldCamera', () => {
 
   test.each(ZOOM_LEVELS)('at %dx it stops 96 screen pixels past the edge', (zoom) => {
     const camera = setup();
-    camera.zoomBy(ZOOM_LEVELS.indexOf(zoom) - ZOOM_LEVELS.indexOf(1), 640, 360);
+    camera.step(ZOOM_LEVELS.indexOf(zoom) - ZOOM_LEVELS.indexOf(1), 640, 360);
     camera.pan(-1e6, -1e6);
     expect(camera.toWorld(96, 96)).toEqual({ x: 0, y: 0 });
     camera.pan(1e6, 1e6);
@@ -58,7 +58,7 @@ describe('WorldCamera', () => {
 
   test('a view larger than the world is centred', () => {
     const camera = setup(8000, 720);
-    camera.zoomBy(-5, 0, 0);
+    camera.step(-5, 0, 0);
     camera.pan(500, 0);
     expect(camera.toWorld(4000, 0).x).toBe(WORLD / 2);
   });
@@ -94,25 +94,25 @@ describe('WorldCamera', () => {
 
     test('zooming out past the last level shows it, and zooming in leads back', () => {
       const camera = round();
-      camera.zoomBy(-1, 900, 100);
+      camera.step(-1, 900, 100);
       expect(camera.isAfar).toBe(false);
       const before = camera.view;
-      camera.zoomBy(-1, 900, 100);
+      camera.step(-1, 900, 100);
       expect(camera.isAfar).toBe(true);
-      camera.zoomBy(-1, 900, 100);
+      camera.step(-1, 900, 100);
       camera.pan(500, 500);
-      camera.zoomBy(1, 10, 10);
+      camera.step(1, 10, 10);
       expect(camera.isAfar).toBe(false);
       expect(camera.view).toEqual(before);
     });
 
     test('looking at another world stays as far away', () => {
       const camera = round();
-      camera.zoomBy(-1, 0, 0);
-      camera.zoomBy(-1, 0, 0);
+      camera.step(-1, 0, 0);
+      camera.step(-1, 0, 0);
       camera.show({ x: 8000, y: 8000, zoom: 1 });
       expect(camera.isAfar).toBe(true);
-      camera.zoomBy(1, 0, 0);
+      camera.step(1, 0, 0);
       expect(camera.view).toEqual({ x: 8000, y: 8000, zoom: 1 });
     });
   });

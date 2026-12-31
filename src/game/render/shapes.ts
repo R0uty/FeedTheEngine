@@ -1,5 +1,7 @@
+import { BALL_LIGHT, setBallLight } from './ballLight';
 import type { Context } from './context';
-import { ON_SCREEN, setProjection, type FlatView } from './projection';
+import { WHOLE, type Cut } from './cut';
+import { ON_BALL, ON_SCREEN, setProjection, type Projection } from './projection';
 
 export interface Point {
   readonly x: number;
@@ -9,9 +11,14 @@ export interface Point {
 /**
  * The numbers of one shape. A box: its middle, the direction of its first side, half of both sides,
  * half the width of its line or 0 if it is filled, the radius of its corners. A triangle: its three
- * corners, 0 and -1. Then for both the colour and three opacities, one for each corner of a triangle.
+ * corners, 0 and -1. Then for both the colour and three opacities, one for each corner of a triangle. At
+ * last, which part of a box this is: from where to where along both sides, each from -1 to 1.
  */
-export const STRIDE = 14;
+export const STRIDE = 18;
+
+type Borders = readonly [left: number, top: number, right: number, bottom: number];
+type Box = readonly [number, number, number, number, number, number, number, number];
+const ALL = [-1, -1, 1, 1] as const;
 
 /** Shapes in the world, in the order in which they are drawn. Knows nothing of WebGL. */
 export class ShapeList {
@@ -19,6 +26,8 @@ export class ShapeList {
   count = 0;
   /** Goes up with every change. */
   revision = 0;
+  /** Into which pieces large shapes are cut. */
+  cut: Cut = WHOLE;
 
   /** From point to point, each piece cut off square at its ends, without joints. */
   line(points: readonly Point[], width: number, colour: number, alpha = 1): void {
@@ -30,31 +39,35 @@ export class ShapeList {
       if (length === 0) return;
       const middle = [(from.x + to.x) / 2, (from.y + to.y) / 2] as const;
       const along = [x / length, y / length] as const;
-      this.#add([...middle, ...along, length / 2, width / 2, 0, 0], colour, [alpha, alpha, alpha]);
+      this.#box([...middle, ...along, length / 2, width / 2, 0, 0], colour, [alpha, alpha, alpha]);
     });
   }
 
   rect(x: number, y: number, w: number, h: number, colour: number, alpha = 1): void {
-    const [right, bottom] = [
-      { x: x + w, y },
-      { x, y: y + h },
-    ];
-    this.triangle({ x, y }, right, bottom, colour, [alpha, alpha, alpha]);
-    this.triangle(right, bottom, { x: x + w, y: y + h }, colour, [alpha, alpha, alpha]);
+    const alphas = [alpha, alpha, alpha] as const;
+    this.#cut(w, h, ([left, top, right, bottom]) => {
+      const middle = { x: x + ((left + right) / 2) * w, y: y + ((top + bottom) / 2) * h };
+      const reach = Math.hypot((right - left) * w, (bottom - top) * h) / 2;
+      if (!this.cut.isSeen(middle.x, middle.y, reach)) return;
+      const at = (across: number, down: number) => ({ x: x + across * w, y: y + down * h });
+      const [northEast, southWest] = [at(right, top), at(left, bottom)];
+      this.triangle(at(left, top), northEast, southWest, colour, alphas);
+      this.triangle(northEast, southWest, at(right, bottom), colour, alphas);
+    });
   }
 
   /** The middle of the line runs along the rectangle. */
   outline(x: number, y: number, w: number, h: number, width: number, colour: number): void {
-    this.#add([x + w / 2, y + h / 2, 1, 0, w / 2, h / 2, width / 2, 0], colour, [1, 1, 1]);
+    this.#box([x + w / 2, y + h / 2, 1, 0, w / 2, h / 2, width / 2, 0], colour, [1, 1, 1]);
   }
 
   circle(x: number, y: number, radius: number, colour: number, alpha = 1): void {
-    this.#add([x, y, 1, 0, radius, radius, 0, radius], colour, [alpha, alpha, alpha]);
+    this.#box([x, y, 1, 0, radius, radius, 0, radius], colour, [alpha, alpha, alpha]);
   }
 
   /** The middle of the line runs along the circle. */
   ring(x: number, y: number, radius: number, width: number, colour: number): void {
-    this.#add([x, y, 1, 0, radius, radius, width / 2, radius], colour, [1, 1, 1]);
+    this.#box([x, y, 1, 0, radius, radius, width / 2, radius], colour, [1, 1, 1]);
   }
 
   /** `alphas` are the opacities at the three corners. */
@@ -73,7 +86,43 @@ export class ShapeList {
     this.revision += 1;
   }
 
-  #add(place: readonly number[], colour: number, alphas: readonly number[]): void {
+  /** Calls `piece` with the borders of each piece, from 0 to 1. Without a cut, all is one. */
+  #cut(w: number, h: number, piece: (borders: Borders) => void): void {
+    const { longest } = this.cut;
+    const columns = Math.ceil(w / longest) || 1;
+    const lines = Math.ceil(h / longest) || 1;
+    for (let line = 0; line < lines; line++)
+      for (let column = 0; column < columns; column++)
+        piece([column / columns, line / lines, (column + 1) / columns, (line + 1) / lines]);
+  }
+
+  /** `place` holds the first eight numbers. */
+  #box(place: Box, colour: number, alphas: readonly number[]): void {
+    const [x, y, alongX, alongY, halfWidth, halfHeight, line] = place;
+    const [w, h] = [2 * (halfWidth + line), 2 * (halfHeight + line)];
+    this.#cut(w, h, ([left, top, right, bottom]) => {
+      const [across, down] = [((left + right - 1) / 2) * w, ((top + bottom - 1) / 2) * h];
+      const reach = Math.hypot((right - left) * w, (bottom - top) * h) / 2;
+      const middle = [
+        x + alongX * across - alongY * down,
+        y + alongY * across + alongX * down,
+      ] as const;
+      if (!this.cut.isSeen(...middle, reach)) return;
+      this.#add(
+        place,
+        colour,
+        alphas,
+        [left, top, right, bottom].map((share) => share * 2 - 1),
+      );
+    });
+  }
+
+  #add(
+    place: readonly number[],
+    colour: number,
+    alphas: readonly number[],
+    part: readonly number[] = ALL,
+  ): void {
     const start = this.count * STRIDE;
     if (start === this.data.length) {
       const larger = new Float32Array(this.data.length * 2);
@@ -85,6 +134,7 @@ export class ShapeList {
     this.data[start + 9] = ((colour >> 8) & 0xff) / 255;
     this.data[start + 10] = (colour & 0xff) / 255;
     this.data.set(alphas, start + 11);
+    this.data.set(part, start + 14);
     this.count += 1;
     this.revision += 1;
   }
@@ -120,6 +170,41 @@ void main() {
   }
   tint = vec4(colour * alpha, alpha);
   gl_Position = onScreen(world);
+}
+`;
+
+const vertexShaderOnBall = `#version 300 es
+${ON_BALL}${BALL_LIGHT}
+layout(location = 0) in vec4 place;
+layout(location = 1) in vec4 size;
+layout(location = 2) in vec3 colour;
+layout(location = 3) in vec3 alphas;
+layout(location = 4) in vec4 part;
+out vec4 tint;
+out vec2 at;
+flat out vec4 box;
+void main() {
+  int vertex = gl_VertexID & 3;
+  box = size;
+  at = vec2(0.0);
+  vec2 world;
+  float alpha = alphas.x;
+  if (size.w < 0.0) {
+    int corner = min(vertex, 2);
+    world = corner == 0 ? place.xy : corner == 1 ? place.zw : size.xy;
+    alpha = alphas[corner];
+  } else {
+    vec2 corner = mix(part.xy, part.zw, vec2(vertex & 1, vertex >> 1));
+    at = corner * (size.xy + size.z);
+    // One pixel larger all around, but not where the next piece begins. As large as in the middle of the
+    // whole box, so that both pieces agree on their common corners.
+    at += corner * vec2(equal(abs(corner), vec2(1.0))) * onBall(place.xy).scale;
+    world = place.xy + place.zw * at.x + vec2(-place.w, place.z) * at.y;
+  }
+  Spot spot = onBall(world);
+  tint = vec4(colour * daylightAt(spot.up), 1.0) * alpha;
+  tint *= 1.0 - airBefore(clamp(spot.steep, 0.0, 1.0));
+  gl_Position = spot.at;
 }
 `;
 
@@ -162,7 +247,7 @@ void main() {
 `;
 
 /** The sizes of the attributes of the vertex shader, in the order of the packed numbers. */
-const PARTS = [4, 4, 3, 3] as const;
+const PARTS = [4, 4, 3, 3, 4] as const;
 
 /** The numbers of each shape once for each of its corners. */
 function fourTimes(shapes: Float32Array, count: number): Float32Array {
@@ -176,7 +261,6 @@ function fourTimes(shapes: Float32Array, count: number): Float32Array {
 /** Lines, rectangles, circles and triangles. They stay until they are cleared. */
 export class Shapes extends ShapeList {
   readonly #context: Context;
-  readonly #program: WebGLProgram;
   readonly #buffer: WebGLBuffer;
   readonly #array: WebGLVertexArrayObject;
   /** The revision that the buffer holds. */
@@ -184,24 +268,12 @@ export class Shapes extends ShapeList {
 
   constructor(context: Context) {
     super();
-    const { gl } = context;
     this.#context = context;
-    this.#program = context.program(vertexShader, fragmentShader);
-    this.#buffer = gl.createBuffer();
-    this.#array = gl.createVertexArray();
-    gl.bindVertexArray(this.#array);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
-    let offset = 0;
-    PARTS.forEach((size, location) => {
-      gl.enableVertexAttribArray(location);
-      gl.vertexAttribPointer(location, size, gl.FLOAT, false, STRIDE * 4, offset);
-      offset += size * 4;
-    });
-    gl.bindVertexArray(null);
+    ({ array: this.#array, buffer: this.#buffer } = context.vertices(PARTS));
   }
 
-  /** Draws all of them into the bound framebuffer and viewport. */
-  draw(projection: FlatView): void {
+  /** Draws all of them into the bound framebuffer and viewport. `isInSun` is as in `Batch`. */
+  draw(projection: Projection, isInSun = false): void {
     const { gl } = this.#context;
     if (this.count === 0) return;
     if (this.#sent !== this.revision) {
@@ -209,8 +281,14 @@ export class Shapes extends ShapeList {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
       gl.bufferData(gl.ARRAY_BUFFER, fourTimes(this.data, this.count), gl.DYNAMIC_DRAW);
     }
-    gl.useProgram(this.#program);
-    setProjection(gl, this.#program, projection);
+    const isBall = projection.kind === 'ball';
+    const program = this.#context.program(
+      isBall ? vertexShaderOnBall : vertexShader,
+      fragmentShader,
+    );
+    gl.useProgram(program);
+    setProjection(gl, program, projection);
+    if (isBall) setBallLight(gl, program, projection, { isLitLater: !isInSun });
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.#array);

@@ -43,7 +43,7 @@ export interface Point {
 /** The belt in tiles, as in `src/world/grid.ts`. */
 export const BELT = { around: 384, across: 124 } as const;
 /** Of the ball, in world pixels. Tiles have their full size on its equator. */
-const RADIUS = (BELT.around * TILE) / (2 * Math.PI);
+export const BALL_RADIUS = (BELT.around * TILE) / (2 * Math.PI);
 const EQUATOR = (BELT.across * TILE) / 2;
 /** Half the height of the screen, as seen from a distance of 1: the field of view is 40 degrees. */
 const HALF = Math.tan((20 * Math.PI) / 180);
@@ -55,7 +55,7 @@ export function canvasSize({ width, height, ratio }: Screen): { width: number; h
 
 /** The altitude from which the equator has this zoom, in a screen this high. */
 export const altitudeAt = (zoom: number, height: number): number =>
-  height / (2 * HALF * zoom * RADIUS);
+  height / (2 * HALF * zoom * BALL_RADIUS);
 
 /** The zoom at the equator. */
 export const zoomFrom = ({ altitude, height }: Pick<BallView, 'altitude' | 'height'>): number =>
@@ -68,11 +68,11 @@ export function altitudeOfWhole({ width, height }: Omit<Screen, 'ratio'>, share 
 }
 
 /** How much smaller a tile of a row looks than one at the equator, from 0 to 1. */
-export const shrinkOf = (y: number): number => 1 / Math.cosh((EQUATOR - y) / RADIUS);
+export const shrinkOf = (y: number): number => 1 / Math.cosh((EQUATOR - y) / BALL_RADIUS);
 
 function anglesOf({ y, tilt }: BallView) {
   const [sinTilt, cosTilt] = [Math.sin(tilt), Math.cos(tilt)];
-  return { sinTilt, cosTilt, sinRow: Math.tanh((EQUATOR - y) / RADIUS), cosRow: shrinkOf(y) };
+  return { sinTilt, cosTilt, sinRow: Math.tanh((EQUATOR - y) / BALL_RADIUS), cosRow: shrinkOf(y) };
 }
 
 /**
@@ -97,6 +97,7 @@ function sight(p: BallView, x: number, y: number) {
   const rise = (h + beyond) * up;
   return {
     steep: d / a,
+    far: h + beyond,
     east: (h + beyond) * right,
     north: rise * cosTilt + beyond * sinTilt,
     out: rise * sinTilt - beyond * cosTilt,
@@ -109,8 +110,8 @@ export function toScreen(p: Projection, x: number, y: number): Point | null;
 export function toScreen(p: Projection, x: number, y: number): Point | null {
   if (p.kind === 'flat') return { x: (x - p.left) * p.zoom, y: (y - p.top) * p.zoom };
   const { sinTilt, cosTilt, sinRow, cosRow } = anglesOf(p);
-  const turn = (x - p.x) / RADIUS;
-  const [axis, ring] = [Math.tanh((EQUATOR - y) / RADIUS), shrinkOf(y)];
+  const turn = (x - p.x) / BALL_RADIUS;
+  const [axis, ring] = [Math.tanh((EQUATOR - y) / BALL_RADIUS), shrinkOf(y)];
   const front = ring * Math.cos(turn);
   const north = axis * cosRow - front * sinRow;
   const out = axis * sinRow + front * cosRow;
@@ -126,6 +127,33 @@ export function toScreen(p: Projection, x: number, y: number): Point | null {
 }
 
 /**
+ * Tells whether something can be seen that lies around a place of the map and reaches no further than
+ * `reach` world pixels from it. It may say so of something just out of view, but never the reverse.
+ */
+export function seenOnBall(p: BallView): (x: number, y: number, reach: number) => boolean {
+  const { sinTilt, cosTilt, sinRow, cosRow } = anglesOf(p);
+  const eye = cosTilt + p.altitude;
+  // How far the horizon is.
+  const horizon = Math.sqrt(sinTilt ** 2 + eye ** 2 - 1);
+  const wide = (HALF * p.width) / p.height;
+  return (x, y, reach) => {
+    const turn = (x - p.x) / BALL_RADIUS;
+    const [axis, ring] = [Math.tanh((EQUATOR - y) / BALL_RADIUS), shrinkOf(y)];
+    const front = ring * Math.cos(turn);
+    const north = axis * cosRow - front * sinRow;
+    const out = axis * sinRow + front * cosRow;
+    const up = north * cosTilt + out * sinTilt;
+    const back = out * cosTilt - north * sinTilt;
+    const r = reach / BALL_RADIUS;
+    if (up * sinTilt + back * eye <= 1 - r * (horizon + r / 2)) return false;
+    const far = eye - back + r;
+    return (
+      Math.abs(ring * Math.sin(turn)) - r <= wide * far && Math.abs(up - sinTilt) - r <= HALF * far
+    );
+  };
+}
+
+/**
  * The world point under a point of the screen, or `null` beside the ball. Counted from what the camera
  * looks at, so `x` may go on beyond the last column. On a cap, `y` lies beyond the map.
  */
@@ -133,14 +161,31 @@ export function underPoint(p: FlatView, x: number, y: number): Point;
 export function underPoint(p: Projection, x: number, y: number): Point | null;
 export function underPoint(p: Projection, x: number, y: number): Point | null {
   if (p.kind === 'flat') return { x: p.left + x / p.zoom, y: p.top + y / p.zoom };
+  const ground = groundUnder(p, x, y);
+  return ground && { x: ground.x, y: ground.y };
+}
+
+/**
+ * As `underPoint`, with the `scale` of a `Place` in the shaders below, and the sine of the angle at which
+ * the line of sight meets the ground.
+ */
+export function groundUnder(
+  p: BallView,
+  x: number,
+  y: number,
+): { x: number; y: number; scale: number; sine: number } | null {
   const at = sight(p, x, y);
   if (at.steep <= 0) return null;
   const { sinRow, cosRow } = anglesOf(p);
   const along = at.north * cosRow + at.out * sinRow;
   const front = cosRow + at.out * cosRow - at.north * sinRow;
   return {
-    x: p.x + Math.atan2(at.east, front) * RADIUS,
-    y: p.y - Math.atanh(along / (cosRow ** 2 - sinRow * along)) * RADIUS,
+    x: p.x + Math.atan2(at.east, front) * BALL_RADIUS,
+    y: p.y - Math.atanh(along / (cosRow ** 2 - sinRow * along)) * BALL_RADIUS,
+    scale:
+      ((at.far * HALF * 2) / canvasSize(p).height / Math.hypot(at.east, front)) *
+      (BALL_RADIUS / Math.sqrt(Math.max(Math.sqrt(at.steep), 0.05))),
+    sine: Math.sqrt(Math.min(at.steep, 1)),
   };
 }
 
@@ -152,9 +197,9 @@ export function rowToLookAt(p: BallView, y: number, at: Point): number | null {
   const seen = sight(p, at.x, at.y);
   if (seen.steep <= 0) return null;
   const [north, out] = [seen.north, 1 + seen.out];
-  const sine = Math.tanh((EQUATOR - y) / RADIUS) / Math.hypot(north, out);
+  const sine = Math.tanh((EQUATOR - y) / BALL_RADIUS) / Math.hypot(north, out);
   const latitude = Math.asin(Math.min(Math.max(sine, -1), 1)) - Math.atan2(north, out);
-  return EQUATOR - Math.atanh(Math.sin(latitude)) * RADIUS;
+  return EQUATOR - Math.atanh(Math.sin(latitude)) * BALL_RADIUS;
 }
 
 /**
@@ -166,7 +211,7 @@ export function rowUnder(p: BallView, x: number, y: number): { y: number; steep:
   const { sinRow, cosRow } = anglesOf(p);
   const length = steep <= 0 ? Math.hypot(east, north, 1 + out) : 1;
   const axis = (sinRow + north * cosRow + out * sinRow) / length;
-  return { y: EQUATOR - Math.atanh(Math.min(Math.max(axis, -1), 1)) * RADIUS, steep };
+  return { y: EQUATOR - Math.atanh(Math.min(Math.max(axis, -1), 1)) * BALL_RADIUS, steep };
 }
 
 // Guarded, so that one shader may have both directions.
@@ -198,12 +243,9 @@ highp vec2 underScreen(highp vec2 pixel) {
 }
 `;
 
-/**
- * GLSL: `Place underScreen(vec2 pixel)`, the same for a ball. Numbers in a shader are too coarse to
- * count from the middle of the ball or from the first column: the ground would tremble when seen from
- * close by. So everything is counted from what the camera looks at.
- */
-export const UNDER_SCREEN_ON_BALL = `
+const BALL_UNIFORMS = `
+#ifndef BALL
+#define BALL
 uniform highp vec2 viewPixels; // canvas pixels
 uniform highp vec2 lens; // half the screen, as seen from a distance of 1
 uniform highp float altitude;
@@ -211,8 +253,61 @@ uniform highp vec2 tilt; // sine and cosine
 uniform highp vec2 row; // sine and cosine of the latitude that the camera looks at
 uniform highp ivec2 middleTile; // the tile there
 uniform highp vec2 middleRest; // and the world pixels from its corner
-const highp float RADIUS = ${RADIUS.toFixed(4)};
+const highp float RADIUS = ${BALL_RADIUS.toFixed(4)};
+#endif
+`;
 
+/**
+ * GLSL: `Spot onBall(vec2 world)`, where a world point lies on the screen, by any name of its column.
+ * Counted as in `underScreen` below. A driver's own sine may be coarse, so it is worked out here.
+ */
+export const ON_BALL = `${BALL_UNIFORMS}
+struct Spot {
+  highp vec4 at; // the clip position
+  highp float scale; // world pixels that a pixel of the canvas covers, as in Place
+  highp float steep; // the sine of the angle at which it is looked at, 0 or less behind the horizon
+  highp vec3 up; // as in Place
+};
+
+Spot onBall(highp vec2 world) {
+  const highp float AROUND = ${(BELT.around * TILE).toFixed(1)};
+  highp vec2 way = world - vec2(middleTile * ${TILE}) - middleRest;
+  way.x -= AROUND * round(way.x / AROUND);
+  // Half of the angle to the east, and of the way to the north.
+  highp vec2 u = vec2(way.x, -way.y) * 0.5 / RADIUS;
+  highp vec2 u2 = u * u;
+  highp float s = u.x * (1.0 - u2.x / 6.0 * (1.0 - u2.x / 20.0 * (1.0 - u2.x / 42.0 * (1.0 - u2.x / 72.0))));
+  highp float sh = u.y * (1.0 + u2.y / 6.0 * (1.0 + u2.y / 20.0 * (1.0 + u2.y / 42.0 * (1.0 + u2.y / 72.0))));
+  highp float cosh1 = 2.0 * sh * sh; // the hyperbolic cosine of the whole way, less 1
+  highp float t = 2.0 * sh * sqrt(1.0 + sh * sh) / (1.0 + cosh1);
+  highp float share = 1.0 + row.x * t;
+  highp float ring = row.y / ((1.0 + cosh1) * share);
+  // From what the camera looks at: along the axis, and in front of it.
+  highp float along = t * row.y * row.y / share;
+  highp float front = -row.y * (cosh1 / (1.0 + cosh1) + row.x * t) / share - ring * 2.0 * s * s;
+  highp float north = along * row.y - front * row.x;
+  highp float outward = along * row.x + front * row.y;
+  highp vec3 from = vec3(
+    ring * 2.0 * s * sqrt(max(1.0 - s * s, 0.0)),
+    north * tilt.y + outward * tilt.x,
+    outward * tilt.y - north * tilt.x
+  );
+  highp float far = altitude - from.z;
+  Spot spot;
+  spot.at = vec4(from.xy / lens, 0.0, far);
+  spot.up = from + vec3(0.0, tilt);
+  spot.steep = (from.y * tilt.x + from.z * (tilt.y + altitude) + altitude * tilt.y) / length(vec3(from.xy, far));
+  spot.scale = far * lens.y * 2.0 / viewPixels.y * RADIUS / ring / sqrt(max(spot.steep, 0.05));
+  return spot;
+}
+`;
+
+/**
+ * GLSL: `Place underScreen(vec2 pixel)`, the same for a ball. Numbers in a shader are too coarse to
+ * count from the middle of the ball or from the first column: the ground would tremble when seen from
+ * close by. So everything is counted from what the camera looks at.
+ */
+export const UNDER_SCREEN_ON_BALL = `${BALL_UNIFORMS}
 struct Place {
   // The square of the sine of the angle at which the line of sight meets the ground. Below 0, it passes
   // the ball at a distance of sqrt(1 - steep) from its middle.
@@ -264,7 +359,7 @@ Place underScreen(highp vec2 pixel) {
 }
 `;
 
-/** Gives the program in use what `ON_SCREEN` and `UNDER_SCREEN`, or `UNDER_SCREEN_ON_BALL`, need. */
+/** Gives the program in use what `ON_SCREEN` and `UNDER_SCREEN`, or those for a ball, need. */
 export function setProjection(
   gl: WebGL2RenderingContext,
   program: WebGLProgram,

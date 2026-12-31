@@ -6,6 +6,7 @@ import {
   BELT,
   canvasSize,
   rowToLookAt,
+  seenOnBall,
   toScreen,
   underPoint,
   zoomFrom,
@@ -168,5 +169,48 @@ describe('projection on a ball', () => {
       expect(underPoint({ ...view, y: y ?? NaN }, at.x, at.y)?.y).toBeCloseTo(row, 5);
     }
     expect(rowToLookAt(look(5, 62, WHOLE), 0, { x: 0, y: 0 })).toBeNull();
+  });
+
+  it('never leaves out what can be seen, but most of what cannot', () => {
+    for (const altitude of [CLOSE, 0.5, WHOLE])
+      for (const tilt of [0, TILTED])
+        for (const [column, row] of [
+          [383.9, 62],
+          [0.1, 2],
+          [200, 121],
+        ] as const) {
+          const view: BallView = {
+            kind: 'ball',
+            x: column * TILE_SIZE,
+            y: row * TILE_SIZE,
+            altitude,
+            tilt,
+            width: WIDTH,
+            height: HEIGHT,
+            ratio: 1,
+          };
+          const isSeen = seenOnBall(view);
+          let [hidden, kept] = [0, 0];
+          for (let y = 0; y <= BELT.across; y += 3.7)
+            for (let x = 0; x < BELT.around; x += 3.3) {
+              const at = [x * TILE_SIZE, y * TILE_SIZE] as const;
+              const screen = toScreen(view, ...at);
+              const isIn =
+                screen !== null &&
+                screen.x >= 0 &&
+                screen.x <= WIDTH &&
+                screen.y >= 0 &&
+                screen.y <= HEIGHT;
+              if (isIn) {
+                expect(isSeen(...at, 0.01)).toBe(true);
+                // Seen from some way off, it counts once it reaches that far.
+                expect(isSeen(at[0] + 300, at[1], 420)).toBe(true);
+              } else {
+                hidden += 1;
+                if (isSeen(...at, 0.01)) kept += 1;
+              }
+            }
+          expect(kept).toBeLessThan(hidden * 0.02);
+        }
   });
 });

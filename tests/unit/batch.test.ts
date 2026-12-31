@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Frame } from '../../src/game/render/atlas';
 import { Packer, STRIDE } from '../../src/game/render/batch';
+import { cutFor, LONGEST } from '../../src/game/render/cut';
+import { altitudeAt } from '../../src/game/render/projection';
 
 const frames = new Map<string, Frame>([
   ['small', { sheet: 0, x: 8, y: 16, w: 64, h: 32 }],
+  ['engine', { sheet: 1, x: 0, y: 0, w: 544, h: 560 }],
   ['other', { sheet: 3, x: 100, y: 200, w: 10, h: 20 }],
 ]);
 
@@ -99,5 +102,54 @@ describe('Packer', () => {
     packer.clear();
     expect(packer.count).toBe(0);
     expect(packer.runs).toEqual([]);
+  });
+});
+
+describe('Packer on a ball', () => {
+  const cut = cutFor({
+    kind: 'ball',
+    x: 0,
+    y: 60 * 64,
+    altitude: altitudeAt(1, 900),
+    tilt: 0,
+    width: 1600,
+    height: 900,
+    ratio: 1,
+  });
+
+  it('cuts the Engine into pieces that share their corners, on the ground and on the sheet', () => {
+    const packer = new Packer(frames);
+    packer.cut = cut;
+    packer.add('engine', 0, 60 * 64, { alpha: 0.5 });
+    expect(packer.count).toBe(25);
+    expect(packer.runs).toEqual([{ blend: 'normal', first: 0, count: 25 }]);
+    const pieces = Array.from({ length: 25 }, (_, i) => corners(packer, i));
+    for (const piece of pieces) {
+      const [first, , , last] = piece;
+      expect((last?.[0] ?? NaN) - (first?.[0] ?? NaN)).toBeLessThanOrEqual(LONGEST);
+      expect((last?.[1] ?? NaN) - (first?.[1] ?? NaN)).toBeLessThanOrEqual(LONGEST);
+      expect((last?.[2] ?? NaN) - (first?.[2] ?? NaN)).toBeCloseTo(544 / 5, 3);
+    }
+    // To the last bit, or a gap would open.
+    const names = new Set(pieces.flat().map((corner) => corner.slice(0, 4).join()));
+    expect(names.size).toBe(36);
+    // Together they are the whole picture.
+    expect(pieces[0]?.[0]?.slice(0, 4)).toEqual([-272, 3560, 0, 0]);
+    expect(pieces[24]?.[3]?.slice(0, 4)).toEqual([272, 4120, 544, 560]);
+  });
+
+  it('leaves out the pieces beside the screen, and leaves small pictures in one', () => {
+    const packer = new Packer(frames);
+    packer.cut = cut;
+    packer.add('engine', 850, 60 * 64);
+    const { count } = packer;
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThan(25);
+    packer.add('small', 0, 60 * 64);
+    expect(packer.count).toBe(count + 1);
+    // Behind the horizon.
+    packer.add('engine', 192 * 64, 60 * 64);
+    expect(packer.count).toBe(count + 1);
+    expect(packer.runs).toEqual([{ blend: 'normal', first: 0, count: count + 1 }]);
   });
 });

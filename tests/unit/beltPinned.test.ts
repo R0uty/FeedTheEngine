@@ -26,7 +26,7 @@ function groundOf(kind: PlanetKind, seed: number, at: Tile): string {
 
 // Chosen from many, as they react easily to the numbers in LANDING, landingShare, character.ts,
 // start.ts, belt.ts and kinds.ts. Seven belts cannot notice everything: LOST_WITHIN moves one at 24 but
-// none at 36, and fewer TRIES move none.
+// none at 36, and TRIES moves one at 8 but none at 16.
 test.each<[PlanetKind, number, Tile, string]>([
   [
     'ordinary',

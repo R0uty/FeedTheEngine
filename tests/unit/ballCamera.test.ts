@@ -257,4 +257,37 @@ describe('BallCamera', () => {
     expect(underPoint(far.view, 3, 450)).toBeNull();
     expect(far.isAfar).toBe(true);
   });
+
+  it('begins where it is told to, in the size it is told to', () => {
+    const camera = new BallCamera({ x: -2 * TILE_SIZE, y: 40 * TILE_SIZE, zoom: 0.5 });
+    camera.resize(WIDTH, HEIGHT);
+    expect(camera.view).toMatchObject({ x: 382 * TILE_SIZE, y: 40 * TILE_SIZE });
+    expect(zoomFrom(camera.view)).toBeCloseTo(0.5, 9);
+  });
+
+  it('says how large a tile is in the middle, also far from the equator', () => {
+    for (const row of [62, 5]) {
+      const camera = setup(0.7, 383, row);
+      const [x, y] = [383 * TILE_SIZE, row * TILE_SIZE];
+      const [a, b] = [0, TILE_SIZE].map((east) => toScreen(camera.view, x + east, y));
+      expect(((b?.x ?? NaN) - (a?.x ?? NaN)) / TILE_SIZE / camera.zoom).toBeCloseTo(1, 3);
+    }
+  });
+
+  it('comes twice as close with two steps', () => {
+    const camera = setup(0.5);
+    const { altitude } = camera.view;
+    camera.step(2, 100, 100);
+    expect(camera.view.altitude).toBeCloseTo(altitude / 2, 9);
+    camera.step(-2, 100, 100);
+    expect(camera.view.altitude).toBeCloseTo(altitude, 9);
+  });
+
+  it('finds the ground under the pointer, and none beside the planet', () => {
+    const camera = setup();
+    expect(camera.toWorld(3, 3)).toBeNull();
+    const middle = camera.toWorld(MIDDLE.x, MIDDLE.y);
+    expect(middle?.x).toBeCloseTo(100 * TILE_SIZE, 6);
+    expect(middle?.y).toBeCloseTo(62 * TILE_SIZE, 6);
+  });
 });

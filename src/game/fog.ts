@@ -1,11 +1,19 @@
 import type { WorldMap } from '../world/generateWorld';
 import { hashUnit } from '../world/noise';
+import type { Shade } from './render/lightPass';
 
 /** Nearly black, but rock and lava can still be made out. From 0 to 255. */
 const DARK = 214;
 /** On the last tiles in sight, seen from the dark. It begins on this side, so nothing hides in it. */
 const DUSK = [120, 62, 24];
 const COLOUR = [9, 8, 13] as const;
+/** How dark the caps of a planet are, where nobody can ever be. */
+export const BEYOND: Shade = [9, 8, 13, 255].map((part) => (part * DARK) / 255 ** 2) as [
+  number,
+  number,
+  number,
+  number,
+];
 
 type IsSeen = (x: number, y: number) => boolean;
 

@@ -1,3 +1,5 @@
+import type { FlatView, Point, Projection } from './render/projection';
+
 export const ZOOM_LEVELS = [0.25, 0.5, 1, 2] as const;
 
 /** What the screen shows: the world point in its middle, and the zoom. */
@@ -7,14 +9,32 @@ export interface View {
   readonly zoom: (typeof ZOOM_LEVELS)[number];
 }
 
+/** What a camera over any map can do. */
+export interface WorldEye {
+  /** Whether tools rest, as the whole planet is in view or tiles are very small. */
+  readonly isAfar: boolean;
+  /** Pixels of the screen for each world pixel, in the middle of the view. */
+  readonly zoom: number;
+  readonly projection: Projection;
+  /** `ratio` is how many pixels of the canvas each of the screen has. */
+  resize(width: number, height: number, ratio?: number): void;
+  /** The world point under a point of the screen. `null` where there is only sky. */
+  toWorld(screenX: number, screenY: number): Point | null;
+  /** Moves the view by a distance in screen pixels. */
+  pan(dx: number, dy: number): void;
+  /** Comes so many steps closer. What lies at this point of the screen stays there. */
+  step(steps: number, screenX: number, screenY: number): void;
+}
+
 /** How far the view may go past the world's edge, in screen pixels, so the HUD never hides a tile. */
 const EDGE_MARGIN = 96;
 
 /** Which part of the world the screen shows, and which point of it lies under the pointer. */
-export class WorldCamera {
+export class WorldCamera implements WorldEye {
   readonly #worldSize: number;
   #width = 1;
   #height = 1;
+  #ratio = 1;
   /** World point in the middle of the screen. */
   #x: number;
   #y: number;
@@ -64,13 +84,19 @@ export class WorldCamera {
     this.#clamp();
   }
 
-  resize(width: number, height: number): void {
+  get projection(): FlatView {
+    const { x: left, y: top } = this.toWorld(0, 0);
+    const [width, height, ratio] = [this.#width, this.#height, this.#ratio];
+    return { kind: 'flat', left, top, zoom: this.zoom, width, height, ratio };
+  }
+
+  resize(width: number, height: number, ratio = 1): void {
+    this.#ratio = ratio;
     this.#width = width;
     this.#height = height;
     this.#clamp();
   }
 
-  /** Moves the view by a distance in screen pixels. */
   pan(dx: number, dy: number): void {
     if (this.#isAfar) return;
     this.#x += dx / this.zoom;
@@ -78,8 +104,8 @@ export class WorldCamera {
     this.#clamp();
   }
 
-  /** Changes the zoom level while keeping the world point at this screen position in place. */
-  zoomBy(levels: number, screenX: number, screenY: number): void {
+  /** From one zoom level to another. */
+  step(levels: number, screenX: number, screenY: number): void {
     if (this.#isAfar) {
       this.#isAfar = levels <= 0;
       return;
@@ -96,7 +122,7 @@ export class WorldCamera {
     this.#clamp();
   }
 
-  toWorld(screenX: number, screenY: number): { x: number; y: number } {
+  toWorld(screenX: number, screenY: number): Point {
     return {
       x: this.#x + (screenX - this.#width / 2) / this.zoom,
       y: this.#y + (screenY - this.#height / 2) / this.zoom,

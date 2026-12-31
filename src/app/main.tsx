@@ -80,10 +80,10 @@ const AUTOSAVE_MS = 60_000;
 const OPEN_KEY = 'open-save';
 
 /**
- * `?benchmark=factory` opens the large factory of the benchmark, during development only. It neither
- * loads nor saves, or it would replace a real game.
+ * `?benchmark=factory` opens the large factory of the benchmark, during development only, and
+ * `?benchmark=belt` the same on a ball. They neither load nor save, or they would replace a real game.
  */
-const benchmark = import.meta.env.DEV && location.search === '?benchmark=factory';
+const benchmark = import.meta.env.DEV && /^\?benchmark=(factory|belt)$/.exec(location.search)?.[1];
 
 let store: SaveStore | null = null;
 let reason: SaveNotice = { kind: 'unavailable' };
@@ -182,7 +182,7 @@ const simulation = !benchmark
           ? { kind: 'load', key: requested }
           : await askInMenu(),
     )
-  : new Simulation((await import('./benchmarkFactory')).benchmarkFactory());
+  : new Simulation((await import('./benchmarkFactory')).benchmarkFactory(benchmark === 'belt'));
 // If it was not stored, not before it is open: until then, starting the page once more has to find it.
 if (carried) forgetCarried();
 /** What is seen of the end of a planet, once it has come. */

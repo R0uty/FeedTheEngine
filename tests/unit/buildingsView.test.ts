@@ -2,8 +2,16 @@ import { expect, it } from 'vitest';
 import type { Brushes } from '../../src/game/brushes';
 import { BuildingsView } from '../../src/game/buildingsView';
 import type { Look } from '../../src/game/render/batch';
-import type { FlatView } from '../../src/game/render/projection';
+import {
+  altitudeAt,
+  altitudeOfWhole,
+  type BallView,
+  type FlatView,
+  type Projection,
+} from '../../src/game/render/projection';
 import type { WorldSource } from '../../src/game/worldSource';
+import { TILE_SIZE } from '../../src/shared/grid';
+import type { MapKind } from '../../src/shared/planet';
 import { gridOf } from '../../src/world/grid';
 import type { Building } from '../../src/simulation/simulation';
 
@@ -16,12 +24,13 @@ interface Added extends Look {
 }
 
 function pretend() {
+  const lines: { x: number }[][] = [];
   const layer = () => {
     const added: Added[] = [];
     return {
       added,
       add: (name: string, x: number, y: number, look?: Look) => added.push({ name, x, y, ...look }),
-      line: () => undefined,
+      line: (points: { x: number }[]) => lines.push(points),
       clear: () => (added.length = 0),
     };
   };
@@ -33,10 +42,13 @@ function pretend() {
   const layers = { standing, glows, wires, sparks, smoke, flakes, barges, markers };
   const clear = () => Object.values(layers).forEach((it) => it?.clear());
   return {
-    brushes: { ...layers, light, clear, wiresKey: '' } as unknown as Brushes,
+    brushes: { ...layers, light, begin: clear, wiresKey: '' } as unknown as Brushes,
     standing: () => standing?.added.map(({ name }) => name) ?? [],
     glow: () => glows?.added[0]?.alpha ?? 0,
     glows: () => glows?.added.length,
+    flakes: () => flakes?.added ?? [],
+    markers: () => markers?.added ?? [],
+    lines,
   };
 }
 
@@ -62,15 +74,18 @@ const furnace = (id: number, x: number, y: number, crafting = false) =>
     progress: 0,
   }) as unknown as Building;
 
-function viewOf(buildings: Building[]) {
+function viewOf(
+  buildings: Building[],
+  { map = 'square', calm = true }: { map?: MapKind; calm?: boolean } = {},
+) {
   const source = {
     id: 'home' as WorldSource['id'],
     scenery: 'green',
-    world: { grid: gridOf('square'), terrainAt: () => 'ash' },
+    world: { grid: gridOf(map), terrainAt: () => 'ash' },
     tick: 0,
     revision: 1,
     buildings,
-    powerLines: [],
+    powerLines: [] as unknown[],
     engineProgress: { stage: 0, from: 0, until: 6, demand: [] },
     isSeen: () => true,
     buildingAt: () => undefined,
@@ -83,10 +98,10 @@ function viewOf(buildings: Building[]) {
     source: source as unknown as WorldSource,
     sound: { play: (name) => played.push(name), setLoops: () => undefined },
     tickFraction: () => 0,
-    settings: () => ({ cameraSpeed: 100, calmEffects: true }),
+    settings: () => ({ cameraSpeed: 100, calmEffects: calm }),
   });
-  const { brushes, standing, glow, glows } = pretend();
-  const projection: FlatView = {
+  const { brushes, standing, glow, glows, flakes, markers, lines } = pretend();
+  const flat: FlatView = {
     kind: 'flat',
     left: 0,
     top: 0,
@@ -100,12 +115,15 @@ function viewOf(buildings: Building[]) {
     standing,
     glow,
     glows,
+    flakes,
+    markers,
+    lines,
     played,
     /** A frame while the ground is out of view. */
     pass: () => view.now(),
     /** One in which it is drawn. Says what is heard. */
-    draw: () => {
-      brushes.clear();
+    draw: (projection: Projection = flat) => {
+      brushes.begin(projection);
       return view.add(brushes, projection, view.now());
     },
   };
@@ -264,4 +282,69 @@ it('hears what works in view, and nothing beyond it', () => {
   source.buildings = [engine];
   source.revision += 1;
   expect(draw()).toEqual({ machines: new Map(), engine: true });
+});
+
+/** A ball with the line where the belt meets itself in the middle of the screen. */
+const ball = (zoom: number | null, tilt = 0): BallView => {
+  const screen = { width: 1600, height: 900, ratio: 1 };
+  return {
+    kind: 'ball',
+    x: 0,
+    y: 62 * TILE_SIZE,
+    altitude: zoom ? altitudeAt(zoom, screen.height) : altitudeOfWhole(screen, 0.86),
+    tilt,
+    ...screen,
+  };
+};
+
+it.each([ball(1), ball(0.5, 0.6), ball(null)])(
+  'draws what stands on both sides of the line where a belt meets itself, and nothing behind the ball',
+  (view) => {
+    const { draw, standing, glows } = viewOf(
+      [
+        furnace(1, 383, 60, true),
+        furnace(2, 2, 60, true),
+        furnace(3, 191, 60, true),
+        conveyor(4, 381, 63),
+        conveyor(5, 192, 63),
+      ],
+      { map: 'belt' },
+    );
+    draw(view);
+    const kinds = standing().map((name) => name.split('-')[0]);
+    expect(kinds.filter((kind) => kind === 'furnace')).toHaveLength(2);
+    expect(kinds.filter((kind) => kind === 'belt')).toHaveLength(1);
+    expect(glows()).toBe(2);
+  },
+);
+
+it('hangs a wire across that line the shorter way', () => {
+  const { draw, source, lines } = viewOf([], { map: 'belt' });
+  source.powerLines = [{ kind: 'normal', from: { x: 382, y: 60 }, to: { x: 2, y: 60 } }];
+  draw(ball(1));
+  const [wire] = lines;
+  expect((wire?.at(-1)?.x ?? NaN) - (wire?.[0]?.x ?? NaN)).toBe(4 * TILE_SIZE);
+});
+
+it('shows flakes on a ball only close by, and only over ground in sight', () => {
+  const { draw, flakes, source } = viewOf([], { map: 'belt', calm: false });
+  draw(ball(1));
+  expect(flakes().length).toBeGreaterThan(50);
+  draw(ball(null));
+  expect(flakes()).toEqual([]);
+  // In the west of the line only.
+  source.isSeen = ((x: number) => x > 192) as () => boolean;
+  draw(ball(1));
+  const columns = flakes().map(({ x }) => gridOf('belt').column(Math.floor(x / TILE_SIZE)));
+  expect(columns.length).toBeGreaterThan(20);
+  expect(Math.min(...columns)).toBeGreaterThan(192);
+});
+
+it('leaves marks over buildings out where tiles are tiny', () => {
+  const { draw, markers, source } = viewOf([furnace(1, 1, 60)], { map: 'belt' });
+  source.isFrozen = () => true;
+  draw(ball(1));
+  expect(markers()[0]?.alpha).toBe(1);
+  draw(ball(0.12));
+  expect(markers()).toEqual([]);
 });

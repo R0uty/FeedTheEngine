@@ -1,5 +1,6 @@
 import { TILE_SIZE } from '../shared/grid';
 import { gridOf } from '../world/grid';
+import type { WorldEye } from './camera';
 import { farnessOf } from './render/ballLight';
 import {
   altitudeAt,
@@ -17,6 +18,8 @@ const SOUTH = GRID.height * TILE_SIZE;
 const CLOSEST_ZOOM = 2;
 /** From the farthest, the ball fills this much of the shorter side of the screen. */
 const FILLED = 0.86;
+/** How much closer a step of `step` comes. */
+const STEP = Math.SQRT2;
 const MOST_TILT = (35 * Math.PI) / 180;
 /** Tiles smaller than this, in pixels, are too small for tools. */
 const TOO_SMALL = 8;
@@ -33,12 +36,12 @@ const clampRow = (y: number) => clamp(y, 0, SOUTH);
 const isOnBelt = (at: Point | null): at is Point => at !== null && at.y >= 0 && at.y <= SOUTH;
 
 /** Which part of a planet with a belt the screen shows. What it looks at never leaves the belt. */
-export class BallCamera {
+export class BallCamera implements WorldEye {
   /** With calmer effects, a planet does not go on spinning by itself. */
   isCalm = false;
   #x: number;
   #y: number;
-  /** Beyond all bounds at first, so that the first screen shows the whole planet. */
+  /** Beyond all bounds, the whole planet is shown. */
   #altitude = Infinity;
   /** What was asked for. From afar there is less of it. */
   #tilt = 0;
@@ -48,9 +51,12 @@ export class BallCamera {
   /** World pixels for each millisecond. */
   #speed: Point = { x: 0, y: 0 };
 
-  constructor(start: Point = { x: 0, y: SOUTH / 2 }) {
+  /** Without a `zoom`, the whole planet is in view. */
+  constructor(start: Point & { zoom?: number } = { x: 0, y: SOUTH / 2 }) {
     this.#x = GRID.column(start.x, TILE_SIZE);
     this.#y = clampRow(start.y);
+    // From the altitude for a screen one pixel high it changes with the size of the screen.
+    if (start.zoom) this.#altitude = altitudeAt(start.zoom, 1);
     this.#limit();
   }
 
@@ -59,6 +65,18 @@ export class BallCamera {
     // Seen from afar, a tilted planet would leave the screen.
     const tilt = this.#tilt * (1 - farnessOf({ ...this.#screen, altitude }));
     return { kind: 'ball', x: this.#x, y: this.#y, altitude, tilt, ...this.#screen };
+  }
+
+  get projection(): BallView {
+    return this.view;
+  }
+
+  get zoom(): number {
+    return zoomFrom(this.view) * shrinkOf(this.#y);
+  }
+
+  toWorld(screenX: number, screenY: number): Point | null {
+    return underPoint(this.view, screenX, screenY);
   }
 
   /** Whether tools rest: tiles are very small, or the whole planet is in view. */
@@ -113,6 +131,10 @@ export class BallCamera {
     this.#altitude /= factor;
     this.#limit();
     if (isOnBelt(ground)) this.#hold(ground, { x, y });
+  }
+
+  step(steps: number, x: number, y: number): void {
+    this.zoomBy(STEP ** steps, x, y);
   }
 
   /** Up is positive: more of the horizon comes into view. */

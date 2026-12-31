@@ -29,7 +29,7 @@ npm run dev
 | `npm test` | Unit tests |
 | `npm run test:e2e` | Browser tests against a production build. Those of addresses that are there during development only have a build of their own |
 | `npm run test:playthrough` | Plays a whole game with the mouse, to the end of stage 15, in four parts, and a journey to the end of stage 7 on the second planet, in two. Takes about half an hour, and longer on a busy computer |
-| `npm run dev`, then open `/?benchmark=factory` | 1,000 machines and 10,000 moving items, to measure performance |
+| `npm run dev`, then open `/?benchmark=factory` | 1,000 machines and 10,000 moving items, to measure performance. `/?benchmark=belt` is the same on a ball |
 | `npm run dev`, then open `/?planet=4` | The first planet of system 4 as a ball to spin, without a game. `&place=2` to `6` shows the others. Drag, wheel, Page Up and Page Down |
 | `npm run art` | Draws all pictures of the game again, in about 90 seconds. `npm run art furnace core` draws only those |
 | `npm run art:painted <folder>` | Turns a pack of painted pictures into the files of the game. If there are buildings, items, ore or corruption in it, `npm run art` has to follow. Needs ImageMagick |

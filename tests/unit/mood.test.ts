@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { ambientColour, flakes, haze, lavaLights } from '../../src/game/mood';
+import {
+  ambientColour,
+  beltFlakes,
+  beltHaze,
+  closeness,
+  flakes,
+  haze,
+  lavaLights,
+  type Speck,
+} from '../../src/game/mood';
 import { TILE_SIZE } from '../../src/shared/grid';
 import type { Terrain, WorldMap } from '../../src/world/generateWorld';
-import { makeGrid } from '../../src/world/grid';
+import { gridOf, makeGrid } from '../../src/world/grid';
 
 const parts = (colour: number) => [colour >> 16, (colour >> 8) & 255, colour & 255];
 const view = { x: 300, y: -200, width: 1600, height: 900 };
@@ -64,5 +73,62 @@ describe('ash and smoke in the air', () => {
     const after = flakes({ ...view, x: view.x + 10 }, 500, 1, 50);
     const same = after.filter(({ x }, i) => Math.abs(x - (before[i]?.x ?? 0)) < 1e-6);
     expect(same.length).toBeGreaterThan(40);
+  });
+});
+
+describe('ash and smoke around a ball', () => {
+  const grid = gridOf('belt');
+  const AROUND = grid.width * TILE_SIZE;
+  const MIDDLE = 62 * TILE_SIZE;
+  /** Where flakes can be seen within 600 pixels of a place, by any name of the column. */
+  const near = (specks: Speck[], x: number) =>
+    specks
+      .map((speck) => ({ ...speck, x: grid.across(x, speck.x, TILE_SIZE) }))
+      .filter((speck) => Math.abs(speck.x) < 600 && Math.abs(speck.y - MIDDLE) < 600)
+      .toSorted((a, b) => a.x - b.x);
+
+  it('stay where they are while the view goes over the line where the belt meets itself', () => {
+    const before = near(beltFlakes({ x: AROUND - 1, y: MIDDLE }, 2000, 500, 1), 0);
+    const after = near(beltFlakes({ x: 1, y: MIDDLE }, 2000, 500, 1), 0);
+    expect(before.length).toBeGreaterThan(20);
+    expect(after).toHaveLength(before.length);
+    after.forEach((speck, i) => {
+      expect(speck.x).toBeCloseTo(before[i]?.x ?? NaN, 6);
+      expect(speck.y).toBeCloseTo(before[i]?.y ?? NaN, 6);
+      expect(speck.alpha).toBeCloseTo(before[i]?.alpha ?? NaN, 9);
+    });
+  });
+
+  it('do not jump while the view comes closer', () => {
+    // Where the squares in which they repeat change their size.
+    const change = AROUND / 1.25 / 2 ** 3;
+    const at = { x: 5000, y: MIDDLE };
+    const [wide, close] = [change * 1.0001, change * 0.9999].map((across) =>
+      near(beltFlakes(at, across, 500, 1), at.x).filter(({ alpha }) => alpha > 0.001),
+    );
+    expect(wide?.length).toBeGreaterThan(20);
+    expect(close?.map(({ x }) => x.toFixed(3))).toEqual(wide?.map(({ x }) => x.toFixed(3)));
+  });
+
+  it('are close to the ground, and gone from afar', () => {
+    expect([1000, 5000, 7000, 9000, 20_000].map(closeness)).toEqual([1, 1, 0.5, 0, 0]);
+    expect(beltFlakes({ x: 0, y: 0 }, 9500, 0, 1)).toEqual([]);
+  });
+
+  it('drift around the whole planet and never break off at its edges', () => {
+    const banks = beltHaze(12_345);
+    for (const { x, alpha } of banks) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThan(AROUND);
+      expect(alpha).toBeGreaterThanOrEqual(0);
+    }
+    const eighths = new Set(banks.map(({ x }) => Math.floor((x / AROUND) * 8)));
+    expect(eighths.size).toBe(8);
+    // They begin again at the other edge, where nobody may see it.
+    const all = Array.from({ length: 100 }, (_, i) => beltHaze(i * 1000)).flat();
+    const [first, last] = [-700, 124 * TILE_SIZE + 700];
+    const atEdges = all.filter(({ y }) => Math.min(y - first, last - y) < 10);
+    expect(atEdges.length).toBeGreaterThan(20);
+    expect(Math.max(...atEdges.map(({ alpha }) => alpha))).toBeLessThan(0.02);
   });
 });

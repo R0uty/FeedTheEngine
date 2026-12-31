@@ -4,18 +4,18 @@ import type { Look } from '../shared/planet';
 import type { BeltPlanet } from '../world/belt';
 import { gridOf } from '../world/grid';
 import { BallCamera } from './ballCamera';
-import { COLORS, hex } from './colors';
 import { load, readImage } from './files';
 import { AIR } from './globe';
 import { CORRUPTION_SHEET, FIRST_DEADLY, ORE_SHEET, scarredTiles } from './ground';
 import { PlanetGround } from './planetGround';
-import type { BallLight, Colour } from './render/ballLight';
+import type { BallLight } from './render/ballLight';
 import { BallScreen } from './render/ballScreen';
-import { CapPass, type SkyColours } from './render/capPass';
+import { CapPass } from './render/capPass';
 import type { Context, Texture } from './render/context';
 import { GroundPass, SMALLEST_GROUND } from './render/groundPass';
 import { canvasSize, underPoint, type Point } from './render/projection';
 import { GLOWS } from './scenery';
+import { SKY } from './sky';
 import { Stage } from './stage';
 
 const GRID = gridOf('belt');
@@ -28,12 +28,6 @@ const TILT_KEYS: Readonly<Record<string, number>> = { PageUp: 1, PageDown: -1 };
 /** Radians for each millisecond. */
 const TILT_SPEED = 0.001;
 const [LEFT, MIDDLE] = [0, 1];
-
-const colour = (name: keyof typeof COLORS): Colour => {
-  const value = hex(COLORS[name]);
-  return [(value >> 16) / 255, ((value >> 8) & 0xff) / 255, (value & 0xff) / 255];
-};
-const SKY: SkyColours = { space: colour('iron'), star: colour('bone') };
 
 interface OnGpu {
   readonly context: Context;
@@ -150,7 +144,8 @@ export class OrbitView {
       gl.clear(gl.COLOR_BUFFER_BIT);
       screen.show(view);
       ground.drawOnBall(layers, screen, view, this.#light);
-      caps.draw(screen, view, this.#light, SKY);
+      caps.drawCaps(screen, view, this.#light);
+      caps.drawSky(screen, view, this.#light, SKY);
       this.#drawn = picture;
     });
   }
