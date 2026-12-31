@@ -98,6 +98,8 @@ export function placeProblem(
   { seed, kind }: Pick<SystemPlanet, 'seed' | 'kind'>,
   at: Tile,
 ): LandingProblem | null {
+  // Between two tiles there is no ground, but half a row would name a tile on the other side.
+  if (!Number.isInteger(at.x) || !Number.isInteger(at.y)) return 'lava';
   const verdict = judge(makePlanet(seed, kind), at);
   return verdict.ok ? null : verdict.reason;
 }

@@ -100,7 +100,7 @@ export class SaveKeeper implements SaveControls {
       this.#notice = this.#options.reason ?? { kind: 'unavailable' };
       this.#told = true;
     }
-    this.#saves = records.map((record) => ({ ...infoOf(record), ground: groundOf(record.text) }));
+    this.#saves = records.map(infoWithGround);
     return records;
   }
 
@@ -257,10 +257,7 @@ export class SaveKeeper implements SaveControls {
         this.#blocked.delete(record.key);
         const others = ({ key: other }: SaveInfo) => other !== record.key && other !== key;
         now = [...now.filter(others), moved];
-        this.#saves = [
-          ...this.#saves.filter(others),
-          { ...infoOf(moved), ground: groundOf(moved.text) },
-        ];
+        this.#saves = [...this.#saves.filter(others), infoWithGround(moved)];
       } catch (error) {
         console.warn('Could not keep another planet', error);
         if (this.#blocked.has(record.key)) continue;
@@ -542,6 +539,12 @@ function infoOf(save: SaveInfo): SaveInfo {
   const { key, order, savedAt, tick, stage, place, game, at, ground, problem } = save;
   return { key, order, savedAt, tick, stage, place, game, at, ground, problem };
 }
+
+/** The text decides. If it is damaged, the record may still know. */
+const infoWithGround = (record: SaveRecord): SaveInfo => ({
+  ...infoOf(record),
+  ground: groundOf(record.text) ?? record.ground,
+});
 
 /** Older saves do not say which game they belong to, so each may be one of its own. */
 const gameOf = ({ game, key, order }: SaveInfo): string => game ?? `before-${key}-${order}`;

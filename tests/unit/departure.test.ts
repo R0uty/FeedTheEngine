@@ -12,6 +12,7 @@ import { depart } from '../../src/simulation/departure';
 import { Simulation, type Command, type CommandResult } from '../../src/simulation/simulation';
 import { lookOf } from '../../src/world/character';
 import { footprint } from '../../src/world/placement';
+import { LANDING_SAMPLE } from '../../src/world/landing';
 import { firstSight } from '../../src/world/sight';
 import { nextNumber } from '../../src/world/system';
 import { choose, placeOn, refusedPlace } from './beltLanding';
@@ -490,8 +491,14 @@ describe('a departure onto a belt', () => {
     };
     for (const reason of ['lava', 'old_corruption'])
       refused(refusedPlace({ system, planet }, reason), reason);
-    for (const y of [26, 97, NaN]) refused({ x: at.x, y }, 'near_pole');
+    for (const y of [26, 97]) refused({ x: at.x, y }, 'near_pole');
+    for (const y of [NaN, at.y + 0.5]) refused({ x: at.x, y }, 'lava');
     refused({ x: at.x + 0.5, y: at.y }, 'lava');
+    // Such a row and column name whole tiles elsewhere, so some would pass for good places.
+    for (const { x, y } of LANDING_SAMPLE.places.filter((_, i) => i % 40 === 0)) {
+      const between = choose(simulation, planet, { x, y: y + 0.5 });
+      expect(between).toEqual({ ok: false, reason: 'lava' });
+    }
     // What speaks against the planet comes first.
     expect(choose(simulation, 0, at)).toEqual({ ok: false, reason: 'planet_gone' });
     expect(choose(simulation, 6, at)).toEqual({ ok: false, reason: 'not_a_planet' });

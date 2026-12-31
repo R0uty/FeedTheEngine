@@ -428,6 +428,32 @@ describe('the menu', () => {
       return { end, system, planet, at, landed: new Simulation(depart(end.state, planet, at)) };
     };
 
+    test.each([
+      ['its end', (text: string) => text.slice(0, -100)],
+      ['half of it', (text: string) => text.slice(0, text.length / 2)],
+    ])('a save that lost %s still tells its ground, whenever it is listed', async (_, cut) => {
+      const { planet, at, landed } = onScarred();
+      const store = new MemoryStore();
+      const text = serializeSave(landed.state, 0);
+      const { keeper } = await start(store, { kind: 'carry_on', text, game: 'mine' });
+      await keeper.save('slot-1');
+      store.damage('slot-1', cut);
+      const system = landed.state.journey?.system;
+      const ground = { map: 'belt', at, from: { system, planet } };
+      // The first page sets it aside, and the second only finds it there.
+      for (let i = 0; i < 2; i++) {
+        const { read } = await start(store, { kind: 'load', key: 'slot-1' });
+        const lost = read().saves.find(({ key }) => key.endsWith('slot-1'));
+        expect(lost).toMatchObject({ problem: 'damaged', ground });
+      }
+      // Also where the record itself says nothing of it, as long as the text does.
+      const aside = [...store.records.values()].find(({ problem }) => problem);
+      if (!aside) throw new Error('Not set aside');
+      delete aside.ground;
+      const known = (await start(store)).read().saves.find(({ key }) => key === aside.key);
+      expect(known?.ground !== undefined).toBe(aside.text.includes('"countdown"'));
+    });
+
     test('a planet is offered again after its save was lost, with the same ground', async () => {
       const { planet, at, landed } = onScarred();
       const store = new MemoryStore();
