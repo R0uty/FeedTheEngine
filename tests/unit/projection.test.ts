@@ -3,6 +3,7 @@ import { WorldCamera, ZOOM_LEVELS } from '../../src/game/camera';
 import {
   altitudeAt,
   altitudeOfWhole,
+  axesAt,
   BELT,
   canvasSize,
   rowToLookAt,
@@ -58,6 +59,35 @@ describe('projection on a ball', () => {
   const [WIDTH, HEIGHT] = [1920, 1080];
   const [CLOSE, WHOLE] = [altitudeAt(2, HEIGHT), altitudeOfWhole({ width: WIDTH, height: HEIGHT })];
   const TILTED = (35 * Math.PI) / 180;
+
+  it('knows which ways are east, north and up at a place', () => {
+    const tile = TILE_SIZE;
+    for (const tilt of [0, TILTED])
+      for (const [x, y] of [
+        [2, 5],
+        [383, 62],
+        [20, 119],
+      ] as const) {
+        const view: BallView = {
+          ...{ kind: 'ball', x: 0, y: 40 * tile, altitude: WHOLE, tilt },
+          ...{ width: WIDTH, height: HEIGHT, ratio: 1 },
+        };
+        const axes = axesAt(view, x * tile, y * tile);
+        for (const [i, a] of axes.entries())
+          for (const [j, b] of axes.entries())
+            expect(a.reduce((sum, part, k) => sum + part * (b[k] ?? 0), 0)).toBeCloseTo(+(i === j));
+        const [east, north, up] = axes;
+        const near = (dx: number, dy: number) => axesAt(view, x * tile + dx, y * tile + dy)[2];
+        for (const [axis, there] of [
+          [east, near(1, 0)],
+          [north, near(0, -1)],
+        ] as const) {
+          const way = there.map((part, i) => part - (up[i] ?? 0));
+          const length = Math.hypot(...way);
+          way.forEach((part, i) => expect(part / length).toBeCloseTo(axis[i] ?? 0, 3));
+        }
+      }
+  });
   const grid = gridOf('belt');
   const look = (column: number, row: number, altitude: number, tilt = 0): BallView => ({
     kind: 'ball',

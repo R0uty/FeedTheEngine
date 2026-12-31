@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import {
+  breakingAt,
   BREAKS,
   CALM_FAREWELL_MS,
   Farewell,
   FAREWELL_MS,
   farewellAt,
+  lurchAt,
 } from '../../src/game/farewell';
 
 const STEP = 10;
@@ -17,8 +19,14 @@ describe.each([false, true])('the farewell, calm: %s', (calm) => {
   const moments = all(calm);
 
   test('begins with nothing, and ends with the planet gone', () => {
-    expect(moments[0]).toEqual({ zoom: 0, crack: 0, flash: 0, shake: 0 });
-    const end = { zoom: 1, crack: 1, flash: 0, shake: 0 };
+    expect(moments[0]).toEqual({ ms: 0, zoom: 0, crack: 0, flash: 0, shake: 0 });
+    const end = {
+      ms: calm ? CALM_FAREWELL_MS : FAREWELL_MS,
+      zoom: 1,
+      crack: 1,
+      flash: 0,
+      shake: 0,
+    };
     expect(moments.at(-1)).toEqual(end);
     // However late the next page is.
     expect(farewellAt(1e9, calm)).toEqual(end);
@@ -44,6 +52,22 @@ test('there is a single flash, when the planet breaks', () => {
   expect(rises).toHaveLength(1);
   expect(rises[0]?.crack).toBeCloseTo(BREAKS, 1);
   expect(Math.max(...moments.map(({ flash }) => flash))).toBe(1);
+});
+
+test('the cracks are all open before anything falls apart', () => {
+  const moments = all(false).map(breakingAt);
+  expect(moments[0]).toEqual({ opening: 0, falling: 0 });
+  expect(moments.at(-1)).toEqual({ opening: 1, falling: 1 });
+  for (const { opening, falling } of moments) if (falling > 0) expect(opening).toBe(1);
+});
+
+test('the planet lurches slowly', () => {
+  // In a sixth of a second, no more than an eighth of the way from one side to the other and back.
+  for (let ms = 0; ms < FAREWELL_MS; ms += 50) {
+    const [now, soon] = [lurchAt(ms, 1), lurchAt(ms + 160, 1)];
+    expect(Math.hypot(soon.x - now.x, soon.y - now.y)).toBeLessThan(8);
+  }
+  expect(Math.hypot(...Object.values(lurchAt(1234, 0)))).toBe(0);
 });
 
 test('with calmer effects nothing flashes or shakes', () => {

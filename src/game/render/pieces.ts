@@ -52,12 +52,16 @@ export const THICKNESS = 0.085;
 /** The most that a border gives way. No piece loses more than half of its radius. */
 export const WIDEST = 0.034;
 
-const add = (a: Vector, b: Vector, share = 1): Vector => [
+export const add = (a: Vector, b: Vector, share = 1): Vector => [
   a[0] + b[0] * share,
   a[1] + b[1] * share,
   a[2] + b[2] * share,
 ];
-const times = (a: Vector, factor: number): Vector => [a[0] * factor, a[1] * factor, a[2] * factor];
+export const times = (a: Vector, factor: number): Vector => [
+  a[0] * factor,
+  a[1] * factor,
+  a[2] * factor,
+];
 const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a: Vector, b: Vector): Vector => [
   a[1] * b[2] - a[2] * b[1],

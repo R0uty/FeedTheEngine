@@ -334,6 +334,7 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 211 | On a belt, the guide asks first for what a slow machine waits for, and names no ore that only lies across lava. On flat maps its advice stays as it was | One test game asked for more iron for over an hour while the Gate waited for copper, and took 225 minutes instead of 95. In another, the nearest iron lay on an island, where no conveyor leads |
 | 212 | While pointing at a planet, the player learns only whether the Engine can land and which rule speaks against it. Crystal, mass graves, room and old corruption are told once a place is marked | The words would change from tile to tile and give hidden fields away. Ore has to be found (129) |
 | 213 | A click on a place where the Engine cannot land leaves the earlier mark, and says so | The player compares places, and a slip of the hand should not lose the one already found. The reason stands beside the words of the mark, so it is clear what "Land here" means |
+| 214 | At the end of a planet with a belt, its pieces carry one picture of the ball that was played on, and are not drawn anew | Everything on a piece stays on it, down to light and night, and it costs less than the ball itself, also without a graphics card. What was out of sight is not in the picture, so it is shown as dark rock |
 
 ## Open questions for the owner
 

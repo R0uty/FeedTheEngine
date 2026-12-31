@@ -295,3 +295,103 @@ describe('BallCamera', () => {
     expect(middle?.y).toBeCloseTo(62 * TILE_SIZE, 6);
   });
 });
+
+describe('drawing back at the end of a planet', () => {
+  const place = (x: number, y: number) => ({ x: x * TILE_SIZE, y: y * TILE_SIZE });
+  /** Goes all the way in so many frames, and gives the views, the first one from before it began. */
+  function drawBack(camera: BallCamera, to: Point, frames = 100) {
+    const views = [camera.view];
+    for (let i = 0; i <= frames; i++) {
+      camera.drawBack(to, i / frames, FRAME);
+      views.push(camera.view);
+    }
+    return views;
+  }
+
+  it.each([
+    [100, 62],
+    [200, 27],
+    [200, 96],
+    [0, 4],
+    [383, 120],
+  ])('ends with the whole planet, and %s, %s on it, wherever it began', (x, y) => {
+    const to = place(x, y);
+    const ends = [undefined, 0.3, 2].flatMap((zoom) =>
+      [10, 190, 290].map((column) => {
+        const camera = setup(zoom, column, 100);
+        camera.tiltBy(1);
+        const end = drawBack(camera, to).at(-1);
+        expect(camera.isAfar).toBe(true);
+        return end;
+      }),
+    );
+    // Nothing is left of where it was.
+    for (const end of ends) expect({ ...end, x: 0 }).toEqual({ ...ends[0], x: 0 });
+    const [end] = ends;
+    if (!end) throw new Error('No view');
+    expect(end.tilt).toBe(0);
+    const at = toScreen(end, to.x, to.y);
+    if (!at) throw new Error('Not in view');
+    expect(Math.hypot(at.x - MIDDLE.x, at.y - MIDDLE.y)).toBeLessThan(0.3 * HEIGHT);
+  });
+
+  it('begins where it was, and goes the shorter way round without a jump', () => {
+    for (const zoom of [undefined, 0.5, 2])
+      for (const [from, to] of [
+        [370, 10],
+        [10, 330],
+        [100, 260],
+      ] as const) {
+        const views = drawBack(setup(zoom, from, 90), place(to, 40));
+        expect(views[1]).toEqual(views[0]);
+        const steps = views.slice(1).map((view, i) => {
+          const before = views[i] ?? view;
+          const dx = grid.across(before.x, view.x, TILE_SIZE);
+          // As far as it moves on the screen.
+          expect(Math.abs(dx) * zoomFrom(view)).toBeLessThan(WIDTH / 8);
+          expect(view.altitude).toBeGreaterThanOrEqual(before.altitude);
+          return dx;
+        });
+        // A little beyond the place, which then lies beside the middle.
+        const goal = grid.across(from * TILE_SIZE, (to + 20) * TILE_SIZE, TILE_SIZE);
+        expect(steps.reduce((sum, step) => sum + step, 0)).toBeCloseTo(goal, 3);
+        expect(steps.every((step) => step * Math.sign(goal) >= -1e-6)).toBe(true);
+      }
+  });
+
+  it('lets a spin run out on the way, and ends at the same place', () => {
+    const camera = setup();
+    const speed = fling(camera);
+    const views = drawBack(camera, place(30, 62));
+    const first = grid.across(views[0]?.x ?? 0, views[1]?.x ?? 0, TILE_SIZE);
+    expect(first / speed).toBeGreaterThan(0.6);
+    expect(first / speed).toBeLessThan(1.1);
+    expect(camera.view.x).toBeCloseTo(50 * TILE_SIZE, 3);
+
+    const calm = setup();
+    fling(calm);
+    calm.isCalm = true;
+    const { x } = calm.view;
+    calm.drawBack(place(30, 62), 0, FRAME);
+    expect(calm.view.x).toBe(x);
+  });
+
+  it('takes no orders meanwhile, but follows the size of the window', () => {
+    const [camera, other] = [setup(1), setup(1)];
+    for (const [i, one] of [camera, other].entries()) {
+      one.drawBack(place(30, 62), 0.4, FRAME);
+      if (i === 0) {
+        one.pan(300, 40);
+        one.scroll(-400, 200, 200);
+      }
+      one.drawBack(place(30, 62), 0.5, FRAME);
+    }
+    expect(camera.view).toEqual(other.view);
+    camera.drawBack(place(30, 62), 1, FRAME);
+    camera.resize(800, 900);
+    camera.drawBack(place(30, 62), 1, FRAME);
+    const small = new BallCamera();
+    small.resize(800, 900);
+    expect(camera.view.altitude).toBe(small.view.altitude);
+  });
+});

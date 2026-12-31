@@ -15,6 +15,8 @@ import {
   type Pieces,
   type Turn,
   type Vector,
+  add,
+  times,
 } from './pieces';
 import {
   axesAt,
@@ -334,14 +336,6 @@ export class BreakPass {
     gl.bindVertexArray(null);
   }
 }
-
-const add = (a: Vector, b: Vector, share = 1): Vector => [
-  a[0] + b[0] * share,
-  a[1] + b[1] * share,
-  a[2] + b[2] * share,
-];
-
-const times = (a: Vector, factor: number): Vector => [a[0] * factor, a[1] * factor, a[2] * factor];
 
 /** A ball of its own, with how hot it is at each corner. Clouds in it, that are wider than its triangles. */
 function insideOf() {
