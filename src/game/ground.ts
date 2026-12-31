@@ -1,6 +1,6 @@
 import { DEPOSIT_RESOURCES } from '../data/resources';
-import type { WorldMap } from '../world/generateWorld';
-import type { Grid } from '../world/grid';
+import type { Scar, WorldMap } from '../world/generateWorld';
+import { squaredDistance, type Grid } from '../world/grid';
 import type { Tile } from '../shared/building';
 import type { Scenery } from './scenery';
 
@@ -45,6 +45,11 @@ export const BLOBS: readonly number[] = [
 export const RANK = { ash: 0, rock: 1, lava: 2, snow: 0, ice: 1, chasm: 2 } as const;
 const DEADLY = 2;
 const UNDER_EDGE = 2;
+/** The first picture of what nothing stands on. No other pictures of the ground follow. */
+export const FIRST_DEADLY = DEADLY * GROUND_PATTERN ** 2;
+
+/** What the pictures of the ground follow from. */
+export type Land = Pick<WorldMap, 'grid' | 'radius' | 'terrainAt' | 'depositAt'>;
 
 interface Sheets {
   /** Files in public/assets. */
@@ -62,6 +67,23 @@ export const SHEETS: Readonly<Record<Scenery, Sheets>> = {
     firstBorder: 1 + 3 * BLOBS.length,
   },
 };
+
+/** The tiles that old corruption covers, as the simulation has it when a game begins. */
+export function scarredTiles(scars: readonly Scar[], grid: Grid): Tile[] {
+  const tiles = new Map<number, Tile>();
+  for (const { x, y, tiles: reach } of scars) {
+    const [left, top] = [Math.floor(x / 2) - reach, Math.floor(y / 2) - reach];
+    for (let row = top; row <= top + 2 * reach; row++)
+      for (let column = left; column <= left + 2 * reach; column++) {
+        const tile = { x: grid.column(column), y: row };
+        const middle = { x: 2 * tile.x + 1, y: 2 * row + 1 };
+        const key = grid.key(tile.x, row);
+        if (key >= 0 && squaredDistance(grid, { x, y }, middle, 2) <= (2 * reach) ** 2)
+          tiles.set(key, tile);
+      }
+  }
+  return [...tiles.values()];
+}
 
 /**
  * Pictures of corrupted ground by tile, as `x,y`. The first 64 repeat like the ground. The others
@@ -87,7 +109,7 @@ export function corruptionTiles(corrupted: readonly Tile[], grid: Grid): Map<str
 }
 
 /** Tile numbers as rows, for the ground, its borders and its deposits. -1 is nothing. */
-export function groundLayers(world: WorldMap, scenery: Scenery) {
+export function groundLayers(world: Land, scenery: Scenery) {
   const rows = (tile: (x: number, y: number) => number) =>
     Array.from({ length: world.grid.height }, (_, y) =>
       Array.from({ length: world.grid.width }, (_, x) => tile(x, y)),

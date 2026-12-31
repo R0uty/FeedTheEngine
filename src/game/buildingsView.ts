@@ -20,7 +20,7 @@ import {
   type PortMark,
 } from './look';
 import { ambientColour, flakes, haze, lavaLights, type GroundLight } from './mood';
-import type { Projection } from './render/projection';
+import type { FlatView } from './render/projection';
 import { GLOWS, type Scenery } from './scenery';
 import { SOUND_OF } from './soundMix';
 import type { LoopName } from './synth';
@@ -128,7 +128,7 @@ export class BuildingsView {
   }
 
   /** Adds everything in view to what the brushes will draw. Says what can be heard of it. */
-  add(brushes: Brushes, projection: Projection, moment: Moment): Heard {
+  add(brushes: Brushes, projection: FlatView, moment: Moment): Heard {
     const { source, settings } = this.#options;
     this.#sync();
     this.#hangWires(brushes);

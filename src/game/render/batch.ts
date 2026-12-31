@@ -1,6 +1,6 @@
 import type { Frame } from './atlas';
 import type { Context, Texture } from './context';
-import { ON_SCREEN, setProjection, type Projection } from './projection';
+import { ON_SCREEN, setProjection, type FlatView } from './projection';
 
 export type Blend = 'normal' | 'add' | 'screen' | 'multiply';
 
@@ -189,7 +189,7 @@ export class Batch {
   }
 
   /** Draws what was added into the bound framebuffer and viewport, then is empty again. */
-  draw(projection: Projection): void {
+  draw(projection: FlatView): void {
     const { gl } = this.#context;
     const { data, count, runs } = this.#packer;
     if (count === 0) return;

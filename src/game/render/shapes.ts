@@ -1,5 +1,5 @@
 import type { Context } from './context';
-import { ON_SCREEN, setProjection, type Projection } from './projection';
+import { ON_SCREEN, setProjection, type FlatView } from './projection';
 
 export interface Point {
   readonly x: number;
@@ -201,7 +201,7 @@ export class Shapes extends ShapeList {
   }
 
   /** Draws all of them into the bound framebuffer and viewport. */
-  draw(projection: Projection): void {
+  draw(projection: FlatView): void {
     const { gl } = this.#context;
     if (this.count === 0) return;
     if (this.#sent !== this.revision) {

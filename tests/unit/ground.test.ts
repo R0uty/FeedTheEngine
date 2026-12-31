@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { ENGINE_STAGES } from '../../src/data/engine';
-import { BLOBS, corruptionTiles, groundLayers } from '../../src/game/ground';
+import { BLOBS, corruptionTiles, groundLayers, scarredTiles } from '../../src/game/ground';
 import { sceneryOf } from '../../src/game/scenery';
 import { ITEM_IDS } from '../../src/shared/items';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
+import { Ground, oldCorruption } from '../../src/simulation/corruption';
+import { makePlanet } from '../../src/world/belt';
 import { generateWorld, type Terrain, type WorldMap } from '../../src/world/generateWorld';
 import { gridOf, makeGrid } from '../../src/world/grid';
 
@@ -150,4 +152,18 @@ test('there is a picture for everything the game asks for', () => {
     ...['barge_pad', 'barge', 'barge-shadow', 'dead_engine'],
   ];
   expect(names.toSorted()).toEqual(wanted.toSorted());
+});
+
+test('old corruption covers the same tiles as in a game that begins there', () => {
+  const grid = gridOf('belt');
+  const { scars } = makePlanet(7, 'scarred');
+  // One more across the meeting line, and one that reaches beyond the southern edge.
+  const all = [...scars, { x: 1, y: 100, tiles: 7 }, { x: 301, y: 244, tiles: 5 }];
+  const inGame = new Ground(oldCorruption(all), [], grid);
+  const expected: string[] = [];
+  for (let y = 0; y < grid.height; y++)
+    for (let x = 0; x < grid.width; x++) if (inGame.isCorrupted(x, y)) expected.push(`${x},${y}`);
+  const tiles = scarredTiles(all, grid).map(({ x, y }) => `${x},${y}`);
+  expect(tiles.toSorted()).toEqual(expected.toSorted());
+  expect(scars.length).toBeGreaterThan(0);
 });

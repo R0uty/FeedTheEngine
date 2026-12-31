@@ -13,6 +13,9 @@ export class Context {
   readonly #corners: WebGLBuffer;
   #quads = 0;
 
+  /** Whether the processor draws, for lack of a graphics card. */
+  readonly isSlow: boolean;
+
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
@@ -24,6 +27,10 @@ export class Context {
     if (!gl) throw new Error('WebGL 2 is not available.');
     this.gl = gl;
     this.#corners = gl.createBuffer();
+    // Without it, the name may be hidden behind a general one. Then the card counts as a real one.
+    const names = gl.getExtension('WEBGL_debug_renderer_info');
+    const driver = String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    this.isSlow = /swiftshader|llvmpipe/i.test(driver);
   }
 
   /** Whether the browser took it away. What is made meanwhile is nothing, or fails. */
@@ -95,10 +102,11 @@ export class Context {
   /**
    * Uploads a loaded picture with premultiplied alpha, read with `LINEAR`. `smaller` is how many
    * smaller copies of it are made, each half the size of the one before, to be read between when it
-   * is shown small; 0 makes none. An `ImageBitmap` must be premultiplied already, as WebGL takes it
+   * is shown small; 0 makes none. With `inSteps`, the nearest of them is read alone, which is quicker
+   * without a graphics card. An `ImageBitmap` must be premultiplied already, as WebGL takes it
    * as it is.
    */
-  texture(image: TexImageSource, smaller: number): Texture {
+  texture(image: TexImageSource, smaller: number, inSteps = false): Texture {
     const { gl } = this;
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -109,7 +117,7 @@ export class Context {
     gl.texParameteri(
       gl.TEXTURE_2D,
       gl.TEXTURE_MIN_FILTER,
-      smaller > 0 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+      smaller === 0 ? gl.LINEAR : inSteps ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR,
     );
     if (smaller > 0) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, smaller);

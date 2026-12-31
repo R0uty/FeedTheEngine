@@ -2,15 +2,16 @@ import { TILE_SIZE as TILE } from '../../shared/grid';
 import type { Frame } from './atlas';
 import { Batch } from './batch';
 import type { Context, Texture } from './context';
-import { canvasSize, setProjection, UNDER_SCREEN, type Projection } from './projection';
+import { canvasSize, setProjection, UNDER_SCREEN, type FlatView } from './projection';
 
 /** One pixel of light for so many CSS pixels. Light is soft, so nobody can tell. */
 const COARSE = 8;
 
 /** Where the light is painted: a small screen with one more pixel on each side, for the edge. */
-export function coarse({ left, top, zoom, width, height }: Projection): Projection {
+export function coarse({ left, top, zoom, width, height }: FlatView): FlatView {
   const unit = COARSE / zoom;
   return {
+    kind: 'flat',
     left: left - unit,
     top: top - unit,
     zoom: 1 / unit,
@@ -74,7 +75,7 @@ export class LightPass {
   readonly #framebuffer: WebGLFramebuffer;
   readonly #texture: WebGLTexture;
   #size = { width: 0, height: 0 };
-  #projection: Projection | null = null;
+  #projection: FlatView | null = null;
   #ambient = 0;
   #cover: Texture | null = null;
 
@@ -100,7 +101,7 @@ export class LightPass {
   }
 
   /** `ambient` is the light where nothing shines, as 0xRRGGBB. Nothing is drawn before `end`. */
-  begin(projection: Projection, ambient: number): void {
+  begin(projection: FlatView, ambient: number): void {
     this.#projection = projection;
     this.#ambient = ambient;
     this.#cover = null;

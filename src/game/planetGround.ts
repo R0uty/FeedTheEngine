@@ -1,5 +1,4 @@
-import type { WorldMap } from '../world/generateWorld';
-import { corruptionTiles, groundLayers, SHEETS } from './ground';
+import { corruptionTiles, groundLayers, SHEETS, type Land } from './ground';
 import { TileGrid } from './render/groundPass';
 import type { Scenery } from './scenery';
 import type { WorldSource } from './worldSource';
@@ -13,7 +12,7 @@ const tileOf = (key: string) => key.split(',').map(Number) as [number, number];
 export class PlanetGround {
   /** From below, each with the file that its pictures are in. All grids are as large as the map. */
   readonly layers: readonly { readonly sheet: string; readonly tiles: TileGrid }[];
-  readonly #world: WorldMap;
+  readonly #world: Land;
   readonly #ore: TileGrid;
   /** Ore that nobody has found yet, with its pictures. */
   #hidden: { x: number; y: number; picture: number }[] = [];
@@ -23,7 +22,7 @@ export class PlanetGround {
   #corruptionSeen = -1;
   #corruptionKey = '';
 
-  constructor(world: WorldMap, scenery: Scenery, isSeen: WorldSource['isSeen']) {
+  constructor(world: Land, scenery: Scenery, isSeen: WorldSource['isSeen']) {
     this.#world = world;
     const { ground, borders, deposits } = groundLayers(world, scenery);
     const grid = (rows: readonly (readonly number[])[] = []) => {

@@ -3,12 +3,12 @@ import type { Frame } from '../../src/game/render/atlas';
 import { Batch } from '../../src/game/render/batch';
 import { Context } from '../../src/game/render/context';
 import { LightPass } from '../../src/game/render/lightPass';
-import type { Projection } from '../../src/game/render/projection';
+import type { FlatView } from '../../src/game/render/projection';
 import { Shapes, STRIDE as SHAPE } from '../../src/game/render/shapes';
 
 // Node has no WebGL. This stands in for it: it draws nothing, but writes down what it is asked.
 
-function pretend() {
+function pretend(driver = 'A card') {
   const calls: { name: string; args: unknown[] }[] = [];
   const gl = new Proxy(
     {},
@@ -19,7 +19,7 @@ function pretend() {
           ? name
           : (...args: unknown[]) => {
               calls.push({ name, args });
-              return { name };
+              return name === 'getParameter' ? driver : { name };
             },
     },
   );
@@ -34,9 +34,28 @@ function pretend() {
   };
 }
 
-const projection: Projection = { left: 0, top: 0, zoom: 1, width: 800, height: 600, ratio: 1 };
+const projection: FlatView = {
+  kind: 'flat',
+  left: 0,
+  top: 0,
+  zoom: 1,
+  width: 800,
+  height: 600,
+  ratio: 1,
+};
 const frames = new Map<string, Frame>([['glow', { sheet: 0, x: 0, y: 0, w: 128, h: 128 }]]);
 const sheets = [{ texture: {}, width: 2048, height: 2048 }];
+
+it.each([
+  [
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+    true,
+  ],
+  ['llvmpipe (LLVM 19.1.0, 256 bits)', true],
+  ['ANGLE (AMD, AMD Radeon RX 9070 XT (radeonsi), OpenGL ES 3.2)', false],
+])('knows whether there is a graphics card: %s', (driver, isSlow) => {
+  expect(pretend(driver).context.isSlow).toBe(isSlow);
+});
 
 it('compiles the same program only once', () => {
   const { context, count } = pretend();
@@ -140,6 +159,20 @@ it('paints the light apart, then lays it over the whole canvas', () => {
     [0, 0, 102, 77],
     [0, 0, 1200, 900],
   ]);
-  // The answer would be waited for, in every frame.
-  expect(count('getParameter')).toBe(0);
+  // The answer would be waited for, in every frame. Only a new context asks, for its driver.
+  expect(count('getParameter')).toBe(1);
+});
+
+it('reads the smaller copies of a picture in steps only where asked to', () => {
+  const { context, argsOf } = pretend();
+  const picture = { width: 64, height: 64 } as ImageBitmap;
+  context.texture(picture, 0, true);
+  context.texture(picture, 5);
+  context.texture(picture, 5, true);
+  const filters = argsOf('texParameteri').filter(([, name]) => name === 'TEXTURE_MIN_FILTER');
+  expect(filters.map(([, , filter]) => filter)).toEqual([
+    'LINEAR',
+    'LINEAR_MIPMAP_LINEAR',
+    'LINEAR_MIPMAP_NEAREST',
+  ]);
 });

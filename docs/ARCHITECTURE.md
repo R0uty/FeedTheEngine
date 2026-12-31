@@ -72,22 +72,29 @@ Create folders when a milestone needs them. Do not scaffold empty ones.
 | File | Does |
 |---|---|
 | `context.ts` | Holds the WebGL 2 of a canvas. Compiles shaders, uploads pictures, draws rectangles |
-| `projection.ts` | Says where a point of the map lies on the screen |
+| `projection.ts` | Says where a point of the map lies on the screen, flat or on a ball |
 | `atlas.ts` | Reads the list of the sprite sheets |
 | `batch.ts` | Draws pictures from the sheets in the order in which they were added |
 | `groundPass.ts` | Draws the ground |
 | `lightPass.ts` | Paints light and dark, and lays them over the world |
+| `ballScreen.ts` | Says in which squares of the screen belt, caps and sky of a ball can be seen |
+| `capPass.ts` | Draws the caps, the air and the stars of a ball |
+| `ballLight.ts` | Sun and air of a ball, for ground, caps and sky |
 | `shapes.ts` | Draws lines, rectangles, circles and triangles |
 
-The rest of `src/game` says what is drawn. `WorldView.ts` loads the files, owns the canvas and runs the frames. `buildingsView.ts`, `overlay.ts`, `planetGround.ts`, `planetEdge.ts` and `fog.ts` each fill in a part.
+The rest of `src/game` says what is drawn. `WorldView.ts` loads the files and runs the frames of a game, `OrbitView.ts` those of a planet with a belt on which no game is played yet. Each has its canvas from `stage.ts`, which also looks after a lost graphics context. `buildingsView.ts`, `overlay.ts`, `planetGround.ts`, `planetEdge.ts` and `fog.ts` each fill in a part.
 
 - **WebGL 2 is required.** Where it is missing, `src/app/main.tsx` says so and starts nothing.
 - **One place decides where a map point lies on the screen:** `projection.ts`. All shaders in `src/game/render` that draw something of the map take `onScreen` or its reverse, `underScreen`, from it. The globe does not: its shader wraps the map onto a ball with an `onMap` of its own. The camera gives `projection.ts` the part in view. `WorldCamera.toWorld` finds the point under the pointer with a sum of its own. A unit test compares it with `toScreen`, the same sum as `onScreen` but in TypeScript. No unit test runs the shaders. Browser tests check at every zoom level that the highlight is drawn under the pointer.
+- **A ball is seen through `BallView`,** a flat map through `FlatView`. `Projection` is either. So far only the ground knows both: buildings, light and dark are drawn on flat maps only, and no game runs on a belt yet.
+- **On a ball, everything is counted from what the camera looks at,** the tile there as a whole number and the rest in pixels. The numbers of a shader are too coarse to count from the middle of the ball: at 2x, the ground would tremble. Compared with `underPoint` on 2026-12-31, the shader was off by at most 0.01 pixels, with and without a graphics card.
+- **`BallCamera`** (`src/game/ballCamera.ts`) keeps the ground under the pointer in a drag and with the wheel. It solves for the row to look at (`rowToLookAt`), then shifts the column. Whoever uses it calls `spin` in every frame of a drag, then `update`.
+- **A ball is drawn in squares of the screen,** each only with the shaders that it needs. Without a graphics card, a pixel that a shader leaves out costs as much as one that it draws. With a card, two sizes of a picture are mixed for each pixel. Without one (`Context.isSlow`), ground and caps read the nearest size alone, which saves about a fifth of the time and cannot be told apart in pictures.
 - **The layers, from below:** first the ground with its borders, corruption and ore, then the edge of a round planet, both in `WorldView`. The rest is in `Brushes.draw` (`src/game/brushes.ts`): what stands on the ground (conveyors, items, machines from north to south, ports), light and dark, glows, wires, sparks, smoke, ash or snow, barges, the preview of what is about to be built, outlines and reach, and markers. So nothing from the glows on is darkened.
 - **The ground is one rectangle over the screen.** For each pixel the shader looks up which pictures lie on that tile, in one texture that holds the grids of all layers. So it needs no chunks. Only rows that changed are sent again.
 - **Pictures are rectangles of four vertices with an index buffer, not instances.** Without a graphics card, each instance costs about 5.4 microseconds, however small it is, and a large factory shows thousands of items. All sheets are bound at once, so within a layer a new call is needed only where the blending changes.
 - **One pixel of the canvas for each pixel of the screen.** `WorldView` reads size and `devicePixelRatio` in every frame. Camera, pointer and projection count in CSS pixels. Two things are soft and have fewer: the light has one pixel for 8 x 8 CSS pixels, and the globe at most 900 on each side.
-- **What is on the GPU is kept apart from what it is made of.** Pictures, tile grids and the dark stay in ordinary memory. Everything that the world has on the GPU is in one object, `OnGpu` in `WorldView.ts`, together with the notes of what was sent. The globe holds its own, in `globe.ts`. What is packed for the GPU (`Packer`, `ShapeList`, `TileGrid`) knows no WebGL, so tests run in Node.
+- **What is on the GPU is kept apart from what it is made of.** Pictures, tile grids and the dark stay in ordinary memory. Everything that the world has on the GPU is in one object, `OnGpu` in `WorldView.ts` and in `OrbitView.ts`, together with the notes of what was sent. The globe holds its own, in `globe.ts`. What is packed for the GPU (`Packer`, `ShapeList`, `TileGrid`) knows no WebGL, so tests run in Node.
 - **A browser may take the graphics context away,** for example when the driver starts again. `OnGpu` is then dropped, the canvas is hidden, and the game goes on. When the context returns, a new `OnGpu` is made and fills itself. If that takes more than 5 seconds, a notice tells the player that the world cannot be drawn. The factory still runs and is saved as usual, and the notice goes away once the world is drawn again. The same notice comes when drawing fails for another reason. The globe has a context of its own and is made anew in the same way. If the driver refuses it, the console says so, there are only stars from afar and no pictures on the star map, and the game goes on.
 - **A file that cannot be loaded is asked for twice.** What is still missing then is left out of the picture, and the rest is drawn. `WorldView` tells `src/app`, and a line in the HUD (`src/ui/MissingPictures.tsx`) tells the player. It stays until the page is loaded again.
 
@@ -113,7 +120,7 @@ The rest of `src/game` says what is drawn. `WorldView.ts` loads the files, owns 
 - **Menu and Load** inside a game autosave it and then reload the page, which shows the menu or opens the chosen save. If that autosave fails, the game is not left.
 - **Deleting** a save removes its record for good, in the menu or during a game, after a question on the button. The game that is played goes on and is autosaved again. A later save on the same page never gets the `order` of a deleted one.
 - Only one tab may save, guarded by a Web Lock. A second tab, or a browser without storage, plays without saving and says so.
-- The benchmark neither loads nor saves.
+- The benchmark and `?planet=<number>` neither load nor save a game.
 
 ## Performance targets
 
@@ -157,6 +164,7 @@ All times of frames in the table below up to 2026-12-30 were measured with the p
 | 2026-12-31 | The benchmark factory with the previous renderer, Phaser (`75e2470`), and with our own (`07a81a9`), three runs of each in turns, 7 seconds each. 1920 x 1080, pixel ratio 1, headless Chromium, development builds, Radeon RX 9070 XT, without the display limit. No other program took more than a sixth of a processor thread | Mean frame of each run, Phaser and then ours. At 0.25x: 3.07 to 3.10 ms and 1.04 to 1.08. At 0.5x: 1.58 to 1.63 and 0.46 to 0.48. At 1x: 1.11 to 1.14 and 0.30 to 0.31 |
 | 2026-12-31 | The same without a graphics card (SwiftShader), Ryzen 7 9800X3D, with the display limit, so that no frame is shorter than 16.7 ms. Also planet 398559 at the start of a game, at 0.5x, production builds | Mean frame of each run, Phaser and then ours. At 0.25x: 74.1 to 87.7 ms and 39.9 to 40.0. At 0.5x: 61.7 to 63.4 and 36.7 to 37.6. At 1x: 52.9 to 62.9 and 37.0 to 45.1. The planet: 47.1 to 51.0 and 32.5 to 33.3 |
 | 2026-12-31 | Making a planet on a belt, all six of systems 1 to 300, three runs. Node 22, Ryzen 7 9800X3D, nothing else running | Mean 16 ms, median 12, p95 57, worst 141. The first one, before the code is warm: 25 ms. Judging a place: mean below 0.01 ms, worst 0.5. Choosing one for the player: 8 ms |
+| 2026-12-31 | A planet with a belt, turning slowly (`OrbitView`), without a graphics card (SwiftShader), three runs. 1920 x 1080, headless Chromium, Ryzen 7 9800X3D, with the display limit, a planet of ash with old corruption | Mean frame of each run. At 1x: 45.7 to 46.8 ms. At 0.6x, tilted by 35 degrees: 44.0 to 44.7. At 0.8x at the edge of a cap: 45.2 to 45.5. The whole planet: 28.8 to 29.1. The bound is 55. With two sizes of the pictures mixed for each pixel it was 54.9 to 57.4, 53.0 to 53.7, 58.4 to 58.7 and 33.5 to 34.1. With a Radeon RX 9070 XT: at most 1.0 |
 
 **The page to load,** measured on 2026-12-31 with the same two commits: what an empty browser receives, headers included, two visits of each, production builds.
 

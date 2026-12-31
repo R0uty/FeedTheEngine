@@ -7,7 +7,7 @@ import type { Frame } from './render/atlas';
 import { Batch } from './render/batch';
 import type { Context, Texture } from './render/context';
 import { LightPass } from './render/lightPass';
-import type { Projection } from './render/projection';
+import type { FlatView } from './render/projection';
 import { Shapes, type ShapeList } from './render/shapes';
 
 export const WIRE: Readonly<Record<PowerKind, number>> = {
@@ -79,7 +79,7 @@ export class Brushes {
   }
 
   /** Draws all that was added since `clear`. `dark` is laid over the light. */
-  draw(projection: Projection, dark: Texture): void {
+  draw(projection: FlatView, dark: Texture): void {
     this.standing.draw(projection);
     this.light.cover(dark);
     this.light.end();

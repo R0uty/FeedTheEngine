@@ -9,7 +9,8 @@ const TURN = 90;
 
 const complain = (error: unknown) => console.error('Could not draw the planet.', error);
 
-const AIR: Readonly<Record<Scenery, readonly [number, number, number]>> = {
+/** The colour of the air, from 0 to 1. */
+export const AIR: Readonly<Record<Scenery, readonly [number, number, number]>> = {
   cinder: [1, 0.42, 0.16],
   green: [0.55, 0.75, 0.62],
   rime: [0.36, 0.6, 1],

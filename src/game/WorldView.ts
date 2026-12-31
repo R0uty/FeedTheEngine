@@ -6,6 +6,7 @@ import { WorldCamera, type View } from './camera';
 import { COLORS, hex } from './colors';
 import { FarView } from './farView';
 import type { FarewellPicture } from './farewell';
+import { load, readImage, readJson } from './files';
 import { Dark } from './fog';
 import { SHEETS } from './ground';
 import { WorldInput } from './input';
@@ -13,16 +14,16 @@ import { Overlay } from './overlay';
 import { addEdge, edgeRadius } from './planetEdge';
 import { PlanetGround } from './planetGround';
 import { readAtlas } from './render/atlas';
-import { Context, type Texture } from './render/context';
+import type { Context, Texture } from './render/context';
 import { GroundPass } from './render/groundPass';
-import { canvasSize, type Projection } from './render/projection';
+import { canvasSize, type FlatView } from './render/projection';
 import { Shapes } from './render/shapes';
 import type { Scenery } from './scenery';
+import { Stage } from './stage';
 import { startView } from './startView';
 import { NOTHING_HEARD, WorldSound } from './worldSound';
 import type { WorldViewOptions } from './worldSource';
 
-const ASSETS = `${import.meta.env.BASE_URL}assets/`;
 /** How many smaller copies a sheet gets, against flicker when zoomed out. The others get none. */
 const SMALLER: Readonly<Record<string, number>> = {
   'borders.png': 12,
@@ -30,8 +31,6 @@ const SMALLER: Readonly<Record<string, number>> = {
   'deposits.png': 11,
 };
 const SMALLER_SPRITES = 11;
-/** A lost graphics context is mostly back in less than a second. A browser may also keep it. */
-const PATIENCE_MS = 5000;
 
 /** The files that the world is drawn from. `null` stands for one that could not be loaded. */
 interface Pictures {
@@ -60,30 +59,6 @@ interface Planet {
   view: View;
 }
 
-/** Tries twice. Whatever cannot be loaded is missing in the picture, and the rest is drawn. */
-async function load<T>(file: string, read: (address: string) => Promise<T>): Promise<T | null> {
-  const address = ASSETS + file;
-  try {
-    return await read(address).catch(() => read(address));
-  } catch (error) {
-    console.error(`Could not load ${file}.`, error);
-    return null;
-  }
-}
-
-async function readImage(address: string): Promise<HTMLImageElement> {
-  const image = new Image();
-  image.src = address;
-  await image.decode();
-  return image;
-}
-
-async function readJson(address: string): Promise<unknown> {
-  const response = await fetch(address);
-  if (!response.ok) throw new Error(`Status ${response.status}`);
-  return response.json();
-}
-
 async function loadPictures(scenery: Scenery): Promise<Pictures> {
   // Rime may come into view later. Which looks there are besides is known from the start.
   const sheets = [SHEETS.rime, SHEETS[scenery]].flatMap(({ ground, borders }) => [ground, borders]);
@@ -104,7 +79,7 @@ async function loadPictures(scenery: Scenery): Promise<Pictures> {
 /** The planet on the screen: draws it, and follows mouse and keys. */
 export class WorldView {
   readonly #options: WorldViewOptions;
-  readonly #canvas = document.createElement('canvas');
+  readonly #stage: Stage<OnGpu>;
   readonly #camera: WorldCamera;
   readonly #buildings: BuildingsView;
   readonly #overlay: Overlay;
@@ -114,15 +89,6 @@ export class WorldView {
   /** The one in view. */
   #planet: PlanetId;
   #input: WorldInput | null = null;
-  /** `null` until they are loaded. */
-  #pictures: Pictures | null = null;
-  /** `null` also while the browser has taken the graphics context away. */
-  #onGpu: OnGpu | null = null;
-  /** For the player, if the world cannot be drawn. */
-  readonly #notice = document.createElement('p');
-  #patience = 0;
-  /** What last went wrong, to say it only once. */
-  #fault = '';
   #lastMs: number | null = null;
 
   constructor(options: WorldViewOptions) {
@@ -138,31 +104,18 @@ export class WorldView {
     this.#overlay = new Overlay(options);
     this.#sound = new WorldSound(options);
     this.#far = new FarView(element);
-    Object.assign(this.#canvas.style, { display: 'block', width: '100%', height: '100%' });
-    this.#canvas.style.background = COLORS.iron;
-    this.#canvas.addEventListener('webglcontextlost', (event) => {
-      // Otherwise it would never come back.
-      event.preventDefault();
-      this.#onGpu = null;
-      // Some browsers show it all white now.
-      this.#canvas.style.visibility = 'hidden';
-      clearTimeout(this.#patience);
-      this.#patience = window.setTimeout(() => element.append(this.#notice), PATIENCE_MS);
-    });
-    this.#canvas.addEventListener('webglcontextrestored', () => this.#prepare());
-    element.append(this.#canvas);
-    this.#notice.role = 'alert';
-    this.#notice.className = 'absolute inset-0 grid place-content-center p-8 text-center text-bone';
-    this.#notice.textContent =
-      'The world cannot be drawn. The game goes on without its picture. Loading the page again may bring it back, but what is not saved is lost.';
-    this.#open().catch((error: unknown) => this.#fail(error));
+    this.#stage = new Stage(
+      element,
+      'The world cannot be drawn. The game goes on without its picture. Loading the page again may bring it back, but what is not saved is lost.',
+    );
+    this.#open().catch((error: unknown) => this.#stage.fail(error));
   }
 
   async #open(): Promise<void> {
     const { element, source, tools, togglePause, switchPlanet, settings } = this.#options;
-    this.#pictures = await loadPictures(source.scenery);
-    if (!this.#pictures.isComplete) this.#options.onPicturesMissing();
-    this.#prepare();
+    const pictures = await loadPictures(source.scenery);
+    if (!pictures.isComplete) this.#options.onPicturesMissing();
+    this.#stage.open((context) => this.#putOnGpu(context, pictures));
     // Until now, the mouse did nothing here.
     this.#input = new WorldInput(
       element,
@@ -181,30 +134,6 @@ export class WorldView {
         element.ariaBusy = 'false';
       }
     });
-  }
-
-  /** Gets ready to draw, at the start and whenever the graphics context is back. */
-  #prepare(): void {
-    if (!this.#pictures) return;
-    let context: Context | null = null;
-    try {
-      context = new Context(this.#canvas);
-      this.#onGpu = this.#putOnGpu(context, this.#pictures);
-      clearTimeout(this.#patience);
-      this.#notice.remove();
-      this.#canvas.style.visibility = '';
-    } catch (error) {
-      // Lost once more in between, it will be back once more.
-      if (!context?.isLost) this.#fail(error);
-    }
-  }
-
-  /** The game goes on without its picture, so that it can still be saved. May be called in every frame. */
-  #fail(error: unknown): void {
-    const fault = String(error);
-    if (fault !== this.#fault) console.error('Could not draw the world.', error);
-    this.#fault = fault;
-    if (!this.#notice.isConnected) this.#options.element.append(this.#notice);
   }
 
   /** Makes everything on the GPU. The planets follow when they are in view. */
@@ -251,21 +180,15 @@ export class WorldView {
     else this.#far.hide();
     let heard = NOTHING_HEARD;
     // During a farewell, the planet comes into view over the ground.
-    const onGpu = this.#onGpu;
-    // It may be lost already before the page is told.
-    if (onGpu && !onGpu.context.isLost && !isAfar && (farewell?.zoom ?? 0) < 1) {
-      const { brushes } = onGpu;
+    if (!isAfar && (farewell?.zoom ?? 0) < 1) {
       const projection = this.#projection(width, height);
-      try {
+      this.#stage.draw((onGpu) => {
+        const { brushes } = onGpu;
         brushes.clear();
         heard = this.#buildings.add(brushes, projection, now);
         this.#overlay.add(brushes, zoom);
         this.#draw(onGpu, planet, projection);
-        this.#fault = '';
-        this.#notice.remove();
-      } catch (error) {
-        if (!onGpu.context.isLost) this.#fail(error);
-      }
+      });
     }
     if (farewell) this.#sound.farewell(farewell);
     else this.#sound.hum(now.passed > 0, heard, zoom);
@@ -286,9 +209,17 @@ export class WorldView {
   }
 
   /** What the screen shows of the ground. The ratio changes when the browser zooms, for example. */
-  #projection(width: number, height: number): Projection {
+  #projection(width: number, height: number): FlatView {
     const { x: left, y: top } = this.#camera.toWorld(0, 0);
-    return { left, top, zoom: this.#camera.zoom, width, height, ratio: devicePixelRatio };
+    return {
+      kind: 'flat',
+      left,
+      top,
+      zoom: this.#camera.zoom,
+      width,
+      height,
+      ratio: devicePixelRatio,
+    };
   }
 
   /** The planet in view. Another one is shown where the camera last was. */
@@ -309,13 +240,11 @@ export class WorldView {
     return planet;
   }
 
-  #draw(onGpu: OnGpu, { ground, dark }: Planet, projection: Projection): void {
+  #draw(onGpu: OnGpu, { ground, dark }: Planet, projection: FlatView): void {
     const { source } = this.#options;
     const { gl } = onGpu.context;
     const size = canvasSize(projection);
-    // Setting it, even to what it is, empties the canvas.
-    if (this.#canvas.width !== size.width) this.#canvas.width = size.width;
-    if (this.#canvas.height !== size.height) this.#canvas.height = size.height;
+    this.#stage.resize(size);
 
     const isNewInSight = dark.show(source.world, source.isSeen, String(source.sightRevision));
     if (isNewInSight) ground.reveal(source.isSeen);

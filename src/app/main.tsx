@@ -53,6 +53,16 @@ if (!document.createElement('canvas').getContext('webgl2')) {
   throw new Error('WebGL 2 is not available');
 }
 
+if (import.meta.env.DEV) {
+  const { planetIn, showPlanet } = await import('./showPlanet');
+  const planet = planetIn(location.search);
+  if (planet) {
+    showPlanet(requireElement('world'), requireElement('hud'), planet);
+    // No game starts, so nothing is loaded or saved.
+    await new Promise(() => undefined);
+  }
+}
+
 const sky: Sky = {
   system: makeSystem,
   star: starOf,

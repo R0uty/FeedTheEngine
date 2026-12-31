@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { Brushes } from '../../src/game/brushes';
 import { BuildingsView } from '../../src/game/buildingsView';
 import type { Look } from '../../src/game/render/batch';
-import type { Projection } from '../../src/game/render/projection';
+import type { FlatView } from '../../src/game/render/projection';
 import type { WorldSource } from '../../src/game/worldSource';
 import { gridOf } from '../../src/world/grid';
 import type { Building } from '../../src/simulation/simulation';
@@ -86,7 +86,15 @@ function viewOf(buildings: Building[]) {
     settings: () => ({ cameraSpeed: 100, calmEffects: true }),
   });
   const { brushes, standing, glow, glows } = pretend();
-  const projection: Projection = { left: 0, top: 0, zoom: 1, width: 640, height: 640, ratio: 1 };
+  const projection: FlatView = {
+    kind: 'flat',
+    left: 0,
+    top: 0,
+    zoom: 1,
+    width: 640,
+    height: 640,
+    ratio: 1,
+  };
   return {
     source,
     standing,
