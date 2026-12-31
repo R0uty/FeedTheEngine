@@ -26,6 +26,7 @@ import { useSavesStore } from '../ui/savesStore';
 import { useSettingsStore } from '../ui/settingsStore';
 import { useToolStore } from '../ui/toolStore';
 import { useVolumeStore } from '../ui/volumeStore';
+import { useWorldStore } from '../ui/worldStore';
 import { summaryOf } from './arrival';
 import { forgetCarried, putCarried, readCarried } from './carried';
 import { GameLoop } from './gameLoop';
@@ -217,6 +218,7 @@ createWorldView({
   switchPlanet: () => viewed.showOther(),
   tickFraction: () => loop.tickFraction,
   settings: () => useSettingsStore.getState(),
+  onPicturesMissing: () => useWorldStore.setState({ arePicturesMissing: true }),
   farewell: () => farewell?.now ?? null,
 });
 root.render(

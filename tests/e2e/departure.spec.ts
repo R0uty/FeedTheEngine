@@ -1,51 +1,15 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { GATE } from '../../src/data/journey';
 import { startView } from '../../src/game/startView';
-import { parseSave, serializeSave } from '../../src/saves/saveGame';
+import { parseSave } from '../../src/saves/saveGame';
 import type { SaveRecord } from '../../src/saves/saveStore';
-import type { ItemCounts } from '../../src/shared/items';
 import type { Simulation } from '../../src/simulation/simulation';
 import { generateWorld } from '../../src/world/generateWorld';
-import { lookOf } from '../../src/world/character';
-import { systemAround } from '../../src/world/system';
-import { editState, leaveFor, PLENTY, run, ticks } from '../unit/factory';
-import { corrupted, editGate, gateOf, withGate } from '../unit/gateSite';
-import {
-  continueGame,
-  landOn,
-  nextFrames,
-  openGame,
-  openMenu,
-  TILE,
-  untilRunning,
-} from './helpers';
+import { editState, leaveFor, PLENTY, ticks } from '../unit/factory';
+import { gateOf } from '../unit/gateSite';
+import { continueGame, nextFrames, openGame, openMenu, TILE, untilRunning } from './helpers';
+import { bring, choose, leaving, NEXT, ready, SEED, textOf } from './leavingGame';
 import { database, openQuietPage, prepare, tickOf } from './savedGame';
 
-const SEED = 5;
-/** Where the tests go from there. */
-const NEXT = systemAround(SEED, lookOf(SEED)).planets[1]?.name ?? '';
-
-/** After stage 6 on Cinder, with a Gate that is built up and holds some cargo. */
-function ready(stock: ItemCounts = PLENTY): Simulation {
-  const { simulation } = withGate(corrupted(SEED));
-  return editGate(simulation, (gate, state) => {
-    gate.built = { ...GATE.cost };
-    gate.cargo = { relay: 300, steel: 340 };
-    for (const building of state.planets.home.buildings)
-      if (building.type === 'core') building.stock = { ...stock };
-  });
-}
-
-/** The same with so many ticks left until the planet is gone. */
-function leaving(countdown: number): Simulation {
-  const simulation = ready();
-  expect(run(simulation, { type: 'overload' })).toEqual({ ok: true });
-  return editState(simulation, (state) => {
-    if (state.journey) state.journey.countdown = countdown;
-  });
-}
-
-const textOf = (simulation: Simulation) => serializeSave(simulation.state, 0);
 const record = (simulation: Simulation): SaveRecord => ({
   ...{ key: 'auto-1', order: 100, savedAt: 0, tick: 0, stage: 6, place: 0, problem: null },
   game: 'the-one',
@@ -58,17 +22,6 @@ const calm = (context: BrowserContext) =>
     if (location.protocol.startsWith('http') && !localStorage.getItem('settings'))
       localStorage.setItem('settings', JSON.stringify({ calmEffects: true }));
   });
-
-/** Opens a game without any storage, the way the game itself does after a departure. */
-const bring = (page: Page, simulation: Simulation, game = 'it', newest = 0) =>
-  page.addInitScript(
-    (carried) => {
-      const [start] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-      // Only the first time: after that, the game brings its own.
-      if (start?.type === 'navigate') history.replaceState({ carried }, '');
-    },
-    { text: textOf(simulation), game, newest },
-  );
 
 const withoutDatabase = (page: Page) =>
   page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
@@ -116,14 +69,6 @@ async function leave(page: Page): Promise<void> {
   await question(page).click();
   await expect(countdown(page)).toContainText('Overload in');
   await page.getByRole('button', { name: '4x' }).click();
-}
-
-/** On the map that opens once the planet is gone. */
-async function choose(page: Page): Promise<void> {
-  const map = page.getByRole('main', { name: 'Next planet' });
-  await expect(map).toBeVisible({ timeout: 60_000 });
-  await expect(map.getByRole('button', { name: 'Cinder' })).toBeDisabled();
-  await landOn(page, NEXT);
 }
 
 async function expectNext(page: Page): Promise<void> {

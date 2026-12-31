@@ -52,6 +52,8 @@ export interface WorldViewOptions {
   /** How far time has come towards the next tick, from 0 to 1. */
   tickFraction: () => number;
   settings: () => Pick<Settings, 'cameraSpeed' | 'calmEffects'>;
+  /** Called once if some pictures could not be loaded and are missing in the world. */
+  onPicturesMissing: () => void;
   /** The planet breaks up. `null` until then. */
   farewell: () => FarewellPicture | null;
 }

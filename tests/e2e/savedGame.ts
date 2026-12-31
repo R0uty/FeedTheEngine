@@ -13,6 +13,8 @@ export const DOMINION = readFileSync('tests/fixtures/save-v4.json', 'utf8');
 export const SOULSTEEL = readFileSync('tests/fixtures/save-v3.json', 'utf8');
 /** What was the end before there were graves. */
 export const RESONANCE = readFileSync('tests/fixtures/save-v2.json', 'utf8');
+/** Large, with more in the Core than one line can show. */
+export const FACTORY = readFileSync('tests/fixtures/save-v8-factory-later.json', 'utf8');
 export const URL = 'http://localhost:4173/';
 
 /** A page of the same site without the game, which would autosave while the test changes things. */

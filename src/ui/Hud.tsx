@@ -19,6 +19,7 @@ import { EngineStatus } from './EngineStatus';
 import { useHudStore } from './hudStore';
 import { MenuButton, SaveNoticeBar, SavesPanel } from './Saves';
 import { Manual } from './Manual';
+import { MissingPictures } from './MissingPictures';
 import { SettingsPanel } from './SettingsPanel';
 import type { PictureOf } from './Sprite';
 import type { Sky } from '../shared/planet';
@@ -61,6 +62,7 @@ export function Hud({
       <TopBar clock={clock} view={view} whereabouts={whereabouts} sky={sky} {...panels} />
       <StockBar />
       <SaveNoticeBar saves={panels.saves} />
+      <MissingPictures />
       {summary && <Summary summary={summary} />}
       <Inspector tools={tools} pictureOf={panels.pictureOf} />
       <BuildBar tools={tools} pictureOf={panels.pictureOf} />

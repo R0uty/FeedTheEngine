@@ -71,7 +71,8 @@ export class FarView {
     if (this.#box.hidden) {
       this.#box.hidden = false;
       // Not before someone wants to see it.
-      if (!this.#box.isConnected) this.#parent.append(this.#box);
+      // First of all: it lies over the canvas of the world, which has no position, and under the notice.
+      if (!this.#box.isConnected) this.#parent.prepend(this.#box);
       if (!this.#globe) {
         // If the browser refuses, it may not the next time.
         this.#shown = '';

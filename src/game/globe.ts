@@ -7,6 +7,8 @@ export const GLOBE_SHARE = 0.86;
 /** Seconds for a whole turn. */
 const TURN = 90;
 
+const complain = (error: unknown) => console.error('Could not draw the planet.', error);
+
 const AIR: Readonly<Record<Scenery, readonly [number, number, number]>> = {
   cinder: [1, 0.42, 0.16],
   green: [0.55, 0.75, 0.62],
@@ -138,6 +140,8 @@ export class Globe {
   readonly #canvas: HTMLCanvasElement;
   readonly #gl: WebGL2RenderingContext;
   #uniform: (name: string) => WebGLUniformLocation | null = () => null;
+  /** Whether everything is on the GPU. */
+  #isReady = false;
   /** What `show` was last given. */
   #shown: Parameters<Globe['show']> | null = null;
   /** Seconds that it has turned. */
@@ -146,15 +150,22 @@ export class Globe {
   /** Whether something changed since it was drawn. */
   #isStale = true;
 
-  /** `null` if the browser cannot draw it. */
+  /** `null` if the browser or the driver cannot draw it. */
   static on(canvas: HTMLCanvasElement): Globe | null {
     const gl = canvas.getContext('webgl2', { antialias: false });
-    return gl && new Globe(canvas, gl);
+    if (!gl) return null;
+    try {
+      return new Globe(canvas, gl);
+    } catch (error) {
+      complain(error);
+      return null;
+    }
   }
 
   private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.#canvas = canvas;
     this.#gl = gl;
+    // Before the listeners, so that none are left if it fails.
     this.#prepare();
     canvas.addEventListener('webglcontextlost', (event) => {
       // Otherwise it would never come back.
@@ -162,13 +173,22 @@ export class Globe {
       // Some browsers show it all white now.
       canvas.style.visibility = 'hidden';
     });
-    canvas.addEventListener('webglcontextrestored', () => this.#prepare());
+    canvas.addEventListener('webglcontextrestored', () => {
+      try {
+        this.#prepare();
+      } catch (error) {
+        // The canvas stays hidden.
+        complain(error);
+      }
+    });
   }
 
   /** Makes everything on the GPU, at the start and whenever the graphics context is back. */
   #prepare(): void {
+    this.#isReady = false;
     try {
       this.#putOnGpu();
+      this.#isReady = true;
       this.#canvas.style.visibility = '';
       if (this.#shown) this.show(...this.#shown);
     } catch (error) {
@@ -215,6 +235,7 @@ export class Globe {
     ...shown: [picture: PlanetPicture, radius: number, scenery: Scenery, marker: boolean]
   ): void {
     this.#shown = shown;
+    if (!this.#isReady) return;
     const [picture, radius, scenery, marker] = shown;
     const gl = this.#gl;
     const { size, colours, heights } = picture;
@@ -240,7 +261,7 @@ export class Globe {
       this.#turned += Math.min(Math.max(nowMs - this.#last, 0), 100) / 1000;
     this.#last = nowMs;
     // Once it is back, it is drawn again in any case.
-    if (this.#gl.isContextLost()) return;
+    if (!this.#isReady || this.#gl.isContextLost()) return;
     if (isCalm && !this.#isStale && !farewell) return;
     this.#isStale = false;
     const gl = this.#gl;

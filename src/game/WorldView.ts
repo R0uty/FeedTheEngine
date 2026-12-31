@@ -39,6 +39,8 @@ interface Pictures {
   /** In the order of the atlas. */
   sprites: (HTMLImageElement | null)[];
   ground: ReadonlyMap<string, HTMLImageElement | null>;
+  /** Whether nothing is missing. */
+  isComplete: boolean;
 }
 
 /** Everything that is on the GPU, so that it can be made anew from what is not. */
@@ -58,10 +60,11 @@ interface Planet {
   view: View;
 }
 
-/** Whatever cannot be loaded is missing in the picture, and the rest is drawn. */
+/** Tries twice. Whatever cannot be loaded is missing in the picture, and the rest is drawn. */
 async function load<T>(file: string, read: (address: string) => Promise<T>): Promise<T | null> {
+  const address = ASSETS + file;
   try {
-    return await read(ASSETS + file);
+    return await read(address).catch(() => read(address));
   } catch (error) {
     console.error(`Could not load ${file}.`, error);
     return null;
@@ -89,10 +92,12 @@ async function loadPictures(scenery: Scenery): Promise<Pictures> {
     load('sprites.json', async (address) => readAtlas(await readJson(address))),
     ...files.map((file) => load(file, readImage)),
   ]);
+  const sprites = await Promise.all((atlas?.images ?? []).map((file) => load(file, readImage)));
   return {
     atlas: atlas ?? { images: [], frames: new Map() },
-    sprites: await Promise.all((atlas?.images ?? []).map((file) => load(file, readImage))),
+    sprites,
     ground: new Map(files.map((file, i) => [file, images[i] ?? null])),
+    isComplete: ![atlas, ...images, ...sprites].includes(null),
   };
 }
 
@@ -156,6 +161,7 @@ export class WorldView {
   async #open(): Promise<void> {
     const { element, source, tools, togglePause, switchPlanet, settings } = this.#options;
     this.#pictures = await loadPictures(source.scenery);
+    if (!this.#pictures.isComplete) this.#options.onPicturesMissing();
     this.#prepare();
     // Until now, the mouse did nothing here.
     this.#input = new WorldInput(
