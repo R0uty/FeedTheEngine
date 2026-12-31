@@ -119,15 +119,17 @@ export function editState(simulation: Simulation, edit: (state: EditableState) =
 type Editable<T> = T extends object ? { -readonly [K in keyof T]: Editable<T[K]> } : T;
 export type EditableState = Editable<SimulationState>;
 
-/** Equal for equal states, whatever the order of their keys. */
-export function hash(simulation: Simulation): string {
-  const text = JSON.stringify(simulation.state, (_key, value: unknown) =>
+/** The same text for equal values, whatever the order of their keys. */
+export const sorted = (from: unknown): string =>
+  JSON.stringify(from, (_key, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
       : value,
   );
-  return createHash('sha256').update(text).digest('hex');
-}
+
+/** Equal for equal states. */
+export const hash = (simulation: Simulation): string =>
+  createHash('sha256').update(sorted(simulation.state)).digest('hex');
 
 /** Fills conveyors with tightly packed items. */
 export function fill(state: EditableState, tiles: Placement[], item: ItemId) {
