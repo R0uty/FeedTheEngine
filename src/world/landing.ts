@@ -23,7 +23,7 @@ import {
 const GRID = gridOf('belt');
 const ENGINE_SIZE = 8;
 /** No first ore reaches a crystal field or a mass grave whose middle is further away. */
-const LOST_WITHIN = 40;
+export const LOST_WITHIN = 40;
 
 /** Every fourth tile in both directions, without the rows where nobody can land. */
 const STEP = 4;
@@ -124,17 +124,11 @@ function examine(planet: BeltPlanet, at: Tile): Place | LandingProblem {
   for (const scar of planet.scars)
     toScar = Math.min(toScar, squaredDistance(GRID, { x: 2 * at.x, y: 2 * at.y }, scar, 2));
   if (toScar < (2 * LANDING.fromScar) ** 2) return 'old_corruption';
-  const inReach = planet.fields.filter((field) => isDeep(field) && landAt(planet, field) === here);
+  const inReach = deepInReach(planet, at);
   if (!hasFields(inReach)) return 'cut_off';
   const start = firstOres(planet, at);
   if (!start.isWhole) return 'no_room';
-  let losesOre = false;
-  const left = inReach.filter((field) => {
-    if (squaredDistance(GRID, at, field) > LOST_WITHIN ** 2) return true;
-    const { isEnough, isWhole } = whatIsLeft(planet, at, start, field);
-    losesOre ||= !isWhole;
-    return isEnough;
-  });
+  const { left, losesOre } = fieldsThatCount(planet, at, start, inReach);
   if (!hasFields(left)) return 'cut_off';
   const nearest = (item: OreField['item']) =>
     Math.min(
@@ -148,6 +142,29 @@ function examine(planet: BeltPlanet, at: Tile): Place | LandingProblem {
     isCorrupted: toScar <= (2 * CORRUPTION_NEAR) ** 2,
     losesOre,
   };
+}
+
+/** The crystal fields and mass graves on the land of a place. */
+function deepInReach(planet: BeltPlanet, at: Tile): OreField[] {
+  const here = landAt(planet, at);
+  return planet.fields.filter((field) => isDeep(field) && landAt(planet, field) === here);
+}
+
+/** Those of them of which a landing there leaves enough. */
+export function fieldsThatCount(
+  planet: BeltPlanet,
+  at: Tile,
+  start: FirstOres = firstOres(planet, at),
+  inReach: readonly OreField[] = deepInReach(planet, at),
+): { left: OreField[]; losesOre: boolean } {
+  let losesOre = false;
+  const left = inReach.filter((field) => {
+    if (squaredDistance(GRID, at, field) > LOST_WITHIN ** 2) return true;
+    const { isEnough, isWhole } = whatIsLeft(planet, at, start, field);
+    losesOre ||= !isWhole;
+    return isEnough;
+  });
+  return { left, losesOre };
 }
 
 const isDeep = ({ item }: OreField) => item === 'crystal' || item === 'soul_essence';

@@ -26,8 +26,17 @@ import type { GuideStep } from '../../src/shared/guide';
 import { addItems, itemEntries, type ItemId } from '../../src/shared/items';
 import { Simulation, type Building } from '../../src/simulation/simulation';
 import { guideText } from '../../src/ui/guideText';
-import { explorer } from './explorer';
-import { build, coreOf, engineOf, run, SEED, ticks, type EditableState } from './factory';
+import { connectedInSight, explorer } from './explorer';
+import {
+  build,
+  coreOf,
+  engineOf,
+  run,
+  SEED,
+  ticks,
+  type EditableState,
+  type LandingOn,
+} from './factory';
 
 /**
  * Does only what the guide says. Instead of drawing conveyors, it carries what machines have made
@@ -49,11 +58,22 @@ export class ObedientPlayer {
 
   /** Whether to leave as soon as that is possible, without waiting for cargo. */
   readonly #leavesEarly: boolean;
+  /** Where to land on the next planet. Without it, that has a round map. */
+  readonly #landing: LandingOn | undefined;
   #lastPlace = 0;
 
-  constructor(game: ConstructorParameters<typeof Simulation>[0] = SEED, leavesEarly = false) {
+  constructor(
+    game: ConstructorParameters<typeof Simulation>[0] = SEED,
+    leavesEarly = false,
+    landing?: LandingOn,
+  ) {
     this.simulation = new Simulation(game);
     this.#leavesEarly = leavesEarly;
+    this.#landing = landing;
+  }
+
+  wait(count: number): void {
+    ticks(this.simulation, count, this.#landing);
   }
 
   get #planet(): PlanetView {
@@ -223,11 +243,12 @@ export class ObedientPlayer {
 
   /** A place on corrupted ground. What stands in its way is demolished, as the hint says. */
   #gate(): void {
-    const { grid, start, canReach } = this.#planet.world;
+    const { grid, start } = this.#planet.world;
+    const isConnected = connectedInSight(this.#planet);
     const tiles = Array.from({ length: 60 * 60 }, (_, i) => ({
       x: grid.column(start.x - 30 + (i % 60)),
       y: start.y - 30 + Math.floor(i / 60),
-    })).filter(({ x, y }) => canReach(x, y));
+    })).filter(({ x, y }) => isConnected(x, y));
     const site = tiles.find(
       (tile) => this.#planet.checkPlacements([{ type: 'gate', ...tile, rotation: 0 }]).ok,
     );
@@ -289,6 +310,7 @@ export class ObedientPlayer {
     const step = large ? 8 : 5;
     const { world } = this.#planet;
     const { grid, start } = world;
+    const isConnected = connectedInSight(this.#planet);
     const offsets = Array.from({ length: Math.ceil(200 / step) }, (_, i) => i * step - 100);
     const away = ({ x, y }: Tile) => Math.hypot(x, y) * (large ? -1 : 1);
     const ways = offsets.flatMap((y) => offsets.map((x) => ({ x, y })));
@@ -297,7 +319,7 @@ export class ObedientPlayer {
       const placement = { type, ...tile, rotation: 0 } as const;
       // Ore is too good to be built over.
       const tiles = footprint(placement);
-      if (tiles.some(({ x, y }) => world.depositAt(x, y) || !world.canReach(x, y))) continue;
+      if (tiles.some(({ x, y }) => world.depositAt(x, y) || !isConnected(x, y))) continue;
       const free = this.#planet.checkPlacements([placement]);
       if (free.ok || free.reason === 'cannot_afford') return tile;
     }
@@ -324,16 +346,22 @@ export class ObedientPlayer {
     this.#extract(building, item);
   }
 
-  /** Row by row and so far from the edge of a flat map. On a belt, the nearest first. */
+  /**
+   * Row by row and so far from the edge of a flat map. On a belt the nearest first, and those beyond
+   * lava last: whoever is told of nothing else builds there, so that a wrong hint has its effect.
+   */
   #tilesWith(item: ItemId, margin: number): Tile[] {
-    const { grid, start, depositAt, canReach } = this.#planet.world;
+    const { grid, start, depositAt } = this.#planet.world;
+    const isConnected = connectedInSight(this.#planet);
     const edge = grid.wraps ? 0 : margin;
     const tiles: Tile[] = [];
     for (let y = edge; y < grid.height - edge; y++)
       for (let x = edge; x < grid.width - edge; x++)
-        if (depositAt(x, y) === item && canReach(x, y)) tiles.push({ x, y });
+        if (depositAt(x, y) === item) tiles.push({ x, y });
     if (!grid.wraps) return tiles;
-    const away = (tile: Tile) => squaredDistance(grid, start, tile);
+    const beyond = grid.width ** 2;
+    const away = (tile: Tile) =>
+      squaredDistance(grid, start, tile) + (isConnected(tile.x, tile.y) ? 0 : beyond);
     return tiles.sort((a, b) => away(a) - away(b));
   }
 
@@ -621,7 +649,7 @@ export function obeyUntil(
     while (!isReached(simulation)) {
       if (simulation.state.tick > LIMIT) throw new Error('It leads nowhere');
       player.obey(simulation.guide);
-      ticks(simulation, every);
+      player.wait(every);
       player.carry();
     }
   } catch (error) {

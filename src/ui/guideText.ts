@@ -35,7 +35,7 @@ const purpose = (what: Purpose): string => {
 };
 
 function exploreText(step: Extract<GuideStep, { kind: 'explore' }>): string {
-  const { item, building, from, direction, isFar, glimpsed, exhausted } = step;
+  const { item, building, from, direction, isFar, glimpsed, exhausted, cutOff } = step;
   const { name, deposit } = ITEMS[item];
   const what = deposit ?? name;
   const { category, name: start } = BUILDINGS[from.type];
@@ -45,8 +45,10 @@ function exploreText(step: Extract<GuideStep, { kind: 'explore' }>): string {
       : `the ${start} that stands ${from.distance} tiles ${from.direction} of ${step.on ? 'the Core' : 'the Engine'}`;
   const none = glimpsed
     ? `The ${what} in sight ${exhausted ? 'is exhausted or ' : ''}has no room for another ${BUILDINGS[building].name}.`
-    : `No ${what} has been found yet.`;
-  return `${none} The way to ${glimpsed ? 'more' : deposit ? 'one' : 'some'} leads ${isFar ? 'far ' : ''}${direction} from ${origin}. Build along it to uncover the ground.`;
+    : cutOff
+      ? `The ${what} in sight lies beyond lava, where no conveyor can lead.`
+      : `No ${what} has been found yet.`;
+  return `${none} The way to ${glimpsed || cutOff ? 'more' : deposit ? 'one' : 'some'} leads ${isFar ? 'far ' : ''}${direction} from ${origin}. Build along it to uncover the ground.`;
 }
 
 /** After its last stage, the Engine competes with the Gate and the Core. */

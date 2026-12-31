@@ -12,6 +12,8 @@ export interface Ore {
   east: number;
   south: number;
   reach: number;
+  /** Set if no conveyor can lead there. */
+  isCutOff?: true;
 }
 
 /** A planet of bare ash with a belt around it, made by hand. The Engine stands around `start`. */
@@ -23,6 +25,11 @@ export function emptyBelt(start: Tile = MIDDLE, ...ores: Ore[]): WorldMap {
   });
   const middles = (item: DepositResource) =>
     ores.filter((ore) => ore.item === item).map(({ east, south }) => from(east, south));
+  const oreAt = (x: number, y: number) =>
+    ores.find(
+      ({ east, south, reach }) =>
+        Math.abs(grid.across(start.x + east, x)) <= reach && Math.abs(y - start.y - south) <= reach,
+    );
   return {
     planet: 'home',
     grid,
@@ -47,12 +54,7 @@ export function emptyBelt(start: Tile = MIDDLE, ...ores: Ore[]): WorldMap {
       still_iron: middles('still_iron'),
     },
     terrainAt: (x, y) => (grid.key(x, y) < 0 ? null : 'ash'),
-    canReach: (x, y) => grid.key(x, y) >= 0,
-    depositAt: (x, y) =>
-      ores.find(
-        ({ east, south, reach }) =>
-          Math.abs(grid.across(start.x + east, x)) <= reach &&
-          Math.abs(y - start.y - south) <= reach,
-      )?.item ?? null,
+    canReach: (x, y) => grid.key(x, y) >= 0 && !oreAt(x, y)?.isCutOff,
+    depositAt: (x, y) => oreAt(x, y)?.item ?? null,
   };
 }

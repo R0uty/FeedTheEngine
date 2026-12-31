@@ -1,19 +1,22 @@
 import { expect, test } from 'vitest';
 import { openSave } from '../../src/app/openSave';
+import { BUILDINGS } from '../../src/data/buildings';
 import { KINDS } from '../../src/data/kinds';
 import type { PlanetKind, StarSystem } from '../../src/shared/planet';
 import { serializeSave } from '../../src/saves/saveGame';
-import { isPoleType, type Tile } from '../../src/shared/building';
+import type { Tile } from '../../src/shared/building';
 import type { Simulation } from '../../src/simulation/simulation';
+import { makePlanet } from '../../src/world/belt';
+import { choosePlace } from '../../src/world/landing';
 import { groundIn, makeSystem } from '../../src/world/system';
 import { placeOn, type Landing } from './beltLanding';
-import { hash, ticks } from './factory';
+import { engineOf, hash, ticks, type LandingOn } from './factory';
 import { ObedientPlayer, obeyUntil, obeyUntilPlace, obeyUntilStage } from './obedientPlayer';
 import { planetsOf, worstPlace } from './worstPlace';
 
 /** In a system where that kind is the start, or the first choice after another planet. */
-function systemWith(kind: PlanetKind, isStart: boolean): StarSystem {
-  const { number, planets } = makeSystem(48213);
+function systemWith(kind: PlanetKind, isStart: boolean, of = 48213): StarSystem {
+  const { number, planets } = makeSystem(of);
   const own = planets.filter((planet) => planet.kind === kind);
   const others = planets.filter((planet) => planet.kind !== kind);
   const start = kind === 'ordinary' ? 'rich' : 'ordinary';
@@ -57,11 +60,16 @@ export function finishes(kind: PlanetKind): void {
   }, 300_000);
 }
 
-/** Where the guide has led to, although no conveyor can lead there from the Engine. Power can. */
-const outOfReach = ({ state, world }: Simulation): string[] =>
-  state.planets.home.buildings
-    .filter(({ type, x, y }) => !isPoleType(type) && !world.canReach(x, y))
-    .map(({ type, x, y }) => `${type} at ${x}, ${y}`);
+/** The ore that the guide names, if no conveyor can lead there. The player does not know that. */
+function outOfReach(simulation: Simulation): string | null {
+  const { guide, world } = simulation;
+  if (guide.kind !== 'extract' && guide.kind !== 'more') return null;
+  const { building, item } = guide;
+  if (BUILDINGS[building].placement !== 'deposit') return null;
+  const found = simulation.planet('home')?.search(item, building);
+  if (found?.kind !== 'here' || world.canReach(found.at.x, found.at.y)) return null;
+  return `${item} at ${found.at.x}, ${found.at.y}`;
+}
 
 /** The same from such a place on a belt. Returns where the Engine stood. */
 function leavesBelt({ system, planet, at }: Landing, name: string): Tile {
@@ -69,10 +77,13 @@ function leavesBelt({ system, planet, at }: Landing, name: string): Tile {
   const player = new ObedientPlayer(groundIn(system, planet, at), true);
   const { simulation } = player;
   const { engineSite } = simulation.world;
-  obeyUntil(player, ({ state }) => state.journey?.countdown !== null, 20);
+  const isLeft = () => {
+    expect(outOfReach(simulation)).toBeNull();
+    return simulation.state.journey?.countdown !== null;
+  };
+  obeyUntil(player, isLeft, 20);
   // The whole factory still stands.
   expect(openSave(serializeSave(simulation.state, 0)).state).toEqual(simulation.state);
-  expect(outOfReach(simulation)).toEqual([]);
 
   const { minutes } = obeyUntil(player, ({ state }) => state.journey?.place === 1, 20);
   expect(simulation.state.journey?.system.planets[planet]).toMatchObject({ kind, isGone: true });
@@ -101,6 +112,15 @@ export function leavesFromAnywhere(kind: PlanetKind): void {
   }, 120_000);
 }
 
+/** The guide has to pass over iron on an island, which is nearer than any that is left on the land. */
+export function leavesBesideAnIsland(): void {
+  test('whoever obeys leaves a belt where the nearest iron lies beyond lava', () => {
+    const system = makeSystem(106);
+    const planet = system.planets.findIndex(({ kind }) => kind === 'crystal');
+    leavesBelt({ system, planet, at: { x: 342, y: 86 } }, 'beside an island');
+  }, 120_000);
+}
+
 /** Where the grid meets itself under the Engine. */
 export function leavesFromTheLine(): void {
   test('whoever obeys leaves a belt with the Engine on the meeting line', () => {
@@ -111,4 +131,33 @@ export function leavesFromTheLine(): void {
     expect(x).toBeGreaterThan(384 - 8);
     expect(y).toBeGreaterThan(0);
   }, 120_000);
+}
+
+const good: LandingOn = ({ seed, kind }) => choosePlace(makePlanet(seed, kind));
+
+/** All that there is to do on a second planet of the kind, on belts. */
+export function finishesBelt(kind: PlanetKind, from: 'chosen' | 'worst'): void {
+  test(`whoever obeys completes stage 12 on a second belt of the kind ${KINDS[kind].name}, ${from} place`, () => {
+    const worst = from === 'worst' ? worstPlace(planetsOf(kind)) : null;
+    const system = systemWith(kind, false, worst?.system.number);
+    const [first] = system.planets;
+    if (!first) throw new Error('No planet');
+    const landing: LandingOn = (next) => worst?.at ?? good(next);
+    const player = new ObedientPlayer(groundIn(system, 0, good(first)), false, landing);
+    const { simulation } = player;
+    const { minutes } = obeyUntil(
+      player,
+      () => {
+        expect(outOfReach(simulation)).toBeNull();
+        return engineOf(simulation).stage >= 12;
+      },
+      5,
+    );
+    const { world, state } = simulation;
+    expect(state.journey).toMatchObject({ place: 1, planet: 1 });
+    expect(world).toMatchObject({ kind, start: worst?.at ?? good(system.planets[1] ?? first) });
+    expect(world.grid.wraps).toBe(true);
+    console.info(`Two belts, ${kind}, ${from}: stage 12 after ${Math.round(minutes)} minutes`);
+    expectToOpen(simulation);
+  }, 300_000);
 }

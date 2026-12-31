@@ -48,6 +48,8 @@ export interface Clue {
   glimpsed: boolean;
   /** Set if some of that is exhausted, so that room alone is not what is missing. */
   exhausted?: true;
+  /** Set if all of it that is in sight lies where no conveyor can lead. It does not count as glimpsed. */
+  cutOff?: true;
 }
 
 /** The next useful thing to do, on the home planet unless said otherwise. */

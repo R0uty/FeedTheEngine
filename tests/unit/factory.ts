@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { BUILDINGS, STARTING_STOCK } from '../../src/data/buildings';
 import { ENGINE_STAGES } from '../../src/data/engine';
 import { RECIPES } from '../../src/data/recipes';
-import type { MachineType, Placement, Rotation } from '../../src/shared/building';
+import type { MachineType, Placement, Rotation, Tile } from '../../src/shared/building';
 import { ITEM_IDS, type ItemCounts, type ItemId } from '../../src/shared/items';
+import type { SystemPlanet } from '../../src/shared/planet';
 import { recordsInWork } from '../../src/simulation/research';
 import {
   Simulation,
@@ -77,10 +78,13 @@ export function buildFoundry(simulation: Simulation): void {
   }
 }
 
-export function ticks(simulation: Simulation, count: number): void {
+/** Where to land on a planet with a belt. */
+export type LandingOn = (planet: Readonly<SystemPlanet>) => Tile;
+
+export function ticks(simulation: Simulation, count: number, landing?: LandingOn): void {
   for (let i = 0; i < count; i++) {
     // Whoever does not say which planet is next goes to the first one that is left.
-    if (simulation.isLeaving) leaveFor(simulation, firstLeft(simulation));
+    if (simulation.isLeaving) leaveFor(simulation, firstLeft(simulation), landing);
     else simulation.tick();
   }
 }
@@ -89,8 +93,10 @@ const firstLeft = ({ state: { journey } }: Simulation) =>
   journey?.system.planets.findIndex(({ isGone }, i) => !isGone && i !== journey.planet) ?? -1;
 
 /** Once the countdown is over. */
-export function leaveFor(simulation: Simulation, planet: number): void {
-  const result = run(simulation, { type: 'choose_planet', planet });
+export function leaveFor(simulation: Simulation, planet: number, landing?: LandingOn): void {
+  const next = simulation.state.journey?.system.planets[planet];
+  const at = next && landing?.(next);
+  const result = run(simulation, { type: 'choose_planet', planet, ...(at && { at }) });
   if (!result.ok) throw new Error(`Cannot go there: ${JSON.stringify(result)}`);
 }
 

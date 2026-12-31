@@ -5,9 +5,9 @@ import type { PlanetKind } from '../../src/shared/planet';
 import { landOn, makePlanet } from '../../src/world/belt';
 import { judge } from '../../src/world/landing';
 
-const MOVED = `The ground of a belt has changed, so saved factories would stand on other ground.
-Never store a new hash for that. Keep the old rule for old saves and raise SAVE_VERSION:
-docs/ARCHITECTURE.md, Persistence`;
+const MOVED = `The ground of a belt has changed, or where the Engine can land, which decides the ground.
+Saved factories would stand on other ground. Never store a new hash for that.
+Keep the old rule for old saves and raise SAVE_VERSION: docs/ARCHITECTURE.md, Persistence`;
 
 /** All that the generator and the landing decide. */
 function groundOf(kind: PlanetKind, seed: number, at: Tile): string {
@@ -24,9 +24,9 @@ function groundOf(kind: PlanetKind, seed: number, at: Tile): string {
     .digest('hex');
 }
 
-// Chosen from 1,620 places. 62 small changes were tried, one at a time, to the numbers in LANDING and
-// landingShare and to those for belts in character.ts, start.ts, belt.ts and kinds.ts. Each of them
-// moves the ground of at least one of these six.
+// Chosen so that a small change of any number for belts moves at least one of them, be it in LANDING,
+// landingShare, LOST_WITHIN, character.ts, start.ts, belt.ts or kinds.ts. All but one: fewer TRIES
+// would not be noticed, as no known planet needs even half of them.
 test.each<[PlanetKind, number, Tile, string]>([
   [
     'ordinary',
@@ -39,6 +39,12 @@ test.each<[PlanetKind, number, Tile, string]>([
     155357,
     { x: 58, y: 54 },
     '02087bd4fca8e193b8d159e9dd6c36a8499e934f29a5693d912d29ea87f0624f',
+  ],
+  [
+    'rich',
+    326,
+    { x: 334, y: 58 },
+    'bbbf5cddb9f17a164660387818009ef10c0ed71534267d2cf65ef9bdab610b9a',
   ],
   [
     'crystal',
@@ -66,6 +72,6 @@ test.each<[PlanetKind, number, Tile, string]>([
   ],
 ])('the ground of a belt never moves: %s, number %i', (kind, seed, at, expected) => {
   expect(groundOf(kind, seed, at), MOVED).toBe(expected);
-  // A place where somebody can have landed.
-  expect(judge(makePlanet(seed, kind), at).ok).toBe(true);
+  // The verdicts decide which try becomes the planet.
+  expect(judge(makePlanet(seed, kind), at).ok, MOVED).toBe(true);
 });

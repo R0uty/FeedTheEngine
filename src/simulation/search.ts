@@ -15,7 +15,7 @@ export type Finding =
   /** Nowhere at all. */
   | { kind: 'none' };
 
-type InSight = Pick<Clue, 'glimpsed' | 'exhausted'>;
+type InSight = Pick<Clue, 'glimpsed' | 'exhausted' | 'cutOff'>;
 
 interface Surroundings {
   world: WorldMap;
@@ -74,14 +74,18 @@ export class Search {
     let here: Tile | null = null;
     let glimpsed = false;
     let exhausted = false;
+    let cutOff = false;
     // From opposite the start, so that of two equal places, it does not matter where the grid meets.
     const west = start.x - grid.width / 2;
     for (let y = 0; y < grid.height; y++)
       for (let i = 0; i < grid.width; i++) {
         const x = grid.column(west + i);
         if (world.depositAt(x, y) !== item) continue;
+        if (!world.canReach(x, y)) {
+          cutOff ||= isSeen(x, y);
+          continue;
+        }
         glimpsed ||= isSeen(x, y);
-        if (!world.canReach(x, y)) continue;
         if (!evenEmpty && fields?.isEmpty(x, y)) {
           exhausted ||= isSeen(x, y);
           continue;
@@ -110,7 +114,11 @@ export class Search {
       return { kind: 'here', at: site ?? place };
     }
 
-    return this.#wayTo(hidden, { glimpsed, ...(exhausted && { exhausted }) });
+    return this.#wayTo(hidden, {
+      glimpsed,
+      ...(exhausted && { exhausted }),
+      ...(cutOff && !glimpsed && { cutOff }),
+    });
   }
 
   /**

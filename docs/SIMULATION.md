@@ -235,7 +235,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - `place_buildings` is refused with `unseen` if any tile of the list was not in sight before the command. This is checked before anything that would tell what lies there.
 - The dead Engine on Rime uncovers nothing.
 - A save from before version 7 gets the circle of the start and those of all its buildings.
-- The guide's step `explore` never says where a deposit is. It names the building nearest to where the way over land leaves the ground in sight, tells how to find that one from the Engine or the Core, and gives one of eight directions from there. Whoever builds that way always comes closer, also around lava. Tests follow it on twelve planets. On a belt, the map knows what can be reached over land from the start (`canReach`), and neither the search nor what is told about other fields counts ore elsewhere.
+- The guide's step `explore` never says where a deposit is. It names the building nearest to where the way over land leaves the ground in sight, tells how to find that one from the Engine or the Core, and gives one of eight directions from there. Whoever builds that way always comes closer, also around lava. Tests follow it on twelve planets. On a belt, the map knows what can be reached over land from the start (`canReach`), and neither the search nor what is told about other fields counts ore elsewhere. If that is all that is in sight (`cutOff`), the hint says that it lies beyond lava.
 
 ## Two planets
 

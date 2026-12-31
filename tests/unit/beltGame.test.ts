@@ -577,6 +577,29 @@ describe('conveyors around a belt', () => {
   });
 });
 
+test('where all places on an ore are taken, the guide leads to the nearest one in reach', () => {
+  const game = new Game(
+    0,
+    // No Deep Extractor fits on a single tile.
+    { item: 'crystal', east: 60, south: 0, reach: 0 },
+    { item: 'crystal', east: -20, south: 0, reach: 0, isCutOff: true },
+    { item: 'crystal', east: 0, south: 30, reach: 0 },
+  );
+  game.edit(({ planets }) => {
+    planets.home.seen = Array.from({ length: 124 }, () => 'f'.repeat(96));
+    for (const building of planets.home.buildings)
+      if (building.type === 'engine')
+        Object.assign(building, { stage: 4, delivered: { steel: 1000 } });
+  });
+  expect(game.simulation.guide).toEqual({
+    kind: 'extract',
+    building: 'deep_extractor',
+    item: 'crystal',
+    distance: 30,
+    direction: 'south',
+  });
+});
+
 test('the ground is laid out for all tiles of a belt', () => {
   const game = new Game(0, { item: 'iron_ore', east: 0, south: 12, reach: 1 });
   const { ground, deposits } = groundLayers(game.world, 'cinder');
