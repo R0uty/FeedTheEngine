@@ -33,6 +33,11 @@ describe('readAtlas', () => {
     expect(atlas.frames.size).toBe(count);
   });
 
+  // Otherwise the pictures below might be refused for another reason.
+  it('reads a sheet that is as it should be', () => {
+    expect(readAtlas({ textures: [sheet('a.png', picture('a'))] }).frames.size).toBe(1);
+  });
+
   it.each([
     ['no atlas at all', null],
     ['no sheets', { textures: [] }],

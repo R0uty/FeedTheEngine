@@ -37,6 +37,15 @@ const inlineTypeImport = {
   selector: 'TSImportType',
   message: 'Import the type at the top, where the rules for the layers can read it.',
 };
+/** Everything but types that comes from the simulation, or is handed on from there. */
+const simulationAtRuntime = [
+  'ImportDeclaration[importKind!="type"]',
+  'ExportNamedDeclaration[exportKind!="type"]',
+  'ExportAllDeclaration[exportKind!="type"]',
+].map((statement) => ({
+  selector: `${statement}[source.value=/^\\.\\.\\/(.*\\/)?simulation(\\/|$)/]`,
+  message: 'Import simulation types only. State changes go through commands.',
+}));
 const dynamicImport = {
   selector: 'ImportExpression',
   message: 'No dynamic imports in this layer.',
@@ -82,20 +91,12 @@ export default defineConfig(
   {
     files: ['src/{ui,game,saves}/**'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        inlineTypeImport,
-        {
-          selector:
-            'ImportDeclaration[importKind!="type"][source.value=/^\\.\\.\\/(.*\\/)?simulation(\\/|$)/]',
-          message: 'Import simulation types only. State changes go through commands.',
-        },
-      ],
+      'no-restricted-syntax': ['error', inlineTypeImport, dynamicImport, ...simulationAtRuntime],
     },
   },
   {
     files: ['src/shared/**'],
-    rules: { 'no-restricted-syntax': ['error', inlineTypeImport] },
+    rules: { 'no-restricted-syntax': ['error', inlineTypeImport, dynamicImport] },
   },
   restrict(
     ['src/shared/**'],

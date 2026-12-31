@@ -5,6 +5,8 @@ const eslint = new ESLint();
 
 async function violations(filePath: string, code: string): Promise<(string | null)[]> {
   const [result] = await eslint.lintText(code, { filePath });
+  // Code that cannot be read breaks no rule.
+  if (result?.fatalErrorCount) throw new Error(`Cannot read ${code}`);
   return (result?.messages ?? [])
     .map((message) => message.ruleId)
     .filter((rule) => rule?.startsWith('no-restricted'));
@@ -65,6 +67,29 @@ test.each(['shared', 'data', 'world', 'simulation', 'saves', 'game', 'game/rende
   },
 );
 
+test.each([
+  ['src/ui', `import('../game/render/batch')`],
+  ['src/ui', `import('../simulation/simulation')`],
+  ['src/game', `import('../ui/Hud')`],
+  ['src/game', `import('../simulation/simulation')`],
+  ['src/saves', `import('../simulation/simulation')`],
+  ['src/shared', `import('../simulation/simulation')`],
+  ['src/shared', `import('../game/render/batch')`],
+  ['src/shared', `import('react')`],
+])('%s may not load with %s', async (layer, load) => {
+  expect(await violations(`${layer}/example.ts`, `export const load = () => ${load};`)).toEqual([
+    'no-restricted-syntax',
+  ]);
+});
+
+test.each(['react', '../game/render/batch', '../ui/Hud', '../app/gameLoop'])(
+  'src/shared may not import %s',
+  async (source) => {
+    const code = `import * as x from '${source}'; x;`;
+    expect(await violations('src/shared/example.ts', code)).not.toEqual([]);
+  },
+);
+
 describe('src/game/render', () => {
   const inRender = (code: string) => violations('src/game/render/example.ts', code);
 
@@ -114,8 +139,23 @@ describe.each(['src/ui', 'src/game', 'src/saves'])('%s', (layer) => {
     expect(await violations(`${layer}/example.ts`, code)).not.toEqual([]);
   });
 
-  test('may use simulation types', async () => {
-    const code = `import type { Command } from '../simulation/simulation'; export type C = Command;`;
+  test.each([
+    `export { Simulation } from '../simulation/simulation';`,
+    `export { Simulation as default } from '../simulation/simulation';`,
+    `export * from '../simulation/simulation';`,
+    `export * as all from '../simulation/simulation';`,
+  ])('may not hand on the simulation: %s', async (code) => {
+    expect(await violations(`${layer}/example.ts`, code)).not.toEqual([]);
+  });
+
+  test.each([
+    `import type { Command } from '../simulation/simulation'; export type C = Command;`,
+    `export type { Command } from '../simulation/simulation';`,
+    `export type * from '../simulation/simulation';`,
+    `export { ENGINE_STAGES } from '../data/engine';`,
+    `export * from '../shared/grid';`,
+    `const x = 1; export { x };`,
+  ])('allows %s', async (code) => {
     expect(await violations(`${layer}/example.ts`, code)).toEqual([]);
   });
 });
