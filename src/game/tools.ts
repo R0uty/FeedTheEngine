@@ -311,17 +311,20 @@ export class Tools implements ToolControls {
   }
 
   #plan(type: BuildableType, pointer: Tile): Placement[] {
+    const { grid } = this.#world.world;
     if (type === 'conveyor') {
       const line = planBeltLine(
         this.#dragStart ?? pointer,
         pointer,
         this.#rotation,
         this.#flipBend,
+        grid,
       );
       return line.length > 1 ? line.flatMap((tile, i) => this.#fitIn(line, tile, i)) : line;
     }
     const offset = Math.floor((BUILDINGS[type].size - 1) / 2);
-    return [{ type, x: pointer.x - offset, y: pointer.y - offset, rotation: this.#rotation }];
+    const x = grid.column(pointer.x - offset);
+    return [{ type, x, y: pointer.y - offset, rotation: this.#rotation }];
   }
 
   /** What a tile of a conveyor line becomes where something already carries items. */
@@ -339,7 +342,7 @@ export class Tools implements ToolControls {
   }
 
   #demolishBetween(from: Tile, to: Tile): void {
-    const ids = tilesBetween(from, to).map(({ x, y }) => {
+    const ids = tilesBetween(from, to, this.#world.world.grid).map(({ x, y }) => {
       const building = this.#world.buildingAt(x, y);
       return building && !this.#keeps(building) ? building.id : undefined;
     });

@@ -1,6 +1,7 @@
 import { BUILDINGS, HEATER } from '../data/buildings';
 import { isDemonType, isWorkerType, type Located } from '../shared/building';
 import { addItems, type ItemId } from '../shared/items';
+import type { Grid } from '../world/grid';
 import type { BuildingState, HeaterState, Statistics } from './state';
 
 /** Pieces that a Heater holds besides the one it burns. */
@@ -29,8 +30,10 @@ export function stepHeater(heater: HeaterState, statistics: Statistics, lasts: n
 /** Where a frozen planet is warm at one moment. */
 export class Warmth {
   readonly #lit: readonly HeaterState[];
+  readonly #grid: Grid;
 
-  constructor(buildings: readonly BuildingState[]) {
+  constructor(buildings: readonly BuildingState[], grid: Grid) {
+    this.#grid = grid;
     this.#lit = buildings.filter(
       (building): building is HeaterState => building.type === 'heater' && isLit(building),
     );
@@ -40,13 +43,10 @@ export class Warmth {
   covers({ type, x, y }: Located): boolean {
     const { size } = BUILDINGS[type];
     const far = BUILDINGS.heater.size + HEATER.reach;
-    return this.#lit.some(
-      (heater) =>
-        x >= heater.x - HEATER.reach &&
-        y >= heater.y - HEATER.reach &&
-        x + size <= heater.x + far &&
-        y + size <= heater.y + far,
-    );
+    return this.#lit.some((heater) => {
+      const [dx, dy] = [this.#grid.across(heater.x, x), y - heater.y];
+      return dx >= -HEATER.reach && dy >= -HEATER.reach && dx + size <= far && dy + size <= far;
+    });
   }
 
   /** Demon Engines do not feel the cold, and only machines and Labs mind it. */

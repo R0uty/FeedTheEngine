@@ -27,7 +27,7 @@ export class PlanetGround {
     this.#world = world;
     const { ground, borders, deposits } = groundLayers(world, scenery);
     const grid = (rows: readonly (readonly number[])[] = []) => {
-      const tiles = new TileGrid(world.size, world.size);
+      const tiles = new TileGrid(world.grid.width, world.grid.height);
       rows.forEach((row, y) => row.forEach((picture, x) => tiles.set(x, y, picture)));
       return tiles;
     };
@@ -63,9 +63,9 @@ export class PlanetGround {
     const key = `${sightRevision} ${fields.revision}`;
     if (key === this.#spentKey) return;
     this.#spentKey = key;
-    const { size } = this.#world;
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
+    const { width, height } = this.#world.grid;
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
         const picture = this.#ore.get(x, y);
         if (picture >= 0) this.#ore.set(x, y, picture, fields.isEmpty(x, y) ? 1 : 0);
       }
@@ -77,7 +77,7 @@ export class PlanetGround {
     this.#corruptionSeen = now;
     if (ground.key === this.#corruptionKey) return;
     this.#corruptionKey = ground.key;
-    const tiles = corruptionTiles(ground.tiles());
+    const tiles = corruptionTiles(ground.tiles(), this.#world.grid);
     for (const [key, picture] of tiles) {
       const [x, y] = tileOf(key);
       const terrain = this.#world.terrainAt(x, y);

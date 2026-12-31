@@ -11,14 +11,19 @@ import { LOOKS, MAP_KINDS, PLANET_KINDS } from '../shared/planet';
 import type { SaveProblem } from '../shared/savesModel';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import type { SimulationState } from '../simulation/simulation';
-import { MAP_SIZE } from '../world/generateWorld';
-import { firstSight, SEEN_ROW } from '../world/sight';
+import { gridOf } from '../world/grid';
+import { firstSight, seenRow } from '../world/sight';
 import { systemAround } from '../world/system';
 
 /** Raise it when the shape of the state changes, and add a migration below. */
 const SAVE_VERSION = 11;
 
 type Migrations = Readonly<Record<number, (save: object) => object>>;
+
+/** Of every map that a save can have. */
+const FLAT = gridOf('square');
+/** The maps of version 6: both planets began in the middle. */
+const UNSEEN = { grid: FLAT, start: { x: 128, y: 128 } };
 
 /** As much of a planet of an earlier version as it takes to know what its buildings saw. */
 const stood = z.looseObject({
@@ -76,7 +81,7 @@ const MIGRATIONS: Migrations = {
     const { home, frozen } = state.planets;
     const seen = (planet: z.infer<typeof stood>) => ({
       ...planet,
-      seen: firstSight(planet.buildings),
+      seen: firstSight(planet.buildings, UNSEEN),
     });
     return {
       ...save,
@@ -272,7 +277,7 @@ const planet = z.strictObject({
       'Building IDs must rise',
     ),
   corruption: z.array(z.strictObject({ x: whole, y: whole, reach: whole })),
-  seen: z.array(z.string().regex(SEEN_ROW)).length(MAP_SIZE),
+  seen: z.array(z.string().regex(seenRow(FLAT))).length(FLAT.height),
   taken: z
     .array(z.tuple([whole, whole]))
     .refine(

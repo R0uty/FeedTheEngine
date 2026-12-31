@@ -14,11 +14,12 @@ export type { ChoiceProblem, DepartureProblem } from '../shared/hud';
 
 /** A planet with nothing but its Engine and its Core, which get the ID given and the one after it. */
 export function newPlanet(
-  { engineSite, coreSite, scars }: WorldMap,
+  world: WorldMap,
   { from, until }: Pick<Place, 'from' | 'until'>,
   id: number,
   stock: ItemCounts,
 ): PlanetState {
+  const { engineSite, coreSite, scars } = world;
   const buildings: BuildingState[] = [
     {
       id,
@@ -33,7 +34,12 @@ export function newPlanet(
     },
     { id: id + 1, type: 'core', ...coreSite, rotation: 0, stock },
   ];
-  return { buildings, corruption: oldCorruption(scars), seen: firstSight(buildings), taken: [] };
+  return {
+    buildings,
+    corruption: oldCorruption(scars),
+    seen: firstSight(buildings, world),
+    taken: [],
+  };
 }
 
 const builtGate = ({ buildings }: PlanetState): GateState | undefined =>

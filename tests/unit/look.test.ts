@@ -18,7 +18,7 @@ const at = (simulation: Simulation, x: number, y: number): Building => {
   return building;
 };
 const shapeAt = (simulation: Simulation, x: number, y: number) =>
-  beltShape(at(simulation, x, y), simulation.buildingAt);
+  beltShape(at(simulation, x, y), simulation.buildingAt, simulation.world.grid);
 
 describe('the shape of a conveyor', () => {
   test('follows from what feeds it: 1 rear, 2 left, 4 right', () => {

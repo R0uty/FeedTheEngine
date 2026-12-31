@@ -107,8 +107,8 @@ describe('the frozen planet', () => {
       const world = generateWorld(seed, 'frozen');
       const { engineSite, coreSite, padSite, startDeposits, distantDeposits } = world;
       const lying = new Set<string>();
-      for (let y = 0; y < world.size; y++)
-        for (let x = 0; x < world.size; x++) {
+      for (let y = 0; y < world.grid.width; y++)
+        for (let x = 0; x < world.grid.width; x++) {
           const deposit = world.depositAt(x, y);
           if (deposit) lying.add(deposit);
           expect(['snow', 'ice', 'chasm']).toContain(world.terrainAt(x, y));
@@ -148,17 +148,17 @@ describe('the frozen planet', () => {
 
       // It can be reached on foot from the landing.
       const reached = new Set<number>();
-      const open = [128 * world.size + 128];
+      const open = [128 * world.grid.width + 128];
       for (let tile = open.pop(); tile !== undefined; tile = open.pop()) {
-        const [x, y] = [tile % world.size, Math.floor(tile / world.size)];
+        const [x, y] = [tile % world.grid.width, Math.floor(tile / world.grid.width)];
         const terrain = world.terrainAt(x, y);
         if (reached.has(tile) || terrain === null || terrain === 'chasm') continue;
         reached.add(tile);
         if (x > 0) open.push(tile - 1);
-        if (x < world.size - 1) open.push(tile + 1);
-        open.push(tile - world.size, tile + world.size);
+        if (x < world.grid.width - 1) open.push(tile + 1);
+        open.push(tile - world.grid.width, tile + world.grid.width);
       }
-      expect(reached.has((engineSite.y - 3) * world.size + engineSite.x)).toBe(true);
+      expect(reached.has((engineSite.y - 3) * world.grid.width + engineSite.x)).toBe(true);
     },
   );
 

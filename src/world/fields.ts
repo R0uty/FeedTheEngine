@@ -1,9 +1,10 @@
 import type { DepositResource } from '../data/resources';
 import type { WorldMap } from './generateWorld';
+import type { Grid } from './grid';
 
 /** Tiles of one resource that touch by a side. */
 export interface Field {
-  /** Its first tile: the lowest y * size + x. */
+  /** Its first tile: the one with the lowest number in the grid. */
   readonly key: number;
   readonly item: DepositResource;
   readonly tiles: number;
@@ -20,11 +21,11 @@ const known = new WeakMap<WorldMap, Found>();
 
 /** The ore fields of a map. */
 export class FieldMap {
-  readonly #size: number;
+  readonly #grid: Grid;
   readonly #found: Found;
 
   constructor(world: WorldMap) {
-    this.#size = world.size;
+    this.#grid = world.grid;
     this.#found = known.get(world) ?? findFields(world);
     known.set(world, this.#found);
   }
@@ -40,28 +41,28 @@ export class FieldMap {
 
   /** Which of `all` lies on a tile, or -1. */
   indexAt(x: number, y: number): number {
-    if (x < 0 || y < 0 || x >= this.#size || y >= this.#size) return -1;
-    return (this.#found.onTile[y * this.#size + x] ?? 0) - 1;
+    return (this.#found.onTile[this.#grid.key(x, y)] ?? 0) - 1;
   }
 }
 
-function findFields({ size, depositAt }: WorldMap): Found {
+function findFields({ grid, depositAt }: WorldMap): Found {
+  const { width } = grid;
   const all: Field[] = [];
-  const onTile = new Uint16Array(size * size);
-  for (let key = 0; key < size * size; key++) {
-    const item = depositAt(key % size, Math.floor(key / size));
+  const onTile = new Uint16Array(width * grid.height);
+  for (let key = 0; key < onTile.length; key++) {
+    const item = depositAt(key % width, Math.floor(key / width));
     if (!item || onTile[key]) continue;
     const tiles = [key];
     onTile[key] = all.length + 1;
     for (const tile of tiles) {
-      const [x, y] = [tile % size, Math.floor(tile / size)];
+      const [x, y] = [tile % width, Math.floor(tile / width)];
       for (const [nx, ny] of [
         [x, y - 1],
         [x + 1, y],
         [x, y + 1],
         [x - 1, y],
       ] as const) {
-        const next = ny * size + nx;
+        const next = grid.key(nx, ny);
         if (depositAt(nx, ny) !== item || onTile[next]) continue;
         onTile[next] = all.length + 1;
         tiles.push(next);

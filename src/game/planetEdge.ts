@@ -22,8 +22,8 @@ const SPACE = hex(COLORS.iron);
 const STAR = hex(COLORS.bone);
 
 /** In pixels from the middle of the map. `null` for a square map. */
-export function edgeRadius({ radius, size, terrainAt }: WorldMap): number | null {
-  const isRound = terrainAt(0, 0) === null && radius < size / 2;
+export function edgeRadius({ radius, grid, terrainAt }: WorldMap): number | null {
+  const isRound = terrainAt(0, 0) === null && radius < grid.width / 2;
   return isRound ? (radius + BEYOND) * TILE_SIZE : null;
 }
 
@@ -38,7 +38,7 @@ export interface Star {
 export function stars(world: WorldMap): Star[] {
   const edge = edgeRadius(world);
   if (edge === null) return [];
-  const side = world.size * TILE_SIZE;
+  const side = world.grid.width * TILE_SIZE;
   // Also seen past the corners of the map, where the camera may go a little.
   const [from, length] = [-side * 0.1, side * 1.2];
   return Array.from({ length: STARS }, (_, i) => {
@@ -60,7 +60,7 @@ export function addEdge(
 ): void {
   const edge = edgeRadius(world);
   if (edge === null) return;
-  const middle = (world.size * TILE_SIZE) / 2;
+  const middle = (world.grid.width * TILE_SIZE) / 2;
   /** From one opacity at the inner side to another at the outer one. */
   const ring = (inner: number, outer: number, colour: number, from: number, to = from) => {
     const at = (radius: number, i: number) => {

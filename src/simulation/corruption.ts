@@ -2,26 +2,26 @@ import { BUILDINGS, WARD } from '../data/buildings';
 import { CORRUPTION, DECAY_PER_TICK, GROWTH_PER_TICK, PARTS_PER_TILE } from '../data/corruption';
 import { isDemonType, type Located, type Tile } from '../shared/building';
 import type { Scar } from '../world/generateWorld';
+import type { Grid } from '../world/grid';
 import type { Corruption } from './state';
 
-/** The middle of a building, in half tiles. */
+/** The middle of a building, in half tiles. It may lie beyond the last column. */
 export const middleOf = ({ type, x, y }: Located): Tile => ({
   x: 2 * x + BUILDINGS[type].size,
   y: 2 * y + BUILDINGS[type].size,
 });
 
 /** Whether the middle of a tile lies within reach. In integers, so equal in every browser. */
-function covers({ x, y, reach }: Readonly<Corruption>, tile: Tile): boolean {
-  const [dx, dy] = [2 * tile.x + 1 - x, 2 * tile.y + 1 - y];
+function covers({ x, y, reach }: Readonly<Corruption>, tile: Tile, grid: Grid): boolean {
+  const [dx, dy] = [grid.across(x, 2 * tile.x + 1, 2), 2 * tile.y + 1 - y];
   return (dx * dx + dy * dy) * PARTS_PER_TILE ** 2 <= (2 * reach) ** 2;
 }
 
 /** `ward` is the north-west tile of one that has power. */
-function keepsClean(ward: Tile, { x, y }: Tile): boolean {
+function keepsClean(ward: Tile, { x, y }: Tile, grid: Grid): boolean {
   const far = BUILDINGS.ward.size + WARD.reach;
-  return (
-    x >= ward.x - WARD.reach && y >= ward.y - WARD.reach && x < ward.x + far && y < ward.y + far
-  );
+  const [dx, dy] = [grid.across(ward.x, x), y - ward.y];
+  return dx >= -WARD.reach && dy >= -WARD.reach && dx < far && dy < far;
 }
 
 /** What the ground is like at one moment. */
@@ -29,16 +29,19 @@ export class Ground {
   readonly #corruption: readonly Readonly<Corruption>[];
   /** Those that have power. */
   readonly #wards: readonly Tile[];
+  readonly #grid: Grid;
   readonly #percent: number;
 
   /** `percent` is the speed of ordinary machines where it is corrupted. 100 is normal. */
   constructor(
     corruption: readonly Readonly<Corruption>[],
     wards: readonly Tile[],
+    grid: Grid,
     percent: number = CORRUPTION.machinePercent,
   ) {
     this.#corruption = corruption;
     this.#wards = wards;
+    this.#grid = grid;
     this.#percent = percent;
   }
 
@@ -49,9 +52,10 @@ export class Ground {
 
   isCorrupted(x: number, y: number): boolean {
     const tile = { x, y };
+    const grid = this.#grid;
     return (
-      this.#corruption.some((entry) => covers(entry, tile)) &&
-      !this.#wards.some((ward) => keepsClean(ward, tile))
+      this.#corruption.some((entry) => covers(entry, tile, grid)) &&
+      !this.#wards.some((ward) => keepsClean(ward, tile, grid))
     );
   }
 
@@ -61,7 +65,8 @@ export class Ground {
     for (const { x: cx, y: cy, reach } of this.#corruption) {
       const far = reach / PARTS_PER_TILE;
       for (let y = Math.floor(cy / 2 - far); y <= cy / 2 + far; y++)
-        for (let x = Math.floor(cx / 2 - far); x <= cx / 2 + far; x++) {
+        for (let east = Math.floor(cx / 2 - far); east <= cx / 2 + far; east++) {
+          const x = this.#grid.column(east);
           const key = `${x},${y}`;
           if (!found.has(key) && this.isCorrupted(x, y)) found.set(key, { x, y });
         }
@@ -76,7 +81,7 @@ export class Ground {
     const middle = middleOf(building);
     const near = this.#corruption.some(({ x: cx, y: cy, reach }) => {
       const far = (2 * reach) / PARTS_PER_TILE + size;
-      return Math.abs(cx - middle.x) <= far && Math.abs(cy - middle.y) <= far;
+      return Math.abs(this.#grid.across(cx, middle.x, 2)) <= far && Math.abs(cy - middle.y) <= far;
     });
     if (!near) return false;
     const all = isDemonType(type);
@@ -108,10 +113,14 @@ export const oldCorruption = (scars: readonly Scar[]): Corruption[] =>
   scars.map(({ x, y, tiles }) => ({ x, y, reach: tiles * PARTS_PER_TILE }));
 
 /** Spreads under sources that work, and recedes where none stands or it starves. */
-export function stepCorruption(corruption: Corruption[], sources: readonly Source[]): void {
+export function stepCorruption(
+  corruption: Corruption[],
+  sources: readonly Source[],
+  grid: Grid,
+): void {
   const found = new Map<Corruption, { doing: Doing; most: number }>();
   for (const { middle, doing, tiles } of sources) {
-    const { x, y } = middle;
+    const [x, y] = [grid.column(middle.x, 2), middle.y];
     let entry = corruption.find((known) => known.x === x && known.y === y);
     if (!entry) {
       if (doing !== 'working') continue;

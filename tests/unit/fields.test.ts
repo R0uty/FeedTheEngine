@@ -85,14 +85,14 @@ describe('the fields of a map', () => {
         const world = generateWorld(seed, planet, 'round');
         const fields = new FieldMap(world);
         let deposits = 0;
-        for (let y = 0; y < world.size; y++)
-          for (let x = 0; x < world.size; x++) {
+        for (let y = 0; y < world.grid.width; y++)
+          for (let x = 0; x < world.grid.width; x++) {
             const item = world.depositAt(x, y);
             const field = fields.at(x, y);
             expect(field?.item ?? null).toBe(item);
             if (!field) continue;
             deposits += 1;
-            expect(field.key).toBeLessThanOrEqual(y * world.size + x);
+            expect(field.key).toBeLessThanOrEqual(y * world.grid.width + x);
             if (world.depositAt(x + 1, y) === item) expect(fields.at(x + 1, y)).toBe(field);
             if (world.depositAt(x, y + 1) === item) expect(fields.at(x, y + 1)).toBe(field);
           }
@@ -101,7 +101,9 @@ describe('the fields of a map', () => {
         const keys = fields.all.map(({ key }) => key);
         expect(keys).toEqual([...new Set(keys)].sort((a, b) => a - b));
         for (const { key, item } of fields.all)
-          expect(world.depositAt(key % world.size, Math.floor(key / world.size))).toBe(item);
+          expect(world.depositAt(key % world.grid.width, Math.floor(key / world.grid.width))).toBe(
+            item,
+          );
       }
   });
 

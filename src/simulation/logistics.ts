@@ -2,6 +2,7 @@ import { BARGE } from '../data/barges';
 import { HEATER, STORAGE_CAPACITY } from '../data/buildings';
 import { isMachineType, type Rotation, type Tile } from '../shared/building';
 import { addItems, ITEM_IDS, itemEntries, type ItemId } from '../shared/items';
+import type { Grid } from '../world/grid';
 import { ahead, inputPorts, outputPort } from '../world/ports';
 import { engineRoomFor, feedEngine } from './engine';
 import { isImported } from './expedition';
@@ -130,6 +131,7 @@ export class LogisticsNetwork {
   constructor(
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
+    grid: Grid,
     capacities: () => Capacities,
     research: Research,
   ) {
@@ -175,7 +177,10 @@ export class LogisticsNetwork {
           return { kind: 'receiver', receiver: building, port: 0, research };
         default: {
           const port = inputPorts(building).findIndex(
-            (input) => input.x === tile.x && input.y === tile.y && input.direction === direction,
+            (input) =>
+              grid.across(input.x, tile.x) === 0 &&
+              input.y === tile.y &&
+              input.direction === direction,
           );
           return port < 0 ? null : { kind: 'receiver', receiver: building, port, research };
         }

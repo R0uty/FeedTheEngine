@@ -10,6 +10,7 @@ import {
 } from '../shared/building';
 import type { PowerSummary } from '../shared/hud';
 import { addItems, itemEntries, type ItemId } from '../shared/items';
+import type { Grid } from '../world/grid';
 import { poleArea, polesConnect } from '../world/power';
 import type {
   BuildingState,
@@ -111,19 +112,21 @@ export class PowerGrid {
   constructor(
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
+    grid: Grid,
     fuelPercent: FuelPercent,
     /** Whether something stops a worker altogether, so that it draws nothing. */
     stands: (worker: Worker) => boolean = () => false,
   ) {
     this.#fuelPercent = fuelPercent;
     this.#stands = stands;
-    for (const kind of POWER_KINDS) this.#connect(kind, buildings, buildingAt);
+    for (const kind of POWER_KINDS) this.#connect(kind, buildings, buildingAt, grid);
   }
 
   #connect(
     kind: PowerKind,
     buildings: readonly BuildingState[],
     buildingAt: (x: number, y: number) => BuildingState | undefined,
+    grid: Grid,
   ): void {
     const networkOf = this.#networkOf[kind];
     const poles = buildings.filter(
@@ -133,7 +136,7 @@ export class PowerGrid {
     const neighbours = new Map<PoleState, PoleState[]>(poles.map((pole) => [pole, []]));
     for (const [i, first] of poles.entries()) {
       for (const second of poles.slice(i + 1)) {
-        if (!polesConnect(first, second)) continue;
+        if (!polesConnect(first, second, grid)) continue;
         this.lines.push({ kind, from: first, to: second });
         neighbours.get(first)?.push(second);
         neighbours.get(second)?.push(first);

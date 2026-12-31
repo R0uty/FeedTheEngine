@@ -166,7 +166,7 @@ export class BuildingsView {
       this.#drawn.set(id, drawn);
       if (isBelt(drawn)) {
         // Changes with the neighbours.
-        drawn.shape = beltShape(building, source.buildingAt);
+        drawn.shape = beltShape(building, source.buildingAt, source.world.grid);
         this.#belts.push(drawn);
       } else this.#machines.push(drawn);
     }

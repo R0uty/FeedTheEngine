@@ -323,8 +323,8 @@ export class ObedientPlayer {
   #sites(type: BuildableType, item: ItemId, margin = 30): Placement[] {
     const { world } = this.#planet;
     const sites: Placement[] = [];
-    for (let y = margin; y < world.size - margin; y++)
-      for (let x = margin; x < world.size - margin; x++) {
+    for (let y = margin; y < world.grid.width - margin; y++)
+      for (let x = margin; x < world.grid.width - margin; x++) {
         const placement = { type, x, y, rotation: 0 } as const;
         if (world.depositAt(x, y) === item && this.#planet.checkPlacements([placement]).ok)
           sites.push(placement);

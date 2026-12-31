@@ -10,15 +10,21 @@ import type { Tile } from '../shared/building';
 import { KINDS, SCAR } from '../data/kinds';
 import type { Character, MapKind, PlanetId, PlanetKind } from '../shared/planet';
 import { characterOf, rulesOf, SQUARE, type Rules } from './character';
+import { gridOf, type Grid } from './grid';
 import { hash, hashUnit, valueNoise } from './noise';
 
 /** Low ground, high ground, and what nothing can stand on: first at home, then on the frozen planet. */
 export type Terrain = 'ash' | 'rock' | 'lava' | 'snow' | 'ice' | 'chasm';
 
-/** The unchanging ground. It is derived from the seed, so saves hold only the seed. */
+/**
+ * The unchanging ground. It is derived from the seed, so saves hold only the seed. All places in it
+ * have the names of their columns. The two questions at the end take any name.
+ */
 export interface WorldMap {
   readonly planet: PlanetId;
-  readonly size: number;
+  readonly grid: Grid;
+  /** Where a game begins. On a flat map, that is its middle. */
+  readonly start: Tile;
   /** Of a round map, in tiles from its middle. Beyond it there is nothing. */
   readonly radius: number;
   readonly character: Character;
@@ -47,9 +53,8 @@ export interface Scar {
   readonly tiles: number;
 }
 
-/** Of the square that holds the map, also of a round one. In tiles. */
-export const MAP_SIZE = 256;
-const SIZE = MAP_SIZE;
+/** Of the square that holds a flat map, also a round one. In tiles. */
+const SIZE = gridOf('square').width;
 const CENTRE = SIZE / 2;
 const TERRAINS = {
   home: ['ash', 'rock', 'lava'],
@@ -138,6 +143,7 @@ export function generateWorld(
   map: MapKind = 'square',
   kind: PlanetKind = 'ordinary',
 ): WorldMap {
+  if (map === 'belt') throw new Error('There are no planets on a belt yet');
   const seed = planet === 'home' ? gameSeed : hash(gameSeed, Salt.frozen, 0);
   const character: Character =
     map === 'round' ? characterOf(gameSeed, planet) : { terrain: 'plains', ore: 'even' };
@@ -298,7 +304,8 @@ function tryWorld(
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < SIZE && y < SIZE;
   return {
     planet,
-    size: SIZE,
+    grid: gridOf(radius === null ? 'square' : 'round'),
+    start: { x: CENTRE, y: CENTRE },
     radius: radius ?? SIZE / 2,
     character,
     kind,

@@ -350,7 +350,7 @@ describe('leaving', () => {
     });
     expect(coreOf(simulation)).toMatchObject(world.coreSite);
     expect([corruption, taken]).toEqual([[], []]);
-    expect(seen).toEqual(firstSight([]));
+    expect(seen).toEqual(firstSight([], world));
     expect(state.technologies).toEqual(['storage']);
     expect(simulation.engineProgress).toMatchObject({ stage: 6, place: 1 });
     expect(simulation.rates).toEqual([]);

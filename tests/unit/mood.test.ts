@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ambientColour, flakes, haze, lavaLights } from '../../src/game/mood';
 import { TILE_SIZE } from '../../src/shared/grid';
 import type { Terrain, WorldMap } from '../../src/world/generateWorld';
+import { makeGrid } from '../../src/world/grid';
 
 const parts = (colour: number) => [colour >> 16, (colour >> 8) & 255, colour & 255];
 const view = { x: 300, y: -200, width: 1600, height: 900 };
@@ -12,7 +13,7 @@ function worldWith(...lava: [number, number][]): WorldMap {
     if (x < 0 || y < 0 || x >= 6 || y >= 6) return null;
     return lava.some(([lx, ly]) => lx === x && ly === y) ? 'lava' : 'ash';
   };
-  return { size: 6, terrainAt } as WorldMap;
+  return { grid: makeGrid(6, 6, false), terrainAt } as Partial<WorldMap> as WorldMap;
 }
 
 describe('the light', () => {

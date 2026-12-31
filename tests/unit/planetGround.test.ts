@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { PlanetGround } from '../../src/game/planetGround';
 import type { Tile } from '../../src/shared/building';
 import type { WorldMap } from '../../src/world/generateWorld';
+import { makeGrid } from '../../src/world/grid';
 
 const SIZE = 8;
 const LAVA = { x: 2, y: 2 };
@@ -13,7 +14,7 @@ const isAt = (tiles: readonly Tile[], x: number, y: number) =>
   tiles.some((tile) => tile.x === x && tile.y === y);
 
 const world = {
-  size: SIZE,
+  grid: makeGrid(SIZE, SIZE, false),
   radius: SIZE,
   terrainAt: (x: number, y: number) =>
     x < 0 || y < 0 || x >= SIZE || y >= SIZE ? null : isAt([LAVA], x, y) ? 'lava' : 'ash',

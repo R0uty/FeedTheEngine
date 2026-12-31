@@ -66,7 +66,7 @@ class Watched extends Simulation {
     for (const { key, item, tiles } of new FieldMap(world).all) {
       const holds = tiles * perTile(world.kind, item);
       const left = holds - (taken.get(key) ?? 0);
-      const field = `${item} at ${key % world.size}, ${Math.floor(key / world.size)}`;
+      const field = `${item} at ${key % world.grid.width}, ${Math.floor(key / world.grid.width)}`;
       if (FIFTH * left < holds) this.#note(planet, `${field} runs low`);
       if (left === 0) this.#note(planet, `${field} is empty`);
     }

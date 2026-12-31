@@ -5,6 +5,8 @@ import { Overlay } from '../../src/game/overlay';
 import type { WorldSource } from '../../src/game/worldSource';
 import type { Preview, Tools } from '../../src/game/tools';
 import type { Located, PlacedBuilding, Placement } from '../../src/shared/building';
+import type { MapKind } from '../../src/shared/planet';
+import { gridOf } from '../../src/world/grid';
 
 // Node has no WebGL, so these brushes only write down what they are to draw.
 
@@ -16,11 +18,12 @@ type Shown = Partial<Pick<Tools, 'target' | 'hovered' | 'mode' | 'selected'>> & 
 const at = (type: Placement['type'], x: number, y: number, rotation: 0 | 1 = 0) =>
   ({ id: x, type, x, y, rotation }) as Placement & PlacedBuilding;
 
-function overlayOf(buildings: Located[] = [], id = 'home') {
+function overlayOf(buildings: Located[] = [], id = 'home', map: MapKind = 'square') {
   const tools = { target: null, hovered: null, mode: 'select', selected: null };
   const source = {
     id,
     buildings,
+    world: { grid: gridOf(map) },
     progress: { technologies: [] },
     buildingAt: (x: number, y: number) => buildings.find((it) => it.x === x && it.y === y),
   };
@@ -147,4 +150,17 @@ it('shows where it is warm on the cold planet, for machines only', () => {
   expect(overlayOf([heater], 'home').show(furnace).kinds).toEqual(['outline']);
   const belt = { placements: [at('conveyor', 9, 9)] };
   expect(overlayOf([heater], 'frozen').show(belt).kinds).toEqual(['outline']);
+});
+
+it('looks across the line where a belt meets itself', () => {
+  const { show } = overlayOf([at('power_pole', 382, 0)], 'home', 'belt');
+  // Both the last conveyor of a row and the first one feed those beside them.
+  const bent = [at('conveyor', 383, 5), at('conveyor', 0, 5, 1), at('conveyor', 0, 6, 1)];
+  expect(show({ placements: bent }).pictures.map(({ name }) => name)).toEqual([
+    'belt-1-0-0',
+    'belt-4-1-0',
+    'belt-1-1-0',
+  ]);
+  // One wire, to the pole on the other side.
+  expect(show({ selected: at('power_pole', 3, 0) }).kinds).toEqual(['rect', 'line', 'outline']);
 });

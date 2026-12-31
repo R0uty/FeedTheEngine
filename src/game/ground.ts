@@ -1,5 +1,6 @@
 import { DEPOSIT_RESOURCES } from '../data/resources';
 import type { WorldMap } from '../world/generateWorld';
+import type { Grid } from '../world/grid';
 import type { Tile } from '../shared/building';
 import type { Scenery } from './scenery';
 
@@ -66,17 +67,18 @@ export const SHEETS: Readonly<Record<Scenery, Sheets>> = {
  * Pictures of corrupted ground by tile, as `x,y`. The first 64 repeat like the ground. The others
  * lie on the clean tiles around it, where it frays.
  */
-export function corruptionTiles(corrupted: readonly Tile[]): Map<string, number> {
+export function corruptionTiles(corrupted: readonly Tile[], grid: Grid): Map<string, number> {
+  const nameOf = (x: number, y: number) => `${grid.column(x)},${y}`;
   const pictures = new Map<string, number>();
   for (const { x, y } of corrupted)
-    pictures.set(`${x},${y}`, (y % GROUND_PATTERN) * GROUND_PATTERN + (x % GROUND_PATTERN));
+    pictures.set(nameOf(x, y), (y % GROUND_PATTERN) * GROUND_PATTERN + (x % GROUND_PATTERN));
   const inside = new Set(pictures.keys());
   for (const { x, y } of corrupted)
     for (const [dx, dy] of NEIGHBOURS) {
-      const key = `${x + dx},${y + dy}`;
+      const key = nameOf(x + dx, y + dy);
       if (pictures.has(key)) continue;
       const mask = NEIGHBOURS.reduce(
-        (sum, [nx, ny], i) => (inside.has(`${x + dx + nx},${y + dy + ny}`) ? sum | (1 << i) : sum),
+        (sum, [nx, ny], i) => (inside.has(nameOf(x + dx + nx, y + dy + ny)) ? sum | (1 << i) : sum),
         0,
       );
       pictures.set(key, GROUND_PATTERN ** 2 + BLOBS.indexOf(simplified(mask)));
@@ -87,8 +89,8 @@ export function corruptionTiles(corrupted: readonly Tile[]): Map<string, number>
 /** Tile numbers as rows, for the ground, its borders and its deposits. -1 is nothing. */
 export function groundLayers(world: WorldMap, scenery: Scenery) {
   const rows = (tile: (x: number, y: number) => number) =>
-    Array.from({ length: world.size }, (_, y) =>
-      Array.from({ length: world.size }, (_, x) => tile(x, y)),
+    Array.from({ length: world.grid.height }, (_, y) =>
+      Array.from({ length: world.grid.width }, (_, x) => tile(x, y)),
     );
   const around = (x: number, y: number, matches: (rank: number) => boolean) => {
     const mask = NEIGHBOURS.reduce((sum, [dx, dy], i) => {
@@ -106,7 +108,7 @@ export function groundLayers(world: WorldMap, scenery: Scenery) {
     ground: rows((x, y) => {
       const terrain = world.terrainAt(x, y);
       // Rock goes on a little under the smooth edge of a round planet.
-      const middle = (world.size - 1) / 2;
+      const middle = (world.grid.width - 1) / 2;
       if (!terrain && Math.hypot(x - middle, y - middle) > world.radius + UNDER_EDGE) return -1;
       const kind = RANK[terrain ?? 'rock'];
       return kind * GROUND_PATTERN ** 2 + repeated(x, y, GROUND_PATTERN);

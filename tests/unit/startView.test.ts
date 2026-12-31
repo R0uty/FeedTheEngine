@@ -15,7 +15,7 @@ describe('startView', () => {
     'shows the Engine, the Core and the first ore for seed %i',
     (seed) => {
       const world = generateWorld(seed);
-      const camera = new WorldCamera(world.size * TILE_SIZE, startView(world));
+      const camera = new WorldCamera(world.grid.width * TILE_SIZE, startView(world));
       camera.resize(WINDOW.width, WINDOW.height);
       const from = camera.toWorld(0, HEADER);
       const to = camera.toWorld(WINDOW.width, WINDOW.height - FOOTER);
@@ -45,7 +45,7 @@ describe('startView', () => {
 
   test.each([1, 2, 3, 4, 5, 6, 7, 8])('shows the pad and the Core on Rime for seed %i', (seed) => {
     const world = generateWorld(seed, 'frozen');
-    const camera = new WorldCamera(world.size * TILE_SIZE, startView(world));
+    const camera = new WorldCamera(world.grid.width * TILE_SIZE, startView(world));
     camera.resize(WINDOW.width, WINDOW.height);
     const from = camera.toWorld(0, HEADER);
     const to = camera.toWorld(WINDOW.width, WINDOW.height - FOOTER);

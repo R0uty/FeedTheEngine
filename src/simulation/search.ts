@@ -68,14 +68,17 @@ export class Search {
   #find(item: ItemId, type: BuildingType, evenEmpty: boolean): Finding {
     const { world, isSeen, buildingAt, fields } = this.#around;
     const { size } = BUILDINGS[type];
-    const middle = { x: world.size / 2, y: world.size / 2 };
-    const distance = (a: Tile, b: Tile) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+    const { grid, start } = world;
+    const distance = (a: Tile, b: Tile) => grid.across(a.x, b.x) ** 2 + (a.y - b.y) ** 2;
     const hidden: Tile[] = [];
     let here: Tile | null = null;
     let glimpsed = false;
     let exhausted = false;
-    for (let y = 0; y < world.size; y++)
-      for (let x = 0; x < world.size; x++) {
+    // From opposite the start, so that of two equal places, it does not matter where the grid meets.
+    const west = start.x - grid.width / 2;
+    for (let y = 0; y < grid.height; y++)
+      for (let i = 0; i < grid.width; i++) {
+        const x = grid.column(west + i);
         if (world.depositAt(x, y) !== item) continue;
         glimpsed ||= isSeen(x, y);
         if (!evenEmpty && fields?.isEmpty(x, y)) {
@@ -84,15 +87,15 @@ export class Search {
         }
         let isFree = true;
         let isKnown = true;
-        for (let i = 0; i < size * size && isFree; i++) {
-          const [tx, ty] = [x + (i % size), y + Math.floor(i / size)];
+        for (let part = 0; part < size * size && isFree; part++) {
+          const [tx, ty] = [x + (part % size), y + Math.floor(part / size)];
           isFree = world.depositAt(tx, ty) === item && !buildingAt(tx, ty);
           isKnown &&= isSeen(tx, ty);
         }
         if (!isFree) continue;
-        const at = { x: x + Math.floor(size / 2), y: y + Math.floor(size / 2) };
+        const at = { x: grid.column(x + Math.floor(size / 2)), y: y + Math.floor(size / 2) };
         if (!isKnown) hidden.push(at);
-        else if (!here || distance(at, middle) < distance(here, middle)) here = at;
+        else if (!here || distance(at, start) < distance(here, start)) here = at;
       }
     if (here) {
       const place = here;
@@ -115,18 +118,19 @@ export class Search {
    */
   #wayTo(places: readonly Tile[], inSight: InSight): Finding {
     const { world, isSeen } = this.#around;
-    const { size } = world;
+    const { grid, terrainAt } = world;
+    const { width } = grid;
     /** One more than the number of steps, so that 0 is none. */
-    const steps = new Uint16Array(size * size);
-    const open = places.map(({ x, y }) => y * size + x);
+    const steps = new Uint16Array(width * grid.height);
+    const open = places.map(({ x, y }) => grid.key(x, y));
     for (const tile of open) steps[tile] = 1;
     for (const tile of open) {
-      const [x, y] = [tile % size, Math.floor(tile / size)];
+      const [x, y] = [tile % width, Math.floor(tile / width)];
       if (isSeen(x, y)) return this.#clue({ x, y }, steps[tile] ?? 0, inSight);
       for (const [dx, dy] of SIDES) {
-        const terrain = world.terrainAt(x + dx, y + dy);
+        const terrain = terrainAt(x + dx, y + dy);
         if (terrain === null || terrain === 'lava' || terrain === 'chasm') continue;
-        const other = (y + dy) * size + x + dx;
+        const other = grid.key(x + dx, y + dy);
         if (steps[other]) continue;
         steps[other] = (steps[tile] ?? 0) + 1;
         open.push(other);
@@ -136,7 +140,10 @@ export class Search {
   }
 
   #clue(edge: Tile, left: number, inSight: InSight): Finding {
-    const { buildings } = this.#around;
+    const {
+      buildings,
+      world: { grid },
+    } = this.#around;
     const middleOf = ({ type, x, y }: BuildingState) => {
       const half = BUILDINGS[type].size / 2;
       return { x: x + half, y: y + half };
@@ -151,11 +158,11 @@ export class Search {
       // The dead Engine would give away what lies around it.
       if (type === 'dead_engine') continue;
       const middle = middleOf(building);
-      const way = directionTo(middle, { x: edge.x + 0.5, y: edge.y + 0.5 });
+      const way = directionTo(middle, { x: edge.x + 0.5, y: edge.y + 0.5 }, grid);
       if (way.distance >= least) continue;
       least = way.distance;
       const start = landmark ? middleOf(landmark) : middle;
-      const from = { type, at: { x, y }, ...directionTo(start, middle) };
+      const from = { type, at: { x, y }, ...directionTo(start, middle, grid) };
       const isFar = way.distance + left > FAR;
       best = { kind: 'hidden', from, direction: way.direction, isFar, ...inSight };
     }

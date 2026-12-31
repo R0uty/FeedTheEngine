@@ -29,7 +29,7 @@ export type PlacementCheck =
 
 type BuildingAt = (x: number, y: number) => PlacedBuilding | undefined;
 
-/** All tiles a building covers. */
+/** All tiles a building covers. Their columns may lie beyond the last one. */
 export function footprint({ type, x, y }: Located): Tile[] {
   const { size } = BUILDINGS[type];
   return Array.from({ length: size * size }, (_, i) => ({
@@ -87,7 +87,7 @@ export function checkPlacements(
       const existing = buildingAt(x, y);
       const replaces = existing && isTransportType(existing.type) && isTransportType(type);
       if (existing && !replaces) return 'occupied';
-      const key = y * world.size + x;
+      const key = world.grid.key(x, y);
       if (claimed.has(key)) return 'occupied';
       claimed.add(key);
     }

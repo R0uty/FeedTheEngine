@@ -4,6 +4,7 @@ import { BuildingsView } from '../../src/game/buildingsView';
 import type { Look } from '../../src/game/render/batch';
 import type { Projection } from '../../src/game/render/projection';
 import type { WorldSource } from '../../src/game/worldSource';
+import { gridOf } from '../../src/world/grid';
 import type { Building } from '../../src/simulation/simulation';
 
 // Node has no WebGL, so these brushes only write down what they are to draw.
@@ -65,7 +66,7 @@ function viewOf(buildings: Building[]) {
   const source = {
     id: 'home' as WorldSource['id'],
     scenery: 'green',
-    world: { terrainAt: () => 'ash' },
+    world: { grid: gridOf('square'), terrainAt: () => 'ash' },
     tick: 0,
     revision: 1,
     buildings,

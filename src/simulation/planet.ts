@@ -102,7 +102,7 @@ export class Planet {
         : null;
     this.#research = research;
     this.#progress = progress;
-    this.#sight = new Sight(state.seen);
+    this.#sight = new Sight(state.seen, world.grid);
     for (const building of state.buildings) this.#index(building);
     const core = state.buildings.find((building) => building.type === 'core');
     if (!core) throw new Error('The state has no Core');
@@ -182,7 +182,7 @@ export class Planet {
 
   buildingAt = (x: number, y: number): BuildingState | undefined => {
     if (this.world.terrainAt(x, y) === null) return undefined;
-    return this.#byTile.get(this.#tileKey(x, y));
+    return this.#byTile.get(this.world.grid.key(x, y));
   };
 
   buildingById(id: number): BuildingState | undefined {
@@ -208,15 +208,21 @@ export class Planet {
   /** What lies on the ground now. Ask once for many tiles. */
   get ground(): Ground {
     const { buildings, corruption } = this.state;
-    if (corruption.length === 0) return new Ground([], []);
+    const { grid } = this.world;
+    if (corruption.length === 0) return new Ground([], [], grid);
     const holds = (building: BuildingState) =>
       building.type === 'ward' && this.#grid.satisfaction(building) > 0;
-    return new Ground(corruption, buildings.filter(holds), corruptedPercent(this.#progress()));
+    return new Ground(
+      corruption,
+      buildings.filter(holds),
+      grid,
+      corruptedPercent(this.#progress()),
+    );
   }
 
   /** Where it is warm now. `null` on a planet without cold. Ask once for many buildings. */
   get warmth(): Warmth | null {
-    return PLANETS[this.id].cold ? new Warmth(this.state.buildings) : null;
+    return PLANETS[this.id].cold ? new Warmth(this.state.buildings, this.world.grid) : null;
   }
 
   /** Whether the cold leaves a building alone. */
@@ -353,7 +359,7 @@ export class Planet {
     }
     // Only now, so that all machines on a field find it as it was at the start of the tick.
     for (const [{ x, y }, count] of mined) fields?.take(x, y, count);
-    stepCorruption(corruption, sources);
+    stepCorruption(corruption, sources, this.world.grid);
     this.#links.step(statistics);
   }
 
@@ -361,6 +367,7 @@ export class Planet {
     this.#network ??= new LogisticsNetwork(
       this.state.buildings,
       this.buildingAt,
+      this.world.grid,
       () => this.#capacities,
       this.#research,
     );
@@ -376,6 +383,7 @@ export class Planet {
     this.#power ??= new PowerGrid(
       this.state.buildings,
       this.buildingAt,
+      this.world.grid,
       (item) => fuelPercent(item, this.#progress()),
       (worker) => this.#warmth?.stops(worker) ?? false,
     );
@@ -397,7 +405,7 @@ export class Planet {
   }
 
   #create({ type, x, y, rotation }: Placement, id: number): BuildingState {
-    const base = { id, x, y, rotation };
+    const base = { id, x: this.world.grid.column(x), y, rotation };
     switch (type) {
       case 'conveyor':
         return { ...base, type, items: [], nextInput: 0 };
@@ -447,7 +455,7 @@ export class Planet {
     this.returnContents(building);
     this.state.buildings.splice(this.state.buildings.indexOf(building), 1);
     this.#byId.delete(building.id);
-    for (const { x, y } of footprint(building)) this.#byTile.delete(this.#tileKey(x, y));
+    for (const { x, y } of footprint(building)) this.#byTile.delete(this.world.grid.key(x, y));
     this.#changed();
   }
 
@@ -461,10 +469,7 @@ export class Planet {
 
   #index(building: BuildingState): void {
     this.#byId.set(building.id, building);
-    for (const { x, y } of footprint(building)) this.#byTile.set(this.#tileKey(x, y), building);
-  }
-
-  #tileKey(x: number, y: number): number {
-    return y * this.world.size + x;
+    for (const { x, y } of footprint(building))
+      this.#byTile.set(this.world.grid.key(x, y), building);
   }
 }

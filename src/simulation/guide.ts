@@ -284,22 +284,23 @@ function blockedBy({ state, engine, buildingAt, lastMinute }: GuideView): ItemId
 }
 
 /** Where an item is stuck for good, counted from the Engine at home and from the Core elsewhere. */
-function jammedBy({ state, engine, jam, abroad }: GuideView): GuideStep | null {
+function jammedBy({ state, world, engine, jam, abroad }: GuideView): GuideStep | null {
   const step = (
     found: Jam | null,
     buildings: readonly Readonly<BuildingState>[],
     from: Readonly<EngineState> | Readonly<CoreState>,
+    { grid }: WorldMap,
   ): GuideStep | null => {
     const holder = buildings.find(({ id }) => id === found?.holder);
     if (!found || !holder) return null;
     const at = { x: holder.x, y: holder.y };
     const half = BUILDINGS[from.type].size / 2;
-    const way = directionTo({ x: from.x + half, y: from.y + half }, at);
+    const way = directionTo({ x: from.x + half, y: from.y + half }, at, grid);
     return { kind: 'jammed', item: found.item, holder: holder.type, to: found.to, at, ...way };
   };
-  const here = step(jam, state.planets.home.buildings, engine);
+  const here = step(jam, state.planets.home.buildings, engine, world);
   if (here || !abroad) return here;
-  const there = step(abroad.jam, abroad.state.buildings, abroad.core);
+  const there = step(abroad.jam, abroad.state.buildings, abroad.core, abroad.world);
   return there && { ...there, on: 'frozen' };
 }
 
@@ -693,13 +694,13 @@ class Chain implements AtHome {
 
   #way(from: Tile, item: ItemId, building: BuildingType) {
     const place = this.#view.search(item, building);
-    if (place.kind === 'here') return directionTo(from, place.at);
+    const { grid, startDeposits, distantDeposits } = this.#view.world;
+    if (place.kind === 'here') return directionTo(from, place.at, grid);
     // All of it is taken, so something has to make room.
-    const { startDeposits, distantDeposits } = this.#view.world;
     const near = Object.entries(startDeposits).find(([resource]) => resource === item)?.[1];
     const far = Object.entries(distantDeposits).find(([resource]) => resource === item)?.[1][0];
     const site = near ?? far ?? from;
-    return directionTo(from, site);
+    return directionTo(from, site, grid);
   }
 
   #power(machine: Readonly<BuildingState>, power: PowerKind): GuideStep {
@@ -709,7 +710,9 @@ class Chain implements AtHome {
     );
     if (generators.length === 0) return this.build(type, null);
     if (generators.some(({ energy, fuel }) => energy > 0 || itemEntries(fuel).length > 0)) {
-      const far = ({ x, y }: Tile) => Math.max(Math.abs(x - machine.x), Math.abs(y - machine.y));
+      const { grid } = this.#view.world;
+      const far = ({ x, y }: Tile) =>
+        Math.max(Math.abs(grid.across(machine.x, x)), Math.abs(y - machine.y));
       const poles = Math.ceil(Math.min(...generators.map(far)) / POLE_RANGE) + 1;
       return this.pay(poleFor(power), poles) ?? { kind: 'connect', building: machine.type, power };
     }

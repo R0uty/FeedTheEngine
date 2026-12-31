@@ -130,7 +130,7 @@ export class WorldView {
     const { element, source } = options;
     this.#planet = source.id;
     this.#camera = new WorldCamera(
-      source.world.size * TILE_SIZE,
+      source.world.grid.width * TILE_SIZE,
       startView(source.world),
       edgeRadius(source.world) !== null,
     );
@@ -357,8 +357,9 @@ export class WorldView {
       return;
     }
     const at = this.#camera.toWorld(pointer.x, pointer.y);
-    const x = Math.floor(at.x / TILE_SIZE);
+    const { grid, terrainAt } = source.world;
+    const x = grid.column(Math.floor(at.x / TILE_SIZE));
     const y = Math.floor(at.y / TILE_SIZE);
-    tools.hover(source.world.terrainAt(x, y) === null ? null : { x, y });
+    tools.hover(terrainAt(x, y) === null ? null : { x, y });
   }
 }

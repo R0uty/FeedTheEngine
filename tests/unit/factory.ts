@@ -12,6 +12,7 @@ import {
   type SimulationState,
 } from '../../src/simulation/simulation';
 import { planBeltLine } from '../../src/world/beltLine';
+import { gridOf } from '../../src/world/grid';
 
 export const SEED = 1;
 type Point = readonly [number, number];
@@ -57,8 +58,9 @@ export function build(simulation: Simulation, ...placements: Placement[]): void 
   if (!result.ok) throw new Error(`Cannot place: ${JSON.stringify(result)}`);
 }
 
+/** On a flat map. */
 export const line = (from: Point, to: Point, flipBend = false): Placement[] =>
-  planBeltLine({ x: from[0], y: from[1] }, { x: to[0], y: to[1] }, 0, flipBend);
+  planBeltLine({ x: from[0], y: from[1] }, { x: to[0], y: to[1] }, 0, flipBend, gridOf('square'));
 
 export const machine = (
   type: MachineType,

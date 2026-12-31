@@ -11,7 +11,8 @@ type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
 const ENDLESS = 1_000_000;
 
 export function benchmarkFactory(): SimulationState {
-  const state = structuredClone(new Simulation(1).state) as State;
+  const game = new Simulation(1);
+  const state = structuredClone(game.state) as State;
   const add = (building: WithoutId<BuildingState>) =>
     state.planets.home.buildings.push({ id: state.nextId++, ...building } as BuildingState);
 
@@ -88,6 +89,6 @@ export function benchmarkFactory(): SimulationState {
     belt(x, y + 1, 3, next());
   }
   const { home } = state.planets;
-  home.seen = firstSight(home.buildings);
+  home.seen = firstSight(home.buildings, game.world);
   return state;
 }

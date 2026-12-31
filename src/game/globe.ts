@@ -238,17 +238,17 @@ export class Globe {
     if (!this.#isReady) return;
     const [picture, radius, scenery, marker] = shown;
     const gl = this.#gl;
-    const { size, colours, heights } = picture;
+    const { width, height, colours, heights } = picture;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     for (const [unit, format, data] of [
       [0, gl.RGBA, colours],
       [1, gl.LUMINANCE, heights],
     ] as const) {
       gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.texImage2D(gl.TEXTURE_2D, 0, format, size, size, 0, format, gl.UNSIGNED_BYTE, data);
+      gl.texImage2D(gl.TEXTURE_2D, 0, format, width, height, 0, format, gl.UNSIGNED_BYTE, data);
     }
     // A little less than all, or the outermost pixels would mix with the nothing beside them.
-    gl.uniform1f(this.#uniform('share'), (radius - 1.5) / size);
+    gl.uniform1f(this.#uniform('share'), (radius - 1.5) / width);
     gl.uniform1f(this.#uniform('marker'), marker ? 1 : 0);
     gl.uniform3fv(this.#uniform('air'), AIR[scenery]);
     this.#isStale = true;

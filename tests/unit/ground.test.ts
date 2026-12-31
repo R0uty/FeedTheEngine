@@ -6,6 +6,7 @@ import { sceneryOf } from '../../src/game/scenery';
 import { ITEM_IDS } from '../../src/shared/items';
 import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { generateWorld, type Terrain, type WorldMap } from '../../src/world/generateWorld';
+import { gridOf, makeGrid } from '../../src/world/grid';
 
 /** A map of 3 x 3 tiles from letters: a for ash, r for rock, l for lava, s for snow, i for ice, c for chasm. */
 function tiny(...rows: string[]): WorldMap {
@@ -20,7 +21,7 @@ function tiny(...rows: string[]): WorldMap {
   return {
     ...generateWorld(1),
     planet: /[sic]/.test(rows.join('')) ? 'frozen' : 'home',
-    size: 3,
+    grid: makeGrid(3, 3, false),
     terrainAt: (x, y) => kinds[rows[y]?.[x] ?? ''] ?? null,
     depositAt: () => null,
   };
@@ -84,7 +85,7 @@ describe('borders of the ground', () => {
 
 describe('corrupted ground', () => {
   test('covers its tiles, and frays on those around them', () => {
-    const tiles = corruptionTiles([{ x: 5, y: 6 }]);
+    const tiles = corruptionTiles([{ x: 5, y: 6 }], gridOf('square'));
     expect(tiles.size).toBe(9);
     expect(tiles.get('5,6')).toBe(6 * 8 + 5);
     // The tile to the north borders on it in the south.
@@ -95,9 +96,9 @@ describe('corrupted ground', () => {
 
   test('is whole inside, and nothing where there is none', () => {
     const square = Array.from({ length: 9 }, (_, i) => ({ x: i % 3, y: Math.floor(i / 3) }));
-    const tiles = corruptionTiles(square);
+    const tiles = corruptionTiles(square, gridOf('square'));
     expect(square.every(({ x, y }) => (tiles.get(`${x},${y}`) ?? 99) < 64)).toBe(true);
-    expect(corruptionTiles([]).size).toBe(0);
+    expect(corruptionTiles([], gridOf('square')).size).toBe(0);
   });
 });
 

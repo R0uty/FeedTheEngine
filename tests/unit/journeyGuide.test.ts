@@ -11,6 +11,7 @@ import { Simulation } from '../../src/simulation/simulation';
 import { guideText } from '../../src/ui/guideText';
 import { FieldMap } from '../../src/world/fields';
 import type { WorldMap } from '../../src/world/generateWorld';
+import { makeGrid } from '../../src/world/grid';
 import {
   ALL_SEEN,
   at,
@@ -745,7 +746,8 @@ describe('the search in a journey', () => {
   /** Two fields of iron with one column of rock between them, and a third far away. */
   const size = 64;
   const world = {
-    size,
+    grid: makeGrid(size, size, false),
+    start: { x: size / 2, y: size / 2 },
     depositAt: (x: number, y: number) => {
       if (y < 30 || y > 31) return null;
       return (x >= 28 && x <= 31) || (x >= 33 && x <= 36) || (x >= 50 && x <= 53)

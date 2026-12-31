@@ -382,11 +382,8 @@ export class Simulation {
     burnTrip(pad, this.#state.statistics);
     for (const [item, count] of itemEntries(LANDING_STOCK))
       addItems(this.#home.core.stock, item, -count);
-    const { engineSite, coreSite, padSite } = generateWorld(
-      this.#state.seed,
-      'frozen',
-      this.#state.map,
-    );
+    const world = generateWorld(this.#state.seed, 'frozen', this.#state.map);
+    const { engineSite, coreSite, padSite } = world;
     if (!padSite) throw new Error('No place to land');
     const newId = () => this.#state.nextId++;
     const buildings: BuildingState[] = [
@@ -407,7 +404,7 @@ export class Simulation {
     const state: PlanetState = {
       buildings,
       corruption: [],
-      seen: firstSight(buildings),
+      seen: firstSight(buildings, world),
       taken: [],
     };
     this.#state.planets.frozen = state;

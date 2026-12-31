@@ -3,13 +3,13 @@ import { paintPlanet } from '../../src/game/planetPicture';
 import { generateWorld } from '../../src/world/generateWorld';
 
 const world = generateWorld(4, 'home', 'round');
-const pixel = ({ colours, size }: ReturnType<typeof paintPlanet>, x: number, y: number) => [
-  ...colours.slice((y * size + x) * 4, (y * size + x) * 4 + 4),
+const pixel = ({ colours, width }: ReturnType<typeof paintPlanet>, x: number, y: number) => [
+  ...colours.slice((y * width + x) * 4, (y * width + x) * 4 + 4),
 ];
 
 describe('the picture of a planet', () => {
   test('tells nothing about where ore lies', () => {
-    const bare = paintPlanet({ size: world.size, terrainAt: world.terrainAt }, 'cinder');
+    const bare = paintPlanet({ grid: world.grid, terrainAt: world.terrainAt }, 'cinder');
     expect(paintPlanet(world, 'cinder').colours).toEqual(bare.colours);
   });
 

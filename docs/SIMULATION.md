@@ -26,7 +26,7 @@ type ItemCounts = Partial<Record<ItemId, number>>;
 interface State {
   tick: number;
   seed: number;              // the maps are generated from this, see ARCHITECTURE.md
-  map: 'square' | 'round';   // square only in games from before there were round planets
+  map: 'square' | 'round' | 'belt'; // square only in games from before there were round planets. See The grid
   look: 'cinder' | 'green';  // what the home planet looks like. Nothing in the simulation depends on it
   nextId: number;            // shared, so no two buildings have the same ID on any planet
   planets: { home: PlanetState; frozen: PlanetState | null }; // null until the landing
@@ -53,7 +53,7 @@ interface Journey {
 interface PlanetState {
   buildings: BuildingState[]; // ascending ID; on the first planet, the Engine is ID 1 and the Core ID 2
   corruption: Corruption[];   // oldest first
-  seen: string[];             // 256 rows of 64 hexadecimal digits, one bit for each tile
+  seen: string[];             // one text for each row of the map, one bit for each tile: 256 of 64 hexadecimal digits on flat maps
   taken: [field: number, count: number][]; // from each ore field, ascending
 }
 
@@ -154,9 +154,16 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - A conveyor whose first item no Lab asks for waits, but is not a jam: another choice sets it free.
 - A save is damaged if a technology is known twice or in a game that does not offer it, if one that cannot be chosen is chosen or begun, or if more sets are done or in work than it takes. One may be known without the one before it: older games bought them in any order.
 
+## The grid
+
+- `Grid` (`src/world/grid.ts`) is the shape of a map. Square and round maps lie in 256 x 256 tiles and end on all sides. A belt has 384 x 124, and column 0 lies beside column 383. No planet is made on a belt yet: only tests play on one.
+- **A column has one name,** from 0 to 383 on a belt. Every place in the state and in `WorldMap` has it, also the middle of corruption, in half tiles from 0 to 767. `column` gives it.
+- What only looks at a tile may count on beyond the first or last column: `ahead`, `footprint`, ports and the area of a pole do. All questions about a tile take such numbers, as they go through `key`, the one number of a tile.
+- **Two columns are never subtracted or compared,** except through `across`, which takes the shorter way. Power, corruption, Wards, Heaters, sight, ports, conveyor lines, the search and the guide all do so. Rows are ordinary numbers.
+
 ## Ore fields
 
-- Only in a journey. A field is all tiles of one resource that touch by a side. Its key in `taken` is its first tile, the lowest `y * 256 + x`. It holds `perTile` items for each tile, by the kind of the planet (`src/data/kinds.ts`).
+- Only in a journey. A field is all tiles of one resource that touch by a side. Its key in `taken` is its first tile, the one with the lowest `key` in [the grid](#the-grid). It holds `perTile` items for each tile, by the kind of the planet (`src/data/kinds.ts`).
 - A machine extracts from the field below it. What it extracts is booked in `taken` once all machines had their turn, never past what the field holds. So the last ore is shared: every machine that completes a craft in that tick gets its items, and all of them count as `extracted`.
 - On a field that was empty at the start of the tick, the work per tick is `ceil(work * emptyPercent / 100)`, with the value that the technologies make of it, after technologies, power and corruption. It is rounded up so that little power is never none. What comes then is extracted like any other item, but `taken` stays.
 - The status `exhausted` comes after everything that stops a machine and before `low_power`.
@@ -215,7 +222,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 ## What was in sight
 
-- `seen` only grows. A new map starts with a circle around its middle. Every building placed uncovers a circle around its own middle: its half width and the reach in `src/data/sight.ts`, compared in half tiles, so that all numbers are whole.
+- `seen` only grows. A new map starts with a circle around `WorldMap.start`, on flat maps the middle. Every building placed uncovers a circle around its own middle: its half width and the reach in `src/data/sight.ts`, compared in half tiles, so that all numbers are whole.
 - `place_buildings` is refused with `unseen` if any tile of the list was not in sight before the command. This is checked before anything that would tell what lies there.
 - The dead Engine on Rime uncovers nothing.
 - A save from before version 7 gets the circle of the start and those of all its buildings.

@@ -15,7 +15,7 @@ const STEPS = [
   { x: 0, y: -1 },
 ] as const;
 
-/** The neighbouring tile in a direction. */
+/** The neighbouring tile in a direction. Its column may lie beyond the first or the last one. */
 export function ahead({ x, y }: Tile, direction: Rotation): Tile {
   return { x: x + STEPS[direction].x, y: y + STEPS[direction].y };
 }

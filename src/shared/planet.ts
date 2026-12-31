@@ -4,8 +4,11 @@ import type { RuleSet } from './journey';
 export const PLANET_IDS = ['home', 'frozen'] as const;
 export type PlanetId = (typeof PLANET_IDS)[number];
 
-/** The first maps were square and all alike. Games begun on one keep it. New games are round. */
-export const MAP_KINDS = ['square', 'round'] as const;
+/**
+ * The first maps were square and all alike. Games begun on one keep it. New games are round. A belt
+ * runs around a planet and meets itself: src/world/grid.ts.
+ */
+export const MAP_KINDS = ['square', 'round', 'belt'] as const;
 export type MapKind = (typeof MAP_KINDS)[number];
 
 /** What a planet of a journey is good for, and what it costs: src/data/kinds.ts. */

@@ -172,7 +172,7 @@ export class Expedition {
     if (miners.length === 0) {
       const place = abroad.search(item, MINER);
       const site = world.distantDeposits[item as DistantDeposit][0] ?? core;
-      const way = directionTo(core, place.kind === 'here' ? place.at : site);
+      const way = directionTo(core, place.kind === 'here' ? place.at : site, world.grid);
       return (
         this.#explore(abroad, item) ??
         this.#pay(abroad, MINER, 1) ??
@@ -219,7 +219,8 @@ export class Expedition {
       const step = coalFor('generator', isGenerator);
       if (step) return step;
     } else if (dark) {
-      const far = ({ x, y }: Tile) => Math.max(Math.abs(x - dark.x), Math.abs(y - dark.y));
+      const far = ({ x, y }: Tile) =>
+        Math.max(Math.abs(world.grid.across(dark.x, x)), Math.abs(y - dark.y));
       const poles = Math.ceil(Math.min(...generators.map(far)) / POLE_RANGE) + 1;
       return (
         this.#pay(abroad, 'power_pole', poles) ??

@@ -63,13 +63,15 @@ export class Overlay {
     const key = `${source.id} ${JSON.stringify(placements)}`;
     if (key === this.#key) return;
     this.#key = key;
-    const planned = new Map(placements.map((entry) => [`${entry.x},${entry.y}`, entry]));
-    const at = (x: number, y: number) => planned.get(`${x},${y}`) ?? source.buildingAt(x, y);
+    const { grid } = source.world;
+    const nameOf = (x: number, y: number) => `${grid.column(x)},${y}`;
+    const planned = new Map(placements.map((entry) => [nameOf(entry.x, entry.y), entry]));
+    const at = (x: number, y: number) => planned.get(nameOf(x, y)) ?? source.buildingAt(x, y);
     // As in the world: conveyors lie below, and southern buildings stand in front of northern ones.
     const depth = ({ type, y }: Located) => (type === 'conveyor' ? -1 : y + BUILDINGS[type].size);
     this.#bodies = placements
       .toSorted((a, b) => depth(a) - depth(b))
-      .map((building) => ({ building, frame: stillFrame(building, at) }));
+      .map((building) => ({ building, frame: stillFrame(building, at, grid) }));
     this.#ports = placements.flatMap((placement) => portsOf(placement, source.id));
   }
 
@@ -85,8 +87,10 @@ export class Overlay {
     if (!first || !last) return;
     const side = (last.x - first.x + 1) * TILE_SIZE;
     shapes.rect(first.x * TILE_SIZE, first.y * TILE_SIZE, side, side, colour, 0.2);
-    for (const other of this.#options.source.buildings)
-      if (other.type === type && polesConnect(pole, other)) addWire(shapes, pole, other, colour);
+    const { buildings, world } = this.#options.source;
+    for (const other of buildings)
+      if (other.type === type && polesConnect(pole, other, world.grid))
+        addWire(shapes, pole, other, colour);
   }
 
   /** How far corruption will spread around a Demon Engine, or what a Ward keeps clean. */

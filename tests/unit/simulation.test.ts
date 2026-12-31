@@ -27,7 +27,7 @@ const belt = (x: number, y: number, rotation: Rotation = 0): Placement => ({
 });
 
 function findTile(simulation: Simulation, matches: (x: number, y: number) => boolean) {
-  const { size } = simulation.world;
+  const { width: size } = simulation.world.grid;
   for (let y = 0; y < size - 1; y++)
     for (let x = 0; x < size - 1; x++) if (matches(x, y)) return { x, y };
   throw new Error('No such tile');

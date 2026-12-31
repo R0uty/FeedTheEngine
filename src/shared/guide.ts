@@ -17,9 +17,13 @@ export type Direction = (typeof DIRECTIONS)[number];
 /** What the Core has to pay for. */
 export type Purpose = BuildingType | 'landing' | 'departure';
 
-/** How to get from one tile to another. */
-export function directionTo(from: Tile, to: Tile): { distance: number; direction: Direction } {
-  const [dx, dy] = [to.x - from.x, to.y - from.y];
+/** How to get from one tile to another, the shorter way on the grid of the map (src/world/grid.ts). */
+export function directionTo(
+  from: Tile,
+  to: Tile,
+  grid: { across(from: number, to: number): number },
+): { distance: number; direction: Direction } {
+  const [dx, dy] = [grid.across(from.x, to.x), to.y - from.y];
   const eighth = Math.round((Math.atan2(dy, dx) * 4) / Math.PI);
   return {
     distance: Math.round(Math.hypot(dx, dy)),

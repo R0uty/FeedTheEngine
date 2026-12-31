@@ -18,6 +18,7 @@ import { TILE_SIZE } from '../shared/grid';
 import type { EngineProgress } from '../shared/hud';
 import type { PlanetId } from '../shared/planet';
 import type { Building } from '../simulation/simulation';
+import { gridOf, type Grid } from '../world/grid';
 import { ahead, inputPorts, outputPort } from '../world/ports';
 
 // Which picture a building shows. tools/art/sprites.ts draws them under these names.
@@ -55,27 +56,28 @@ const BELT_FRAMES = 16;
 const STORAGE_LEVELS = 4;
 
 const turn = (rotation: Rotation, quarters: number) => ((rotation + quarters) % 4) as Rotation;
-const same = (a: Tile | null, b: Tile) => a !== null && a.x === b.x && a.y === b.y;
+const same = (a: Tile | null, b: Tile, grid: Grid) =>
+  a !== null && grid.across(a.x, b.x) === 0 && a.y === b.y;
 
-function feeds(from: Located, tile: Tile): boolean {
+function feeds(from: Located, tile: Tile, grid: Grid): boolean {
   switch (from.type) {
     case 'conveyor':
-      return same(ahead(from, from.rotation), tile);
+      return same(ahead(from, from.rotation), tile, grid);
     case 'splitter':
-      return !same(ahead(from, turn(from.rotation, 2)), tile);
+      return !same(ahead(from, turn(from.rotation, 2)), tile, grid);
     case 'junction':
       return true;
     default:
-      return same(outputPort(from), tile);
+      return same(outputPort(from), tile, grid);
   }
 }
 
 /** Which sides feed a conveyor, as bits: 1 rear, 2 left, 4 right. Without any, the rear is open. */
-export function beltShape(belt: Located, buildingAt: BuildingAt): number {
+export function beltShape(belt: Located, buildingAt: BuildingAt, grid: Grid): number {
   const open = (quarters: number, bit: number) => {
     const { x, y } = ahead(belt, turn(belt.rotation, quarters));
     const neighbour = buildingAt(x, y);
-    return neighbour && feeds(neighbour, belt) ? bit : 0;
+    return neighbour && feeds(neighbour, belt, grid) ? bit : 0;
   };
   return open(2, 1) | open(3, 2) | open(1, 4) || 1;
 }
@@ -127,11 +129,11 @@ export function lightOf(building: Building): 'fire' | 'lamp' | 'pale' | 'inferna
 }
 
 /** How a building looks when nothing happens. Also for previews. */
-export function stillFrame(building: Located, buildingAt: BuildingAt): string {
+export function stillFrame(building: Located, buildingAt: BuildingAt, grid: Grid): string {
   const { type, rotation } = building;
   switch (type) {
     case 'conveyor':
-      return `belt-${beltShape(building, buildingAt)}-${rotation}-0`;
+      return `belt-${beltShape(building, buildingAt, grid)}-${rotation}-0`;
     case 'splitter':
       return `splitter-${rotation}`;
     case 'junction':
@@ -191,7 +193,7 @@ export const engineLevel = (engine: EngineStages): number =>
 
 /** The picture of a building on its own, for the interface. */
 export const pictureOf = (type: BuildingType): string =>
-  stillFrame({ type, x: 0, y: 0, rotation: 0 }, () => undefined);
+  stillFrame({ type, x: 0, y: 0, rotation: 0 }, () => undefined, gridOf('square'));
 
 /**
  * How a building looks now. `time` is in ticks, with fractions. Machines turn with their progress, so

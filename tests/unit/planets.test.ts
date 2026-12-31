@@ -23,7 +23,7 @@ function landFrom(world: WorldMap, x: number, y: number): Set<number> {
   const open = [[x, y]];
   for (let tile = open.pop(); tile; tile = open.pop()) {
     const [tx = 0, ty = 0] = tile;
-    const key = ty * world.size + tx;
+    const key = ty * world.grid.width + tx;
     if (reached.has(key) || DEADLY.includes(world.terrainAt(tx, ty))) continue;
     reached.add(key);
     open.push([tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]);
@@ -47,8 +47,11 @@ function mawFits(world: WorldMap, site: { x: number; y: number }): boolean {
 }
 
 const textOf = (world: WorldMap) =>
-  Array.from({ length: world.size ** 2 }, (_, i) =>
-    [world.terrainAt(i % world.size, i >> 8), world.depositAt(i % world.size, i >> 8)].join(),
+  Array.from({ length: world.grid.width ** 2 }, (_, i) =>
+    [
+      world.terrainAt(i % world.grid.width, i >> 8),
+      world.depositAt(i % world.grid.width, i >> 8),
+    ].join(),
   ).join();
 
 describe.each(['home', 'frozen'] as const)('a round planet, %s', (planet) => {
@@ -64,8 +67,8 @@ describe.each(['home', 'frozen'] as const)('a round planet, %s', (planet) => {
   test('is round, with firm ground along its edge and nothing beyond it', () => {
     for (const number of numbers.slice(0, 12)) {
       const world = generateWorld(number, planet, 'round');
-      for (let y = 0; y < world.size; y++)
-        for (let x = 0; x < world.size; x++) {
+      for (let y = 0; y < world.grid.width; y++)
+        for (let x = 0; x < world.grid.width; x++) {
           const away = Math.hypot(x + 0.5 - CENTRE, y + 0.5 - CENTRE);
           const terrain = world.terrainAt(x, y);
           if (away > world.radius) {
@@ -88,7 +91,7 @@ describe.each(['home', 'frozen'] as const)('a round planet, %s', (planet) => {
       ];
       expect(sites).toHaveLength(planet === 'home' ? 8 : 4);
       for (const { x, y } of planet === 'home' ? sites : sites.slice(0, 3)) {
-        expect(land, `planet ${number}`).toContain(y * world.size + x);
+        expect(land, `planet ${number}`).toContain(y * world.grid.width + x);
         expect(mawFits(world, { x, y }), `planet ${number}`).toBe(true);
       }
       // Room to stand and to begin.
@@ -107,8 +110,8 @@ test('every basic ore has room for several Maws', () => {
     const world = generateWorld(number, 'home', 'round');
     const room: Record<string, number> = {};
     const taken = new Set<string>();
-    for (let y = 0; y < world.size; y++)
-      for (let x = 0; x < world.size; x++) {
+    for (let y = 0; y < world.grid.width; y++)
+      for (let x = 0; x < world.grid.width; x++) {
         const kind = world.depositAt(x, y);
         if (!kind) continue;
         const tiles = footprint({ type: 'maw', x, y, rotation: 0 });
@@ -125,7 +128,7 @@ test('every basic ore has room for several Maws', () => {
 describe('the start on a round planet', () => {
   test.each(numbers.slice(0, 30))('planet %i shows the Engine, the Core and iron', (number) => {
     const world = generateWorld(number, 'home', 'round');
-    const camera = new WorldCamera(world.size * TILE_SIZE, startView(world));
+    const camera = new WorldCamera(world.grid.width * TILE_SIZE, startView(world));
     camera.resize(1024, 720);
     const from = camera.toWorld(0, 56);
     const to = camera.toWorld(1024, 720 - 58);
@@ -156,7 +159,7 @@ describe('the start on a round planet', () => {
         const site = world.startDeposits[ore];
         if (!site) throw new Error(`No ${ore}`);
         const belt = [false, true]
-          .map((flip) => planBeltLine(site, core, 0, flip))
+          .map((flip) => planBeltLine(site, core, 0, flip, world.grid))
           .find((line) =>
             line.every(({ x, y }) => {
               const { engineSite: engine } = world;
@@ -181,7 +184,7 @@ test('planets come in every kind of ground and ore, and these look different', (
     const world = generateWorld(number, 'home', 'round');
     const { terrain, ore } = world.character;
     for (const kind of [terrain, ore]) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
-    const tiles = Array.from({ length: world.size ** 2 }, (_, i) =>
+    const tiles = Array.from({ length: world.grid.width ** 2 }, (_, i) =>
       world.terrainAt(i % 256, i >> 8),
     );
     const share = tiles.filter((t) => t === 'lava').length / tiles.filter(Boolean).length;

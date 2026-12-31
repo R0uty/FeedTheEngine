@@ -33,10 +33,10 @@ export interface GroundLight {
 const BLOCK = 3;
 
 /** Lava lights the ground around it. One light for each block of tiles is enough. */
-export function lavaLights({ size, terrainAt }: WorldMap): GroundLight[] {
+export function lavaLights({ grid, terrainAt }: WorldMap): GroundLight[] {
   const lights: GroundLight[] = [];
-  for (let top = 0; top < size; top += BLOCK)
-    for (let left = 0; left < size; left += BLOCK) {
+  for (let top = 0; top < grid.height; top += BLOCK)
+    for (let left = 0; left < grid.width; left += BLOCK) {
       const lava: [number, number][] = [];
       for (let y = top; y < top + BLOCK; y++)
         for (let x = left; x < left + BLOCK; x++) if (terrainAt(x, y) === 'lava') lava.push([x, y]);

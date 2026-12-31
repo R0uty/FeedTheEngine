@@ -19,8 +19,8 @@ describe('generateWorld', () => {
   test('gives the same map for the same seed and another for another seed', () => {
     const describeMap = (world: WorldMap) => {
       const rows: string[] = [];
-      for (let y = 0; y < world.size; y++)
-        for (let x = 0; x < world.size; x++)
+      for (let y = 0; y < world.grid.width; y++)
+        for (let x = 0; x < world.grid.width; x++)
           rows.push(`${world.terrainAt(x, y)}${world.depositAt(x, y)}`);
       return rows.join();
     };
@@ -31,7 +31,7 @@ describe('generateWorld', () => {
 
   test('is 256 tiles square and has nothing outside', () => {
     const world = generateWorld(1);
-    expect(world.size).toBe(256);
+    expect(world.grid.width).toBe(256);
     expect(world.terrainAt(255, 255)).not.toBeNull();
     expect(world.terrainAt(256, 0)).toBeNull();
     expect(world.terrainAt(0, -1)).toBeNull();
@@ -58,8 +58,8 @@ describe('generateWorld', () => {
   test('has lava elsewhere, never under a deposit', () => {
     const world = generateWorld(1);
     let lava = 0;
-    for (let y = 0; y < world.size; y++)
-      for (let x = 0; x < world.size; x++)
+    for (let y = 0; y < world.grid.width; y++)
+      for (let x = 0; x < world.grid.width; x++)
         if (world.terrainAt(x, y) === 'lava') {
           lava++;
           expect(world.depositAt(x, y)).toBeNull();
@@ -78,7 +78,7 @@ describe('generateWorld', () => {
     const open = [[CENTRE, CENTRE - 10]];
     for (let tile = open.pop(); tile; tile = open.pop()) {
       const [x = 0, y = 0] = tile;
-      const key = y * world.size + x;
+      const key = y * world.grid.width + x;
       const terrain = world.terrainAt(x, y);
       if (terrain === null || terrain === 'lava' || reached.has(key)) continue;
       reached.add(key);
@@ -88,7 +88,7 @@ describe('generateWorld', () => {
     expect(sites).toHaveLength(2);
     const [a, b] = sites;
     for (const { x, y } of sites) {
-      expect(reached).toContain(y * world.size + x);
+      expect(reached).toContain(y * world.grid.width + x);
       const distance = Math.hypot(x - CENTRE, y - CENTRE);
       expect(distance).toBeGreaterThanOrEqual(near);
       expect(distance).toBeLessThanOrEqual(far);
