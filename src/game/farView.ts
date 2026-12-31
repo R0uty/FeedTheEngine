@@ -42,6 +42,9 @@ export class FarView {
       margin: 'auto',
     });
     Object.assign(this.#flash.style, { position: 'absolute', inset: '0', opacity: '0' });
+    Object.assign(this.#stars.style, { display: 'block', width: '100%', height: '100%' });
+    // A lost graphics context may take them too.
+    this.#stars.addEventListener('contextrestored', () => (this.#size = ''));
     this.#flash.style.background = COLORS.bone;
     this.#box.append(this.#stars, this.#canvas, this.#flash);
     this.#parent = parent;
@@ -93,18 +96,21 @@ export class FarView {
 
   #resize(): void {
     const { clientWidth: width, clientHeight: height } = this.#box;
-    const size = `${width},${height}`;
+    const ratio = devicePixelRatio;
+    const size = `${width},${height},${ratio}`;
     if (size === this.#size) return;
     this.#size = size;
     const side = Math.max(Math.min(width, height - BARS.above - BARS.below), 100);
     this.#canvas.style.width = this.#canvas.style.height = `${side}px`;
-    this.#canvas.width = this.#canvas.height = Math.min(side * devicePixelRatio, MOST_PIXELS);
+    this.#canvas.width = this.#canvas.height = Math.min(side * ratio, MOST_PIXELS);
     this.#globe?.refresh();
-    [this.#stars.width, this.#stars.height] = [width, height];
+    this.#stars.width = Math.round(width * ratio);
+    this.#stars.height = Math.round(height * ratio);
     const context = this.#stars.getContext('2d');
     if (!context) return;
     context.fillStyle = COLORS.iron;
-    context.fillRect(0, 0, width, height);
+    context.fillRect(0, 0, this.#stars.width, this.#stars.height);
+    context.scale(ratio, ratio);
     context.fillStyle = COLORS.bone;
     for (let i = 0; i < STARS; i++) {
       const roll = (salt: number) => hashUnit(i, salt, 83);

@@ -283,15 +283,15 @@ test('light falls on what stands in the world, but not on what the tools show', 
   expect(problems).toEqual([]);
 });
 
-test('explains itself when WebGL is missing', async ({ page }) => {
+test('explains itself when there is only the first WebGL', async ({ page }) => {
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
-      return type.includes('webgl') ? null : original.call(this, type);
+      return type === 'webgl2' ? null : original.call(this, type);
     } as typeof original;
   });
   await page.goto('/');
-  await expect(page.getByRole('alert')).toContainText('WebGL');
+  await expect(page.getByRole('alert')).toContainText('needs WebGL 2');
 });
 
 test('keys move the camera only while held', async ({ page }) => {

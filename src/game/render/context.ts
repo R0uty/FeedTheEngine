@@ -26,6 +26,11 @@ export class Context {
     this.#corners = gl.createBuffer();
   }
 
+  /** Whether the browser took it away. What is made meanwhile is nothing, or fails. */
+  get isLost(): boolean {
+    return this.gl.isContextLost();
+  }
+
   /**
    * Draws rectangles from the bound vertex array. Each has four vertices: upper left, upper right,
    * lower left, lower right. Not as instances: without a graphics card each instance costs about as

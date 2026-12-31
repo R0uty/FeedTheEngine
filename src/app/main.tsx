@@ -42,14 +42,14 @@ function requireElement(id: string): HTMLElement {
   return element;
 }
 
-if (!document.createElement('canvas').getContext('webgl')) {
+if (!document.createElement('canvas').getContext('webgl2')) {
   const message = document.createElement('p');
   message.role = 'alert';
   message.className = 'p-8 text-bone';
   message.textContent =
-    'Feed The Engine needs WebGL. Turn on hardware acceleration or try another browser.';
+    'Feed The Engine needs WebGL 2. Turn on hardware acceleration or try another browser.';
   requireElement('hud').append(message);
-  throw new Error('WebGL is not available');
+  throw new Error('WebGL 2 is not available');
 }
 
 const sky: Sky = {

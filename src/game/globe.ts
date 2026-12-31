@@ -137,7 +137,9 @@ void main() {
 export class Globe {
   readonly #canvas: HTMLCanvasElement;
   readonly #gl: WebGL2RenderingContext;
-  readonly #uniform: (name: string) => WebGLUniformLocation | null;
+  #uniform: (name: string) => WebGLUniformLocation | null = () => null;
+  /** What `show` was last given. */
+  #shown: Parameters<Globe['show']> | null = null;
   /** Seconds that it has turned. */
   #turned = 0;
   #last: number | null = null;
@@ -153,6 +155,29 @@ export class Globe {
   private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.#canvas = canvas;
     this.#gl = gl;
+    canvas.addEventListener('webglcontextlost', (event) => {
+      // Otherwise it would never come back.
+      event.preventDefault();
+      // Some browsers show it all white now.
+      canvas.style.visibility = 'hidden';
+    });
+    canvas.addEventListener('webglcontextrestored', () => this.#prepare());
+    this.#prepare();
+  }
+
+  /** Makes everything on the GPU, at the start and whenever the graphics context is back. */
+  #prepare(): void {
+    try {
+      this.#putOnGpu();
+      this.#canvas.style.visibility = '';
+      if (this.#shown) this.show(...this.#shown);
+    } catch (error) {
+      if (!this.#gl.isContextLost()) throw error;
+    }
+  }
+
+  #putOnGpu(): void {
+    const gl = this.#gl;
     const program = gl.createProgram();
     for (const [type, source] of [
       [gl.VERTEX_SHADER, VERTEX],
@@ -186,7 +211,11 @@ export class Globe {
   }
 
   /** `radius` is that of the planet, in tiles. */
-  show(picture: PlanetPicture, radius: number, scenery: Scenery, marker: boolean): void {
+  show(
+    ...shown: [picture: PlanetPicture, radius: number, scenery: Scenery, marker: boolean]
+  ): void {
+    this.#shown = shown;
+    const [picture, radius, scenery, marker] = shown;
     const gl = this.#gl;
     const { size, colours, heights } = picture;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -210,6 +239,8 @@ export class Globe {
     if (this.#last !== null && !isCalm && !farewell)
       this.#turned += Math.min(Math.max(nowMs - this.#last, 0), 100) / 1000;
     this.#last = nowMs;
+    // Once it is back, it is drawn again in any case.
+    if (this.#gl.isContextLost()) return;
     if (isCalm && !this.#isStale && !farewell) return;
     this.#isStale = false;
     const gl = this.#gl;

@@ -30,6 +30,8 @@ const SMALLER: Readonly<Record<string, number>> = {
   'deposits.png': 11,
 };
 const SMALLER_SPRITES = 11;
+/** A lost graphics context is mostly back in less than a second. A browser may also keep it. */
+const PATIENCE_MS = 5000;
 
 /** The files that the world is drawn from. `null` stands for one that could not be loaded. */
 interface Pictures {
@@ -107,7 +109,13 @@ export class WorldView {
   /** The one in view. */
   #planet: PlanetId;
   #input: WorldInput | null = null;
+  /** `null` until they are loaded. */
+  #pictures: Pictures | null = null;
+  /** `null` also while the browser has taken the graphics context away. */
   #onGpu: OnGpu | null = null;
+  /** For the player, if the world cannot be drawn. */
+  readonly #notice = document.createElement('p');
+  #patience = 0;
   #lastMs: number | null = null;
 
   constructor(options: WorldViewOptions) {
@@ -125,13 +133,28 @@ export class WorldView {
     this.#far = new FarView(element);
     Object.assign(this.#canvas.style, { display: 'block', width: '100%', height: '100%' });
     this.#canvas.style.background = COLORS.iron;
+    this.#canvas.addEventListener('webglcontextlost', (event) => {
+      // Otherwise it would never come back.
+      event.preventDefault();
+      this.#onGpu = null;
+      // Some browsers show it all white now.
+      this.#canvas.style.visibility = 'hidden';
+      clearTimeout(this.#patience);
+      this.#patience = window.setTimeout(() => element.append(this.#notice), PATIENCE_MS);
+    });
+    this.#canvas.addEventListener('webglcontextrestored', () => this.#prepare());
     element.append(this.#canvas);
-    void this.#open();
+    this.#notice.role = 'alert';
+    this.#notice.className = 'absolute inset-0 grid place-content-center p-8 text-center text-bone';
+    this.#notice.textContent =
+      'The world cannot be drawn. Load the page again or try another browser.';
+    this.#open().catch((error: unknown) => this.#fail(error));
   }
 
   async #open(): Promise<void> {
     const { element, source, tools, togglePause, switchPlanet, settings } = this.#options;
-    this.#onGpu = this.#putOnGpu(await loadPictures(source.scenery));
+    this.#pictures = await loadPictures(source.scenery);
+    this.#prepare();
     // Until now, the mouse did nothing here.
     this.#input = new WorldInput(
       element,
@@ -143,15 +166,39 @@ export class WorldView {
       switchPlanet,
     );
     requestAnimationFrame((nowMs) => {
-      this.#frame(nowMs);
-      // Said to whoever cannot see it.
-      element.ariaBusy = 'false';
+      try {
+        this.#frame(nowMs);
+      } finally {
+        // Said to whoever cannot see it. The farewell waits for it too, whatever went wrong here.
+        element.ariaBusy = 'false';
+      }
     });
   }
 
+  /** Gets ready to draw, at the start and whenever the graphics context is back. */
+  #prepare(): void {
+    if (!this.#pictures) return;
+    let context: Context | null = null;
+    try {
+      context = new Context(this.#canvas);
+      this.#onGpu = this.#putOnGpu(context, this.#pictures);
+      clearTimeout(this.#patience);
+      this.#notice.remove();
+      this.#canvas.style.visibility = '';
+    } catch (error) {
+      // Lost once more in between, it will be back once more.
+      if (!context?.isLost) this.#fail(error);
+    }
+  }
+
+  /** The game goes on without its picture, so that it can still be saved. */
+  #fail(error: unknown): void {
+    console.error('Could not draw the world.', error);
+    this.#options.element.append(this.#notice);
+  }
+
   /** Makes everything on the GPU. The planets follow when they are in view. */
-  #putOnGpu({ atlas, sprites, ground }: Pictures): OnGpu {
-    const context = new Context(this.#canvas);
+  #putOnGpu(context: Context, { atlas, sprites, ground }: Pictures): OnGpu {
     const texture = (image: HTMLImageElement | null, smaller: number) =>
       image ? context.texture(image, smaller) : context.texture(new ImageData(1, 1), 0);
     // Without the atlas there are none, but the shaders need one.
@@ -177,7 +224,9 @@ export class WorldView {
 
     const planet = this.#syncPlanet();
     const { element, tools } = this.#options;
-    this.#camera.resize(element.clientWidth, element.clientHeight);
+    // Not `clientWidth`, which is rounded: the canvas would miss a pixel of the screen at some ratios.
+    const { width, height } = element.getBoundingClientRect();
+    this.#camera.resize(width, height);
     const farewell = this.#options.farewell();
     if (!farewell) {
       this.#input?.update(elapsedMs);
@@ -192,13 +241,19 @@ export class WorldView {
     else this.#far.hide();
     let heard = NOTHING_HEARD;
     // During a farewell, the planet comes into view over the ground.
-    if (this.#onGpu && !isAfar && (farewell?.zoom ?? 0) < 1) {
-      const { brushes } = this.#onGpu;
-      const projection = this.#projection();
+    const onGpu = this.#onGpu;
+    // It may be lost already before the page is told.
+    if (onGpu && !onGpu.context.isLost && !isAfar && (farewell?.zoom ?? 0) < 1) {
+      const { brushes } = onGpu;
+      const projection = this.#projection(width, height);
       brushes.clear();
       heard = this.#buildings.add(brushes, projection, now);
       this.#overlay.add(brushes, zoom);
-      this.#draw(this.#onGpu, planet, projection);
+      try {
+        this.#draw(onGpu, planet, projection);
+      } catch (error) {
+        if (!onGpu.context.isLost) throw error;
+      }
     }
     if (farewell) this.#sound.farewell(farewell);
     else this.#sound.hum(now.passed > 0, heard, zoom);
@@ -218,11 +273,10 @@ export class WorldView {
     );
   }
 
-  /** What the screen shows of the ground, with one pixel of the canvas for each CSS pixel. */
-  #projection(): Projection {
-    const { clientWidth: width, clientHeight: height } = this.#options.element;
+  /** What the screen shows of the ground. The ratio changes when the browser zooms, for example. */
+  #projection(width: number, height: number): Projection {
     const { x: left, y: top } = this.#camera.toWorld(0, 0);
-    return { left, top, zoom: this.#camera.zoom, width, height, ratio: 1 };
+    return { left, top, zoom: this.#camera.zoom, width, height, ratio: devicePixelRatio };
   }
 
   /** The planet in view. Another one is shown where the camera last was. */
