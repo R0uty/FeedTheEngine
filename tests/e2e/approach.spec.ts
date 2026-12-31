@@ -450,17 +450,31 @@ test('a screen reader hears where the marker rests, not every tile', async ({ co
     Object.assign(window, { heard });
   });
   const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
-  // A row of places where the Engine can land.
-  const start = find(ORDINARY, isAllowed, NEAR_MIDDLE);
-  let steps = 0;
-  while (ORDINARY.on({ x: GRID.column(start.x + steps + 1), y: start.y }).ok && steps < 8) steps++;
-  expect(steps).toBeGreaterThan(2);
-  for (let i = 0; i <= steps; i++) await moveTo(page, { x: GRID.column(start.x + i), y: start.y });
+  const show = (at: Tile) =>
+    page.evaluate((at) => (window as unknown as Shown).orbitView.show(at), at);
+  // From now on, time passes only when the test says so.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const allowed = find(ORDINARY, isAllowed, NEAR_MIDDLE);
+  const lava = find(ORDINARY, isRefused, NEAR_MIDDLE);
+  for (const at of [allowed, lava, allowed]) {
+    await show(at);
+    await page.clock.runFor(400);
+  }
+  expect(await heard()).toEqual([]);
+  await page.clock.runFor(400);
   await expect.poll(heard).toEqual(['✓ The Engine can land here.']);
-  // The same words again are heard again.
+  // The words of a mark come at once, and those for pointing do not follow them.
+  await show(lava);
   await page.keyboard.press('Enter');
-  await page.keyboard.press('ArrowLeft');
   await expect.poll(async () => (await heard()).length).toBe(2);
+  await page.clock.runFor(2000);
+  // Heard again, though the words are the same.
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await heard()).length).toBe(3);
+  const [, first, second] = await heard();
+  expect(first).toContain('✕ The Engine cannot land there.');
+  expect(second).toBe(first);
   expect(problems).toEqual([]);
 });
 
