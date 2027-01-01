@@ -123,8 +123,24 @@ export class SaveKeeper implements SaveControls {
     return isOver ? 'over' : isStored ? 'stored' : 'new';
   }
 
-  /** Opens what was chosen, or else the newest save that can be opened, or else a new game. */
+  /**
+   * Opens what was chosen, or else the newest save that can be opened, or else a new game. If it fails,
+   * it can be tried again. The screen for a new game says so itself.
+   */
   async start(choice: Choice): Promise<Simulation> {
+    try {
+      return await this.#start(choice);
+    } catch (error) {
+      if (choice.kind !== 'new') {
+        this.#notice = { kind: 'cannot_open' };
+        this.#publish();
+      }
+      throw error;
+    }
+  }
+
+  async #start(choice: Choice): Promise<Simulation> {
+    if (this.#notice?.kind === 'cannot_open') this.#notice = null;
     const records = await this.#read();
     let simulation: Simulation | null = null;
     if (choice.kind !== 'new') {

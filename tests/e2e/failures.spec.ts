@@ -23,6 +23,7 @@ import {
   untilRunning,
 } from './helpers';
 import { bring, choose, leaving, NEXT } from './leavingGame';
+import { BELT } from './savedBelt';
 import { FACTORY, prepare, stage4, tickOf } from './savedGame';
 
 // The world, or a part of it, cannot be drawn. The game goes on all the same.
@@ -287,4 +288,55 @@ test('a picture that comes at the second try is drawn, and nothing is said', asy
     }
     await page.close();
   }
+});
+
+test('a save that fails to open is told in the menu, and can be tried again', async ({ page }) => {
+  const problems = await openGame(page);
+  await page.goto('/');
+  const goOn = page.getByRole('button', { name: /^Continue/ });
+  await expect(goOn).toBeVisible();
+  // The saves are put in order before one is opened.
+  await page.evaluate(() => {
+    const { sort } = Array.prototype;
+    Array.prototype.sort = () => {
+      Array.prototype.sort = sort;
+      throw new Error('Out of order');
+    };
+  });
+  await goOn.click();
+  await expect(page.getByRole('alert')).toContainText('The save could not be opened.');
+  await goOn.click();
+  await untilRunning(page);
+  await expect(page.getByText('The save could not be opened.')).toHaveCount(0);
+  expect(problems).toEqual([expect.stringContaining('Could not open the save.')]);
+});
+
+test('on a ball too, what cannot be drawn or loaded is told, and the game goes on', async ({
+  context,
+}) => {
+  await prepare(context, [stage4(100, 'auto-1', BELT)]);
+  const page = await context.newPage();
+  await page.route('**/sprites-5.png', (route) => route.abort());
+  await refuseShader(page, 'usampler2D tiles');
+  const problems = await openGame(page);
+  const notice = page.locator('#world').getByRole('alert');
+  await expect(notice).toContainText('cannot be drawn');
+  await expect(lacking(page)).toBeVisible();
+  const tick = await tickOf(page);
+  await expect.poll(() => tickOf(page)).toBeGreaterThan(tick);
+  await pause(page);
+  const without = await photo(page);
+
+  await refuse(page, false);
+  await loseContexts(page);
+  await giveBack(page);
+  await expect(notice).toHaveCount(0);
+  await expect(lacking(page)).toBeVisible();
+  const box = await changedBox(page, without, await photo(page));
+  expect((box?.right ?? 0) - (box?.left ?? 0)).toBeGreaterThan(1000);
+  const told = ours(problems);
+  expect(told.filter((problem) => problem.includes('Could not draw the world.'))).toHaveLength(1);
+  expect(told.filter((problem) => problem.includes('Could not load sprites-5.png.'))).toHaveLength(
+    1,
+  );
 });

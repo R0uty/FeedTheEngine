@@ -98,7 +98,7 @@ function viewOf(
     source: source as unknown as WorldSource,
     sound: { play: (name) => played.push(name), setLoops: () => undefined },
     tickFraction: () => 0,
-    settings: () => ({ cameraSpeed: 100, calmEffects: calm }),
+    settings: () => ({ cameraSpeed: 100, calmEffects: calm, interfaceSize: 100 }),
   });
   const { brushes, standing, glow, glows, flakes, markers, lines } = pretend();
   const flat: FlatView = {

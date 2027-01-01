@@ -337,7 +337,7 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 214 | At the end of a planet with a belt, its pieces carry one picture of the ball that was played on, and are not drawn anew | Everything on a piece stays on it, down to light and night, and it costs less than the ball itself, also without a graphics card. What was out of sight is not in the picture, so it is shown as dark rock |
 | 215 | Nothing of a new game is stored before the Engine has landed, and after a departure the choice stays open until then | A player who only looks at planets should lose no autosave, and one who closes the page on the landing screen no planet |
 | 216 | The star map shows planets with a belt as the landing screen does, without their ore, and the round planet of an older game as before | The disc shows the ground that the player will see. Ore has to be found (129) |
-| 217 | On a belt, the first view shows the whole Engine, even if the first ore is then out of view | The player chose the place, so the ore may be far away, and the build bar would cover the Engine in a small window. The guide says where the ore lies |
+| 217 | On a belt, neither bars nor a notice cover the Engine in the first view, even if the first ore is then out of view. The departure report may, as one click closes it | The player chose the place, so the ore may be far away, and the build bar would cover the Engine in a small window. The guide says where the ore lies |
 | 218 | While the planet cannot be seen, no landing begins | The keys would still mark and land, on a place that nobody saw |
 
 ## Open questions for the owner

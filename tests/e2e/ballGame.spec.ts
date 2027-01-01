@@ -31,9 +31,9 @@ import { database, prepare, stage4 } from './savedGame';
 const GRID = gridOf('belt');
 
 /** What the game shows after a landing. It has to be moved as the game is. */
-function cameraOf(simulation: Simulation, { width, height } = VIEW): BallCamera {
-  const camera = new BallCamera(startView(simulation.world, { width, height }));
-  camera.resize(width, height);
+function cameraOf(simulation: Simulation, window: typeof VIEW = VIEW): BallCamera {
+  const camera = new BallCamera(startView(simulation.world, window));
+  camera.resize(window.width, window.height);
   return camera;
 }
 
@@ -228,7 +228,7 @@ test('a game on a ball with the mouse: overload the Engine, land on a second bal
 });
 
 /** The smallest window, with the largest interface. */
-const SMALL = { width: 1024, height: 640 };
+const SMALL = { width: 1024, height: 640, interfaceSize: 130 };
 const largeInterface = () =>
   localStorage.setItem('settings', JSON.stringify({ calmEffects: true, interfaceSize: 130 }));
 
@@ -268,7 +268,9 @@ test('the first view after a landing shows the whole Engine, also in a small win
   }
 });
 
-test('so does the first view after a departure, with much in the Core', async ({ context }) => {
+test('behind the departure report, the Engine is clear of all items and of a notice', async ({
+  context,
+}) => {
   test.setTimeout(180_000);
   await context.addInitScript(largeInterface);
   const late = editState(leavingBelt(1), ({ planets }) => {
@@ -289,6 +291,12 @@ test('so does the first view after a departure, with much in the Core', async ({
   for (const next of [others[0], others.at(-1)]) {
     if (!next) throw new Error('No planet');
     const page = await context.newPage();
+    // So that there is a notice.
+    await page.addInitScript(() => {
+      IDBObjectStore.prototype.put = () => {
+        throw new DOMException('Full', 'QuotaExceededError');
+      };
+    });
     await page.setViewportSize(SMALL);
     // Each a game of its own, or the second would be an older save of the first.
     await bring(page, late, next.name);
@@ -300,6 +308,7 @@ test('so does the first view after a departure, with much in the Core', async ({
       .getByRole('region', { name: 'Departure report' })
       .getByRole('button', { name: 'Close' })
       .click();
+    await expect(page.getByRole('alert')).toContainText('could not be saved');
     await page.screenshot({ path: `test-results/first-view-${next.name}.png` });
     await expectWholeEngine(page, next.game);
     await page.close();

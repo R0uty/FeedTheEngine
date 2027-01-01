@@ -46,6 +46,8 @@ export function describeNotice(notice: SaveNotice): string {
       } The unreadable save ${notice.isLost ? 'could not be' : 'was'} kept.`;
     case 'unreadable':
       return `This save is ${PROBLEMS[notice.problem]} and cannot be opened. It was kept.`;
+    case 'cannot_open':
+      return 'The save could not be opened. It is still there. Try again, or reload the page.';
     case 'save_failed':
       return 'The game could not be saved. The storage of the browser may be full.';
     case 'delete_failed':

@@ -74,21 +74,25 @@ describe('startView', () => {
   ])('shows the whole Engine on a belt, however far the ore is: $east, $south', (far) => {
     const world = emptyBelt({ x: 2, y: 62 }, { item: 'iron_ore', ...far, reach: 1 });
     for (const size of [
-      { width: 1024, height: 640 },
-      { width: 1600, height: 900 },
+      { width: 1024, height: 640, interfaceSize: 130 },
+      { width: 1024, height: 640, interfaceSize: 100 },
+      { width: 1600, height: 900, interfaceSize: 130 },
     ]) {
+      // At most, as measured in the browser with every item in the Core and a notice.
+      const covered =
+        size.interfaceSize === 130 ? { top: 225, bottom: 145 } : { top: 152, bottom: 112 };
       const view = startView(world, size);
       const camera = new WorldCamera(world.grid.width * TILE_SIZE, view);
       camera.resize(size.width, size.height);
-      const from = camera.toWorld(0, 155);
-      const to = camera.toWorld(size.width, size.height - 145);
+      const from = camera.toWorld(0, covered.top);
+      const to = camera.toWorld(size.width, size.height - covered.bottom);
       const middle = world.grid.across(view.x, 2 * TILE_SIZE, TILE_SIZE) + view.x;
       expect(middle - 4 * TILE_SIZE).toBeGreaterThanOrEqual(from.x);
       expect(middle + 4 * TILE_SIZE).toBeLessThanOrEqual(to.x);
       expect(58 * TILE_SIZE).toBeGreaterThanOrEqual(from.y);
       expect(66 * TILE_SIZE).toBeLessThanOrEqual(to.y);
-      // Towards the ore all the same.
-      expect(Math.sign(view.y - 62 * TILE_SIZE)).toBe(Math.sign(far.south));
+      // Towards the ore all the same, if there is room for that.
+      if (size.height > 640) expect(Math.sign(view.y - 62 * TILE_SIZE)).toBe(Math.sign(far.south));
     }
   });
 });

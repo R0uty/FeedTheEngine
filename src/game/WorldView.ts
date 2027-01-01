@@ -109,10 +109,12 @@ export class WorldView {
 
   constructor(options: WorldViewOptions) {
     this.#options = options;
-    const { element, source } = options;
+    const { element, source, settings } = options;
+    const { width, height } = element.getBoundingClientRect();
+    const { interfaceSize } = settings();
     this.#planet = source.id;
     this.#camera = this.#isBall
-      ? new BallCamera(startView(source.world, element.getBoundingClientRect()))
+      ? new BallCamera(startView(source.world, { width, height, interfaceSize }))
       : new WorldCamera(
           source.world.grid.width * TILE_SIZE,
           startView(source.world),

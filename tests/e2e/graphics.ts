@@ -162,3 +162,21 @@ export const contextsNow = (page: Page) =>
         (made) => made.deref()?.isContextLost() === false,
       ).length,
   );
+
+/** Takes away the newest context of a canvas that is on no page. Needs `countContexts`. */
+export const loseUnseen = (page: Page) =>
+  page.evaluate(() => {
+    const lost = (window as unknown as Contexts).contexts
+      .map((made) => made.deref())
+      .filter((gl) => gl !== undefined)
+      .filter((gl) => !(gl.canvas as HTMLCanvasElement).isConnected && !gl.isContextLost())
+      .slice(-1)
+      .map((gl) => {
+        const extension = gl.getExtension('WEBGL_lose_context');
+        if (!extension) throw new Error('Cannot lose a context');
+        return { gl, extension };
+      });
+    if (lost.length === 0) throw new Error('No context');
+    (window as Lost).lost = lost;
+    for (const { extension } of lost) extension.loseContext();
+  });

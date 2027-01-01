@@ -634,10 +634,47 @@ test('while the Engine lands, nothing else counts', async ({ context, page }) =>
   await page.clock.resume();
   await letStoreGo(page);
   await expectLanded(page, ORDINARY, tile);
-  // Had it landed twice, there would be two games.
+  // Had it landed twice, another game would be saved than the one on the screen, and stay at its start.
+  await expect.poll(() => tickOf(page)).toBeGreaterThan(10);
+  const tick = await tickOf(page);
   await hide(page, true);
   await expect.poll(async () => (await database(page)).length).toBe(1);
+  expect((await database(page))[0]?.tick).toBeGreaterThanOrEqual(tick);
   expect(problems).toEqual([]);
+});
+
+test('a landing that fails is told, and can be tried again', async ({ context, page }) => {
+  await calmly(context);
+  const problems = await openApproach(page, ORDINARY.where);
+  const tile = find(ORDINARY, isAllowed, NEAR_MIDDLE);
+  const other = find(ORDINARY, ({ ok }) => !ok, NEAR_MIDDLE);
+  const landing = page.getByTestId('landing');
+  await clickOn(page, tile);
+  // A new game gets its name from the clock.
+  await page.evaluate(() => {
+    const { now } = Date;
+    Date.now = () => {
+      Date.now = now;
+      throw new Error('No clock');
+    };
+  });
+  await landHere(page).click();
+  await expect(landing).toContainText('✕ The landing failed.');
+  await expect(said(page)).toContainText('✕ The landing failed.');
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveAttribute(
+    'aria-disabled',
+    'false',
+  );
+  expect(await database(page)).toEqual([]);
+
+  await clickOn(page, other);
+  await expect(page.getByTestId('refused')).toBeVisible();
+  await expect(landing).toHaveCount(0);
+  await expectMarked(page, ORDINARY, tile);
+  await landHere(page).click();
+  await expectLanded(page, ORDINARY, tile);
+  // Only what the failure itself has written.
+  expect(problems).toEqual([expect.stringContaining('Could not land.')]);
 });
 
 test('while the planet cannot be seen, the Engine does not land, and that is told', async ({

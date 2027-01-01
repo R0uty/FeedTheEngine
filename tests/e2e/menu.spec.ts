@@ -22,6 +22,7 @@ import { LEFT_SLOTS, MANUAL_SLOTS } from '../../src/shared/savesModel';
 import { serializeSave } from '../../src/saves/saveGame';
 import { Simulation } from '../../src/simulation/simulation';
 import { ALL_SEEN, editState } from '../unit/factory';
+import { countContexts, giveBack, loseUnseen, refuse, refuseShader, type Lost } from './graphics';
 import { database, prepare, stage4, tickOf } from './savedGame';
 
 const planets = (page: Page) => page.getByRole('list', { name: 'Planets' });
@@ -154,6 +155,47 @@ test('of many numbers in a row only the last one is drawn, one planet in each fr
   // Not the 120 planets of all numbers. A frame may have come in between.
   expect(frames.length).toBeLessThan(12);
   expect(problems).toEqual([]);
+});
+
+test('planets that could not be drawn are drawn once there is another graphics context', async ({
+  page,
+}) => {
+  await countContexts(page);
+  // The driver refuses the first time, and the context is lost while a planet is drawn the second time.
+  await refuseShader(page, 'uniform sampler2D plates');
+  const problems = await openMenu(page);
+  await page.getByRole('button', { name: /^New game/ }).click();
+  await expect.poll(() => problems.length).toBe(1);
+  for (let i = 0; i < 5; i++) await nextFrames(page);
+  expect(await discs(page)).toEqual(Array(6).fill(null));
+
+  await refuse(page, false);
+  await page.evaluate(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const { clear } = gl;
+    gl.clear = function (this: WebGL2RenderingContext, mask) {
+      gl.clear = clear;
+      clear.call(this, mask);
+      const extension = this.getExtension('WEBGL_lose_context');
+      if (!extension) throw new Error('Cannot lose a context');
+      // The one from before the first loss is of no use any more.
+      (window as Lost).lost = [{ gl: this, extension }];
+      extension.loseContext();
+      document.body.dataset.lost = '';
+    };
+  });
+  await loseUnseen(page);
+  await nextFrames(page);
+  // Not `giveBack`, which waits for a context that stays.
+  await page.evaluate(() =>
+    (window as Lost).lost?.forEach(({ extension }) => extension.restoreContext()),
+  );
+  await expect(page.locator('body')).toHaveAttribute('data-lost', '');
+  for (let i = 0; i < 5; i++) await nextFrames(page);
+  expect(await discs(page)).toEqual(Array(6).fill(null));
+  await giveBack(page);
+  await expect.poll(() => discs(page)).not.toContain(null);
+  expect(problems).toHaveLength(1);
 });
 
 test('an older game shows its own planet round, and all others as they will be', async ({

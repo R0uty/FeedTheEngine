@@ -151,8 +151,7 @@ async function askInMenu(): Promise<Simulation> {
   return new Promise((resolve) => {
     let isStarting = false;
     const start = async (choice: Choice) => {
-      // The menu can still be seen meanwhile.
-      if (isStarting) return;
+      if (isStarting) throw new Error('A game is starting already');
       isStarting = true;
       try {
         resolve(await keeper.start(choice));
@@ -165,7 +164,14 @@ async function askInMenu(): Promise<Simulation> {
       <StrictMode>
         <Menu
           controls={{
-            start: (choice) => void start(choice),
+            start(choice) {
+              // The menu can still be seen meanwhile. Another click on it means nothing.
+              if (isStarting) return;
+              // The keeper tells the player.
+              start(choice).catch((error: unknown) =>
+                console.error('Could not open the save.', error),
+              );
+            },
             async land(system, planet, at) {
               const chosen = system.planets[planet];
               const problem = chosen && placeProblem(chosen, at);

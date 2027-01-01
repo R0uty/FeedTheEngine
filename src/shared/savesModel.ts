@@ -60,6 +60,8 @@ export type SaveNotice =
     }
   /** The chosen save could not be opened. The current game goes on. */
   | { kind: 'unreadable'; problem: SaveProblem }
+  /** It was not the fault of a save, so all of them are where they were. */
+  | { kind: 'cannot_open' }
   | { kind: 'save_failed' }
   | { kind: 'delete_failed' }
   /** Another planet could not be moved out of the way of the autosaves, which now go around it. */
