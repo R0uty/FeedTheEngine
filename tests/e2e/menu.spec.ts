@@ -161,7 +161,6 @@ test('planets that could not be drawn are drawn once there is another graphics c
   page,
 }) => {
   await countContexts(page);
-  // The driver refuses the first time, and the context is lost while a planet is drawn the second time.
   await refuseShader(page, 'uniform sampler2D plates');
   const problems = await openMenu(page);
   await page.getByRole('button', { name: /^New game/ }).click();
@@ -170,32 +169,49 @@ test('planets that could not be drawn are drawn once there is another graphics c
   expect(await discs(page)).toEqual(Array(6).fill(null));
 
   await refuse(page, false);
-  await page.evaluate(() => {
-    const gl = WebGL2RenderingContext.prototype;
-    const { clear } = gl;
-    gl.clear = function (this: WebGL2RenderingContext, mask) {
-      gl.clear = clear;
-      clear.call(this, mask);
-      const extension = this.getExtension('WEBGL_lose_context');
-      if (!extension) throw new Error('Cannot lose a context');
-      // The one from before the first loss is of no use any more.
-      (window as Lost).lost = [{ gl: this, extension }];
-      extension.loseContext();
-      document.body.dataset.lost = '';
-    };
-  });
   await loseUnseen(page);
-  await nextFrames(page);
-  // Not `giveBack`, which waits for a context that stays.
-  await page.evaluate(() =>
-    (window as Lost).lost?.forEach(({ extension }) => extension.restoreContext()),
-  );
-  await expect(page.locator('body')).toHaveAttribute('data-lost', '');
-  for (let i = 0; i < 5; i++) await nextFrames(page);
-  expect(await discs(page)).toEqual(Array(6).fill(null));
   await giveBack(page);
   await expect.poll(() => discs(page)).not.toContain(null);
   expect(problems).toHaveLength(1);
+});
+
+test('a planet that takes the graphics context away each time is given up, and the others are drawn', async ({
+  page,
+}) => {
+  const TIMES = 3;
+  await page.addInitScript((times) => {
+    const gl = WebGL2RenderingContext.prototype;
+    const { getUniformLocation } = gl;
+    let count = 0;
+    gl.getUniformLocation = function (this: WebGL2RenderingContext, program, name) {
+      const at = getUniformLocation.call(this, program, name);
+      // Of the sky, which is drawn last. After it nothing fails any more.
+      if (name !== 'space' || count === times) return at;
+      const extension = this.getExtension('WEBGL_lose_context');
+      if (!extension) throw new Error('Cannot lose a context');
+      (window as Lost).lost = [{ gl: this, extension }];
+      extension.loseContext();
+      count += 1;
+      document.documentElement.dataset.lost = String(count);
+      return at;
+    };
+  }, TIMES);
+  const problems = await openMenu(page);
+  await page.getByRole('button', { name: /^New game/ }).click();
+  for (let time = 1; time <= TIMES; time++) {
+    await expect(page.locator('html')).toHaveAttribute('data-lost', String(time));
+    await nextFrames(page);
+    expect(await discs(page)).toEqual(Array(6).fill(null));
+    // Not `giveBack`, which waits for a context that stays.
+    await page.evaluate(() =>
+      (window as Lost).lost?.forEach(({ extension }) => extension.restoreContext()),
+    );
+  }
+  const undrawn = async () => (await discs(page)).filter((disc) => disc === null).length;
+  await expect.poll(undrawn).toBe(1);
+  for (let i = 0; i < 5; i++) await nextFrames(page);
+  expect(await undrawn()).toBe(1);
+  expect(problems).toEqual([]);
 });
 
 test('an older game shows its own planet round, and all others as they will be', async ({

@@ -17,6 +17,8 @@ interface Job {
   readonly target: HTMLCanvasElement;
   readonly planet: SystemPlanet;
   readonly map: 'belt' | 'round';
+  /** How often it could not be drawn. */
+  failures: number;
 }
 
 /** What draws planets with a belt. It is given up once no planet is shown any more. */
@@ -31,10 +33,12 @@ interface Studio {
 const KEPT_MS = 1000;
 /** Beside the ball there is only its air, which ends within the canvas. */
 const AIR_ENDS = 1.15;
+/** Drawing it may be what takes the context away, and that must not go on for ever. */
+const MOST_FAILURES = 3;
 const NO_STARS = { space: SKY.space, star: SKY.space };
 
 const waiting: Job[] = [];
-/** Those that could not be drawn. They get another try with each new context, or there would be no end. */
+/** Those that could not be drawn. They get another try once there is another context. */
 const undrawn = new Set<Job>();
 const images = new Map<string, HTMLImageElement | null>();
 const loading = new Set<Look>();
@@ -55,7 +59,7 @@ export function drawPlanet(
   planet: SystemPlanet,
   map: Job['map'],
 ): () => void {
-  const job = { target, planet, map };
+  const job: Job = { target, planet, map, failures: 0 };
   waiting.push(job);
   shown += 1;
   ask();
@@ -79,18 +83,27 @@ function ask(): void {
     const [job] = waiting.splice(next, 1);
     if (!job) return;
     ask();
+    if (job.map === 'belt' && studio?.context.isLost) {
+      undrawn.add(job);
+      return;
+    }
     try {
       if (job.map === 'round') drawRound(job);
-      else if (!drawBall(job)) undrawn.add(job);
+      else if (!drawBall(job)) putAside(job);
       isBroken = false;
     } catch (error) {
-      if (job.map === 'belt') undrawn.add(job);
+      if (job.map === 'belt') putAside(job);
       // Without its context, nothing can be made. It comes back.
       if (studio?.context.isLost) return;
       if (!isBroken) console.error('Could not draw the planet.', error);
       isBroken = true;
     }
   });
+}
+
+function putAside(job: Job): void {
+  job.failures += 1;
+  if (job.failures < MOST_FAILURES) undrawn.add(job);
 }
 
 function isLoaded(look: Look): boolean {
@@ -118,17 +131,16 @@ function openStudio(): Studio {
   canvas.addEventListener('webglcontextrestored', () => {
     if (studio?.canvas !== canvas) return;
     studio = { canvas, context: new Context(canvas), ball: null };
-    waiting.push(...undrawn);
+    waiting.unshift(...undrawn);
     undrawn.clear();
     ask();
   });
   return opened;
 }
 
-/** Returns whether it could, which it cannot while the browser keeps the context. */
+/** Returns whether it could, which it cannot if the browser takes the context away meanwhile. */
 function drawBall({ target, planet: { seed, kind, look } }: Job): boolean {
   studio ??= openStudio();
-  if (studio.context.isLost) return false;
   const { canvas } = studio;
   const ball = (studio.ball ??= new BareBall(studio.context));
   const { width, height } = target;
@@ -137,7 +149,7 @@ function drawBall({ target, planet: { seed, kind, look } }: Job): boolean {
   camera.resize(width, height);
   const layers = bareLayers(makePlanet(seed, kind), look);
   ball.draw({ layers, look }, images, camera.view, NO_STARS);
-  // It may have been lost in between. Then the canvas is empty.
+  // Then the canvas is empty.
   if (studio.context.isLost) return false;
   copy(canvas, target);
 
