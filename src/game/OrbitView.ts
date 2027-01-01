@@ -6,7 +6,7 @@ import { gridOf } from '../world/grid';
 import { BallCamera } from './ballCamera';
 import { BareBall, bareLayers, type BareSheets } from './bareBall';
 import { load, readImage } from './files';
-import { isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
+import { isStillHeld, isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
 import { addSite, HALF_ENGINE } from './landingSite';
 import type { Context } from './render/context';
 import { cutFor } from './render/cut';
@@ -255,6 +255,11 @@ export class OrbitView {
     };
     let lastAt: Point | null = null;
     const isOver = ({ target }: Event) => target instanceof Node && element.contains(target);
+    // Without a word of the button, for example when another window took the pointer.
+    const letGo = () => {
+      if (this.#held) this.camera.stop();
+      this.#held = null;
+    };
 
     element.addEventListener(
       'mousedown',
@@ -277,6 +282,7 @@ export class OrbitView {
     window.addEventListener(
       'mousemove',
       (event) => {
+        if (this.#held && !isStillHeld(this.#held.button, event)) letGo();
         const held = this.#held;
         const at = pointOf(event);
         // Browsers also say so of a mouse that rests, when the page changes under it.
@@ -312,6 +318,7 @@ export class OrbitView {
       },
       { signal },
     );
+    element.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
     element.addEventListener(
       'wheel',
       (event) => {
@@ -337,7 +344,7 @@ export class OrbitView {
     window.addEventListener(
       'blur',
       () => {
-        this.#held = null;
+        letGo();
         this.#tilting.clear();
       },
       { signal },

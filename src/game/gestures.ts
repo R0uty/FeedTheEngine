@@ -1,5 +1,12 @@
 /** Pixels that the pointer may move during a click. */
 export const STEADY = 4;
+/** What `MouseEvent.buttons` holds for each button that is held. */
+const HELD: readonly number[] = [1, 4, 2];
+
+/** A button may be let go where the page cannot hear it. */
+export const isStillHeld = (button: number, { buttons }: MouseEvent): boolean =>
+  (buttons & (HELD[button] ?? 0)) !== 0;
+
 /** The keys that tilt the view of a ball, in radians for each millisecond. */
 export const TILT_KEYS: Readonly<Record<string, number>> = { PageUp: 0.001, PageDown: -0.001 };
 

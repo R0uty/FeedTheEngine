@@ -445,6 +445,36 @@ test('the landing screen can be left and the page started again, and the choice 
   expect(problems).toEqual([]);
 });
 
+test('once the next planet is to be chosen, no key reaches the old game', async ({ context }) => {
+  await calm(context);
+  const quiet = await prepare(context, [record(leaving(20))]);
+  const page = await context.newPage();
+  const problems = await openMenu(page);
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(nextMap(page)).toBeVisible({ timeout: 40_000 });
+  const waiting = await database(quiet);
+  await page.evaluate(() => {
+    const taken: string[] = [];
+    Object.assign(window, { taken });
+    window.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented) taken.push(event.code);
+    });
+  });
+  // The old game would take these two for itself. Which building a number chooses cannot be seen here:
+  // input.test.ts covers it.
+  const press = async () => {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    for (const key of ['Space', 'w', '1']) await page.keyboard.press(key);
+    expect(await page.evaluate(() => (window as unknown as { taken: string[] }).taken)).toEqual([]);
+  };
+  await press();
+  await goNear(page, NEXT);
+  await press();
+  await expect(landing(page)).toBeVisible();
+  expect(await database(quiet)).toEqual(waiting);
+  expect(problems).toEqual([]);
+});
+
 test('a landing that fails on a slow disk loses nothing, and the next one counts', async ({
   context,
 }) => {

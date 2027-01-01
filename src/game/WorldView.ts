@@ -105,7 +105,7 @@ export class WorldView {
   /** What a ball will break into. Made only when it is about to. */
   #pieces: Pieces | null = null;
   #isPrepared = false;
-  #isStopped = false;
+  readonly #closing = new AbortController();
 
   constructor(options: WorldViewOptions) {
     this.#options = options;
@@ -151,6 +151,7 @@ export class WorldView {
       () => this.#updateHover(),
       () => settings().cameraSpeed / 100,
       switchPlanet,
+      this.#closing.signal,
     );
     requestAnimationFrame((nowMs) => {
       try {
@@ -198,7 +199,7 @@ export class WorldView {
 
   /** Takes the picture away for good, once something else covers it. */
   stop(): void {
-    this.#isStopped = true;
+    this.#closing.abort();
     this.#pieces = null;
     this.#stage.close();
     this.#far.close();
@@ -207,7 +208,7 @@ export class WorldView {
   }
 
   #frame(nowMs: number): void {
-    if (this.#isStopped) return;
+    if (this.#closing.signal.aborted) return;
     // First of all, so that a frame that breaks off is not the last one.
     requestAnimationFrame((next) => this.#frame(next));
     const elapsedMs = nowMs - (this.#lastMs ?? nowMs);

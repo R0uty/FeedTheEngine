@@ -319,6 +319,57 @@ test('a drag, the sky, and a press that catches the planet mark nothing', async 
   expect(problems).toEqual([]);
 });
 
+test('a drag whose end is not heard lets the planet go, and the right button opens no menu', async ({
+  page,
+}) => {
+  await ownTime(page);
+  const problems = await openApproach(page, ORDINARY.where);
+  await holdTime(page);
+  const at = screenOf(firstView(), 0, 62);
+  const breakOffs = {
+    'let go elsewhere': () =>
+      planet(page).evaluate((element, { x, y }) => {
+        const where = { clientX: x - 60, clientY: y, buttons: 0 };
+        element.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, ...where }));
+      }, at),
+    'another window': () => page.evaluate(() => window.dispatchEvent(new Event('blur'))),
+  };
+  for (const [name, breakOff] of Object.entries(breakOffs)) {
+    const before = await viewNow(page);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x - 60, at.y, { steps: 3 });
+    await passTime(page, 50);
+    const dragged = await viewNow(page);
+    expect(dragged.x, name).not.toBe(before.x);
+    await breakOff();
+    // The browser would still say that the button is held.
+    await planet(page).evaluate((element, { x, y }) => {
+      const where = { clientX: x + 90, clientY: y, buttons: 0 };
+      element.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, ...where }));
+    }, at);
+    await passTime(page, 500);
+    // It neither follows the pointer nor spins on.
+    expect(await viewNow(page), name).toEqual(dragged);
+    await page.mouse.up();
+    await expect(place(page), name).toContainText('None yet.');
+    const from = await pointed(page);
+    await page.keyboard.press('ArrowRight');
+    expect(await pointed(page), name).toEqual({ x: GRID.column(from.x + 1), y: from.y });
+    await passTime(page, 4000);
+  }
+
+  const isPrevented = page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        window.addEventListener('contextmenu', (event) => resolve(event.defaultPrevented)),
+      ),
+  );
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  expect(await isPrevented).toBe(true);
+  expect(problems).toEqual([]);
+});
+
 /** Around these tiles on the screen. */
 function boxAround(view: BallView, { x, y }: Tile, half: number) {
   const corners = [-half, half].flatMap((dx) =>

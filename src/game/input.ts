@@ -1,7 +1,7 @@
 import { BUILD_KEYS, BUILDABLE_TYPES } from '../shared/building';
 import { BallCamera } from './ballCamera';
 import type { WorldEye } from './camera';
-import { isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
+import { isStillHeld, isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
 import { altitudeAt, type Point } from './render/projection';
 import type { Tools } from './tools';
 
@@ -19,8 +19,6 @@ const PAN_PIXELS_PER_SECOND = 1100;
 const LEFT = 0;
 const MIDDLE = 1;
 const RIGHT = 2;
-/** What `MouseEvent.buttons` holds for each button that is held. */
-const HELD: readonly number[] = [1, 4, 2];
 
 /** A ball that follows the pointer. */
 interface Turn {
@@ -62,6 +60,8 @@ export class WorldInput {
     /** How fast keys move the camera. 1 is normal. */
     speed: () => number,
     switchPlanet: () => void,
+    /** Ends it. */
+    signal: AbortSignal,
   ) {
     this.#switchPlanet = switchPlanet;
     this.#speed = speed;
@@ -89,59 +89,79 @@ export class WorldInput {
       tools.abortDrag();
     };
 
-    element.addEventListener('mousedown', (event) => {
-      event.preventDefault();
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      const isCaught = ball?.stop() ?? false;
-      track(event);
-      // Something else lies there by now, so the rest of a double or triple click means nothing.
-      if (event.detail <= 1) this.#hasGone = false;
-      if (event.button === LEFT) {
-        if (this.#hasGone) return;
-        if (ball?.isAfar) return this.#beginTurn(ball, event, isCaught);
-        dragging = true;
-        tools.press();
-      } else if (event.button === MIDDLE) {
-        if (ball) return this.#beginTurn(ball, event, isCaught);
-        this.#panning = true;
+    element.addEventListener(
+      'mousedown',
+      (event) => {
+        event.preventDefault();
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        const isCaught = ball?.stop() ?? false;
+        track(event);
+        // Something else lies there by now, so the rest of a double or triple click means nothing.
+        if (event.detail <= 1) this.#hasGone = false;
+        if (event.button === LEFT) {
+          if (this.#hasGone) return;
+          if (ball?.isAfar) return this.#beginTurn(ball, event, isCaught);
+          dragging = true;
+          tools.press();
+        } else if (event.button === MIDDLE) {
+          if (ball) return this.#beginTurn(ball, event, isCaught);
+          this.#panning = true;
+          last = { x: event.clientX, y: event.clientY };
+        } else if (event.button === RIGHT) tools.cancel();
+      },
+      { signal },
+    );
+    window.addEventListener(
+      'mousemove',
+      (event) => {
+        if (this.#panning) camera.pan(last.x - event.clientX, last.y - event.clientY);
         last = { x: event.clientX, y: event.clientY };
-      } else if (event.button === RIGHT) tools.cancel();
-    });
-    window.addEventListener('mousemove', (event) => {
-      if (this.#panning) camera.pan(last.x - event.clientX, last.y - event.clientY);
-      last = { x: event.clientX, y: event.clientY };
-      const held = this.#turn?.button ?? (dragging ? LEFT : null);
-      if (ball && held !== null && !(event.buttons & (HELD[held] ?? 0))) letGo();
-      track(event);
-      const turn = this.#turn;
-      const at = this.#pointer;
-      if (turn && at && Math.hypot(at.x - turn.from.x, at.y - turn.from.y) > STEADY)
-        turn.isDrag = true;
-    });
-    window.addEventListener('mouseup', (event) => {
-      track(event);
-      if (event.button === LEFT && dragging) {
-        dragging = false;
-        tools.release();
-      } else if (ball && event.button === this.#turn?.button)
-        this.#endTurn(ball, this.#turn, isOver(event));
-      else if (event.button === MIDDLE) this.#panning = false;
-      track(event);
-    });
-    document.documentElement.addEventListener('mouseleave', () => {
-      if (dragging || this.#panning || this.#turn) return;
-      this.#pointer = null;
-      onPointer();
-    });
-    element.addEventListener('contextmenu', (event) => event.preventDefault());
-    element.addEventListener('wheel', (event) => this.#onWheel(event), { passive: false });
-    window.addEventListener('keydown', (event) => this.#onKeyDown(event));
-    window.addEventListener('keyup', (event) => this.#held.delete(event.code));
-    window.addEventListener('blur', () => {
-      this.#panning = false;
-      this.#held.clear();
-      letGo();
-    });
+        const held = this.#turn?.button ?? (dragging ? LEFT : null);
+        if (ball && held !== null && !isStillHeld(held, event)) letGo();
+        track(event);
+        const turn = this.#turn;
+        const at = this.#pointer;
+        if (turn && at && Math.hypot(at.x - turn.from.x, at.y - turn.from.y) > STEADY)
+          turn.isDrag = true;
+      },
+      { signal },
+    );
+    window.addEventListener(
+      'mouseup',
+      (event) => {
+        track(event);
+        if (event.button === LEFT && dragging) {
+          dragging = false;
+          tools.release();
+        } else if (ball && event.button === this.#turn?.button)
+          this.#endTurn(ball, this.#turn, isOver(event));
+        else if (event.button === MIDDLE) this.#panning = false;
+        track(event);
+      },
+      { signal },
+    );
+    document.documentElement.addEventListener(
+      'mouseleave',
+      () => {
+        if (dragging || this.#panning || this.#turn) return;
+        this.#pointer = null;
+        onPointer();
+      },
+      { signal },
+    );
+    element.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
+    element.addEventListener('wheel', (event) => this.#onWheel(event), { passive: false, signal });
+    window.addEventListener('keydown', (event) => this.#onKeyDown(event), { signal });
+    window.addEventListener('keyup', (event) => this.#held.delete(event.code), { signal });
+    window.addEventListener(
+      'blur',
+      () => {
+        this.#panning = false;
+        this.#held.clear();
+        letGo();
+      },
+      { signal },
+    );
   }
 
   /** For the tools. They rest while the ball is spun, however close it comes meanwhile. */
