@@ -22,8 +22,8 @@ export default defineConfig({
       url: 'http://localhost:4173',
       reuseExistingServer: false,
     },
-    // In a build for development, the landing screen shows the tests what is behind it. Vite allows one such server for a
-    // project, so that nobody starts the same one twice. This one shows another folder.
+    // In a build for development, the landing screen shows the tests what is behind it. Vite allows one
+    // such server for a project, so that nobody starts the same one twice. This one shows another folder.
     {
       command: `${DEV_BUILD} && npm run preview -- --outDir ${DEV_FOLDER} --port 4174 --strictPort --bypass-lock`,
       url: 'http://localhost:4174',
