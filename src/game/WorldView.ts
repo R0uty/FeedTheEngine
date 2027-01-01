@@ -200,6 +200,8 @@ export class WorldView {
     this.#pieces = null;
     this.#stage.close();
     this.#far.close();
+    // After a long gap between two frames, the end may be over before the Engine fell silent.
+    this.#options.sound.setLoops({});
   }
 
   #frame(nowMs: number): void {
