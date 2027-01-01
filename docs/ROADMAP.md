@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current: [The ball](#the-ball-after-milestone-9-asked-for-by-the-owner), slice 1 of two, the new renderer. It is built, checked and reviewed. Slice 2, the ball itself, has begun.**
+**Current: [The ball](#the-ball-after-milestone-9-asked-for-by-the-owner). Both slices are built: the new renderer, and the ball itself (2027-01-01). Its exit criterion is open: the owner has not yet chosen a place and built around the ball.**
 
 **[The first departure](#the-first-departure-after-milestone-9-asked-for-by-the-owner) is built (2026-12-29). Its exit criterion is open: the owner has not yet played it to the first explosion. So are those of the star system and the Research Lab. The owner asked for the ball before playing them, and they do not block it.**
 
@@ -304,7 +304,7 @@ The plan is in [superpowers/plans/2026-12-31-planet-as-a-ball.md](superpowers/pl
 - The player chooses where to land
 - Camera, dark, farewell and star map on the ball
 
-**Status: begun on 2026-12-31.** New games and departures choose a place on the ball and land there since 2027-01-01.
+**Status: built 2027-01-01, exit criterion open until the owner has played it.** A script with the mouse chose a place, landed and built across the line where the grid meets itself. Another left a ball from a prepared save and landed on a second one. So no script has played one game from the first landing on a ball to the second. The test player that follows the guide has done that without a picture. No person has played it yet.
 
 **Acceptance criteria**
 - On 300 systems, every planet offers at least the share of landing places that the design asks for, with old corruption, and holds all fields that its kind promises.

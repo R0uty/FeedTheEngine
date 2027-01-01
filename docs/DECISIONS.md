@@ -207,7 +207,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 
 | # | Decision | Reason |
 |---|---|---|
-| 131 | The planet is a globe from afar, and the factory stays flat (owner). Since 207 for older games only | A grid of squares does not fit on a ball, and conveyors need the grid |
+| 131 | The planet is a globe from afar, and the factory stays flat (owner). Replaced by 207, and since then true of older games only | A grid of squares does not fit on a ball, and conveyors need the grid |
 | 132 | The globe is a shader of about a hundred lines, not a 3D library | One ball needs no library. With a graphics card it keeps up with the screen. Without one, a frame takes about 24 ms at 1920 x 1080, half as long as the ground |
 | 133 | Ground has to be uncovered by building, and stays uncovered (owner) | Exploring becomes part of building the factory. There are no units to send |
 | 134 | The start uncovers 34 tiles, not the 30 first proposed | On round planets the first ores reach 33.2 tiles from the centre, measured on 250 of them |
@@ -339,6 +339,13 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 216 | The star map shows planets with a belt as the landing screen does, without their ore, and the round planet of an older game as before | The disc shows the ground that the player will see. Ore has to be found (129) |
 | 217 | On a belt, neither bars nor a single notice cover the Engine in the first view, even if the first ore is then out of view. The departure report may, as one click closes it | The player chose the place, so the ore may be far away, and the build bar would cover the Engine in a small window. The guide says where the ore lies |
 | 218 | While the planet cannot be seen, no landing begins | The keys would still mark and land, on a place that nobody saw |
+| 219 | On a belt, tools rest when a tile is smaller than 8 pixels or the whole planet is in view | In a window 1080 pixels high, a tile still has 8 pixels then, so with the first half alone a drag would never spin the planet |
+| 220 | A fifth reason why the Engine cannot land: too little firm ground, if the Core or the first four ores find no room | The design had four, and none of them was true of such a place. The words name no ore, as 212 asks |
+| 221 | Without a graphics card, ground and caps of a ball are drawn from the nearest size of their pictures, and with one from a mix of two | It saves about a fifth of the time there and cannot be told apart in pictures. The figures are in `ARCHITECTURE.md` |
+| 222 | Page Up and Page Down tilt the view | Nothing else used them but panels that scroll, and those keep them while they have the focus |
+| 223 | Each amount of lava gets two arrangements of fields and old corruption before there is less of it | With one, 3 of 300 Scarred planets did not reach their share of landing places. With two, all of 1,000 did |
+| 224 | If no try gives a planet enough landing places, the best one is used, and nothing fails | The player has chosen that planet from the map and must be able to go there. It has not happened on any planet that was tried |
+| 225 | The manual lists the kinds of planet with the numbers of a belt, also in an older game on a round one, and adds what that planet has | The list is there to choose the next planet, and that always has a belt. The header of such a game tells of its own planet |
 
 ## Open questions for the owner
 
@@ -352,3 +359,6 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 4. **The Research Lab, to be judged by playing.** Measured with the scripted player, which knows the maps.
    - **Is research worth its price?** A linked game took the script 237 minutes instead of 168 with Insight, and a journey to the end of stage 7 took 88 instead of 80. The script builds one Lab and chooses few technologies.
    - **Is the late game too slow without it?** The test player, which never does any, finished stage 15 of a linked game after 294 minutes instead of 249, and stage 12 on a second planet of the kind Burial, the hardest for it, after 400 instead of 345.
+5. **The ball, to be judged by playing.** Measured with the test player that follows the guide, on the ordinary planets of systems 1 to 3. It carries items without conveyors, so it does not feel long ways.
+   - **Does the place matter?** Stage 6 was complete after 72 to 79 minutes from the place that the game chooses, and after 74 to 78 from the worst one that was found. On round maps of the same planets it took 79 to 81.
+   - **Is there too much crystal?** There are twice as many fields as on a round map, but they lie further apart.

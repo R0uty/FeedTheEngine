@@ -204,7 +204,7 @@ At least 15% of all places on a planet are allowed, 10% on a Scarred one. Where 
 
 **The place chosen for the player** has no old corruption near, is not tight, loses no crystal and no mass grave that can be reached, and nothing is very far. Of those it has the shortest ways to crystal and a mass grave together. If there is none, it first accepts to lose ore, then to be tight, then old corruption near.
 
-**Choosing the place.** The planet is seen from its orbit, with its ground, lava and old corruption, but no ore. For now this screen opens only during development, and its game is not saved.
+**Choosing the place.** The planet is seen from its orbit, with its ground, lava and old corruption, but no ore. A drag turns it, and the wheel comes closer. Nothing of a new game is saved before the Engine has landed.
 
 - A marker follows the pointer: the outline of the Engine, 8 x 8 tiles, on the curved ground. It is pale where the Engine can land, and dark with a cross where it cannot.
 - **While pointing, the player learns only whether the Engine can land there,** and if not, which of the five rules above speaks against it. What the place is like is told only after it was marked with a click, as it would otherwise give hidden fields away one tile after the other.
@@ -357,7 +357,7 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 **Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. When an item waits before a building that never takes it, and what that building needs waits behind it, the line names the item and the place. In a journey it also says when a field in use runs low or is exhausted, and which way more lies if none is in sight, and leads through the Gate and the departure. It suggests a Research Lab once, in the stage after the one that opens it and only when nothing else is to be done, and never says what to research. It can be switched off, and nothing else waits for it.
 
-**The manual** explains the loop, the stages of the Engine and every tool, with what each costs, needs and makes. It opens from the menu and, during a game, from the bar at the top. It shows everything from the start, with what opens it, as the build bar does. The game goes on behind it. It tells only of what the rules of the game offer: barges and Rime in a linked game, fields, the Gate and leaving a planet in a journey. The menu shows the one for a journey.
+**The manual** explains the loop, the stages of the Engine and every tool, with what each costs, needs and makes. It opens from the menu and, during a game, from the bar at the top. It shows everything from the start, with what opens it, as the build bar does. The game goes on behind it. It tells only of what the rules of the game offer: barges and Rime in a linked game, fields, choosing a place to land, the Gate and leaving a planet in a journey. How to move and what rests from afar depends on whether the planet has a belt. Where a place to land is refused although the ground looks good, it says no more than the landing screen does, so that it gives no hidden ore away. The menu shows the one for a journey on a belt.
 
 **Settings:** volume, interface size, camera speed, calmer effects and the guide. They belong to the browser, not to a save.
 
@@ -394,6 +394,8 @@ Avoid oversized cards, mobile-style buttons, large rounded panels, permanent que
 | X | Demolish mode |
 | Q | Pick the building under the pointer |
 | Space | Pause |
+| Choosing where to land: left drag, wheel, left click | Turn the planet, zoom, mark the place |
+| Choosing where to land: Page Up / Page Down | Tilt the view and back |
 | Choosing where to land: arrows, Shift + arrows | Move the marker by one tile, or by 8. The planet turns along |
 | Choosing where to land: Enter, Esc | Mark the place, and land on it if it is marked already. Go back |
 | F1 | Open or close the manual. Esc closes it too, and the arrows, Page Up and Page Down scroll it |
