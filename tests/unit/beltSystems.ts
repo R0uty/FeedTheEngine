@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { beltFields } from '../../src/data/kinds';
 import { landingShare } from '../../src/data/landing';
 import { PLANET_KINDS, type PlanetKind } from '../../src/shared/planet';
 import { makePlanet } from '../../src/world/belt';
@@ -18,17 +19,27 @@ export function checksSystems(quarter: 0 | 1 | 2 | 3): void {
 
   const name = `systems ${1 + quarter * SYSTEMS} to ${(quarter + 1) * SYSTEMS}`;
   describe(name, { timeout: 60_000 }, () => {
-    test.each(PLANET_KINDS)('every %s planet offers enough places, and a good one', (kind) => {
-      for (const each of systems) {
-        const planet = planetIn(each, kind);
-        const system = `system ${each.number}`;
-        const allowed = LANDING_SAMPLE.places.filter((at) => judge(planet, at).ok).length;
-        expect(allowed / LANDING_SAMPLE.ofBelt, system).toBeGreaterThanOrEqual(landingShare(kind));
-        const chosen = judge(planet, choosePlace(planet));
-        expect(chosen.ok, system).toBe(true);
-        if (chosen.ok) expect([chosen.crystal, chosen.graves], system).not.toContain('very_far');
-      }
-    });
+    test.each(PLANET_KINDS)(
+      'every %s planet holds its fields and offers enough places, and a good one',
+      (kind) => {
+        for (const each of systems) {
+          const planet = planetIn(each, kind);
+          const system = `system ${each.number}`;
+          for (const item of ['crystal', 'soul_essence'] as const)
+            expect(
+              planet.fields.filter((field) => field.item === item),
+              `${item}, ${system}`,
+            ).toHaveLength(beltFields(kind, item));
+          const allowed = LANDING_SAMPLE.places.filter((at) => judge(planet, at).ok).length;
+          expect(allowed / LANDING_SAMPLE.ofBelt, system).toBeGreaterThanOrEqual(
+            landingShare(kind),
+          );
+          const chosen = judge(planet, choosePlace(planet));
+          expect(chosen.ok, system).toBe(true);
+          if (chosen.ok) expect([chosen.crystal, chosen.graves], system).not.toContain('very_far');
+        }
+      },
+    );
 
     test('every word for the room tells something', () => {
       const rooms = { open: 0, some_lava: 0, tight: 0 };

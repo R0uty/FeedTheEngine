@@ -1,6 +1,6 @@
 # The planet as a ball, and a landing place of your own
 
-**Status: approved by the owner on 2026-12-30.** Nothing of it is built yet. A throwaway trial showed that it can be done.
+**Status: approved by the owner on 2026-12-30.** What of it is built is in [ROADMAP.md](../../ROADMAP.md#the-ball-after-milestone-9-asked-for-by-the-owner).
 
 ## Intent
 

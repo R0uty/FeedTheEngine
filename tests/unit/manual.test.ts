@@ -165,7 +165,8 @@ describe('the manual of a journey', () => {
     expect(text).toContain('lava or water from 80%');
     expect(text).toContain('at most 48 tiles away. Only Rich and Scarred planets');
     expect(text).toContain('crystal from stage 5, and for what lies in mass graves from stage 7');
-    for (const word of ['Shift', 'Enter', 'Esc', 'Page Up', 'Choose for me', 'Land here'])
+    expect(text).toContain('Closer to the ground, Page Up tilts the view');
+    for (const word of ['Shift', 'Enter', 'Esc', 'Choose for me', 'Land here'])
       expect(text).toContain(word);
     // A refusal must not give hidden ore away, and the manual would explain it.
     expect(text).not.toMatch(/reached|cut off|two (crystal|mass)|half/i);
@@ -174,7 +175,7 @@ describe('the manual of a journey', () => {
 
   test('says how to move, and what rests from afar', () => {
     const ball = textOfSections(loopSections('journey', true));
-    expect(ball).toContain('Page Up tilts the view');
+    expect(ball).toContain('Closer to the ground, Page Up tilts the view');
     expect(ball).toContain('come back to where you began');
     expect(ball).toContain('From afar, tools rest');
     for (const rules of RULE_SETS) {

@@ -113,20 +113,21 @@ test('the manual fits in a small window with the largest text', async ({ context
   await page.getByRole('button', { name: 'Largest' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
 
-  const fits = async () => {
+  const fits = async (...pages: RegExp[]) => {
     await expect(manual(page)).toBeInViewport({ ratio: 1 });
-    await contents(page)
-      .getByRole('button', { name: /^Soul Forge/ })
-      .click();
-    // Nothing is cut off at the side.
-    expect(await article(page).evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0);
+    for (const name of pages) {
+      await contents(page).getByRole('button', { name }).click();
+      await expect(article(page).getByRole('heading', { name }).first()).toBeVisible();
+      // Nothing is cut off at the side.
+      expect(await article(page).evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0);
+    }
   };
   await page.getByRole('button', { name: /^Manual/ }).click();
-  await fits();
+  await fits(/^Where to land/, /^Soul Forge/);
   await page.keyboard.press('Escape');
   await continueGame(page);
   await page.keyboard.press('F1');
-  await fits();
+  await fits(/^Soul Forge/);
   const bar = await page.locator('footer').boundingBox();
   const frame = await manual(page).boundingBox();
   if (!bar || !frame) throw new Error('Not on the screen');

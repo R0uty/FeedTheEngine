@@ -341,7 +341,7 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 218 | While the planet cannot be seen, no landing begins | The keys would still mark and land, on a place that nobody saw |
 | 219 | On a belt, tools rest when a tile is smaller than 8 pixels or the whole planet is in view | In a window 1080 pixels high, a tile still has 8 pixels then, so with the first half alone a drag would never spin the planet |
 | 220 | A fifth reason why the Engine cannot land: too little firm ground, if the Core or the first four ores find no room | The design had four, and none of them was true of such a place. The words name no ore, as 212 asks |
-| 221 | Without a graphics card, ground and caps of a ball are drawn from the nearest size of their pictures, and with one from a mix of two | It saves about a fifth of the time there and cannot be told apart in pictures. The figures are in `ARCHITECTURE.md` |
+| 221 | Without a graphics card, ground and caps of a ball are drawn from the nearest size of their pictures, and with one from a mix of two | It makes each frame shorter, and nobody can tell the pictures apart. See [ARCHITECTURE.md](ARCHITECTURE.md#the-renderer) |
 | 222 | Page Up and Page Down tilt the view | Nothing else used them but panels that scroll, and those keep them while they have the focus |
 | 223 | Each amount of lava gets two arrangements of fields and old corruption before there is less of it | With one, 3 of 300 Scarred planets did not reach their share of landing places. With two, all of 1,000 did |
 | 224 | If no try gives a planet enough landing places, the best one is used, and nothing fails | The player has chosen that planet from the map and must be able to go there. It has not happened on any planet that was tried |

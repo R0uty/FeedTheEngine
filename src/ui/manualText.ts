@@ -495,7 +495,7 @@ export function landingSections(): Section[] {
       title: '1. Look at the planet',
       text: [
         'Choose a planet on the star map and press Approach. You see its ground, its lava or water and its old corruption. You do not see its ore, as finding that is part of the game.',
-        'Drag to turn the planet. The wheel comes closer. Page Up tilts the view, and Page Down tilts it back.',
+        'Drag to turn the planet. The wheel comes closer. Closer to the ground, Page Up tilts the view, and Page Down tilts it back.',
       ],
     },
     {
@@ -585,7 +585,7 @@ const movingSection = (isBall: boolean): Section => ({
   text: isBall
     ? [
         'Drag with the middle mouse button, or use WASD or the arrow keys. In the east and west there is no edge: go on, and you come back to where you began. In the north and south the ground ends before the poles.',
-        'The wheel zooms, from close by to the whole planet. Page Up tilts the view towards the horizon, and Page Down tilts it back. North is always up.',
+        'The wheel zooms, from close by to the whole planet. Closer to the ground, Page Up tilts the view towards the horizon, and Page Down tilts it back. North is always up.',
         'From afar, tools rest: you can neither build nor demolish, nor click a building. Drag to spin the planet, and click a place to go there.',
       ]
     : [

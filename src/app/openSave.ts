@@ -44,8 +44,8 @@ function checkFactory(simulation: Simulation): void {
 }
 
 /**
- * The Engine of a belt stands where it landed. Whether it could land there today is not asked, as those
- * rules may change.
+ * The Engine of a belt stands where it landed. Of today's rules for landing only the rows are asked. The
+ * others are not, as they may change.
  */
 function checkLanding({ state: { map, landing, journey, planets }, world }: Simulation): void {
   if (map !== 'belt') return;
