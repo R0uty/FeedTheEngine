@@ -100,12 +100,16 @@ describe('placing a Gate', () => {
     expect(at(true)).toBe('needs_corruption');
   });
 
-  test('a Ward that has power makes the ground unsuitable', () => {
+  test('a Blight Beacon that has power makes the ground fit for it', () => {
     const { simulation: held, site } = withGate();
     // The Gate only kept the place free, with room for these beside it.
     run(held, { type: 'remove_building', id: gateOf(held).id });
-    const withWard = (fuel: ItemCounts) =>
+    const withBeacon = (fuel: ItemCounts) =>
       editState(held, (state) => {
+        state.planets.home.corruption = [];
+        // What the Engine has corrupted would be enough by itself, so it has just begun here.
+        for (const b of state.planets.home.buildings)
+          if (b.type === 'engine') Object.assign(b, { from: b.stage, until: b.stage + 6 });
         const add = (type: 'ward' | 'infernal_pole', x: number, y: number) =>
           state.planets.home.buildings.push({ id: state.nextId++, type, x, y, rotation: 0 });
         add('ward', site.x - 2, site.y);
@@ -120,12 +124,14 @@ describe('placing a Gate', () => {
           energy: 0,
         });
       });
-    const beyond = gateAt(site.x + 2, site.y);
-    expect(held.checkPlacements([beyond])).toEqual({ ok: true });
-    expect(withWard({}).checkPlacements([beyond])).toEqual({ ok: true });
-    expect(withWard({ refined_essence: 2 }).checkPlacements([beyond])).toMatchObject({
-      reason: 'needs_corruption',
-    });
+    const beside = gateAt(site.x + 2, site.y);
+    const [dark, fed] = [withBeacon({}), withBeacon({ refined_essence: 9 })];
+    for (const simulation of [dark, fed]) {
+      expect(simulation.checkPlacements([beside])).toMatchObject({ reason: 'needs_corruption' });
+      ticks(simulation, 3600);
+    }
+    expect(dark.checkPlacements([beside])).toMatchObject({ reason: 'needs_corruption' });
+    expect(fed.checkPlacements([beside])).toEqual({ ok: true });
   });
 
   test('is not offered on the last planet', () => {

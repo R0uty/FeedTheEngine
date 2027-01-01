@@ -198,7 +198,30 @@ describe('saves of earlier versions', () => {
       for (const building of planet.buildings)
         if (building.type === 'engine') Object.assign(building, { from: 0, until: 15 });
     }
-    expect(simulation.state).toEqual(state);
+    // Since then, corruption makes machines faster, and a Ward spreads it. So all else is compared on
+    // Rime, where there is none, and the whole of it in `unchanged.test.ts`.
+    const { home, frozen } = simulation.state.planets;
+    expect(simulation.state.tick).toBe(state.tick);
+    expect(simulation.state.research).toEqual(state.research);
+    expect(frozen).toEqual(state.planets.frozen);
+    const places = (buildings: typeof home.buildings) =>
+      buildings.map(({ id, type, x, y }) => [id, type, x, y]);
+    expect(places(home.buildings)).toEqual(places(state.planets.home.buildings));
+  });
+
+  test('the Wards of an old factory spread corruption, and that is saved like all else', () => {
+    const simulation = openSave(V8_FACTORY);
+    const { home } = simulation.state.planets;
+    const wards = home.buildings.filter(({ type }) => type === 'ward');
+    expect(wards.length).toBeGreaterThan(0);
+    const before = home.corruption.length;
+    ticks(simulation, 600);
+    expect(home.corruption).toHaveLength(before + wards.length);
+    const loaded = openSave(serializeSave(simulation.state, 0));
+    expect(loaded.state).toEqual(simulation.state);
+    ticks(simulation, 600);
+    ticks(loaded, 600);
+    expect(hash(loaded)).toBe(hash(simulation));
   });
 
   test('games from before there were journeys keep the rules they began with', () => {

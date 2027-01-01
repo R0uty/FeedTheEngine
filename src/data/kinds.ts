@@ -19,10 +19,10 @@ export interface Kind {
 // Saves are checked against these values when they are opened, see src/data/journey.ts.
 export const KINDS: Readonly<Record<PlanetKind, Kind>> = {
   ordinary: { name: 'Ordinary', basicPerTile: 100, doubled: [], scars: 0, engineStep: 3 },
-  rich: { name: 'Rich', basicPerTile: 150, doubled: [], scars: 6, engineStep: 3 },
+  rich: { name: 'Rich', basicPerTile: 150, doubled: [], scars: 6, engineStep: 2 },
   crystal: { name: 'Crystal', basicPerTile: 60, doubled: ['crystal'], scars: 0, engineStep: 3 },
   burial: { name: 'Burial', basicPerTile: 60, doubled: ['soul_essence'], scars: 0, engineStep: 3 },
-  quiet: { name: 'Quiet', basicPerTile: 80, doubled: [], scars: 0, engineStep: 1 },
+  quiet: { name: 'Quiet', basicPerTile: 200, doubled: [], scars: 0, engineStep: 1 },
   scarred: {
     name: 'Scarred',
     basicPerTile: 80,

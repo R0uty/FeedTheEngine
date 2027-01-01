@@ -142,15 +142,15 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | # | Choice | Reason |
 |---|---|---|
 | 85 | Demon Engines, corruption and Wards as designed, before the exit criterion of Milestone 6 is met (owner) | As in #73 |
-| 86 | A Ward covers 12 x 12 tiles, not 11 x 11 | It is 2 x 2, so 11 x 11 could not lie evenly around it |
-| 87 | A Ward costs 20 steel and 2 Fettered Cores, and holds with any power above zero | The design left it open. Soulsteel goes into Fettered Cores and the Engine, so the Core rarely has any. With a limit, a shortage that comes and goes would make the ground flicker |
+| 86 | A Ward covers 12 x 12 tiles, not 11 x 11. Replaced by 228 | It is 2 x 2, so 11 x 11 could not lie evenly around it |
+| 87 | A Ward costs 20 steel and 2 Fettered Cores, and holds with any power above zero. What it does is replaced by 228 | The design left it open. Soulsteel goes into Fettered Cores and the Engine, so the Core rarely has any. With a limit, a shortage that comes and goes would make the ground flicker |
 | 88 | The Soul Forge has a third input | Fettered Cores need three items. Two of them on one conveyor can block each other for good |
 | 89 | A Maw makes five items at a time | A craft takes whole ticks. One item at a time could not become 25% faster |
-| 90 | One corrupted tile slows an ordinary machine. A Demon Engine gains only when all its ground is corrupted | The border is easy to understand, and the gain has to be waited for |
+| 90 | One corrupted tile slows an ordinary machine. A Demon Engine gains only when all its ground is corrupted. Replaced by 227 | The border is easy to understand, and the gain has to be waited for |
 | 91 | Corruption belongs to the ground and is stored as discs, not as tiles | Demolishing and building anew must not clean it. Discs are small in a save and need no second map |
 | 92 | It stays while a Demon Engine waits, and recedes only when it starves or is gone | A full conveyor would otherwise clean the ground, and the player would see it come and go |
 | 93 | Generators and conveyors are not affected | Halved generators could black out a whole factory, which comes close to stopping it. Corruption never stops anything |
-| 94 | The technologies are Containment Order and Rationing. Long Vigil is for generators only | Each has one clear effect |
+| 94 | The technologies are Containment Order, which is Broken Seals since 228, and Rationing. Long Vigil is for generators only | Each has one clear effect |
 | 95 | Save version 4 adds the list of corruption, empty in older saves | Older versions of the game cannot read what a Demon Engine holds |
 | 96 | The browser test of a whole game runs in three parts, the third from `save-v3.json` | As in #82: it is the exit criterion itself |
 | 97 | The stage demands are those of the approved design | The scripted player needs about 14 minutes for each of the three new stages, the test player that only follows the guide 17, 22 and 32 |
@@ -168,7 +168,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 | 104 | The pad that comes with the landing cannot be demolished | It is the way out of any trouble on Rime |
 | 105 | A machine must lie in the square of one Heater as a whole | The same rule as for deposits, and easy to see in the preview |
 | 106 | A Heater burns all the time | Otherwise heating would cost nothing while machines wait, and a cold start could not be planned |
-| 107 | The cold stops machines, while corruption only slows them | It is what makes Rime different. It cannot lock anyone out: conveyors, power and barges go on |
+| 107 | The cold stops machines, while corruption only slows them. The second part is replaced by 227 | It is what makes Rime different. It cannot lock anyone out: conveyors, power and barges go on |
 | 108 | Pads link themselves, the oldest first | Choosing partners needs an interface of its own, and with one other planet it decides little |
 | 109 | The simulation has two fixed places for planets, not a list of any length | There are two. A list would be a preparation for something nobody has asked for, see #19 |
 | 110 | The renderer and the tools see only the planet in view, through one object | Neither had to learn about planets, and both stay testable with a plain simulation |
@@ -347,6 +347,15 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 224 | If no try gives a planet enough landing places, the best one is used, and nothing fails | The player has chosen that planet from the map and must be able to go there. It has not happened on any planet that was tried |
 | 225 | The manual lists the kinds of planet with the numbers of a belt, also in an older game on a round one, and adds what that planet has | The list is there to choose the next planet, and that always has a belt. The header of such a game tells of its own planet |
 | 226 | Home leads back to the Engine on a planet with a belt, and the hint line names the key where nothing in view was ever uncovered | A click from afar on dark ground left the player in front of a black screen without a way back. H is taken by a building. The flat maps of older games are small and have an edge |
+| 227 | Corruption is good: ordinary machines and Research Labs work 50% faster where all of their ground is corrupted (owner). This replaces 90, and what 107 and 178 say about slowing | The player feeds the Engine, gets a faster factory for it, uses up the planet sooner and moves on. One rule holds for all buildings, as Demon Engines needed all of their ground already |
+| 228 | The Ward becomes the Blight Beacon, which spreads corruption 12 tiles from its middle (owner). Its price stays, and that any power is enough. With Broken Seals, once Containment Order, the corruption of Beacons and Demon Engines reaches further. This replaces 86, 87 and 94 | Nobody would keep away what is good. It brings the bonus to distant ore |
+| 229 | The building, both technologies and their branch keep their old names in the code and in saves | Another name would need a new version of saves and change nothing for the player |
+| 230 | The rules of corruption hold in older games too | The owner asked for other rules, not for a second game. Except for corruption, old games go on exactly as before: with the speed on corrupted ground set to 100 and without Wards, old and new code gave the same |
+| 231 | Quiet planets hold 200 for each tile, and on Rich ones the Engine corrupts 2 tiles more with each stage instead of 3 | Old corruption and a slow Engine changed sides, so Quiet needed another advantage and Rich another drawback |
+| 232 | What the Engine corrupted never shrinks, even where an older version let it reach further | On a Rich planet the limit after six stages went from 25 to 20 tiles. A factory must not lose ground that the manual calls lasting |
+| 233 | The Engine still cannot land within 26 tiles of old corruption | The rule decides how planets are made (ARCHITECTURE.md, Persistence), so the ground below old games would change |
+| 234 | The guide tells of corruption once, while that of the Engine grows from 6 to 8 tiles on the first planet | So it takes half a minute, comes when the first corrupted ground shows, and needs nothing in the state |
+| 235 | The bonus stays at 50%, although stage 6 comes 35% sooner on Rich planets (owner) | It hardly sets the pace: [without any](ROADMAP.md#corruption-is-good-after-milestone-9-asked-for-by-the-owner), stage 6 still comes 32% sooner there. If the game proves too short, the prices of the stages are the better place to change |
 
 ## Open questions for the owner
 

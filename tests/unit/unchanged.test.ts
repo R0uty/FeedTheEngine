@@ -7,7 +7,9 @@ import { Simulation } from '../../src/simulation/simulation';
 import { ALL_SEEN, build, editState, line, machine, PLENTY, run, sorted, ticks } from './factory';
 
 // Games on flat maps go on exactly as they did before there were planets to spin. A hash that differs
-// is a mistake in the code, never a reason to store it anew.
+// is a mistake in the code, never a reason to store it anew, unless the owner changed a rule for all
+// games. That happened once: since corruption makes machines faster (227), three of them are new. With
+// the speed on corrupted ground set to 100 and without Wards, old and new code still gave the same.
 
 const saved = (name: string) => () => openSave(readFileSync(`tests/fixtures/${name}.json`, 'utf8'));
 
@@ -59,17 +61,17 @@ test.each<[string, () => Simulation, string]>([
   [
     'a journey on the square map',
     saved('save-v11'),
-    '803757fe42da2245e163af2892cb025c68d6be1f3aff1962a9074ba87051141e',
+    'f8d54ca43ab11f5fa64e6027d285191b590ea5bfd5251c419c11cedd72714d42',
   ],
   [
     'a linked game on the square map',
     saved('save-v8-factory-later'),
-    '94d1c4796e477ad42ff4aa4d5b0afaebfa1ddbaeeb4c7f77f58aa9ea75bb7150',
+    'afcefb304fff1ad1cce76a58bd1a9b5fd82948ad639ec6dfc6c36274865440f6',
   ],
   [
     'a journey on a round map',
     saved('save-v10'),
-    'ed2d0dd4127819928bd5b7cdbf6d81ab23836a3405c307467380ec1c1c48c714',
+    '6d94c1ece1e303602080a08cb39248683835abeedb67460ef2a9c5698a77222e',
   ],
   [
     'a linked game with Rime on round maps',

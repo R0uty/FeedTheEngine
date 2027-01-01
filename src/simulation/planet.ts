@@ -3,8 +3,9 @@ import { engineReach } from '../data/kinds';
 import { PLANETS } from '../data/planets';
 import {
   bargeLoad,
+  beaconReach,
   corruptedPercent,
-  corruptionReach,
+  demonReach,
   emptyPercent,
   feedPercent,
   fuelPercent,
@@ -207,17 +208,7 @@ export class Planet {
 
   /** What lies on the ground now. Ask once for many tiles. */
   get ground(): Ground {
-    const { buildings, corruption } = this.state;
-    const { grid } = this.world;
-    if (corruption.length === 0) return new Ground([], [], grid);
-    const holds = (building: BuildingState) =>
-      building.type === 'ward' && this.#grid.satisfaction(building) > 0;
-    return new Ground(
-      corruption,
-      buildings.filter(holds),
-      grid,
-      corruptedPercent(this.#progress()),
-    );
+    return new Ground(this.state.corruption, this.world.grid, corruptedPercent(this.#progress()));
   }
 
   /** Where it is warm now. `null` on a planet without cold. Ask once for many buildings. */
@@ -321,6 +312,7 @@ export class Planet {
       middle: { x, y },
       doing: 'working',
       tiles,
+      lasts: true,
     }));
     const engine =
       progress.place === null
@@ -332,8 +324,17 @@ export class Planet {
         middle: middleOf(engine),
         doing: 'working',
         tiles: engineReach(completedHere(engine), this.world.kind),
+        lasts: true,
       });
-    const demonReach = corruptionReach(progress);
+    const reach = { demon: demonReach(progress), beacon: beaconReach(progress) };
+    for (const building of buildings)
+      if (building.type === 'ward')
+        sources.push({
+          middle: middleOf(building),
+          // A small shortage must not make it recede.
+          doing: powerOf(building) > 0 ? 'working' : 'starving',
+          tiles: reach.beacon,
+        });
     const fromEmpty = emptyPercent(progress);
     const mined: [MachineState, number][] = [];
     const speed = new Map(MACHINE_TYPES.map((type) => [type, speedPercent(type, progress)]));
@@ -352,7 +353,7 @@ export class Planet {
         work = Math.ceil((work * fromEmpty) / 100);
       if (isDemonType(building.type)) {
         const done = stepDemon(building, statistics, work, lasts);
-        sources.push({ middle: middleOf(building), doing: done.doing, tiles: demonReach });
+        sources.push({ middle: middleOf(building), doing: done.doing, tiles: reach.demon });
         ({ extracted } = done);
       } else extracted = stepMachine(building, statistics, work);
       if (fields && extracted > 0) mined.push([building, extracted]);

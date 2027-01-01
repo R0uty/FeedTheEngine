@@ -1,15 +1,25 @@
+import { PARTS_PER_TILE } from '../../src/data/corruption';
 import { offeredTechnologies } from '../../src/data/progression';
 import { TECHNOLOGIES } from '../../src/data/technologies';
 import { expect, test } from '@playwright/test';
 import { dragWorld, nextFrames, openGame, START, TILE, VIEW } from './helpers';
 import { FINISHED, prepare, stage4 } from './savedGame';
 
-test('Demon Engines and Wards say what they do, and what the ground does', async ({ context }) => {
-  await prepare(context, [stage4(100, 'auto-1', FINISHED)]);
+interface SavedState {
+  planets: { home: { corruption: { reach: number }[] } };
+}
+
+test('Demon Engines and Blight Beacons say what they do, and what the ground does', async ({
+  context,
+}) => {
+  // The corruption of the Demon Forge has had the time to get to the Extractor.
+  const { state, ...save } = JSON.parse(FINISHED) as { state: SavedState };
+  for (const disc of state.planets.home.corruption) disc.reach = 20 * PARTS_PER_TILE;
+  await prepare(context, [stage4(100, 'auto-1', JSON.stringify({ ...save, state }))]);
   const page = await context.newPage();
   const problems = await openGame(page);
   const size = TILE * START.zoom;
-  // Between the Maw at 44, 106 and the Ward at 51, 143.
+  // Between the Maw at 44, 106 and the Blight Beacon at 51, 143.
   const centre = { x: 50, y: 112 };
   const lookAt = async (x: number, y: number) => {
     await dragWorld(page, (centre.x - x) * size, (centre.y - y) * size);
@@ -33,11 +43,11 @@ test('Demon Engines and Wards say what they do, and what the ground does', async
 
   await lookAt(50, 138);
   await select(51, 143);
-  await expect(page.getByTestId('building-status')).toHaveText('Holds the corruption back');
-  // Close to the Demon Forge, but the Ward keeps the ground below it clean.
+  await expect(page.getByTestId('building-status')).toHaveText('Spreads corruption');
+  // All of its ground is corrupted, so it works faster.
   await select(48, 144);
   await expect(panel).toContainText('Extractor');
-  await expect(page.getByTestId('ground')).toHaveCount(0);
+  await expect(page.getByTestId('ground')).toHaveText('Corrupted: 50% faster');
   await expect(panel.getByRole('button', { name: 'Switch off' })).toBeVisible();
   expect(problems).toEqual([]);
 });

@@ -21,7 +21,7 @@ Dark, monumental, industrial. Gothic structures, ancient foundries, volcanic gro
 | Furnace orange | Heat and active production |
 | Blood red | Corruption and infernal energy only: infernal generators, poles, wires and forges at work, Demon Engines, the Demon Gate once it is built, Fettered Cores and corrupted ground. Not the Engine |
 | Bone white | Highlights and text |
-| Pale grey-green | Soul Essence and what is made from it, in jars, cartridges and seams, the light of Wards, and the Engine from stage 7 |
+| Pale grey-green | Soul Essence and what is made from it, in jars, cartridges and seams, the light of Blight Beacons, and the Engine from stage 7 |
 | Cold blue | Advanced technology: Crystal, what is made from it, and the Engine from stage 5. On Rime, ice |
 | Pale grey-blue | Rime only: snow, and Still Iron, which has no glow |
 
@@ -31,7 +31,7 @@ Keep saturation low. Red must mean something when it appears. Status must not re
 
 ## Light and air
 
-- **The world is dark and fire lights it.** Everything that burns or shines lights the ground around it: furnaces, lava, the Engine, infernal machines, Wards and Heaters. The Core has a steady lamp, so a new game does not begin in the dark.
+- **The world is dark and fire lights it.** Everything that burns or shines lights the ground around it: furnaces, lava, the Engine, infernal machines, Blight Beacons and Heaters. The Core has a steady lamp, so a new game does not begin in the dark.
 - It must stay readable. Where nothing burns, more than half of the light remains, and Rime is lighter than Cinder.
 - Ash drifts over Cinder and snow over Rime, with banks of smoke low over the ground. All of it stops in a pause.
 - "Calmer effects" gives more light and less smoke, and takes away ash, snow, sparks and flicker. The end of a planet then has no flash and no shaking.

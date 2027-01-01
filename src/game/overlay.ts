@@ -1,5 +1,5 @@
-import { BUILDINGS, HEATER, poleKind, WARD } from '../data/buildings';
-import { corruptionReach } from '../data/progression';
+import { BUILDINGS, HEATER, poleKind } from '../data/buildings';
+import { beaconReach, demonReach } from '../data/progression';
 import {
   isDemonType,
   isPoleType,
@@ -93,22 +93,23 @@ export class Overlay {
         addWire(shapes, pole, other, colour, world.grid);
   }
 
-  /** How far corruption will spread around a Demon Engine, or what a Ward keeps clean. */
+  /** How far corruption will spread around a Demon Engine or a Blight Beacon, or what a Heater warms. */
   #addInfluence(shapes: ShapeList, { type, x, y }: Located, zoom: number): void {
     const { size } = BUILDINGS[type];
     const line = 2 / zoom;
-    if (isDemonType(type)) {
+    if (isDemonType(type) || type === 'ward') {
       const middle = [(x + size / 2) * TILE_SIZE, (y + size / 2) * TILE_SIZE] as const;
-      const radius = corruptionReach(this.#options.source.progress) * TILE_SIZE;
+      const { progress } = this.#options.source;
+      const reach = type === 'ward' ? beaconReach(progress) : demonReach(progress);
+      const radius = reach * TILE_SIZE;
       shapes.circle(...middle, radius, WIRE.infernal, 0.1);
       shapes.ring(...middle, radius, line, WIRE.infernal);
-    } else if (type === 'ward' || type === 'heater') {
-      const { reach } = type === 'ward' ? WARD : HEATER;
-      const colour = type === 'ward' ? BONE : FIRE;
+    } else if (type === 'heater') {
+      const { reach } = HEATER;
       const [left, top] = [(x - reach) * TILE_SIZE, (y - reach) * TILE_SIZE];
       const side = (size + 2 * reach) * TILE_SIZE;
-      shapes.rect(left, top, side, side, colour, 0.1);
-      shapes.outline(left, top, side, side, line, colour);
+      shapes.rect(left, top, side, side, FIRE, 0.1);
+      shapes.outline(left, top, side, side, line, FIRE);
     }
   }
 

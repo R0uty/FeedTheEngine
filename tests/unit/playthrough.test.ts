@@ -27,7 +27,8 @@ test('a player gets from the starting stock to the end of the last stage', () =>
   expect(buildings.some((b) => b.type === 'soul_forge' && b.recipeId)).toBe(true);
   expect(buildings.some((b) => b.type === 'infernal_generator' && b.energy > 0)).toBe(true);
   expect(buildings.some((b) => b.type === 'maw' && b.feed)).toBe(true);
-  expect(simulation.state.planets.home.corruption).toHaveLength(2);
+  // Of the Maw, the Demon Forge and the Blight Beacon.
+  expect(simulation.state.planets.home.corruption).toHaveLength(3);
   const rime = simulation.state.planets.frozen?.buildings ?? [];
   // Its Heater may be out: the barge brings coal only as fast as the forge at home uses the iron.
   expect(rime.some((b) => b.type === 'heater')).toBe(true);

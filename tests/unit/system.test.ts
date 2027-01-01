@@ -168,7 +168,10 @@ describe('every kind of planet', () => {
     expect(() => new Fields(new FieldMap(generateWorld(5)), [[1, 1]], 'rich')).toThrow();
     expect(traitsOf('ordinary')).toEqual([]);
     expect(kindText('quiet')).toBe(
-      'After six stages the Engine corrupts 15 tiles around it instead of 25. Iron, copper, coal and stone: 80 for each tile instead of 100.',
+      'Iron, copper, coal and stone: 200 for each tile instead of 100. After six stages the Engine corrupts 15 tiles around it instead of 25.',
+    );
+    expect(kindText('rich')).toBe(
+      'Iron, copper, coal and stone: 150 for each tile instead of 100. Six patches of old corruption, where machines work faster. After six stages the Engine corrupts 20 tiles around it instead of 25.',
     );
   });
 });
@@ -191,6 +194,8 @@ test('what is told about crystal and mass graves is so on the ground', () => {
         told.push(
           `${words[special.soul_essence?.length ?? 0]} mass graves instead of ${words[usual.soul_essence?.length ?? 0]?.toLowerCase()}`,
         );
+      if (kind === 'scarred')
+        told.push('Six patches of old corruption, where machines work faster');
       const good = traitsOf(kind, map).filter(({ isGood }) => isGood);
       expect(good.map(({ text }) => text).sort()).toEqual(told.sort());
     }
@@ -241,33 +246,16 @@ describe('old corruption', () => {
     expect(simulation.checkPlacements(roomOnScar(simulation, [gateAt(0, 0)])).ok).toBe(true);
   });
 
-  test('is held back by a Ward, and is there again without power', () => {
+  test('is not shortened by a Blight Beacon on it that has no power', () => {
     const start = veteran();
-    const placed = roomOnScar(start, [
-      { type: 'ward', x: 0, y: 0, rotation: 0 },
-      { type: 'infernal_generator', x: 0, y: 4, rotation: 0 },
-      { type: 'infernal_pole', x: -1, y: 3, rotation: 0 },
-    ]);
-    const [ward] = placed;
-    if (!ward) throw new Error('No Ward');
-    build(start, ...placed);
-    const withFuel = (count: number) =>
-      editState(start, (state) => {
-        for (const b of state.planets.home.buildings)
-          if (b.type === 'infernal_generator') b.fuel = count ? { refined_essence: count } : {};
-      });
-    const [held, dark] = [withFuel(2), withFuel(0)];
-    ticks(held, 1);
-    ticks(dark, 1);
-    expect(held.ground.isCorrupted(ward.x, ward.y)).toBe(false);
-    expect(dark.ground.isCorrupted(ward.x, ward.y)).toBe(true);
+    build(start, ...roomOnScar(start, [{ type: 'ward', x: 0, y: 0, rotation: 0 }]));
+    const before = structuredClone(start.state.planets.home.corruption);
+    ticks(start, 1000);
     // That of the Engine comes after it.
-    expect(held.state.planets.home.corruption.slice(0, 6)).toEqual(
-      start.state.planets.home.corruption,
-    );
+    expect(start.state.planets.home.corruption.slice(0, 6)).toEqual(before);
   });
 
-  test('survives saving, and slows a machine on it', () => {
+  test('survives saving, and makes a machine on it faster', () => {
     const start = editState(gameOn('scarred'), (state) => {
       state.planets.home.seen = Array.from({ length: 256 }, () => 'f'.repeat(64));
       for (const b of state.planets.home.buildings) if (b.type === 'core') b.stock = { ...PLENTY };
@@ -279,6 +267,6 @@ describe('old corruption', () => {
       .find(({ x, y }) => start.checkPlacements([machine('furnace', x, y)]).ok);
     if (!spot) throw new Error('No room on any scar');
     build(start, machine('furnace', spot.x, spot.y));
-    expect(start.ground.percentFor(machine('furnace', spot.x, spot.y))).toBe(50);
+    expect(start.ground.percentFor(machine('furnace', spot.x, spot.y))).toBe(150);
   });
 });

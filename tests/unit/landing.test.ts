@@ -322,26 +322,38 @@ describe('choosing a place for the player', () => {
     expect(judge(planet, at)).not.toMatchObject({ room: 'tight' });
   });
 
-  test('gives up room before clean ground', () => {
-    const scars = [scar(-38), scar(42)];
-    const planet = planetOf({ ...twoPlaces('open', 'tight'), scars });
-    expect(judge(planet, { x: 2, y: 62 })).toMatchObject({ room: 'open', corruption: 'near' });
+  test('goes further for old corruption, where nothing else speaks against it', () => {
+    const scars = [scar(188 - 38), scar(188 + 42)];
+    const planet = planetOf({ ...twoPlaces('open', 'open'), scars });
+    expect(judge(planet, { x: 2, y: 62 })).toMatchObject({ room: 'open', corruption: 'none' });
     const at = choosePlace(planet);
     expect(isFirst(at)).toBe(false);
-    expect(judge(planet, at)).toMatchObject({ ok: true, room: 'tight', corruption: 'none' });
+    expect(judge(planet, at)).toMatchObject({ ok: true, corruption: 'near' });
+    expect(judge(planet, at)).not.toMatchObject({ room: 'tight' });
   });
 
-  test('takes corrupted ground rather than a very long way', () => {
+  test('gives up old corruption before room', () => {
+    const scars = [scar(188 - 38), scar(188 + 42)];
+    const planet = planetOf({ ...twoPlaces('open', 'tight'), scars });
+    const at = choosePlace(planet);
+    expect(isFirst(at)).toBe(true);
+    expect(judge(planet, at)).toMatchObject({ ok: true, room: 'open', corruption: 'none' });
+  });
+
+  test('gives up old corruption before a very long way', () => {
     const planet = planetOf({
       ...twoPlaces('open', 'open'),
       crystal: [field('crystal', 2 + 45), field('crystal', 2 + 62)],
       graves: [field('soul_essence', 2 - 45), field('soul_essence', 2 - 62)],
-      scars: [scar(-31), scar(35)],
+      scars: [scar(188 - 31), scar(188 + 35)],
     });
-    expect(judge(planet, { x: 190, y: 62 })).toMatchObject({ ok: true, crystal: 'very_far' });
+    expect(judge(planet, { x: 190, y: 62 })).toMatchObject({
+      crystal: 'very_far',
+      corruption: 'near',
+    });
     const at = choosePlace(planet);
     expect(isFirst(at)).toBe(true);
-    expect(judge(planet, at)).toMatchObject({ ok: true, corruption: 'near' });
+    expect(judge(planet, at)).toMatchObject({ ok: true, corruption: 'none' });
   });
 
   test('gives some tile even where nothing is allowed', () => {

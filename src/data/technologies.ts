@@ -25,8 +25,8 @@ const technologySchema = z.strictObject({
   moreEnergy: z.strictObject({ fuels: z.array(z.enum(ITEM_IDS)).min(1), percent }).optional(),
   /** How much longer Demon Engines work for what they eat. */
   longerFed: percent.optional(),
-  /** How much less far corruption reaches. */
-  lessCorruption: percent.max(99).optional(),
+  /** How much further the corruption of Demon Engines and Blight Beacons reaches. */
+  widerCorruption: percent.optional(),
   /** How much more a barge carries. */
   largerLoad: percent.optional(),
   /** How much longer a Heater burns for each coal. */
@@ -37,8 +37,8 @@ const technologySchema = z.strictObject({
   moreFromEmpty: percent.optional(),
   /** How much more cargo the Gate takes. */
   moreCargo: percent.optional(),
-  /** How much of what corrupted ground costs ordinary machines is spared. */
-  lessSlowed: percent.max(100).optional(),
+  /** How much more ordinary machines gain from corrupted ground. */
+  moreFromCorruption: percent.optional(),
   /** The only rules under which it is offered. */
   rules: z.enum(RULE_SETS).optional(),
 });
@@ -111,12 +111,13 @@ export const TECHNOLOGIES: Readonly<Record<TechnologyId, Technology>> = z
       moreEnergy: { fuels: ['refined_essence'], percent: 50 },
     },
     containment_order: {
-      name: 'Containment Order',
-      description: 'Corruption around Demon Engines spreads 12 tiles instead of 16.',
+      name: 'Broken Seals',
+      description:
+        'Corruption spreads 20 tiles instead of 16 around Demon Engines, and 15 instead of 12 around Blight Beacons.',
       branch: 'containment',
       after: 'seasoned_iron',
       cost: { sets: 80, records: [DEEP, BOUND] },
-      lessCorruption: 25,
+      widerCorruption: 25,
     },
     rationing: {
       name: 'Rationing',
@@ -173,9 +174,10 @@ export const TECHNOLOGIES: Readonly<Record<TechnologyId, Technology>> = z
     },
     seasoned_iron: {
       name: 'Seasoned Iron',
-      description: 'Ordinary machines on corrupted ground work at 75% speed instead of 50%.',
+      description:
+        'Ordinary machines and Research Labs on corrupted ground work 75% faster instead of 50%.',
       branch: 'containment',
       cost: { sets: 80, records: [FIELD, DEEP] },
-      lessSlowed: 50,
+      moreFromCorruption: 50,
     },
   });

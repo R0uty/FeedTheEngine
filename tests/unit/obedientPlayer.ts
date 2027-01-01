@@ -27,16 +27,7 @@ import { addItems, itemEntries, type ItemId } from '../../src/shared/items';
 import { Simulation, type Building } from '../../src/simulation/simulation';
 import { guideText } from '../../src/ui/guideText';
 import { connectedInSight, explorer } from './explorer';
-import {
-  build,
-  coreOf,
-  engineOf,
-  run,
-  SEED,
-  ticks,
-  type EditableState,
-  type LandingOn,
-} from './factory';
+import { coreOf, engineOf, run, SEED, ticks, type EditableState, type LandingOn } from './factory';
 
 /**
  * Does only what the guide says. Instead of drawing conveyors, it carries what machines have made
@@ -104,9 +95,6 @@ export class ObedientPlayer {
         break;
       case 'build':
         this.#place(step.building, this.#freeGround(step.building));
-        break;
-      case 'ward':
-        this.#ward();
         break;
       case 'choose_recipe': {
         const waiting = this.simulation.state.planets.home.buildings.find(
@@ -201,6 +189,7 @@ export class ObedientPlayer {
       case 'on_the_way':
       case 'wait':
       case 'build_up':
+      case 'corruption':
       case 'leaving':
       case 'feeding':
       case 'done':
@@ -387,29 +376,6 @@ export class ObedientPlayer {
       return true;
     }
     return false;
-  }
-
-  /** Beside the first machine that suffers. */
-  #ward(): void {
-    const { simulation } = this;
-    const victim = simulation.state.planets.home.buildings.find((b) => {
-      const seen = simulation.inspect(b.id);
-      return seen?.kind === 'machine' && seen.corrupted && seen.feed === null;
-    });
-    if (!victim) throw new Error('No machine suffers');
-    for (let i = 0; i < 144; i++) {
-      const ward = {
-        type: 'ward',
-        x: victim.x - 5 + (i % 12),
-        y: victim.y - 5 + Math.floor(i / 12),
-        rotation: 0,
-      } as const;
-      const check = simulation.checkPlacements([ward]);
-      if (!check.ok && check.reason !== 'cannot_afford') continue;
-      build(simulation, ward);
-      return;
-    }
-    throw new Error('No room for a Ward');
   }
 
   /** A Heater beside the first machine that stands in the cold. */

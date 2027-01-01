@@ -4,6 +4,7 @@ import {
   isBuildableType,
   isMachineType,
   isTransportType,
+  isWorkerType,
   type BuildableType,
   type PlacedBuilding,
   type Placement,
@@ -23,6 +24,7 @@ export type ToolWorld = Pick<
   | 'progress'
   | 'departure'
   | 'fields'
+  | 'ground'
   | 'isSeen'
   | 'buildingAt'
   | 'buildingById'
@@ -69,6 +71,7 @@ export class Tools implements ToolControls {
     selected: null,
     cost: [],
     deposit: null,
+    corrupted: null,
     isUnsaved: false,
     isResting: false,
     isLost: false,
@@ -289,6 +292,7 @@ export class Tools implements ToolControls {
         .filter(([, count]) => count > 0)
         .map(([item, count]) => ({ item, count })),
       deposit: this.#isInSight ? this.#world.world.depositAt(hover?.x ?? -1, hover?.y ?? -1) : null,
+      corrupted: this.#corruptedUnder(preview),
       isUnsaved: this.#unsavedId !== null,
       isResting: this.#isResting,
       isLost: this.#isLost,
@@ -302,6 +306,7 @@ export class Tools implements ToolControls {
       model.selected?.id === last.selected?.id &&
       model.selected?.rotation === last.selected?.rotation &&
       model.deposit === last.deposit &&
+      model.corrupted === last.corrupted &&
       model.isUnsaved === last.isUnsaved &&
       model.isResting === last.isResting &&
       model.isLost === last.isLost &&
@@ -309,6 +314,12 @@ export class Tools implements ToolControls {
     if (same) return;
     this.#published = model;
     this.#publish(model);
+  }
+
+  /** How much of the ground is corrupted below what a click would build, if that makes it faster. */
+  #corruptedUnder(preview: Preview | null): ToolModel['corrupted'] {
+    const [placement] = preview?.ok ? preview.placements : [];
+    return placement && isWorkerType(placement.type) ? this.#world.ground.under(placement) : null;
   }
 
   /** Why the building under the pointer cannot be demolished. */

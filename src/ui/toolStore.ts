@@ -9,6 +9,7 @@ export const useToolStore = create<ToolModel>()(() => ({
   selected: null,
   cost: [],
   deposit: null,
+  corrupted: null,
   isUnsaved: false,
   isResting: false,
   isLost: false,

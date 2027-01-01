@@ -111,7 +111,7 @@ interface GateState extends Base {
   cargo: ItemCounts;
   kit: ItemCounts;           // the starter kit, during the countdown only
 }
-// Poles, Wards and the dead Engine have only the base fields.
+// Poles, Blight Beacons (`ward`) and the dead Engine have only the base fields.
 ```
 
 `from` is the side an item entered by. Only drawing uses it. A conveyor that is turned keeps its ID and items.
@@ -160,7 +160,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 - `Grid` (`src/world/grid.ts`) is the shape of a map. Square and round maps lie in 256 x 256 tiles and end on all sides. A belt has 384 x 124, and column 0 lies beside column 383. Every new game and every departure leads to a belt.
 - **A column has one name,** from 0 to 383 on a belt. Every place in the state and in `WorldMap` has it, also the middle of corruption, in half tiles from 0 to 767. `column` gives it.
 - What only looks at a tile may count on beyond the first or last column: `ahead`, `footprint`, ports and the area of a pole do. All questions about a tile take such numbers, as they go through `key`, the one number of a tile.
-- **Two columns are never subtracted or compared,** except through `across`, which takes the shorter way. Power, corruption, Wards, Heaters, sight, ports, conveyor lines, the search and the guide all do so. Rows are ordinary numbers.
+- **Two columns are never subtracted or compared,** except through `across`, which takes the shorter way. Power, corruption, Heaters, sight, ports, conveyor lines, the search and the guide all do so. Rows are ordinary numbers.
 
 ## Landing on a belt
 
@@ -191,7 +191,7 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 ## The Demon Gate
 
-- `place_buildings` refuses it with `needs_corruption` unless every tile of its footprint is corrupted at that moment, Wards considered. What happens to the ground later does not matter to it.
+- `place_buildings` refuses it with `needs_corruption` unless every tile of its footprint is corrupted at that moment. What happens to the ground later does not matter to it.
 - A building with `single` is refused with `only_one` if one stands on the planet or comes earlier in the same list.
 - It takes items on every edge tile. While `built` lacks anything of `GATE.cost`, it accepts only that, into `built`. The item after the last part is cargo, and may arrive in the same tick. It accepts any item into `cargo` until that holds `gateCargo`: `GATE.cargo`, more with a technology.
 - A conveyor before a full Gate is `waiting`. One with an item that it does not take while it is being built up is `refused`, but not a jam, because the Gate takes that item once it is built up. Only if a part that the Gate lacks can reach it in no other way than past that item, the guide names it as `blocked` (`gateBlocker` in `src/simulation/logistics.ts`).
@@ -216,11 +216,11 @@ Footprint, power draw, recipes and buffer limits belong to the definition, not t
 
 ## Corruption
 
-- An entry in the state is a disc around the middle of a Demon Engine or, in a journey, of the Engine. A tile is corrupted if its middle lies in a disc and not in the square of a Ward with power.
-- Each source has its own limit. A Demon Engine's follows from the technologies, the Engine's from the stages it completed on this planet (`engineReach` in `src/data/journey.ts`). The Engine always works, so its entry only grows.
+- An entry in the state is a disc around the middle of a Demon Engine, of a Blight Beacon or, in a journey, of the Engine. A tile is corrupted if its middle lies in a disc.
+- Each source has its own limit. That of a Demon Engine or a Blight Beacon follows from the technologies, the Engine's from the stages it completed on this planet (`engineReach` in `src/data/kinds.ts`). The Engine always works, so its entry only grows. What it or old corruption covers stays even if a later version lowers the limit.
 - In a tick in which the Demon Engine works, `reach` grows by 2, up to the limit. While it waits for items or room, nothing changes. If it starves or none stands there, or `reach` is above the limit, it falls by 1. At 0 the entry is removed.
-- The ground multiplies the work per tick: 50% for an ordinary machine with at least one corrupted tile, 125% for a Demon Engine if all of its tiles are corrupted.
-- A Ward holds as long as its network has any power, so a small shortage does not make the ground flicker. It always draws its power, also without corruption near.
+- The ground multiplies the work per tick, if all tiles of a machine are corrupted: 150% for an ordinary one or a Research Lab, 125% for a Demon Engine.
+- A Blight Beacon works in every tick in which its network has any power, so a small shortage does not make its corruption recede. Else it starves. It always draws its power. In the code and in saves it goes by its old name, `ward`.
 - Everything is counted in integers, so it is the same in every browser. The values are in `src/data/corruption.ts`.
 
 ## The cold
@@ -319,7 +319,7 @@ A splitter or junction releases its item before the belt feeding it is processed
 - The Demon Gate: where it can stand, that there is only one, building it up, cargo to the last item, demolishing, and saving in between
 - Landing on a belt: the refusals, playing and saving across the meeting line, departures onto one, and each kind of damage
 - Leaving: the refusals, the kit and the last cargo, what is lost, the next planet, commands that come too late, and saving at any moment of the countdown
-- Demon Engines: eating, starving, and that nothing is lost. Corruption: spreading, staying, receding, Wards with and without power, and saving in between
+- Demon Engines: eating, starving, and that nothing is lost. Corruption: spreading, staying, receding, Blight Beacons with and without power, and saving in between
 - The landing and its refusals; barges with and without fuel, room, cargo and partner; the cold with and without Heaters; and that two planets lose nothing and save in between
 - Power shortage slows machines in proportion; separate networks stay separate
 - Determinism: two runs of 10,000 ticks with the same commands have equal hashes, whether ticks are run one at a time or in batches

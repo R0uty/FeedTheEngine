@@ -94,7 +94,7 @@ export function inspectBuilding(
       return {
         kind: 'ward',
         id,
-        holds: grid.satisfaction(building) > 0,
+        spreads: grid.satisfaction(building) > 0,
         powerKW: WARD.powerKW,
         network: grid.summaryOf(building),
       };
@@ -109,7 +109,7 @@ export function inspectBuilding(
         progress: work ? Math.min(1, work.progress / (LAB.ticks * FULL)) : 0,
         powerKW: LAB.powerKW,
         power: satisfaction / FULL,
-        corrupted: ground.affects(building),
+        corrupted: ground.under(building),
         records: toList(input),
         missing: research.missing(building),
       };
@@ -128,7 +128,7 @@ export function inspectBuilding(
         powerKind: need.kind,
         powerKW: need.kW,
         power: satisfaction / FULL,
-        corrupted: ground.affects(building),
+        corrupted: ground.under(building),
         feed: building.feed ? toList(building.feed.items) : null,
         field,
         input: toList(building.input),

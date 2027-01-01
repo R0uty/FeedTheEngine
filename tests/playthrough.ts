@@ -425,7 +425,7 @@ export const PLAYTHROUGH: Chapter[] = [
     name: 'The Maw',
     stage: 10,
     actions: [
-      // Far in the west, where corruption meets little. Nobody has been there yet.
+      // Far in the west, where there is room. Nobody has been there yet.
       ...[102, 94, 86, 78, 71, 64, 57, 50].map((x) => place('conveyor', x, 108)),
       place('maw', 44, 106, SOUTH),
       place('splitter', 120, 153, WEST),
@@ -450,7 +450,7 @@ export const PLAYTHROUGH: Chapter[] = [
       // In parts that uncover the ground, but none may end on the line it crosses.
       draw([47, 132], [54, 132], [66, 132], ...far([66, 132], [123, 132]), [123, 124]),
       ...[130, 128, 126].map((y) => place('splitter', 123, y, NORTH)),
-      // The coal lies on corrupted ground.
+      // A Blight Beacon, which makes the coal come faster.
       ...(
         [
           [112, 157],
@@ -631,7 +631,7 @@ const CINDER: Chapter[] = [
     ],
   },
   {
-    name: 'Resonators beyond the corruption',
+    name: 'Resonators in the south-east',
     stage: 4,
     actions: [
       place('splitter', 124, 141, EAST),
@@ -658,14 +658,14 @@ const CINDER: Chapter[] = [
     ],
   },
   {
-    name: 'More steel beyond the corruption',
+    name: 'More steel in the south',
     stage: 5,
     actions: [
       research('cast_cogs'),
       ...MORE_ARC_FURNACES,
       // The Core has enough iron plates: its share goes to the Arc Furnaces too.
       draw([121, 99], [117, 99]),
-      // They also need coal, which comes at half the speed by now.
+      // They also need more coal.
       draw([127, 151], [121, 151], [121, 144]),
       ...[122, 124, 126].map((x) => place('extractor', x, 149, SOUTH)),
     ],

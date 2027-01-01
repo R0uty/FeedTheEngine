@@ -1,4 +1,5 @@
-import { BUILDINGS, feedOf, generatorOf, POLE_RANGE, poleKind, WARD } from '../data/buildings';
+import { BUILDINGS, feedOf, generatorOf, POLE_RANGE, poleKind } from '../data/buildings';
+import { PARTS_PER_TILE } from '../data/corruption';
 import { ENGINE_STAGES } from '../data/engine';
 import { GATE, STARTER_KIT } from '../data/journey';
 import { powerNeed } from '../data/power';
@@ -30,7 +31,8 @@ import { itemEntries, type ItemCounts, type ItemId } from '../shared/items';
 import type { WorldMap } from '../world/generateWorld';
 import { squaredDistance } from '../world/grid';
 import { ahead } from '../world/ports';
-import { currentStage, engineRoomFor } from './engine';
+import { middleOf } from './corruption';
+import { completedHere, currentStage, engineRoomFor } from './engine';
 import { Expedition, isImported, type Abroad, type AtHome } from './expedition';
 import type { Fields } from './fields';
 import { cargoCount, isGateBuilt, partsMissing } from './gate';
@@ -160,6 +162,7 @@ export function nextStep(view: GuideView): GuideStep {
   const jammed = jammedBy(view);
   if (jammed) return jammed;
 
+  if (tellsOfCorruption(view)) return { kind: 'corruption' };
   const chain = new Chain(view);
   if (!stage && !gate) return { kind: 'gate' };
   if (!stage && gate && isGateBuilt(gate)) {
@@ -216,8 +219,7 @@ export function nextStep(view: GuideView): GuideStep {
     if (isWaiting(step)) waiting ??= step;
     else if (step) return named(step);
   }
-  const held = chain.ward() ?? waiting;
-  if (held) return held;
+  if (waiting) return waiting;
   const field = chain.field();
   if (field && !('isLast' in field)) return field;
   const [part] = wanted;
@@ -230,6 +232,18 @@ export function nextStep(view: GuideView): GuideStep {
     };
   // Nobody needs it, so it comes after all that somebody does.
   return field ?? { kind: suggestsLab(view) ? 'research' : 'feeding' };
+}
+
+/** In parts of a tile. So that it is told once, for half a minute, when the first ground shows around the Engine. */
+const TOLD = { from: 6 * PARTS_PER_TILE, until: 8 * PARTS_PER_TILE } as const;
+
+/** Only on the first planet: after that, the player knows that corruption makes machines faster. */
+function tellsOfCorruption({ state, engine, world }: GuideView): boolean {
+  if (state.journey?.place !== 0 || completedHere(engine) !== 1) return false;
+  const { x: east, y } = middleOf(engine);
+  const x = world.grid.column(east, 2);
+  const reach = state.planets.home.corruption.find((disc) => disc.x === x && disc.y === y)?.reach;
+  return reach !== undefined && reach >= TOLD.from && reach < TOLD.until;
 }
 
 /**
@@ -419,22 +433,6 @@ class Chain implements AtHome {
       }
     }
     return waiting;
-  }
-
-  /** What to do about corruption that slows machines down. */
-  ward(): GuideStep | null {
-    const { state, progress, powerOf, groundPercent } = this.#view;
-    // The Engine corrupts before there is anything to hold it back with.
-    if (!isBuildingOpen('ward', progress)) return null;
-    const victim = this.#machines.find(
-      (machine) => machine.crafting && groundPercent(machine) < 100,
-    );
-    if (!victim) return null;
-    const dark = state.planets.home.buildings.find(
-      ({ type, id }) => type === 'ward' && powerOf(id) === 0,
-    );
-    if (dark) return this.#power(dark, WARD.kind);
-    return this.pay('ward', 1) ?? { kind: 'ward', building: victim.type };
   }
 
   /** The Demon Engine that makes an item, if the player may build it. */

@@ -39,7 +39,7 @@ export interface Trait {
   readonly text: string;
 }
 
-const NUMBERS: Readonly<Record<number, string>> = { 2: 'two', 4: 'four', 8: 'eight' };
+const NUMBERS: Readonly<Record<number, string>> = { 2: 'two', 4: 'four', 6: 'six', 8: 'eight' };
 const inWords = (count: number) => NUMBERS[count] ?? String(count);
 
 /**
@@ -60,7 +60,7 @@ export function traitsOf(kind: PlanetKind, map: 'belt' | 'round' = 'belt'): Trai
   });
   if (engineStep !== KINDS.ordinary.engineStep)
     traits.push({
-      isGood: engineStep < KINDS.ordinary.engineStep,
+      isGood: engineStep > KINDS.ordinary.engineStep,
       text: `After six stages the Engine corrupts ${engineReach(6, kind)} tiles around it instead of ${engineReach(6)}`,
     });
   if (basicPerTile !== FIELD.perTile)
@@ -69,7 +69,10 @@ export function traitsOf(kind: PlanetKind, map: 'belt' | 'round' = 'belt'): Trai
       text: `Iron, copper, coal and stone: ${basicPerTile} for each tile instead of ${FIELD.perTile}`,
     });
   if (scars > 0)
-    traits.push({ isGood: false, text: `${scars} patches of old corruption that never recede` });
+    traits.push({
+      isGood: true,
+      text: `${inWords(scars).replace(/^./, (letter) => letter.toUpperCase())} patches of old corruption, where machines work faster`,
+    });
   return traits.sort((a, b) => Number(b.isGood) - Number(a.isGood));
 }
 

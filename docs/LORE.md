@@ -20,9 +20,9 @@ Ore, energy, souls, worlds. Production begins as ordinary industry. Each step is
 
 ## The Demon Engines
 
-Something answers when Soulsteel is closed around refined souls. The manuals call the result a Fettered Core and do not say what is in it. Built into a machine, it works without power and without rest, as long as it is fed. It has no switch, because nobody found where to put one. The ground around it changes. Ordinary machines do not like that ground. The Demon Engines do.
+Something answers when Soulsteel is closed around refined souls. The manuals call the result a Fettered Core and do not say what is in it. Built into a machine, it works without power and without rest, as long as it is fed. It has no switch, because nobody found where to put one. The ground around it changes. Everything that stands on that ground works faster, and nobody has asked at whose wish.
 
-A Ward does not calm them. It only marks where they stop.
+A Blight Beacon does not call them. It only tells the ground that they are welcome.
 
 ## The Demon Gate
 

@@ -51,7 +51,7 @@ test('whoever builds no second field of iron is soon told which way there is one
     play(simulation, () => undefined, careless, 0, 6);
   }).toThrow(Enough);
   const { heard } = simulation;
-  // From the last iron plates for the steel of stage 4 into the wait for a Deep Extractor in stage 5.
+  // From the last iron plates for the steel of stage 4 to a Deep Extractor in stage 5.
   expect(heard.at(-1)?.minutes).toBeGreaterThan(12);
   expect(simulation.engineProgress.stage).toBe(4);
   const isWay = ({ step }: (typeof heard)[number]) =>
@@ -64,6 +64,11 @@ test('whoever builds no second field of iron is soon told which way there is one
   // At that limit the guide wavers, but the line does not.
   const changes = simulation.shown.map(({ minutes, kind }) => `${minutes.toFixed(2)} ${kind}`);
   console.info(changes.join('\n'));
-  expect(simulation.shown.map(({ kind }) => kind).slice(-2)).toEqual(['explore', 'collect']);
-  expect(changes.length).toBeLessThan(4);
+  // First the way, then the wait for the steel, and the way again once the steel is there.
+  expect(simulation.shown.map(({ kind }) => kind).slice(-3)).toEqual([
+    'explore',
+    'collect',
+    'explore',
+  ]);
+  expect(changes.length).toBeLessThan(6);
 }, 60_000);

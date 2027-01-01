@@ -6,6 +6,7 @@ import {
   isBuildingOffered,
   isBuildingOpen,
   recipeOpenedBy,
+  type Progress,
 } from '../data/progression';
 import { BUILD_KEYS, BUILDABLE_TYPES, isMachineType } from '../shared/building';
 import type { FieldLevel } from '../shared/hud';
@@ -14,7 +15,7 @@ import type { Look } from '../shared/planet';
 import type { ToolControls, ToolModel } from '../shared/tools';
 import { Button } from './Button';
 import { GuideLine } from './GuideLine';
-import { fieldText, opensWhen } from './guideText';
+import { corruptedText, fieldText, opensWhen } from './guideText';
 import { describeCost, describeItems } from './ItemList';
 import { useHudStore } from './hudStore';
 import { useSettingsStore } from './settingsStore';
@@ -89,9 +90,10 @@ function groundText(deposit: ItemId | null, field: FieldLevel | null): string {
 }
 
 function hint(
-  { mode, building, cost, deposit }: ToolModel,
+  { mode, building, cost, deposit, corrupted }: ToolModel,
   field: FieldLevel | null,
   isBall: boolean,
+  progress: Progress,
 ): string {
   if (mode === 'demolish') return 'Click or drag to demolish, for a full refund · Esc to stop';
   const price = cost.length > 0 ? `Costs ${listed(cost)} · ` : '';
@@ -99,8 +101,9 @@ function hint(
     return `${price}Drag to draw · R to turn, or flip the bend · Esc to stop`;
   // Where a machine goes that needs a deposit depends on what is left of it.
   const isDrill = building && BUILDINGS[building].placement === 'deposit';
+  const gain = building && corrupted ? corruptedText(building, corrupted, progress) : '';
   if (building)
-    return `${isDrill && field ? groundText(deposit, field) : ''}${price}Click to build · R to turn · Esc to stop`;
+    return `${isDrill && field ? groundText(deposit, field) : ''}${gain && `${gain} · `}${price}Click to build · R to turn · Esc to stop`;
   return `${groundText(deposit, field)}Click a building to inspect it · WASD or middle-drag to move · wheel to zoom${isBall ? ' · Page Up or Page Down to tilt' : ''}`;
 }
 
@@ -123,7 +126,7 @@ export function BuildBar({ tools, pictureOf }: { tools: ToolControls; pictureOf:
       ? LOST
       : problem
         ? `✕ ${problem}`
-        : hint(model, field, isBall);
+        : hint(model, field, isBall, progress);
 
   return (
     <footer

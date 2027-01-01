@@ -18,6 +18,7 @@ import type {
   LabState,
   MachineState,
   PoleState,
+  WardState,
   Statistics,
 } from './state';
 
@@ -38,7 +39,7 @@ interface Network {
   readonly generators: GeneratorState[];
   /** All that might draw this kind of power. What they draw follows from what they work on. */
   readonly workers: Worker[];
-  /** How many Wards it serves. They always draw the same. */
+  /** How many Blight Beacons it serves. They always draw the same. */
   wards: number;
 }
 
@@ -185,8 +186,8 @@ export class PowerGrid {
     return measurement;
   }
 
-  /** Burns fuel for this tick and returns how well each machine is supplied, from 0 to 1000. */
-  step(statistics: Statistics): (worker: Worker) => number {
+  /** Burns fuel for this tick and returns how well each machine or Blight Beacon is supplied in it, from 0 to 1000. */
+  step(statistics: Statistics): (building: Worker | WardState) => number {
     const satisfaction = new Map<Network, number>();
     const percent = this.#fuelPercent;
     for (const network of this.#networks) {
@@ -200,10 +201,11 @@ export class PowerGrid {
         left -= share;
       }
     }
-    return (worker) => {
-      const { kind, kW } = powerNeed(worker);
+    return (building) => {
+      const { kind, kW } =
+        building.type === 'ward' ? { kind: WARD.kind, kW: WARD.powerKW } : powerNeed(building);
       if (kW === 0) return FULL;
-      const network = this.#networkOf[kind].get(worker.id);
+      const network = this.#networkOf[kind].get(building.id);
       return (network && satisfaction.get(network)) ?? 0;
     };
   }

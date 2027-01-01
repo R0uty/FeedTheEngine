@@ -83,20 +83,20 @@ export function judge(planet: BeltPlanet, at: Tile): Verdict {
   };
 }
 
-/** A good place: both kinds of field near, none of them under the landing, room, and clean ground. */
+/** A good place: both kinds of field near, none of them under the landing, room, and old corruption near. */
 export function choosePlace(planet: BeltPlanet): Tile {
   let best = { at: { x: 0, y: GRID.height / 2 }, faults: Infinity, distance: Infinity };
   for (const at of SAMPLE) {
     const place = examine(planet, at);
     if (typeof place === 'string') continue;
     const distance = Math.sqrt(place.crystal) + Math.sqrt(place.graves);
-    // If no place has everything, it gives up ore first, then room, then clean ground.
+    // If no place has everything, it gives up old corruption first, then ore, then room.
     const isVeryFar = [place.crystal, place.graves].some((far) => howFar(far) === 'very_far');
-    let faults = (isVeryFar ? 8 : 0) + (place.isCorrupted ? 4 : 0) + (place.losesOre ? 1 : 0);
+    let faults = (isVeryFar ? 8 : 0) + (place.losesOre ? 2 : 0) + (place.isCorrupted ? 0 : 1);
     const isBetter = () =>
       faults < best.faults || (faults === best.faults && distance < best.distance);
     // Room takes longest to work out, so only where it can matter.
-    if (isBetter() && roomAt(planet, at) === 'tight') faults += 2;
+    if (isBetter() && roomAt(planet, at) === 'tight') faults += 4;
     if (isBetter()) best = { at, faults, distance };
   }
   return best.at;

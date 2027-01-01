@@ -6,9 +6,8 @@ import { BUILDINGS } from '../../src/data/buildings';
 import { type Tile } from '../../src/shared/building';
 import type { GuideStep } from '../../src/shared/guide';
 import { type ItemId } from '../../src/shared/items';
-import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { Simulation } from '../../src/simulation/simulation';
-import { guideText } from '../../src/ui/guideText';
+import { corruptedText, guideText } from '../../src/ui/guideText';
 import {
   at,
   build,
@@ -340,29 +339,7 @@ describe('Demon Engines', () => {
     expect(simulation.guide).toMatchObject({ kind: 'extract', item: 'soul_essence' });
   });
 
-  test('that corrupt machines lead to a Ward, and it to infernal power', () => {
-    const simulation = editState(short(11), (state) => {
-      state.planets.home.corruption = [{ x: 203, y: 203, reach: 9600 }];
-      state.technologies = [...TECHNOLOGY_IDS];
-    });
-    ticks(simulation, 1);
-    expect(simulation.guide).toEqual({ kind: 'ward', building: 'arc_furnace' });
-    build(simulation, { type: 'ward', x: 100, y: 104, rotation: 0 });
-    expect(simulation.guide).toMatchObject({ kind: 'build', building: 'infernal_generator' });
-    build(simulation, { type: 'infernal_generator', x: 100, y: 108, rotation: 0 });
-    const state = simulation.state as EditableState;
-    for (const b of state.planets.home.buildings)
-      if (b.type === 'infernal_generator') b.energy = 1e9;
-    expect(new Simulation(simulation.state).guide).toEqual({
-      kind: 'connect',
-      building: 'ward',
-      power: 'infernal',
-    });
-    build(simulation, { type: 'infernal_pole', x: 102, y: 106, rotation: 0 });
-    expect(new Simulation(simulation.state).guide).toEqual({ kind: 'feeding' });
-  });
-
-  test('a machine that corruption slows down still counts as busy', () => {
+  test('machines on corrupted ground count as busy only at their higher speed', () => {
     const simulation = editState(short(10), (state) => {
       state.planets.home.corruption = [{ x: 203, y: 203, reach: 9600 }];
       for (const b of state.planets.home.buildings)
@@ -372,6 +349,23 @@ describe('Demon Engines', () => {
     ticks(simulation, 3000);
     expect(simulation.guide).toMatchObject({ kind: 'more', building: 'arc_furnace' });
   });
+});
+
+test('the ground is said to make faster what it does, and only where all of it is corrupted', () => {
+  const none = { technologies: [] };
+  expect(corruptedText('furnace', 'all', none)).toBe('Corrupted: 50% faster');
+  expect(corruptedText('extractor', 'all', { technologies: ['seasoned_iron'] })).toBe(
+    'Corrupted: 75% faster',
+  );
+  expect(corruptedText('maw', 'all', none)).toBe('Corrupted: 25% faster');
+  expect(corruptedText('research_lab', 'part', none)).toBe(
+    'Partly corrupted: faster only once all of it is',
+  );
+  expect(corruptedText('furnace', 'none', none)).toBe('');
+  const { progress } = sandbox();
+  expect(guideText({ kind: 'corruption' }, progress, 'home')).toBe(
+    'The Engine corrupts the ground around it, and that is good: machines work 50% faster where all of their ground is corrupted.',
+  );
 });
 
 test('the text says which planet it means, unless that is in view', () => {

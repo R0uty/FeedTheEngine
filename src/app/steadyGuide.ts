@@ -10,7 +10,6 @@ const HOLD_WAIT_MS = 20_000;
 const byRates = ({ kind }: GuideStep) => kind === 'more' || kind === 'divert';
 /** Nothing urgent, so it can wait. */
 const calm = ({ kind }: GuideStep) =>
-  kind === 'ward' ||
   kind === 'field_low' ||
   kind === 'field_empty' ||
   kind === 'build_up' ||

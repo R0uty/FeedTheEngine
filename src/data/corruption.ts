@@ -3,7 +3,7 @@ export const CORRUPTION = {
   /** Tiles from the middle of a Demon Engine, before technologies. */
   reach: 16,
   /** The speed of ordinary machines on corrupted ground, and of Demon Engines. 100 is normal. */
-  machinePercent: 50,
+  machinePercent: 150,
   demonPercent: 125,
 } as const;
 

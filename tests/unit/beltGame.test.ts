@@ -7,6 +7,7 @@ import { Tools } from '../../src/game/tools';
 import type { Located, Placement } from '../../src/shared/building';
 import type { GuideStep } from '../../src/shared/guide';
 import { Warmth } from '../../src/simulation/cold';
+import { middleOf } from '../../src/simulation/corruption';
 import { Expedition } from '../../src/simulation/expedition';
 import { Simulation } from '../../src/simulation/simulation';
 import type { HeaterState, PlanetState } from '../../src/simulation/state';
@@ -185,7 +186,7 @@ describe('across the line where a belt meets itself', () => {
     expect(stored.map(({ length }) => length > 0)).toEqual([true, true]);
   });
 
-  test('corruption spreads from a Demon Engine, slows machines, and stops at a Ward', () => {
+  test('corruption spreads from a Demon Engine and a Blight Beacon, and makes machines faster', () => {
     const { corrupted, corruption, speeds } = everywhere((start) => {
       const game = new Game(start);
       game.build(
@@ -238,14 +239,30 @@ describe('across the line where a belt meets itself', () => {
           .sort(),
       };
     });
-    // One entry each for the Engine and the Demon Forge, which find theirs again in every tick. The
-    // Forge had to eat first.
+    // One entry each for the Engine, the Beacon and the Demon Forge, which find theirs again in every
+    // tick. The Forge had to eat first.
     expect(corruption.map(({ x, reach }) => [x, reach])).toEqual([
       [0, 20],
+      [-20, 20],
       [0, 18],
     ]);
     expect(corrupted.length).toBeGreaterThan(300);
-    expect(speeds).toEqual([125, 50, 100]);
+    expect(speeds).toEqual([125, 150, 150]);
+  });
+
+  test('the guide tells of the corruption around the Engine', () => {
+    const kinds = everywhere((start) => {
+      const game = new Game(start);
+      const { x, y } = middleOf(engineOf(game.simulation));
+      game.edit(({ planets }) => {
+        for (const building of planets.home.buildings)
+          if (building.type === 'engine') Object.assign(building, { stage: 1, from: 0, until: 6 });
+        const column = game.world.grid.column(x, 2);
+        planets.home.corruption = [{ x: column, y, reach: 7 * PARTS_PER_TILE }];
+      });
+      return game.simulation.guide.kind;
+    });
+    expect(kinds).toBe('corruption');
   });
 
   test('corrupted ground is drawn without a gap', () => {

@@ -1,5 +1,12 @@
 import { BUILDINGS } from '../data/buildings';
-import { emptyPercent, isBuildingOpen, type OpenedBy, type Progress } from '../data/progression';
+import { CORRUPTION } from '../data/corruption';
+import {
+  corruptedPercent,
+  emptyPercent,
+  isBuildingOpen,
+  type OpenedBy,
+  type Progress,
+} from '../data/progression';
 import { BARGE } from '../data/barges';
 import { ENGINE_STAGES } from '../data/engine';
 import { PLACES } from '../data/journey';
@@ -7,8 +14,8 @@ import { PLANETS } from '../data/planets';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import { TECHNOLOGIES } from '../data/technologies';
-import { isPoleType, type BuildingType } from '../shared/building';
-import type { FieldLevel } from '../shared/hud';
+import { isDemonType, isPoleType, type BuildingType } from '../shared/building';
+import type { Corrupted, FieldLevel } from '../shared/hud';
 import type { ItemId } from '../shared/items';
 import type { GuideStep, Purpose } from '../shared/guide';
 import type { Look, PlanetId } from '../shared/planet';
@@ -19,6 +26,18 @@ const named = (type: BuildingType): string => {
   if (single) return `the ${name}`;
   return `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 };
+
+/** What the ground does for a machine or Research Lab. Nothing where it is clean. */
+export function corruptedText(
+  type: BuildingType,
+  corrupted: Corrupted,
+  known: Pick<Progress, 'technologies'>,
+): string {
+  if (corrupted === 'none') return '';
+  if (corrupted === 'part') return 'Partly corrupted: faster only once all of it is';
+  const percent = isDemonType(type) ? CORRUPTION.demonPercent : corruptedPercent(known);
+  return `Corrupted: ${percent - 100}% faster`;
+}
 
 /** What is left of a field. */
 export const fieldText = ({ left, holds }: Pick<FieldLevel, 'left' | 'holds'>): string =>
@@ -118,8 +137,8 @@ function textOf(step: GuideStep, progress: Progress, look: Look): string {
       return `The Core has plenty of ${ITEMS[step.item].name}. Lead more of it to ${named(step.to)} instead.`;
     case 'more_power':
       return `${BUILDINGS[step.building].generator?.kind === 'infernal' ? 'Infernal power' : 'Power'} is short, so machines run slowly. Build another ${BUILDINGS[step.building].name}.`;
-    case 'ward':
-      return `Corruption slows down ${named(step.building)}. A Ward with infernal power keeps the ground clean, 5 tiles to every side.`;
+    case 'corruption':
+      return `The Engine corrupts the ground around it, and that is good: machines work ${corruptedPercent(progress) - 100}% faster where all of their ground is corrupted.`;
     case 'unload':
       return `The Barge Pad is full, and nothing takes the ${ITEMS[step.item].name}. Lead it to the Core, which takes everything.`;
     case 'land':

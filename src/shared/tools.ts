@@ -1,4 +1,4 @@
-import type { ItemCount } from './hud';
+import type { Corrupted, ItemCount } from './hud';
 import type { ItemId } from './items';
 import type { BuildableType, PlacedBuilding, PlacementProblem } from './building';
 
@@ -22,6 +22,8 @@ export interface ToolModel {
   cost: ItemCount[];
   /** What lies in the ground under the pointer. */
   deposit: ItemId | null;
+  /** How much of the ground is corrupted below a machine or Research Lab that can be placed there. `null` for all else. */
+  corrupted: Corrupted | null;
   /** The save before the overload failed, so the overload waits for a second word. */
   isUnsaved: boolean;
   /** A ball is seen from afar: tools do nothing, and the mouse spins it. */

@@ -1,14 +1,8 @@
 import type { ReactNode } from 'react';
 import { BARGE } from '../data/barges';
 import { BUILDINGS, HEATER } from '../data/buildings';
-import { CORRUPTION } from '../data/corruption';
 import { LANDING_STOCK, PLANETS } from '../data/planets';
-import {
-  corruptedPercent,
-  isRecipeOpen,
-  offeredRecipes,
-  recipeOpenedBy,
-} from '../data/progression';
+import { isRecipeOpen, offeredRecipes, recipeOpenedBy } from '../data/progression';
 import { RECIPES } from '../data/recipes';
 import { ITEMS } from '../data/resources';
 import { TECHNOLOGIES } from '../data/technologies';
@@ -20,11 +14,17 @@ import {
   type Rotation,
 } from '../shared/building';
 import type { LabStatus } from '../shared/technology';
-import type { ConveyorStatus, Inspection, MachineStatus, PowerSummary } from '../shared/hud';
+import type {
+  ConveyorStatus,
+  Corrupted,
+  Inspection,
+  MachineStatus,
+  PowerSummary,
+} from '../shared/hud';
 import type { ToolControls } from '../shared/tools';
 import { Button } from './Button';
 import { Overload } from './Departure';
-import { fieldText, opensWhen } from './guideText';
+import { corruptedText, fieldText, opensWhen } from './guideText';
 import { useHudStore } from './hudStore';
 import { describeItems, ItemList } from './ItemList';
 import { useSettingsStore } from './settingsStore';
@@ -129,7 +129,6 @@ const fuelNames = (type: BuildingType) =>
   (BUILDINGS[type].generator?.fuels ?? []).map((item) => ITEMS[item].name).join(' or ');
 
 function Details({ type, inspection }: { type: BuildingType; inspection: Inspection }) {
-  const progress = useProgress();
   switch (inspection.kind) {
     case 'engine':
     case 'dead_engine':
@@ -168,8 +167,8 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
         <>
           <Row label="Status">
             <span data-testid="building-status">
-              {inspection.holds
-                ? 'Holds the corruption back'
+              {inspection.spreads
+                ? 'Spreads corruption'
                 : 'Powerless: it needs an Infernal Pole nearby and a fuelled Infernal Generator.'}
             </span>
           </Row>
@@ -238,16 +237,7 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
               {inspection.powerKind === 'infernal' && ' infernal'}
             </Row>
           )}
-          {inspection.corrupted && (
-            <Row label="Ground">
-              <span data-testid="ground">
-                Corrupted:{' '}
-                {isDemonType(type)
-                  ? `${CORRUPTION.demonPercent - 100}% faster`
-                  : `works at ${corruptedPercent(progress)}% speed`}
-              </span>
-            </Row>
-          )}
+          <Ground type={type} corrupted={inspection.corrupted} />
           {inspection.feed && (
             <Row label="Eats">
               <ItemList items={inspection.feed} />
@@ -267,8 +257,19 @@ function Details({ type, inspection }: { type: BuildingType; inspection: Inspect
   }
 }
 
+/** Nothing where the ground is clean. */
+function Ground({ type, corrupted }: { type: BuildingType; corrupted: Corrupted }) {
+  const text = corruptedText(type, corrupted, useProgress());
+  return (
+    text && (
+      <Row label="Ground">
+        <span data-testid="ground">{text}</span>
+      </Row>
+    )
+  );
+}
+
 function Lab({ lab }: { lab: Extract<Inspection, { kind: 'lab' }> }) {
-  const progress = useProgress();
   return (
     <>
       <Row label="Status">
@@ -282,11 +283,7 @@ function Lab({ lab }: { lab: Extract<Inspection, { kind: 'lab' }> }) {
       <Row label="Power">
         {Math.round(lab.power * 100)}% of {lab.powerKW} kW
       </Row>
-      {lab.corrupted && (
-        <Row label="Ground">
-          <span data-testid="ground">Corrupted: works at {corruptedPercent(progress)}% speed</span>
-        </Row>
-      )}
+      <Ground type="research_lab" corrupted={lab.corrupted} />
       <Row label="Progress">
         <ProgressBar value={lab.progress} />
       </Row>

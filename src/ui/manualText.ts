@@ -90,8 +90,13 @@ const FIELD_TEXT = `All tiles of one resource that touch by a side are a field. 
 
 const DEMON_TEXT = [
   `Lead Refined Essence to any of its inputs. It eats only for work it does. It cannot be switched off, only starved or demolished.`,
-  `While it works, corruption spreads around it, one tile in ${SECONDS_PER_TILE} seconds, up to ${CORRUPTION.reach} tiles from its middle. Ordinary machines on corrupted ground work at ${CORRUPTION.machinePercent}% speed. A Demon Engine works ${CORRUPTION.demonPercent - 100}% faster once all of its own ground is corrupted.`,
-  `Build it far away and lead long conveyors to it, or hold the ground around it with Wards.`,
+  `While it works, corruption spreads around it, one tile in ${SECONDS_PER_TILE} seconds, up to ${CORRUPTION.reach} tiles from its middle. Ordinary machines and ${nameOf('research_lab')}s work ${CORRUPTION.machinePercent - 100}% faster where all of their ground is corrupted, and a Demon Engine ${CORRUPTION.demonPercent - 100}%.`,
+  `Build it in the middle of your other machines, so that they gain from its corruption. If it starves or is demolished, the corruption recedes again.`,
+] as const;
+
+const BEACON_TEXT = [
+  `While it has any infernal power, it corrupts the ground, one tile in ${SECONDS_PER_TILE} seconds, up to ${WARD.reach} tiles from its middle. Without power, the corruption recedes again.`,
+  `Place it at a distant ore field or between your machines. They work ${CORRUPTION.machinePercent - 100}% faster where all of their ground is corrupted. The preview shows how far it reaches.`,
 ] as const;
 
 const poleText = (generator: BuildableType, other: BuildableType) => [
@@ -207,14 +212,8 @@ const HOW_TO_USE: Readonly<Record<BuildableType, Text | Readonly<Record<RuleSet,
   ],
   infernal_pole: poleText('infernal_generator', 'power_pole'),
   ward: {
-    linked: [
-      `It keeps corruption away from ${square(covered('ward', WARD.reach))}, with itself in the middle, while it has any infernal power.`,
-      'Place it so that the machines to protect lie inside. The preview shows how far it reaches.',
-    ],
-    journey: [
-      `It keeps corruption away from ${square(covered('ward', WARD.reach))}, with itself in the middle, while it has any infernal power. It holds back that of the Engine as well.`,
-      'Place it so that the machines to protect lie inside. The preview shows how far it reaches.',
-    ],
+    linked: BEACON_TEXT,
+    journey: [...BEACON_TEXT, `A ${nameOf('gate')} can stand on the ground that it corrupts.`],
   },
   heater: [
     `It warms ${square(covered('heater', HEATER.reach))}, with itself in the middle, as long as it has ${COAL}.`,
@@ -384,22 +383,23 @@ export function improvementsOf(type: BuildableType, rules: RuleSet): Technology[
         faster,
         moreEnergy,
         longerFed,
-        lessCorruption,
+        widerCorruption,
         largerLoad,
         longerHeat,
         moreOre,
         moreFromEmpty,
         moreCargo,
-        lessSlowed,
+        moreFromCorruption,
       }) =>
         (isMachineType(type) && faster?.machines.includes(type)) ||
         generator?.fuels.some((item) => moreEnergy?.fuels.includes(item)) ||
-        (isDemonType(type) && (longerFed ?? lessCorruption) !== undefined) ||
+        (isDemonType(type) && longerFed !== undefined) ||
+        ((isDemonType(type) || type === 'ward') && widerCorruption !== undefined) ||
         (type === 'barge_pad' && largerLoad !== undefined) ||
         (heater !== undefined && longerHeat !== undefined) ||
         (BUILDINGS[type].placement === 'deposit' && (moreOre ?? moreFromEmpty) !== undefined) ||
         (type === 'gate' && moreCargo !== undefined) ||
-        (isWorkerType(type) && !isDemonType(type) && lessSlowed !== undefined),
+        (isWorkerType(type) && !isDemonType(type) && moreFromCorruption !== undefined),
     );
 }
 
@@ -407,10 +407,11 @@ const endText = (stages: number) =>
   `After stage ${stages} the Engine asks for nothing new. It still accepts more. Nobody knows what for.`;
 
 const corruptionSection = (): Section => ({
-  title: '6. Stay ahead of the corruption',
+  title: '6. Work on corrupted ground',
   text: [
-    `Once the Engine has completed a stage on a planet, it corrupts the ground: up to ${engineReach(1)} tiles from its middle, and ${engineReach(2) - engineReach(1)} more with every further stage, or ${engineReach(2, 'quiet') - engineReach(1, 'quiet')} on a ${KINDS.quiet.name} planet. This spreads one tile in ${SECONDS_PER_TILE} seconds and never recedes. No technology holds it back, but ${TECHNOLOGIES.seasoned_iron.name} lets machines mind it less.`,
-    `Ordinary machines on corrupted ground work at ${CORRUPTION.machinePercent}% speed. Conveyors, generators and the Core do not mind it. Build further out. Much later, ${nameOf('ward')}s keep it away.`,
+    `Once the Engine has completed a stage on a planet, it corrupts the ground: up to ${engineReach(1)} tiles from its middle, and ${engineReach(2) - engineReach(1)} more with every further stage, ${engineReach(2, 'rich') - engineReach(1, 'rich')} on a ${KINDS.rich.name} planet or ${engineReach(2, 'quiet') - engineReach(1, 'quiet')} on a ${KINDS.quiet.name} one. This spreads one tile in ${SECONDS_PER_TILE} seconds and never recedes.`,
+    `Corruption is good for the factory. Extractors, all machines that make something and ${nameOf('research_lab')}s work ${CORRUPTION.machinePercent - 100}% faster where all of their ground is corrupted, for the same power. So build close to the Engine, and feed it. Fields under such machines run out sooner. Conveyors, generators and the Core do not change.`,
+    `Later, Demon Engines and ${nameOf('ward')}s corrupt the ground elsewhere. ${TECHNOLOGIES.seasoned_iron.name} makes machines faster still, and with ${TECHNOLOGIES.containment_order.name} the corruption of both reaches further.`,
   ],
 });
 
@@ -511,7 +512,7 @@ export function landingSections(): Section[] {
       text: [
         `Nearest crystal and nearest mass grave: ${distanceText()}. You never learn in which direction. The Engine asks for crystal from ${stageAskingFor('crystal')}, and for what lies in mass graves from ${stageAskingFor('soul_essence')}.`,
         `Room: how much of the ground within ${ROOM.reach} tiles is land. It is open from ${percent(ROOM.open)}, has some lava or water from ${percent(ROOM.someLava)}, and is tight below that. Where it is tight, conveyors go a long way around.`,
-        `Old corruption: near if its middle is at most ${CORRUPTION_NEAR} tiles away. Only ${both(scarred)} planets have any. It slows ordinary machines down, but the ${nameOf('gate')} can stand on it.`,
+        `Old corruption: near if its middle is at most ${CORRUPTION_NEAR} tiles away. Only ${both(scarred)} planets have any. Near is better: machines work faster on it, and the ${nameOf('gate')} can stand on it.`,
         'Iron, copper, coal and stone lie around every place. What the Engine, the Core or these four fields come to lie on is lost.',
       ],
     },

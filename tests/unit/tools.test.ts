@@ -6,7 +6,9 @@ import type { ToolModel } from '../../src/shared/tools';
 import { Simulation } from '../../src/simulation/simulation';
 import { STARTING_STOCK } from '../../src/data/buildings';
 import { GATE } from '../../src/data/journey';
-import { build, placed, sandbox } from './factory';
+import { PARTS_PER_TILE } from '../../src/data/corruption';
+import type { BuildableType } from '../../src/shared/building';
+import { build, editState, placed, sandbox } from './factory';
 import { editGate, withGate } from './gateSite';
 
 const arrows = ['>', 'v', '<', '^'];
@@ -54,6 +56,24 @@ function around(simulation: Simulation) {
 }
 
 describe('building', () => {
+  test('tells how much of the ground is corrupted, for what gains from it and can stand there', () => {
+    const corrupted = editState(sandbox(1, STARTING_STOCK), (state) => {
+      state.planets.home.corruption = [{ x: 206, y: 206, reach: 4 * PARTS_PER_TILE }];
+    });
+    const { tools, model } = around(corrupted);
+    const at = (type: BuildableType, x: number, y: number) => {
+      if (model()?.building !== type) tools.chooseBuilding(type);
+      tools.hover({ x, y });
+      return model()?.corrupted;
+    };
+    expect(at('furnace', 103, 103)).toBe('all');
+    expect(at('furnace', 106, 103)).toBe('part');
+    expect(at('furnace', 90, 90)).toBe('none');
+    expect(at('conveyor', 103, 103)).toBeNull();
+    // Refused, and then the reason is what counts.
+    expect(at('furnace', -5, 103)).toBeNull();
+  });
+
   test('places the chosen building with the chosen rotation, once per click', () => {
     const { tools, simulation, click } = setup();
     tools.chooseBuilding('furnace');

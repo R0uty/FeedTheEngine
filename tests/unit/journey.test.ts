@@ -17,24 +17,12 @@ import { TECHNOLOGIES } from '../../src/data/technologies';
 import { systemAround } from '../../src/world/system';
 import { engineLevel, frameOf } from '../../src/game/look';
 import { MACHINE_TYPES } from '../../src/shared/building';
-import { TECHNOLOGY_IDS } from '../../src/shared/technology';
 import { middleOf } from '../../src/simulation/corruption';
 import { currentStage, engineRoomFor, feedEngine } from '../../src/simulation/engine';
 import { progressOf } from '../../src/ui/Saves';
 import { Simulation } from '../../src/simulation/simulation';
 import type { EngineState } from '../../src/simulation/state';
-import {
-  build,
-  editState,
-  engineOf,
-  hash,
-  machine,
-  machineAt,
-  PLENTY,
-  run,
-  SEED,
-  ticks,
-} from './factory';
+import { editState, engineOf, hash, run, SEED, ticks } from './factory';
 
 const journey = () => new Simulation({ seed: 5, map: 'round', rules: 'journey' });
 
@@ -167,7 +155,7 @@ describe('the corruption of the Engine', () => {
     expect(reachOf(sixth)).toEqual([25]);
   });
 
-  test('it never recedes, also when Containment Order is known', () => {
+  test('it never recedes, and Broken Seals does not change it', () => {
     const simulation = knowing(corrupted(fedTo(6), 25));
     ticks(simulation, 600);
     expect(reachOf(simulation)).toEqual([25]);
@@ -183,6 +171,13 @@ describe('the corruption of the Engine', () => {
     expect(reachOf(other)).toEqual([25, 13]);
   });
 
+  test('it does not shrink in a game from when it reached further', () => {
+    // As on a Rich planet, which had 25 tiles after six stages and has 20 now.
+    const simulation = corrupted(fedTo(6), 27);
+    ticks(simulation, 600);
+    expect(reachOf(simulation)).toEqual([27]);
+  });
+
   test('there is none before the first stage, nor under linked rules', () => {
     const linked = editState(new Simulation({ seed: 5, map: 'round' }), (state) => {
       for (const b of state.planets.home.buildings) if (b.type === 'engine') b.stage = 6;
@@ -194,23 +189,22 @@ describe('the corruption of the Engine', () => {
     }
   });
 
-  test('the guide does not ask for a Ward that is not open', () => {
-    const stocked = editState(fedTo(4), (state) => {
-      for (const b of state.planets.home.buildings) if (b.type === 'core') b.stock = { ...PLENTY };
-    });
-    const { x = 0, y = 0 } = stocked.world.startDeposits.iron_ore ?? {};
-    build(stocked, machine('extractor', x, y));
-    // Nothing else is left to do: all that the stage asks for is there, and nothing can be bought.
-    const simulation = editState(corrupted(stocked, 25), (state) => {
-      state.technologies = [...TECHNOLOGY_IDS];
-      for (const b of state.planets.home.buildings) {
-        if (b.type === 'engine') b.delivered = { ...ENGINE_STAGES[b.stage]?.demand };
-        if (b.type === 'core') delete b.stock.fettered_core;
-        if (b.type === 'extractor') b.crafting = true;
+  test('the guide says once what it is good for', () => {
+    const told = (simulation: Simulation) => {
+      const said: number[] = [];
+      for (let tick = 0; tick < 3200; tick++) {
+        simulation.tick();
+        if (simulation.guide.kind === 'corruption') said.push(tick);
       }
-    });
-    expect(simulation.ground.affects(machineAt(simulation, x, y))).toBe(true);
-    expect(simulation.guide.kind).not.toBe('ward');
+      return said;
+    };
+    const said = told(fedTo(1));
+    // For half a minute, without a gap, while the first corrupted ground shows around the Engine.
+    expect(said).toHaveLength(600);
+    expect((said.at(-1) ?? 0) - (said[0] ?? 0)).toBe(599);
+    expect(told(fedTo(2))).toEqual([]);
+    // Not again on the second planet.
+    expect(told(fedTo(7, 1))).toEqual([]);
   });
 });
 

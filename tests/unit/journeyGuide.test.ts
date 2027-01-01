@@ -600,29 +600,6 @@ describe('a field that is worked', () => {
     );
   });
 
-  test('comes after corruption that slows a machine down', () => {
-    const start = foundry((state) => {
-      withIron(100)(state);
-      underWay(state);
-      state.technologies = TECHNOLOGY_IDS.slice(0, 10);
-      // Appetite, with only iron plates missing.
-      for (const b of state.planets.home.buildings)
-        if (b.type === 'engine')
-          Object.assign(b, {
-            stage: 10,
-            from: 6,
-            until: 12,
-            delivered: { fettered_core: 100, iron_plate: 1490 },
-          });
-      if (state.journey) state.journey.place = 1;
-    });
-    expect(start.guide).toMatchObject({ kind: 'field_low' });
-    const slowed = editState(start, (state) => {
-      state.planets.home.corruption = [{ x: 256, y: 256, reach: 22 * 600 }];
-    });
-    expect(slowed.guide).toEqual({ kind: 'ward', building: 'extractor' });
-  });
-
   test('is no longer named once a machine works a better one', () => {
     const simulation = holding(0);
     const { search } = simulation.planet('home') ?? {};
@@ -701,11 +678,10 @@ describe('an empty field', () => {
     for (const y of [118, 119]) run(start, { type: 'remove_building', id: at(start, 131, y).id });
     const opened = editState(start, (state) => {
       state.planets.home.taken = [[IRON, HOLDS]];
-      state.planets.home.corruption = [{ x: 261, y: 219, reach: 30_000 }];
       for (const b of state.planets.home.buildings)
         if (b.type === 'engine') Object.assign(b, { stage: 2, delivered: { relay: 150, cog: 1 } });
     });
-    // Cogs from two plates each: on corrupted ground, minutes can pass without one.
+    // Cogs from two plates each, of an Extractor that rests half of the time: minutes can pass without one.
     build(opened, machine('assembler', 129, 117), ...line([130, 120], [130, 123]));
     build(opened, { type: 'power_pole', x: 132, y: 118, rotation: 0 });
     build(opened, { type: 'generator', x: 133, y: 117, rotation: 0 });
@@ -716,13 +692,16 @@ describe('an empty field', () => {
       state.statistics.crafted.cog = 1;
     });
     let idle = 0;
+    const drill = at(slower, 130, 109).id;
     for (let i = 0; i < 30; i++) {
+      run(slower, { type: 'set_enabled', id: drill, enabled: i % 2 === 0 });
       ticks(slower, 300);
       expect(slower.guide.kind).not.toBe('lead');
       idle += slower.rates.some(({ item, produced }) => item === 'cog' && produced > 0) ? 0 : 1;
     }
     expect(idle).toBeGreaterThan(0);
     expect(engineOf(slower).delivered.cog).toBeGreaterThan(1);
+    run(slower, { type: 'set_enabled', id: drill, enabled: true });
     // Two steps back, one really is missing.
     run(slower, { type: 'remove_building', id: at(slower, 131, 111).id });
     ticks(slower, 6000);

@@ -3,7 +3,7 @@ import type { ItemId } from '../shared/items';
 import type { RuleSet } from '../shared/journey';
 import { TECHNOLOGY_IDS, type TechnologyId } from '../shared/technology';
 import { BARGE } from './barges';
-import { BUILDINGS, HEATER } from './buildings';
+import { BUILDINGS, HEATER, WARD } from './buildings';
 import { CORRUPTION } from './corruption';
 import { ENGINE_STAGES } from './engine';
 import { FIELD, GATE, PLACES } from './journey';
@@ -134,10 +134,13 @@ export function heatTicks({ technologies }: Progress): number {
 }
 
 /** How many tiles corruption spreads from the middle of a Demon Engine. */
-export function corruptionReach({ technologies }: Progress): number {
-  const less = technologies.reduce((sum, id) => sum + (TECHNOLOGIES[id].lessCorruption ?? 0), 0);
-  return Math.floor((CORRUPTION.reach * (100 - less)) / 100);
-}
+export const demonReach = (known: Known): number => wider(CORRUPTION.reach, known);
+
+/** The same for a Blight Beacon. */
+export const beaconReach = (known: Known): number => wider(WARD.reach, known);
+
+const wider = (tiles: number, known: Known): number =>
+  Math.floor((tiles * (100 + sum(known, ({ widerCorruption }) => widerCorruption))) / 100);
 
 type Known = Pick<Progress, 'technologies'>;
 
@@ -157,6 +160,6 @@ export const gateCargo = (known: Known): number =>
 
 /** The speed of ordinary machines on corrupted ground. 100 is normal. */
 export function corruptedPercent(known: Known): number {
-  const less = sum(known, ({ lessSlowed }) => lessSlowed);
-  return 100 - Math.floor(((100 - CORRUPTION.machinePercent) * (100 - less)) / 100);
+  const more = sum(known, ({ moreFromCorruption }) => moreFromCorruption);
+  return 100 + Math.floor(((CORRUPTION.machinePercent - 100) * (100 + more)) / 100);
 }

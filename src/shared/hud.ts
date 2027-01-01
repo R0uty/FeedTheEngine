@@ -71,6 +71,9 @@ export interface EngineProgress {
   totals: ItemCount[];
 }
 
+/** How much of the ground below a building is corrupted. Only all of it makes a machine faster. */
+export type Corrupted = 'none' | 'part' | 'all';
+
 /** What the inspector shows about one building. */
 export type Inspection =
   | {
@@ -85,8 +88,7 @@ export type Inspection =
       powerKW: number;
       /** How well it is supplied, from 0 to 1. */
       power: number;
-      /** The ground slows it down, or speeds up a Demon Engine. */
-      corrupted: boolean;
+      corrupted: Corrupted;
       /** What a Demon Engine holds to eat. `null` for other machines. */
       feed: ItemCount[] | null;
       /** The field it extracts from. `null` for other machines, and where ore never runs out. */
@@ -105,8 +107,7 @@ export type Inspection =
       powerKW: number;
       /** How well it is supplied, from 0 to 1. */
       power: number;
-      /** The ground slows it down. */
-      corrupted: boolean;
+      corrupted: Corrupted;
       records: ItemCount[];
       /** What it lacks for the next set. */
       missing: ItemId[];
@@ -122,8 +123,8 @@ export type Inspection =
       network: PowerSummary | null;
     }
   | { kind: 'pole'; id: number; network: PowerSummary | null }
-  /** `holds` while it keeps corruption away. */
-  | { kind: 'ward'; id: number; holds: boolean; powerKW: number; network: PowerSummary | null }
+  /** `spreads` while it has power and corrupts the ground. */
+  | { kind: 'ward'; id: number; spreads: boolean; powerKW: number; network: PowerSummary | null }
   | { kind: 'core'; id: number; stock: ItemCount[] }
   | { kind: 'heater'; id: number; lit: boolean; fuel: ItemCount[] }
   | {

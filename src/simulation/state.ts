@@ -99,7 +99,7 @@ export interface GeneratorState extends Base<GeneratorType> {
   energy: number;
 }
 
-/** Keeps corruption away while it has any power. */
+/** The Blight Beacon, which spreads corruption while it has any power. It was once a Ward, and saves know it by that name. */
 export type WardState = Base<'ward'>;
 
 export type PoleState = Base<PoleType>;

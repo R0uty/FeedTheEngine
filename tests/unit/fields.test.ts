@@ -171,7 +171,7 @@ describe('extraction in a journey', () => {
       return machineAt(simulation, 128, 109).progress;
     };
     expect([workOn(9, 0), workOn(0, 0)]).toEqual([1500, 150]);
-    expect([workOn(9, 6000), workOn(0, 6000)]).toEqual([750, 75]);
+    expect([workOn(9, 6000), workOn(0, 6000)]).toEqual([2250, 225]);
   });
 
   test('a machine with hardly any power still gets somewhere', () => {

@@ -95,8 +95,8 @@ type Step =
   /** Link a building to the generators of that kind of power with poles. */
   | { kind: 'connect'; building: BuildingType; power: PowerKind }
   | { kind: 'more_power'; building: GeneratorType }
-  /** Corruption slows down such a building. */
-  | { kind: 'ward'; building: BuildingType }
+  /** The first ground around the Engine is corrupted, and the player learns what that is good for. */
+  | { kind: 'corruption' }
   /** The stage, the Gate or the departure will take long, and this is what holds it up. */
   | {
       kind: 'more';

@@ -29,7 +29,7 @@ const NAMES: Readonly<Record<Branch, string>> = {
   power: 'Power',
   logistics: 'Logistics',
   souls: 'Souls',
-  containment: 'Containment',
+  containment: 'Corruption',
 };
 
 /** How many technologies come before one in its line. */

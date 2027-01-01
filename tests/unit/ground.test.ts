@@ -1,3 +1,5 @@
+import { PARTS_PER_TILE } from '../../src/data/corruption';
+import { BUILDINGS } from '../../src/data/buildings';
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { ENGINE_STAGES } from '../../src/data/engine';
@@ -159,11 +161,38 @@ test('old corruption covers the same tiles as in a game that begins there', () =
   const { scars } = makePlanet(7, 'scarred');
   // One more across the meeting line, and one that reaches beyond the southern edge.
   const all = [...scars, { x: 1, y: 100, tiles: 7 }, { x: 301, y: 244, tiles: 5 }];
-  const inGame = new Ground(oldCorruption(all), [], grid);
+  const inGame = new Ground(oldCorruption(all), grid);
   const expected: string[] = [];
   for (let y = 0; y < grid.height; y++)
     for (let x = 0; x < grid.width; x++) if (inGame.isCorrupted(x, y)) expected.push(`${x},${y}`);
   const tiles = scarredTiles(all, grid).map(({ x, y }) => `${x},${y}`);
   expect(tiles.toSorted()).toEqual(expected.toSorted());
   expect(scars.length).toBeGreaterThan(0);
+});
+
+test('what lies under a building is the same as its tiles one by one, also across the meeting line', () => {
+  const grid = gridOf('belt');
+  const ground = new Ground(
+    [
+      { x: 1, y: 100, reach: 5 * PARTS_PER_TILE },
+      { x: 13, y: 104, reach: 4 * PARTS_PER_TILE },
+      { x: 760, y: 95, reach: 3.5 * PARTS_PER_TILE },
+    ],
+    grid,
+  );
+  const found = new Set<string>();
+  for (const type of ['ward', 'furnace', 'maw', 'demon_forge'] as const) {
+    const { size } = BUILDINGS[type];
+    for (let east = -14; east < 18; east++)
+      for (let y = 38; y < 62; y++) {
+        const x = grid.column(east);
+        const tiles = Array.from({ length: size * size }, (_, i) =>
+          ground.isCorrupted(grid.column(x + (i % size)), y + Math.floor(i / size)),
+        );
+        const expected = tiles.every(Boolean) ? 'all' : tiles.some(Boolean) ? 'part' : 'none';
+        expect(ground.under({ type, x, y, rotation: 0 }), `${type} at ${x}, ${y}`).toBe(expected);
+        found.add(expected);
+      }
+  }
+  expect(found.size).toBe(3);
 });

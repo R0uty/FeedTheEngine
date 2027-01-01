@@ -17,10 +17,10 @@ Every new game is a journey: strip a planet, leave it through a Gate, blow it up
 | Planet | Stages of the Engine | New there | Leaves by |
 |---|---|---|---|
 | The first | 1 to 6 | Industry, power, crystal | [The Demon Gate](#the-demon-gate) |
-| The second | 7 to 12 | Souls, infernal power, Demon Engines, Wards | Nothing yet: its Engine goes on taking items, without end |
+| The second | 7 to 12 | Souls, infernal power, Demon Engines, Blight Beacons | Nothing yet: its Engine goes on taking items, without end |
 
 - **The player chooses both planets** from one [star system](#the-star-system). The stages follow the journey, not the planet, so every choice can be finished.
-- **Two things push the player on.** [Ore runs out](#resources), and [the Engine corrupts the ground around it](#demon-engines-and-corruption). Both first drive the factory outwards and in the end off the planet.
+- **The Engine rewards whoever feeds it.** [It corrupts the ground around it](#demon-engines-and-corruption), and machines work faster there. So [ore runs out](#resources) sooner, which first drives the factory outwards and in the end off the planet.
 - **Stages and technologies are counted over the whole journey.** What is open stays open.
 - **Not offered:** Barge Pad, Heater, Deeper Holds, Banked Embers, stages 13 to 15 and all recipes of Still Iron and Awakened Iron. A journey does not reach Rime yet.
 
@@ -110,7 +110,7 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 | Infernal Pole | 1 x 1 | none | 1 steel | M7 |
 | Maw | 5 x 5 | eats 5 refined essence per minute | 100 steel, 20 fettered core | M8 |
 | Demon Forge | 6 x 6 | eats 10 refined essence per minute | 150 steel, 30 fettered core | M8 |
-| Ward | 2 x 2 | 300 kW infernal, always | 20 steel, 2 fettered core | M8 |
+| Blight Beacon | 2 x 2 | 300 kW infernal, always | 20 steel, 2 fettered core | M8 |
 | Barge Pad | 4 x 4 | none; its barge burns 10 refined essence per round trip | 100 steel, 50 cog, 50 relay | M9 |
 | Heater | 2 x 2 | burns 5 coal per minute, always | 20 iron plate, 10 copper plate | M9 |
 | Demon Gate | 6 x 6 | none | free to place; 200 steel, 100 resonator, 200 relay by conveyor | journey |
@@ -124,7 +124,7 @@ A furnace picks its recipe from the first ore that arrives and may switch when e
 - **Infernal Pole:** like the Power Pole, with the same range, but for infernal power only. The two kinds never link, and may serve the same building.
 - **Maw:** the Extractor's work on any deposit, five times as fast. All 25 tiles must cover the same resource.
 - **Demon Forge:** makes steel from ore, without furnaces in between.
-- **Ward:** keeps corruption away from the ground up to 5 tiles beyond its own on every side, 12 x 12 in all, while it has any infernal power.
+- **Blight Beacon:** [corrupts](#demon-engines-and-corruption) the ground up to 12 tiles from its middle while it has any infernal power, so that a distant ore field gains from it too.
 - **Barge Pad and Heater:** in a linked game only, see [Rime](#rime). A Heater can only be built there.
 - **Demon Gate:** in a journey only, see [The Demon Gate](#the-demon-gate).
 - **Research Lab:** uses up records for the chosen technology, see [Progression and research](#progression-and-research).
@@ -142,14 +142,14 @@ Each of the six kinds is there once. So every system offers every choice, on dif
 | Kind | Better | Worse |
 |---|---|---|
 | Ordinary | | |
-| Rich | Iron, copper, coal and stone: 150 for each tile | Six patches of old corruption |
+| Rich | Iron, copper, coal and stone: 150 for each tile, and six patches of old corruption | The Engine corrupts only 2 tiles more with each stage after the first, so 20 after six |
 | Crystal | Eight crystal fields instead of four | Iron, copper, coal and stone: 60 for each tile |
 | Burial | Eight mass graves instead of four | Iron, copper, coal and stone: 60 for each tile |
-| Quiet | The Engine corrupts only 1 tile more with each stage after the first, so 15 after six | Iron, copper, coal and stone: 80 for each tile |
-| Scarred | Eight crystal fields and eight mass graves | Iron, copper, coal and stone: 80 for each tile, and six patches of old corruption |
+| Quiet | Iron, copper, coal and stone: 200 for each tile | The Engine corrupts only 1 tile more with each stage after the first, so 15 after six |
+| Scarred | Eight crystal fields and eight mass graves, and six patches of old corruption | Iron, copper, coal and stone: 80 for each tile |
 
 - **Everything is told before landing:** the kind, what is better and worse than on an ordinary planet, the ground and the ore. The first click selects a planet, and "Approach" leads to the screen on which the player [chooses where to land](#a-belt-around-the-planet). "Back" returns to the same system.
-- **Old corruption** is there from the start, in patches of 10 to 14 tiles from their middle, none near the Engine. It never recedes. In all else it is like any other corruption.
+- **Old corruption** is there from the start, in patches of 10 to 14 tiles from their middle, none near the Engine. It never recedes. In all else it is like any other corruption, so machines work faster on it.
 - **After a departure** the map opens again. The planet that is gone lies there as rubble. Time stands still until the player lands, and closing the page changes nothing.
 - **During a game** the map can be looked at from the top bar, to pack for the planet that is wanted.
 - A journey from before there were systems has one made around its planet, which counts as an ordinary one.
@@ -202,7 +202,7 @@ At least 15% of all places on a planet are allowed, 10% on a Scarred one. Where 
 | Room: how much of the ground within 32 tiles is land. Beyond the edge of the belt there is none | Open from 95%, some lava from 80%, else tight |
 | Old corruption | Near up to 48 tiles from its middle, else none |
 
-**The place chosen for the player** has no old corruption near, is not tight, loses no crystal and no mass grave that can be reached, and nothing is very far. Of those it has the shortest ways to crystal and a mass grave together. If there is none, it first accepts to lose ore, then to be tight, then old corruption near.
+**The place chosen for the player** has old corruption near if the planet has any, loses no crystal and no mass grave that can be reached, is not tight, and nothing is very far. Of those it has the shortest ways to crystal and a mass grave together. If there is none, it first gives up old corruption, then accepts to lose ore, then to be tight.
 
 **Choosing the place.** The planet is seen from its orbit, with its ground, lava and old corruption, but no ore. A drag turns it, and the wheel comes closer. Nothing of a new game is saved before the Engine has landed.
 
@@ -217,21 +217,22 @@ The values are in `src/data/landing.ts`.
 
 ## Demon Engines and corruption
 
-The Maw and the Demon Forge are **Demon Engines**. They do the work of many machines, and the player pays in other ways.
+The Maw and the Demon Forge are **Demon Engines**. They do the work of many machines, corrupt the ground for others, and the player pays in other ways.
 
 - **They need no power but eat Refined Essence,** through any of their inputs. They eat only for work they do, so one that waits costs nothing.
 - **They cannot be switched off, only starved** or demolished.
 - **Corruption spreads around one that works,** one tile in 15 seconds, up to 16 tiles from its middle. It stays while the Demon Engine only waits. It recedes, one tile in 30 seconds, when the Demon Engine starves or is gone. It lies on the ground, so demolishing and building anew cleans nothing.
-- **Ordinary machines and Research Labs work at half speed** (75% with Seasoned Iron) if any of their tiles is corrupted, and draw full power. Conveyors, generators and all other buildings are not affected.
+- **Ordinary machines and Research Labs work 50% faster** (75% with Seasoned Iron) once all of their own ground is corrupted, for the same power. Ordinary machines are all that extract or produce and are not Demon Engines. Conveyors, generators and all other buildings are not affected.
 - **Demon Engines work 25% faster** once all of their own ground is corrupted, about a minute after they start: 187.5, 125 and 75 items per minute. They then also eat 25% more per minute.
-- **In a journey the Engine corrupts its planet too:** 10 tiles from its middle once it completed a stage there, and 3 more with every further one, so 25 after six. On a Quiet planet it is 1 more. It spreads at the same speed and never recedes. Containment Order does not change it. It counts the stages of this planet only, so the next planet begins clean. In a game with linked planets the Engine corrupts nothing.
+- **In a journey the Engine corrupts its planet too:** 10 tiles from its middle once it completed a stage there, and 3 more with every further one, so 25 after six. On some [kinds](#the-star-system) it is less. It spreads at the same speed and never recedes. Broken Seals does not change it. It counts the stages of this planet only, so the next planet begins clean. In a game with linked planets the Engine corrupts nothing.
+- **A Blight Beacon corrupts the ground too,** up to 12 tiles from its middle, at the same speed. Without power its corruption recedes like that of a Demon Engine that starves.
 - Corruption never destroys, stops or steals anything.
 
-So the player chooses: build Demon Engines far away and lead long conveyors to them, or close by and hold the ground with Wards.
+So corruption is good, and the player wants the factory inside it: close to the Engine, around Demon Engines, and where a Blight Beacon stands. The price is that ore there runs out sooner.
 
 ## The Demon Gate
 
-In a journey, stage 6 opens it on every planet but the last. It takes 6 x 6 tiles, and there can be only one on each planet. It stands only where **all of its ground is corrupted,** which makes corruption something the player wants, once. After six stages the Engine corrupts enough ground for it on every planet.
+In a journey, stage 6 opens it on every planet but the last. It takes 6 x 6 tiles, and there can be only one on each planet. It stands only where **all of its ground is corrupted,** so the player has to feed the Engine or a Demon Engine first. After six stages the Engine corrupts enough ground for it on every planet.
 
 - **It is built up by conveyor,** from any side, like a stage of the Engine: 200 steel, 100 resonator and 200 relay. Placing it costs nothing. Until it has all of them it refuses everything else.
 - **Then it takes cargo:** up to 1,000 items of any kind, or 1,500 with Wider Gate, from any side. When it is full, the conveyors wait.
@@ -295,7 +296,7 @@ The Engine stands in the centre of the map, or on a belt where it landed, and is
 | 7. Exhumation | 200 soul essence, 100 resonator | Soul Forge |
 | 8. Refinement | 200 refined essence, 150 steel | Infernal Generator, Infernal Pole, the soulsteel and bound record recipes |
 | 9. Soulsteel | 150 soulsteel, 150 resonator | The fettered core recipe |
-| 10. The Binding | 100 fettered core, 300 steel | Maw, Ward |
+| 10. The Binding | 100 fettered core, 300 steel | Maw, Blight Beacon |
 | 11. Appetite | 1,500 iron plate, 100 fettered core | Demon Forge |
 | 12. Dominion | 1,000 steel, 150 fettered core | In a linked game, Barge Pad, Heater and the landing on Rime |
 | 13. Landfall | 300 still iron, 500 steel | The awakened iron recipe |
@@ -321,7 +322,7 @@ Two things open what is new: feeding the Engine, and research in a Research Lab.
 
 - In 100 ticks it uses up one **set**: one of each record that the technology asks for. So one Assembler supplies one Lab for each kind of record, and more Labs are faster.
 - It takes only the records that the chosen technology asks for, up to two sets besides the one it works on. Without a choice it takes nothing, and says so.
-- It needs power, and suffers from corruption and cold like an ordinary machine.
+- It needs power, works faster on corrupted ground and stops in the cold like an ordinary machine.
 - Changing the choice loses nothing. What was found out about each technology is kept, also through a departure.
 
 **The tech tree** opens from the top bar. A technology can be chosen once the one before it is known.
@@ -342,8 +343,8 @@ Two things open what is new: feeding the Engine, and research in a Research Lab.
 | | Deeper Holds (linked only) | Storage | 80 | Deep, Bound | Barges carry 300 items each way instead of 200, and pads hold as much |
 | Souls | Swifter Rites | | 60 | Deep, Bound | Soul Forges work 50% faster, for the same power |
 | | Rationing | Swifter Rites | 80 | Deep, Bound | Demon Engines work 50% longer for each Refined Essence |
-| Containment | Seasoned Iron | | 80 | Field, Deep | Ordinary machines on corrupted ground work at 75% speed instead of 50% |
-| | Containment Order | Seasoned Iron | 80 | Deep, Bound | Corruption around Demon Engines spreads 12 tiles instead of 16. Where it reaches further, it recedes |
+| Corruption | Seasoned Iron | | 80 | Field, Deep | Ordinary machines and Research Labs on corrupted ground work 75% faster instead of 50% |
+| | Broken Seals | Seasoned Iron | 80 | Deep, Bound | Corruption spreads 20 tiles instead of 16 around Demon Engines, and 15 instead of 12 around Blight Beacons |
 
 **Games from before there were Labs** keep what they bought. Each Insight that was not spent, the currency of that time, is worth 40 sets that need no records. The next choices use them up first.
 
@@ -355,7 +356,7 @@ A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instea
 
 **Infernal power** is the challenge of these stages: a second network, beside the first, fed by the product of the first.
 
-**Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. When an item waits before a building that never takes it, and what that building needs waits behind it, the line names the item and the place. In a journey it also says when a field in use runs low or is exhausted, and which way more lies if none is in sight, and leads through the Gate and the departure. It suggests a Research Lab once, in the stage after the one that opens it and only when nothing else is to be done, and never says what to research. It can be switched off, and nothing else waits for it.
+**Guided start.** One line above the build bar names the next useful step, and the planet if it is not the one in view. It follows from what is built and delivered, never from a script, so a player who does things in another order is not held up. When an item waits before a building that never takes it, and what that building needs waits behind it, the line names the item and the place. In a journey it also says when a field in use runs low or is exhausted, and which way more lies if none is in sight, and leads through the Gate and the departure. It suggests a Research Lab once, in the stage after the one that opens it and only when nothing else is to be done, and never says what to research. It can be switched off, and nothing else waits for it. On the first planet it says once, for half a minute, that corrupted ground makes machines faster.
 
 **The manual** explains the loop, the stages of the Engine and every tool, with what each costs, needs and makes. It opens from the menu and, during a game, from the bar at the top. It shows everything from the start, with what opens it, as the build bar does. The game goes on behind it. It tells only of what the rules of the game offer: barges and Rime in a linked game, fields, choosing a place to land, the Gate and leaving a planet in a journey. How to move and what rests from afar depends on whether the planet has a belt. Where a place to land is refused although the ground looks good, it says no more than the landing screen does, so that it gives no hidden ore away. The menu shows the one for a journey on a belt.
 

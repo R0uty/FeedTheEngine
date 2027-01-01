@@ -228,7 +228,7 @@ describe('the manual of linked planets', () => {
     expect(fact('heater', 'Burns', 'linked')).toBe('5 Coal a minute, always');
     expect(fact('heater', 'Planet', 'linked')).toBe('Only on Rime');
     expect(howToUse('heater', 'linked')[0]).toContain('16 x 16');
-    expect(howToUse('ward', 'linked')[0]).toContain('12 x 12');
+    expect(howToUse('ward', 'linked')[0]).toContain('up to 12 tiles from its middle');
     expect(howToUse('maw', 'linked').join(' ')).toContain('one tile in 15 seconds');
     expect(recipesFor('maw', 'linked').map(({ perMinute }) => perMinute)).toEqual([
       150, 150, 150, 150, 100, 100, 100,
@@ -249,7 +249,8 @@ describe('the manual of linked planets', () => {
     expect(names('research_lab')).toEqual(['Seasoned Iron']);
     expect(names('generator')).toEqual(['Slow Burning']);
     expect(names('infernal_generator')).toEqual(['Long Vigil']);
-    expect(names('maw')).toEqual(['Containment Order', 'Rationing']);
+    expect(names('maw')).toEqual(['Broken Seals', 'Rationing']);
+    expect(names('ward')).toEqual(['Broken Seals']);
     expect(names('barge_pad')).toEqual(['Deeper Holds']);
     expect(names('heater')).toEqual(['Banked Embers']);
     expect(names('conveyor')).toEqual([]);

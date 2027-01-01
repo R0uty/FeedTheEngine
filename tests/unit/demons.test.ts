@@ -264,25 +264,40 @@ describe('corruption', () => {
     expect(tiles).toHaveLength(count);
   });
 
-  test('halves the speed of ordinary machines, never stops them, and leaves others alone', () => {
-    const more = [machine('furnace', 107, 100), machine('furnace', 125, 100)];
+  test('makes ordinary machines half as fast again, once all of their ground is corrupted', () => {
+    // The corner of the second one that is furthest away is still clean.
+    const more = [
+      machine('furnace', 107, 100),
+      machine('furnace', 109, 105),
+      machine('furnace', 125, 100),
+    ];
     const simulation = forge({ essence: 0, corruption: 8, more });
     ticks(simulation, 11);
-    expect(machineAt(simulation, 107, 100).progress).toBe(5000);
-    expect(machineAt(simulation, 125, 100).progress).toBe(10_000);
-    expect(simulation.inspect(at(simulation, 107, 100).id)).toMatchObject({
-      status: 'working',
-      corrupted: true,
+    const seen = [107, 109, 125].map((x) => {
+      const furnace = machineAt(simulation, x, x === 109 ? 105 : 100);
+      const { kind, ...rest } = simulation.inspect(furnace.id) ?? {};
+      return [kind, furnace.progress, 'corrupted' in rest && rest.corrupted];
     });
-    expect(simulation.inspect(at(simulation, 125, 100).id)).toMatchObject({ corrupted: false });
+    expect(seen).toEqual([
+      ['machine', 15_000, 'all'],
+      ['machine', 10_000, 'part'],
+      ['machine', 10_000, 'none'],
+    ]);
   });
 
-  test('spreads 12 tiles with the Containment Order, and falls back to that', () => {
+  test('makes nothing out of nothing: what goes in faster comes out faster', () => {
+    const simulation = forge({ corruption: 12, more: [machine('furnace', 107, 100)] });
+    ticks(simulation, 300);
+    expect(simulation.state.statistics.crafted.iron_plate).toBe(2);
+    expectAccountsToBalance(simulation, { ...START, iron_ore: 1_030_002 });
+  });
+
+  test('spreads 20 tiles with Broken Seals, and falls back where nothing explains it', () => {
     const technologies = ['containment_order'];
-    const [simulation] = empty(forge({ essence: 100, corruption: 11.9, technologies }), 400);
-    expect(reachOf(simulation)).toBe(12 * PARTS_PER_TILE);
-    const [wide] = empty(forge({ essence: 100, corruption: 13, technologies }), 640);
-    expect(reachOf(wide)).toBe(12 * PARTS_PER_TILE);
+    const [simulation] = empty(forge({ essence: 100, corruption: 19.9, technologies }), 400);
+    expect(reachOf(simulation)).toBe(20 * PARTS_PER_TILE);
+    const [wide] = empty(forge({ essence: 100, corruption: 17 }), 640);
+    expect(reachOf(wide)).toBe(16 * PARTS_PER_TILE);
   });
 
   test('is saved: a game goes on in the same way while it spreads', () => {
@@ -296,53 +311,76 @@ describe('corruption', () => {
   });
 });
 
-describe('a Ward', () => {
+describe('a Blight Beacon', () => {
+  const MIDDLE = { x: 226, y: 210 };
   const power = [
     one('infernal_generator', 112, 108),
     one('infernal_pole', 111, 107),
     // 112 and 113 in both directions.
     one('ward', 112, 104),
     machine('furnace', 107, 100),
-    machine('furnace', 105, 108),
   ];
+  /** With its corruption already at so many tiles. */
+  const beacon = (tiles: number, technologies: string[] = [], energy?: number) =>
+    editState(forge({ essence: 0, more: power, technologies }), (state) => {
+      if (tiles)
+        state.planets.home.corruption = [{ ...MIDDLE, reach: Math.round(tiles * PARTS_PER_TILE) }];
+      for (const b of state.planets.home.buildings)
+        if (b.type === 'infernal_generator' && energy !== undefined)
+          Object.assign(b, { fuel: {}, energy });
+    });
 
-  test('keeps five tiles on every side clean', () => {
-    const simulation = forge({ essence: 0, corruption: 15, more: power });
-    ticks(simulation, 1);
-    const clean = (x: number, y: number) => !simulation.ground.isCorrupted(x, y);
-    expect([clean(107, 99), clean(118, 104), clean(107, 110)]).toEqual([true, true, true]);
-    expect([clean(106, 99), clean(107, 98), clean(106, 110)]).toEqual([false, false, false]);
-    ticks(simulation, 10);
-    expect(machineAt(simulation, 107, 100).progress).toBe(10_000);
-    expect(machineAt(simulation, 105, 108).progress).toBe(5000);
+  test('spreads corruption by a tile in 15 seconds, up to 12 from its middle', () => {
+    const simulation = beacon(0);
+    ticks(simulation, 300);
+    expect(simulation.state.planets.home.corruption).toEqual([
+      { ...MIDDLE, reach: PARTS_PER_TILE },
+    ]);
+    const wide = beacon(11.9);
+    ticks(wide, 200);
+    expect(reachOf(wide)).toBe(12 * PARTS_PER_TILE);
+    expect(wide.ground.percentFor(at(wide, 107, 100))).toBe(150);
   });
 
-  test('draws infernal power all the time, and does nothing without it', () => {
-    const simulation = forge({ essence: 0, corruption: 15, more: power });
+  test('spreads it 15 tiles with Broken Seals', () => {
+    const simulation = beacon(14.9, ['containment_order']);
+    ticks(simulation, 200);
+    expect(reachOf(simulation)).toBe(15 * PARTS_PER_TILE);
+  });
+
+  test('draws infernal power all the time, and without it the corruption recedes', () => {
+    const simulation = beacon(12);
     ticks(simulation, 1);
     expect(simulation.power.infernal).toEqual({ demandKW: 300, supplyKW: 3600, shortage: false });
-    const ward = at(simulation, 112, 104).id;
-    expect(simulation.inspect(ward)).toMatchObject({ kind: 'ward', holds: true });
-    const dark = editState(simulation, (state) => {
-      for (const b of state.planets.home.buildings)
-        if (b.type === 'infernal_generator') Object.assign(b, { fuel: {}, energy: 0 });
-    });
-    ticks(dark, 1);
-    expect(dark.ground.isCorrupted(110, 104)).toBe(true);
-    expect(dark.inspect(ward)).toMatchObject({ kind: 'ward', holds: false });
+    const { id } = at(simulation, 112, 104);
+    expect(simulation.inspect(id)).toMatchObject({ kind: 'ward', spreads: true });
+    const dark = beacon(12, [], 0);
+    ticks(dark, 600);
+    expect(reachOf(dark)).toBe(11 * PARTS_PER_TILE);
+    expect(dark.inspect(id)).toMatchObject({ kind: 'ward', spreads: false });
+    // Far enough, it slows down again what it made faster.
+    ticks(dark, 600 * 6);
+    expect(dark.ground.percentFor(at(dark, 107, 100))).toBe(100);
   });
 
-  test('holds even with little power, so that a small shortage does not flicker', () => {
-    const simulation = editState(forge({ essence: 0, corruption: 15, more: power }), (state) => {
-      for (const b of state.planets.home.buildings)
-        if (b.type === 'infernal_generator') Object.assign(b, { fuel: {}, energy: 7500 });
-    });
+  test('works even with little power, so that a small shortage does not flicker', () => {
     // Half of what it asks for in a tick.
-    expect(simulation.ground.isCorrupted(110, 104)).toBe(false);
+    const simulation = beacon(5, [], 7500);
+    ticks(simulation, 1);
+    expect(reachOf(simulation)).toBeGreaterThan(5 * PARTS_PER_TILE);
+  });
+
+  test('leaves its corruption behind when it is demolished, which then recedes', () => {
+    const simulation = beacon(2);
+    run(simulation, { type: 'remove_building', id: at(simulation, 112, 104).id });
+    ticks(simulation, 600);
+    expect(reachOf(simulation)).toBe(PARTS_PER_TILE);
+    ticks(simulation, 600);
+    expect(simulation.state.planets.home.corruption).toEqual([]);
   });
 });
 
-test('Demon Engines and Wards are paid with what stages before them make', () => {
+test('Demon Engines are paid with what stages before them make', () => {
   expect(BUILDINGS.maw.cost).toEqual({ steel: 100, fettered_core: 20 });
   expect(BUILDINGS.demon_forge.cost).toEqual({ steel: 150, fettered_core: 30 });
 });

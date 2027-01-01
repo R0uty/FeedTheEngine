@@ -3,7 +3,9 @@ import { LAB } from '../../src/data/buildings';
 import { PARTS_PER_TILE } from '../../src/data/corruption';
 import { GATE } from '../../src/data/journey';
 import {
+  beaconReach,
   corruptedPercent,
+  demonReach,
   emptyPercent,
   gateCargo,
   isRecipeOpen,
@@ -294,8 +296,10 @@ describe('what technologies change', () => {
     expect(emptyPercent(known('last_scrapings'))).toBe(20);
     expect(gateCargo(known())).toBe(GATE.cargo);
     expect(gateCargo(known('wider_gate'))).toBe(1500);
-    expect(corruptedPercent(known())).toBe(50);
-    expect(corruptedPercent(known('seasoned_iron'))).toBe(75);
+    expect(corruptedPercent(known())).toBe(150);
+    expect(corruptedPercent(known('seasoned_iron'))).toBe(175);
+    expect(demonReach(known('containment_order'))).toBe(20);
+    expect(beaconReach(known('containment_order'))).toBe(15);
   });
 
   test('a recipe opens at the moment it is found out', () => {
@@ -360,7 +364,7 @@ describe('what technologies change', () => {
     expect(Math.abs(quick - 2 * slow)).toBeLessThanOrEqual(1);
   });
 
-  test('Seasoned Iron makes ordinary machines and Labs half as fast again on corrupted ground', () => {
+  test('corrupted ground makes Labs faster, and Seasoned Iron makes it do more', () => {
     const working = (technologies: TechnologyId[], corrupted: boolean) => {
       const simulation = withLabs(1, (state) => {
         state.technologies = technologies;
@@ -372,8 +376,8 @@ describe('what technologies change', () => {
       return labAt(simulation, 100).work?.progress;
     };
     expect(working([], false)).toBe(10_000);
-    expect(working([], true)).toBe(5000);
-    expect(working(['seasoned_iron'], true)).toBe(7500);
+    expect(working([], true)).toBe(15_000);
+    expect(working(['seasoned_iron'], true)).toBe(17_500);
     expect(working(['seasoned_iron'], false)).toBe(10_000);
   });
 

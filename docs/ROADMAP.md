@@ -110,14 +110,14 @@ Milestones 0 to 6 are the game. Milestones 7 to 10 are expansions, started only 
 
 ## Milestone 8: Demon Engines (built)
 
-- Fettered Cores, the Maw, the Demon Forge and the Ward
+- Fettered Cores, the Maw, the Demon Forge and the Ward, which is the [Blight Beacon](#corruption-is-good-after-milestone-9-asked-for-by-the-owner) now
 - Corruption that spreads around Demon Engines and changes how fast machines work
 - Engine stages 10 to 12 and two technologies
 
 **Acceptance criteria**
 - The numbers are those of `GAME_DESIGN.md`. Every stage can be reached without Insight, and all Insight buys everything.
 - Demon Engines work without power, eat only while they work, and cannot be switched off. Everything they eat is accounted for.
-- Corruption spreads, stays and recedes as described, is the same for the same commands, and survives saving while it spreads. Wards hold it back only with infernal power.
+- Corruption spreads, stays and recedes as described, is the same for the same commands, and survives saving while it spreads. The Ward needs infernal power for what it does.
 - A Maw fits on every kind of deposit on every tested map. Saves of versions 1 to 3 open, and a finished one continues at stage 10.
 - The guide leads through the new stages. A test player who only follows it finishes them.
 - Corruption can be seen on the ground, and its reach while placing a Demon Engine or a Ward. All new items, buildings and stages have art and sound.
@@ -316,6 +316,38 @@ The plan is in [superpowers/plans/2026-12-31-planet-as-a-ball.md](superpowers/pl
 - The manual and the hints explain landing and moving.
 
 **Exit:** the owner has chosen a place, built around the ball, and says whether the choice mattered.
+
+## Corruption is good (after Milestone 9, asked for by the owner)
+
+The approved design is in [superpowers/specs/2027-01-01-good-corruption-design.md](superpowers/specs/2027-01-01-good-corruption-design.md).
+
+- Machines and Research Labs work faster on corrupted ground. The Ward becomes the Blight Beacon, which spreads corruption
+- Two technologies, the kinds of planets, the place that is chosen for the player, hints and the manual follow from that
+
+**Status: built 2027-01-01, the size of the bonus to be decided by the owner.**
+
+**Acceptance criteria**
+- Each rule is tested, also with a building that is only partly on corrupted ground, with a Beacon without power, and with saves of every older version.
+- No item is created or lost.
+- The test player that follows the guide leaves every kind of planet, and the times to each stage are compared with those before.
+
+**Pace.** Minutes of the test player that follows the guide, on three planets of each kind (systems 1 to 3), from the place that the game chooses. It carries items without conveyors and builds close to the Engine, so a person probably gains less.
+
+| Kind | Stage 6 before | Stage 6 now | With a bonus of 25% | Without a bonus | Left before | Left now |
+|---|---|---|---|---|---|---|
+| Ordinary | 76 | 55 | 58 | 56 | 102 | 78 |
+| Rich | 78 | 51 | 51 | 53 | 101 | 73 |
+| Crystal | 80 | 55 | 58 | 60 | 103 | 75 |
+| Burial | 78 | 57 | 61 | 60 | 101 | 74 |
+| Quiet | 72 | 52 | 52 | 53 | 99 | 74 |
+| Scarred | 80 | 55 | 62 | 60 | 104 | 73 |
+| All | 77 | 54 | 57 | 57 | 102 | 75 |
+
+Stage 6 comes 30% sooner on average, and 35% on Rich planets. Most of that is not the bonus: without any, stage 6 still comes 26% sooner on average, and 32% on Rich planets, as corruption no longer halves the speed of machines.
+
+The owner keeps the bonus at 50%.
+
+**Exit:** the owner has played a planet with it.
 
 ## Expansions
 

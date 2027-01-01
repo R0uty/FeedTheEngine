@@ -68,7 +68,7 @@ const buildingSchema = z.strictObject({
   allSides: z.boolean().optional(),
   /** Of use only where another planet of the journey follows. */
   leadsOn: z.boolean().optional(),
-  /** Keeps corruption away. `reach` is how many tiles beyond its own on every side. */
+  /** Spreads corruption. `reach` is how many tiles from its middle, before technologies. */
   ward: z
     .strictObject({
       kind: z.enum(POWER_KINDS),
@@ -249,14 +249,15 @@ export const BUILDINGS: Readonly<Record<BuildingType, BuildingDefinition>> = z
       feeds: { item: 'refined_essence', ticks: 120 },
     },
     ward: {
-      name: 'Ward',
-      description: 'Keeps corruption 5 tiles away on every side. Draws 300 kW of infernal power.',
+      name: 'Blight Beacon',
+      description:
+        'Corrupts the ground up to 12 tiles from its middle. Draws 300 kW of infernal power.',
       category: 'power',
       size: 2,
       placement: 'ground',
       ports: NO_PORTS,
       cost: { steel: 20, fettered_core: 2 },
-      ward: { kind: 'infernal', powerKW: 300, reach: 5 },
+      ward: { kind: 'infernal', powerKW: 300, reach: 12 },
     },
     barge_pad: {
       name: 'Barge Pad',
@@ -367,7 +368,7 @@ export const LAB = labValues();
 
 function wardValues(): NonNullable<BuildingDefinition['ward']> {
   const { ward } = BUILDINGS.ward;
-  if (!ward) throw new Error('A Ward without values');
+  if (!ward) throw new Error('A Blight Beacon without values');
   return ward;
 }
 export const WARD = wardValues();

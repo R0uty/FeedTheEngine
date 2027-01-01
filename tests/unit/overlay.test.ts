@@ -136,10 +136,10 @@ it('shows what a pole reaches and connects to, selected or planned', () => {
   expect(show({ placements: [pole] }).kinds).toEqual(['rect', 'line', 'outline']);
 });
 
-it('shows the reach of Demon Engines and Wards', () => {
+it('shows the reach of Demon Engines and Blight Beacons', () => {
   const { show } = overlayOf();
   expect(show({ selected: at('maw', 0, 0) }).kinds).toEqual(['circle', 'ring', 'outline']);
-  expect(show({ placements: [at('ward', 0, 0)] }).kinds).toEqual(['rect', 'outline', 'outline']);
+  expect(show({ placements: [at('ward', 0, 0)] }).kinds).toEqual(['circle', 'ring', 'outline']);
 });
 
 it('shows where it is warm on the cold planet, for machines only', () => {
