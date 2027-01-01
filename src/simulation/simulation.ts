@@ -65,8 +65,8 @@ export type Command =
   | { type: 'research'; technologyId: string }
   /** Starts the countdown after which the planet is left through its Gate. */
   | { type: 'overload' }
-  /** Goes to that planet of the system, once the countdown is over. With a place, the Engine lands there on a belt. */
-  | { type: 'choose_planet'; planet: number; at?: Tile };
+  /** Goes to that planet of the system, once the countdown is over. The Engine lands at that place. */
+  | { type: 'choose_planet'; planet: number; at: Tile };
 
 export type CommandResult =
   | PlacementCheck

@@ -15,7 +15,6 @@ export const SOULSTEEL = readFileSync('tests/fixtures/save-v3.json', 'utf8');
 export const RESONANCE = readFileSync('tests/fixtures/save-v2.json', 'utf8');
 /** Large, with more in the Core than one line can show. */
 export const FACTORY = readFileSync('tests/fixtures/save-v8-factory-later.json', 'utf8');
-export const URL = 'http://localhost:4173/';
 
 /** A page of the same site without the game, which would autosave while the test changes things. */
 export async function openQuietPage(context: BrowserContext): Promise<Page> {
@@ -23,7 +22,7 @@ export async function openQuietPage(context: BrowserContext): Promise<Page> {
     route.fulfill({ contentType: 'text/html', body: '<p>Quiet</p>' }),
   );
   const page = await context.newPage();
-  await page.goto(`${URL}quiet`);
+  await page.goto('/quiet');
   return page;
 }
 
@@ -63,3 +62,28 @@ export async function prepare(context: BrowserContext, records: SaveRecord[]): P
   await database(quiet, records);
   return quiet;
 }
+
+type Holding = Window & { isStoreHeld: boolean };
+/** As on a slow disk, the storage of the game answers nobody until it is let go. */
+export const holdStore = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const holding = window as unknown as Holding;
+        holding.isStoreHeld = true;
+        const opening = indexedDB.open('feed-the-engine');
+        opening.onerror = () => reject(new Error('Cannot open'));
+        opening.onsuccess = () => {
+          const saves = opening.result.transaction('saves', 'readwrite').objectStore('saves');
+          // A change holds up all others for as long as it has something to do.
+          const goOn = () => {
+            if (holding.isStoreHeld) saves.count().onsuccess = goOn;
+            else opening.result.close();
+            resolve();
+          };
+          goOn();
+        };
+      }),
+  );
+export const letStoreGo = (page: Page) =>
+  page.evaluate(() => void ((window as unknown as Holding).isStoreHeld = false));

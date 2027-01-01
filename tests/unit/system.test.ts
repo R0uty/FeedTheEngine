@@ -9,12 +9,14 @@ import { PLANET_KINDS, STARS, type PlanetKind } from '../../src/shared/planet';
 import { Fields } from '../../src/simulation/fields';
 import { Simulation } from '../../src/simulation/simulation';
 import { kindText, traitsOf } from '../../src/ui/planetText';
+import { makePlanet } from '../../src/world/belt';
 import { lookOf } from '../../src/world/character';
 import { FieldMap } from '../../src/world/fields';
 import { generateWorld } from '../../src/world/generateWorld';
+import { choosePlace } from '../../src/world/landing';
 import { groundIn, makeSystem, starOf, systemAround } from '../../src/world/system';
 import { placeOn, refusedPlace } from './beltLanding';
-import { build, editState, machine, PLENTY, ticks } from './factory';
+import { build, editState, machine, PLENTY, roundIn, ticks } from './factory';
 import { gateAt, siteFor } from './gateSite';
 
 const numbers = Array.from({ length: 300 }, (_, i) => 1 + i * 3331);
@@ -22,7 +24,7 @@ const indexOf = (system: ReturnType<typeof makeSystem>, kind: PlanetKind) =>
   system.planets.findIndex((planet) => planet.kind === kind);
 const gameOn = (kind: PlanetKind, number = 48213) => {
   const system = makeSystem(number);
-  return new Simulation(groundIn(system, indexOf(system, kind)));
+  return new Simulation(roundIn(system, indexOf(system, kind)));
 };
 
 describe('a star system', () => {
@@ -71,17 +73,13 @@ describe('a new game', () => {
   const planet = indexOf(system, 'scarred');
   const at = placeOn(system, planet);
 
-  test('is on a belt with a place to land, and on a round map without', () => {
+  test('is on a belt, at the place to land', () => {
     const { seed = 0, look } = system.planets[planet] ?? {};
-    const round = { seed, map: 'round', rules: 'journey', from: { system, planet } };
-    expect(groundIn(system, planet)).toStrictEqual(round);
-    expect(groundIn(system, planet, at)).toStrictEqual({ ...round, map: 'belt', at });
+    const ground = { seed, map: 'belt', at, rules: 'journey', from: { system, planet } };
+    expect(groundIn(system, planet, at)).toStrictEqual(ground);
     const { state, world } = new Simulation(groundIn(system, planet, at));
     expect(state).toMatchObject({ seed, look, map: 'belt', landing: at, journey: { planet } });
     expect(world.kind).toBe('scarred');
-    expect(new Simulation(groundIn(system, planet)).state).toMatchObject({
-      ...{ map: 'round', landing: null },
-    });
     const far = { x: at.x + 384, y: at.y };
     expect(new Simulation(groundIn(system, planet, far)).state).toEqual(state);
   });
@@ -89,7 +87,7 @@ describe('a new game', () => {
   test('keeps the look of its planet, also in a system from before looks followed the number', () => {
     const old = systemAround(7, 'cinder', 1);
     expect(lookOf(7)).toBe('green');
-    const { state } = new Simulation(groundIn(old, 0));
+    const { state } = new Simulation(groundIn(old, 0, placeOn(old, 0)));
     expect(state.look).toBe('cinder');
     // One planet of that system was gone. In a new journey, none is.
     expect(openSave(serializeSave(state, 0)).state).toEqual(state);
@@ -173,6 +171,29 @@ describe('every kind of planet', () => {
       'After six stages the Engine corrupts 15 tiles around it instead of 25. Iron, copper, coal and stone: 80 for each tile instead of 100.',
     );
   });
+});
+
+test('what is told about crystal and mass graves is so on the ground', () => {
+  const words = { 2: 'Two', 4: 'Four', 8: 'Eight' } as Record<number, string>;
+  for (const map of ['belt', 'round'] as const)
+    for (const kind of ['crystal', 'burial', 'scarred'] as const) {
+      const worldOf = (of: PlanetKind) => {
+        const at = map === 'belt' ? choosePlace(makePlanet(7, of)) : undefined;
+        return generateWorld(7, 'home', map, of, at).distantDeposits;
+      };
+      const [special, usual] = [worldOf(kind), worldOf('ordinary')];
+      const told = [];
+      if (kind !== 'burial')
+        told.push(
+          `${words[special.crystal?.length ?? 0]} crystal fields instead of ${words[usual.crystal?.length ?? 0]?.toLowerCase()}`,
+        );
+      if (kind !== 'crystal')
+        told.push(
+          `${words[special.soul_essence?.length ?? 0]} mass graves instead of ${words[usual.soul_essence?.length ?? 0]?.toLowerCase()}`,
+        );
+      const good = traitsOf(kind, map).filter(({ isGood }) => isGood);
+      expect(good.map(({ text }) => text).sort()).toEqual(told.sort());
+    }
 });
 
 describe('old corruption', () => {

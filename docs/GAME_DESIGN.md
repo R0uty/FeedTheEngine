@@ -143,12 +143,12 @@ Each of the six kinds is there once. So every system offers every choice, on dif
 |---|---|---|
 | Ordinary | | |
 | Rich | Iron, copper, coal and stone: 150 for each tile | Six patches of old corruption |
-| Crystal | Four crystal fields instead of two | Iron, copper, coal and stone: 60 for each tile |
-| Burial | Four mass graves instead of two | Iron, copper, coal and stone: 60 for each tile |
+| Crystal | Eight crystal fields instead of four | Iron, copper, coal and stone: 60 for each tile |
+| Burial | Eight mass graves instead of four | Iron, copper, coal and stone: 60 for each tile |
 | Quiet | The Engine corrupts only 1 tile more with each stage after the first, so 15 after six | Iron, copper, coal and stone: 80 for each tile |
-| Scarred | Four crystal fields and four mass graves | Iron, copper, coal and stone: 80 for each tile, and six patches of old corruption |
+| Scarred | Eight crystal fields and eight mass graves | Iron, copper, coal and stone: 80 for each tile, and six patches of old corruption |
 
-- **Everything is told before landing:** the kind, what is better and worse than on an ordinary planet, the ground and the ore. The first click selects a planet, a button lands there.
+- **Everything is told before landing:** the kind, what is better and worse than on an ordinary planet, the ground and the ore. The first click selects a planet, and "Approach" leads to the screen on which the player [chooses where to land](#a-belt-around-the-planet). "Back" returns to the same system.
 - **Old corruption** is there from the start, in patches of 10 to 14 tiles from their middle, none near the Engine. It never recedes. In all else it is like any other corruption.
 - **After a departure** the map opens again. The planet that is gone lies there as rubble. Time stands still until the player lands, and closing the page changes nothing.
 - **During a game** the map can be looked at from the top bar, to pack for the planet that is wanted.
@@ -158,7 +158,7 @@ The values are in `src/data/kinds.ts`.
 
 ## Planets
 
-In a linked game, a Rime goes with the first planet.
+In a linked game, a Rime goes with the first planet. New games and departures lead to planets with [a belt](#a-belt-around-the-planet). Games begun before there were belts stay on their round or square map until they leave it. There, all numbers of crystal fields and mass graves are half of those above.
 
 - **Round,** 248 tiles across, in empty space. Nothing can be built beyond the edge. A strip of rock runs along it.
 - **Ground** is one of four kinds: open plains, seas of lava, rocky highlands with hardly any lava, or many pools of lava. On Rime, chasms take the place of lava. Lava is the only ground that hinders, so the kind decides how far conveyors must go around.
@@ -173,7 +173,7 @@ Games begun before there were round planets stay on their square map of 256 x 25
 
 ### A belt around the planet
 
-**Not in the game yet:** only the address `/?planet=<number>` of the development server leads to one. The [design](superpowers/specs/2026-12-30-planet-as-a-ball-design.md) says what it is for.
+Every new game and every departure leads to one. The [design](superpowers/specs/2026-12-30-planet-as-a-ball-design.md) says what it is for.
 
 - **384 tiles around and 124 from north to south.** The last column lies beside the first. The outermost 3 rows are always lava, and lava is more likely in the outermost 9.
 - **Ground and ore** come in the same kinds as on round planets, with slightly other numbers for lava and rock (`src/world/character.ts`).

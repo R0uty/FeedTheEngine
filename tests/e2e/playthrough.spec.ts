@@ -15,13 +15,14 @@ import {
 import { systemAround } from '../../src/world/system';
 import { FIFTH } from '../../src/simulation/guide';
 import { Simulation } from '../../src/simulation/simulation';
-import { generateWorld } from '../../src/world/generateWorld';
 import { play } from '../play';
+import { arriveOnRound } from '../unit/factory';
 import {
-  TO_BARROW,
+  BARROW,
   CREDIT,
   TO_DOMINION,
   TO_RESONANCE,
+  THROUGH_THE_GATE,
   TO_SOULSTEEL,
   TO_THE_GATE,
   TO_THE_SECOND_MOUTH,
@@ -54,6 +55,8 @@ interface View {
   width: number;
   height: number;
   centre: { x: number; y: number };
+  /** What the game shows at first, if that is not what it is on the square map. */
+  start?: { x: number; y: number };
   /** The middle of the view on Rime. */
   rime?: { x: number; y: number };
   /** Moves the view to wherever something is to be done, for factories that do not fit into it. */
@@ -97,7 +100,7 @@ async function playWithMouse(
     await page.mouse.wheel(0, 120);
     await dragWorld(page, (start.x - centre.x) * size, (start.y - centre.y) * size);
   };
-  await showAll(START);
+  await showAll(view.start ?? START);
   const moveTo = async (x: number, y: number) => {
     await page.mouse.move(
       view.width / 2 + (x + 0.5 - centre.x) * size,
@@ -252,17 +255,8 @@ async function playWithMouse(
       await landOn(page, NEXT?.name ?? '');
       await expect(page.getByTestId('place')).toHaveText(NEXT?.name ?? '');
       await untilRunning(page);
+      await expect(page.getByRole('region', { name: 'Departure report' })).toBeVisible();
       await page.screenshot({ path: 'test-results/playthrough-second.png' });
-      await page
-        .getByRole('region', { name: 'Departure report' })
-        .getByRole('button', { name: 'Close' })
-        .click();
-      await page.getByRole('button', { name: '4x' }).click();
-      rotation = 0;
-      tool = null;
-      const start = startView(generateWorld(NEXT?.seed ?? 0, 'home', 'round'));
-      centre = { x: 128, y: 128 };
-      await showAll({ x: start.x / TILE, y: start.y / TILE });
     } else if (action.do === 'land') {
       await page.keyboard.press('Escape');
       tool = null;
@@ -357,12 +351,29 @@ test('a journey with the mouse, from the start until Cinder has nothing more to 
   await playWithMouse(await context.newPage(), TO_THE_GATE, LARGE_VIEW, 'not satisfied');
 });
 
-test('a journey with the mouse, through the Gate to the end of stage 7 @slow', async ({
+test('a journey with the mouse, through the Gate onto the next planet @slow', async ({
   context,
 }) => {
   test.setTimeout(PART_MS);
   const simulation = newJourney();
   play(simulation, () => undefined, TO_THE_GATE, 100, 6);
   await prepare(context, [journeyRecord(simulation)]);
-  await playWithMouse(await context.newPage(), TO_BARROW, LARGE_VIEW, 'Refinement');
+  await playWithMouse(await context.newPage(), THROUGH_THE_GATE, LARGE_VIEW, 'Exhumation');
+});
+
+test('an older journey with the mouse, on its round second planet to the end of stage 7 @slow', async ({
+  context,
+}) => {
+  test.setTimeout(PART_MS);
+  const simulation = newJourney();
+  play(simulation, () => undefined, [...TO_THE_GATE, ...THROUGH_THE_GATE], 100, 6);
+  const there = new Simulation(arriveOnRound(simulation, 1));
+  await prepare(context, [{ ...journeyRecord(there), place: 1 }]);
+  const { x, y } = startView(there.world);
+  const view = {
+    ...LARGE_VIEW,
+    centre: { x: 128, y: 128 },
+    start: { x: x / TILE, y: y / TILE },
+  };
+  await playWithMouse(await context.newPage(), BARROW, view, 'Refinement');
 });

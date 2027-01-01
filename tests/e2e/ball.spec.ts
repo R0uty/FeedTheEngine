@@ -30,14 +30,14 @@ import {
   type Shown,
 } from './approach';
 
-// The planet of the landing screen, without what lies over it. Its address is there during development only.
+// The planet of the landing screen, without what lies over it.
 test.use({ baseURL: DEVELOPMENT });
 
 const SYSTEM = 4;
 const grid = gridOf('belt');
 
-async function openPlanet(page: Page, query = ''): Promise<string[]> {
-  const problems = await openApproach(page, `?planet=${SYSTEM}${query}`);
+async function openPlanet(page: Page, place = 1): Promise<string[]> {
+  const problems = await openApproach(page, { system: SYSTEM, place });
   await page.addStyleTag({ content: 'main > :not([role=application]) { display: none; }' });
   return problems;
 }
@@ -242,13 +242,19 @@ test('says so if the planet cannot be drawn, and tries again', async ({ page }) 
   const problems = await openPlanet(page);
   await expect(page.getByRole('alert')).toContainText('planet cannot be drawn');
   expect(await compiled(page)).toBeGreaterThan(0);
-  expect(problems).toHaveLength(1);
-  expect(problems[0]).toContain('Could not draw the planet. Error: Shader:');
+  expectRefused(problems);
   await refuse(page, false);
   await loseContexts(page, CANVAS);
   await giveBack(page);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+/** Once for this planet, and once for those of the star map if there was time to draw one. */
+function expectRefused(problems: string[]): void {
+  expect([1, 2]).toContain(problems.length);
+  for (const problem of problems)
+    expect(problem).toContain('Could not draw the planet. Error: Shader:');
+}
 
 type Watched = Shown & Counted & { gl: WebGL2RenderingContext | null };
 
@@ -304,7 +310,7 @@ test('nor does one that could not be drawn', async ({ page }) => {
   await watch(page);
   await stop(page);
   await expectGone(page);
-  expect(problems).toHaveLength(1);
+  expectRefused(problems);
 });
 
 test('nor one that is stopped while its context is lost', async ({ page }) => {
@@ -334,35 +340,9 @@ test('ore stays a secret: its pictures are not even loaded', async ({ page }) =>
     files.push(new URL(request.url()).pathname.split('/').pop() ?? ''),
   );
   // It has old corruption, which is shown.
-  const problems = await openPlanet(page, '&place=3');
+  const problems = await openPlanet(page, 3);
   await expect(planet(page)).toHaveAccessibleName('Kesh from orbit');
   expect(files).toContain('corruption.png');
   expect(files).not.toContain('deposits.png');
   expect(problems).toEqual([]);
-});
-
-test('the game itself does not know the address', async ({ page }) => {
-  await page.goto(`http://localhost:4173/?planet=${SYSTEM}`);
-  await expect(page.getByRole('button', { name: 'New Game' })).toBeVisible();
-  await expect(planet(page)).toHaveCount(0);
-});
-
-test('neither loads nor saves', async ({ page }) => {
-  const problems = await openPlanet(page);
-  const names = await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
-  expect(names).toEqual([]);
-  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
-  expect(problems).toEqual([]);
-});
-
-test('without WebGL 2 there is the usual notice, and the address needs a number', async ({
-  page,
-}) => {
-  await page.goto('/?planet=none');
-  await expect(page.getByRole('button', { name: 'New Game' })).toBeVisible();
-  await page.addInitScript(() => {
-    HTMLCanvasElement.prototype.getContext = () => null;
-  });
-  await page.goto(`/?planet=${SYSTEM}`);
-  await expect(page.getByRole('alert')).toContainText('needs WebGL 2');
 });

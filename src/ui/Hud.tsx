@@ -30,6 +30,7 @@ import { StockBar } from './StockBar';
 import { TechTree } from './TechTree';
 import { Inspector } from './Inspector';
 import { useProgress } from './useProgress';
+import { useWorldStore } from './worldStore';
 
 interface PanelControls {
   saves: SaveControls;
@@ -214,11 +215,12 @@ function shareOf({ chosen, done }: ResearchModel): number | null {
 function PlaceName() {
   const name = useHudStore((hud) => hud.journey?.name);
   const kind = useHudStore((hud) => hud.journey?.kind);
+  const isBall = useWorldStore((world) => world.isBall);
   if (!name || !kind) return null;
   return (
     <span
       className="flex items-center gap-1"
-      title={`${KINDS[kind].name} planet. ${kindText(kind)}`}
+      title={`${KINDS[kind].name} planet. ${kindText(kind, isBall ? 'belt' : 'round')}`}
     >
       <KindSign kind={kind} />
       <span data-testid="place">{name}</span>

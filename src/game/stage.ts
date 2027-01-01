@@ -20,6 +20,7 @@ export class Stage<OnGpu extends { readonly context: Context }> {
   readonly #name: string;
   readonly #notice = document.createElement('p');
   #patience = 0;
+  #isShown = false;
   /** What last went wrong, to say it only once. */
   #fault = '';
   readonly #closing = new AbortController();
@@ -37,6 +38,7 @@ export class Stage<OnGpu extends { readonly context: Context }> {
         // Otherwise it would never come back.
         event.preventDefault();
         this.#onGpu = null;
+        this.#isShown = false;
         // Some browsers show it all white now.
         this.#canvas.style.visibility = 'hidden';
         clearTimeout(this.#patience);
@@ -68,11 +70,17 @@ export class Stage<OnGpu extends { readonly context: Context }> {
     if (!onGpu || onGpu.context.isLost) return;
     try {
       paint(onGpu);
+      this.#isShown = true;
       this.#fault = '';
       this.#notice.remove();
     } catch (error) {
       if (!onGpu.context.isLost) this.fail(error);
     }
+  }
+
+  /** Whether the canvas shows what was drawn last. */
+  get isShown(): boolean {
+    return this.#isShown && !this.#context?.isLost;
   }
 
   /** Makes the canvas so large, in its own pixels. */
@@ -87,6 +95,7 @@ export class Stage<OnGpu extends { readonly context: Context }> {
     const fault = String(error);
     if (fault !== this.#fault) console.error(`Could not draw the ${this.#name}.`, error);
     this.#fault = fault;
+    this.#isShown = false;
     if (!this.#notice.isConnected) this.#element.append(this.#notice);
   }
 

@@ -6,6 +6,7 @@ import type { Tile } from '../../src/shared/building';
 import { TILE_SIZE } from '../../src/shared/grid';
 import {
   calmly,
+  compiled,
   countDraws,
   drawnNow,
   giveBack,
@@ -14,6 +15,7 @@ import {
   loseContexts,
   ownTime,
   passTime,
+  refuseShader,
   type Lost,
 } from './graphics';
 import { changedBox, nextFrames, photo, type Box } from './helpers';
@@ -251,9 +253,23 @@ test('what breaks up survives a lost graphics context and a hidden tab, and is g
   await expect(page.locator('#world canvas')).toHaveCount(0);
   expect(await areLost(page)).toBe(true);
   await page.setViewportSize({ width: 1000, height: 600 });
-  expect(await drawnNow(page)).toBe(0);
+  // The planets of the map are drawn once.
+  await expect.poll(() => drawnNow(page)).toBe(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(problems).toEqual([]);
+});
+
+test('the shaders of the pieces are made during the countdown, not when the planet breaks', async ({
+  page,
+}) => {
+  // Only the pieces look at a picture of the ball.
+  await refuseShader(page, 'uniform sampler2D photo', false);
+  await bring(page, leavingBelt(1200));
+  await page.goto('/');
+  await expect(page.locator('#world')).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect.poll(() => compiled(page)).toBe(1);
+  await expect(page.getByTestId('countdown')).toBeVisible();
+  await expect(page.getByText(`${NAME} is written off.`)).toHaveCount(0);
 });
 
 test('there is one flash, and nothing flickers', async ({ page }) => {
@@ -299,6 +315,7 @@ test('the departure goes on without a graphics context, and with calmer effects'
   );
   await expect(page.locator('body')).toHaveAttribute('data-restored', '');
   await expect.poll(() => areLost(page)).toBe(true);
-  expect(await drawnNow(page)).toBe(0);
+  // The planets of the map are drawn once.
+  await expect.poll(() => drawnNow(page)).toBe(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

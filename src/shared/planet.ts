@@ -100,6 +100,10 @@ export interface Approaching {
   /** Called with the tile under the marker, which follows the pointer or the keys. `null` if there is none. */
   onPoint: ((at: Tile | null) => void) | null;
   onClick: ((at: Tile) => void) | null;
+  /** Whether the planet is on the screen. It is not while the browser keeps its graphics context. */
+  readonly isSeen: boolean;
+  /** Called when that changes. */
+  onSeen: (() => void) | null;
   /** The marker goes by so many tiles, and the planet turns along. */
   move(dx: number, dy: number): void;
   /** Takes everything away again. */
@@ -112,10 +116,11 @@ export interface Sky {
   system(number: number): StarSystem;
   star(system: number): Star;
   character(planet: SystemPlanet): Character;
-  /** What a new game on a planet of a system is made from. */
-  ground(system: StarSystem, planet: number): Ground;
-  /** Draws a planet from its real map. */
-  draw(canvas: HTMLCanvasElement, planet: SystemPlanet): void;
+  /**
+   * Draws a planet from its real map, soon. Returns what ends that, to be called once the canvas is not
+   * shown any more.
+   */
+  draw(canvas: HTMLCanvasElement, planet: SystemPlanet, map: 'belt' | 'round'): () => void;
   /** Shows a planet in an element of the page, to choose a place on it. */
   approach(element: HTMLElement, planet: SystemPlanet): Approaching;
 }

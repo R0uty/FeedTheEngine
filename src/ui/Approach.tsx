@@ -33,6 +33,8 @@ interface Props {
    */
   land: (at: Tile) => Promise<LandingProblem | null>;
   back: () => void;
+  /** Over the planet. */
+  children?: React.ReactNode;
 }
 
 /** The player looks at a planet from its orbit and chooses where the Engine lands. */
@@ -42,7 +44,7 @@ export function Approach(props: Props) {
   return <Orbit key={`${seed} ${kind} ${look}`} {...props} />;
 }
 
-function Orbit({ planet, sky, land, back }: Props) {
+function Orbit({ planet, sky, land, back, children }: Props) {
   const { name, kind, look, seed } = planet;
   const element = useRef<HTMLDivElement>(null);
   const approaching = useRef<Approaching | null>(null);
@@ -54,7 +56,7 @@ function Orbit({ planet, sky, land, back }: Props) {
   const [refused, setRefused] = useState<LandingProblem | null>(null);
   /** Known at once, so that two quick presses land once. */
   const isLanding = useRef(false);
-  const [landing, setLanding] = useState<'none' | 'slow' | 'failed'>('none');
+  const [landing, setLanding] = useState<'none' | 'slow' | 'failed' | 'unseen'>('none');
   // Counted, so that the same words are read out again.
   const [said, setSaid] = useState({ text: '', count: 0 });
   const resting = useRef(0);
@@ -82,10 +84,15 @@ function Orbit({ planet, sky, land, back }: Props) {
   };
   const landOnMark = async () => {
     if (!marked || isLanding.current) return;
+    setRefused(null);
+    if (!approaching.current?.isSeen) {
+      setLanding('unseen');
+      say(LANDING.unseen);
+      return;
+    }
     isLanding.current = true;
     clearTimeout(resting.current);
     setLanding('none');
-    setRefused(null);
     slow.current = window.setTimeout(() => {
       setLanding('slow');
       say(LANDING.slow);
@@ -155,6 +162,7 @@ function Orbit({ planet, sky, land, back }: Props) {
     approaching.current = shown;
     shown.onPoint = (at) => act.current.point(at);
     shown.onClick = (at) => act.current.mark(at);
+    shown.onSeen = () => setLanding((now) => (now === 'unseen' && shown.isSeen ? 'none' : now));
     const onKeyDown = (event: KeyboardEvent) => act.current.press(event);
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -261,6 +269,7 @@ function Orbit({ planet, sky, land, back }: Props) {
           </Button>
         </div>
       </aside>
+      {children}
       <p role="status" className="sr-only">
         <span key={said.count}>{said.text}</span>
       </p>
@@ -272,6 +281,7 @@ function Orbit({ planet, sky, land, back }: Props) {
 const RESTS = 'aria-disabled:cursor-default aria-disabled:opacity-50';
 const LANDING = {
   slow: 'The Engine is landing.',
+  unseen: '✕ The planet cannot be seen now, so the Engine does not land. The marked place stays.',
   failed: '✕ The landing failed. The marked place stays, and you can try again.',
 };
 

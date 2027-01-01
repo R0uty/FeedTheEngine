@@ -304,7 +304,7 @@ The plan is in [superpowers/plans/2026-12-31-planet-as-a-ball.md](superpowers/pl
 - The player chooses where to land
 - Camera, dark, farewell and star map on the ball
 
-**Status: begun on 2026-12-31.**
+**Status: begun on 2026-12-31.** New games and departures choose a place on the ball and land there since 2027-01-01.
 
 **Acceptance criteria**
 - On 300 systems, every planet offers at least the share of landing places that the design asks for, with old corruption, and holds all fields that its kind promises.

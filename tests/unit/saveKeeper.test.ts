@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { SaveKeeper } from '../../src/app/saveKeeper';
 import type { SaveRecord, SaveStore } from '../../src/saves/saveStore';
 import type { Carried, Choice } from '../../src/shared/menu';
@@ -13,6 +13,7 @@ import { Simulation } from '../../src/simulation/simulation';
 import { whereOf } from '../../src/ui/planetText';
 import { makePlanet } from '../../src/world/belt';
 import { judge, LANDING_SAMPLE } from '../../src/world/landing';
+import { groundIn, makeSystem } from '../../src/world/system';
 import { placeOn, refusedPlace } from './beltLanding';
 import { build, editState, hash, leaveFor, run, ticks } from './factory';
 import { editGate, withGate } from './gateSite';
@@ -398,6 +399,30 @@ describe('the menu', () => {
     expect(store.records).toEqual(before);
   });
 
+  test('a new game that cannot begin changes no save, and another can begin', async () => {
+    const store = new MemoryStore();
+    const one = await start(store);
+    build(one.simulation, { type: 'furnace', x: 108, y: 108, rotation: 0 });
+    await playOn(one.keeper, one.simulation, 3);
+    const before = new Map(store.records);
+    const system = makeSystem(4);
+    const { keeper } = keeperOf(store);
+    await keeper.list();
+    const lava = groundIn(system, 0, refusedPlace({ system, planet: 0 }, 'lava'));
+    await expect(keeper.start({ kind: 'new', ground: lava })).rejects.toThrow('lava');
+    await keeper.autosave();
+    expect(store.records).toEqual(before);
+
+    const at = placeOn(system, 0);
+    const simulation = await keeper.start({ kind: 'new', ground: groundIn(system, 0, at) });
+    expect(simulation.state).toMatchObject({ map: 'belt', landing: at });
+    await playOn(keeper, simulation, 3);
+    // The game before has lost none but its older autosaves.
+    const texts = [...store.records.values()].map(({ text }) => text);
+    const [last] = [...before.values()].sort((a, b) => b.order - a.order);
+    expect(texts).toContain(last?.text);
+  });
+
   test('says which ground a save stands on', async () => {
     const store = new MemoryStore();
     const old = await start(store);
@@ -520,9 +545,15 @@ describe('the menu', () => {
       const store = new MemoryStore();
       const text = serializeSave(end.state, 0);
       const { keeper, carried } = await start(store, { kind: 'carry_on', text, game: 'mine' });
-      await keeper.carryOn(planet, refusedPlace({ system, planet }, 'lava'));
+      const before = new Map(store.records);
+      const lava = refusedPlace({ system, planet }, 'lava');
+      expect(await keeper.carryOn(planet, lava)).toBe('lava');
       expect(carried).toEqual([]);
-      await keeper.carryOn(planet, at);
+      expect(store.records).toEqual(before);
+      // The one that was left.
+      await expect(keeper.carryOn(0, placeOn(system, 0))).rejects.toThrow();
+      expect(store.records).toEqual(before);
+      expect(await keeper.carryOn(planet, at)).toBeNull();
       expect(store.newest.ground).toMatchObject({ map: 'belt', at });
       const next = await start(store, { kind: 'carry_on', ...(carried[0] as Carried) });
       expect(hash(next.simulation)).toBe(hash(landed));
@@ -536,13 +567,16 @@ describe('the menu', () => {
       );
       if (!elsewhere) throw new Error('No other place');
       const other = system.planets.findIndex((_, i) => i > 0 && i !== planet);
-      const ways: [to: number, at?: Tile][][] = [
-        // Two places on one planet, and two planets on round maps.
+      const ways: [to: number, at: Tile][][] = [
+        // Two places on one planet, and two planets.
         [
           [planet, at],
           [planet, elsewhere],
         ],
-        [[planet], [other]],
+        [
+          [planet, at],
+          [other, placeOn(system, other)],
+        ],
       ];
       for (const [first, second] of ways) {
         const store = new MemoryStore();
@@ -550,7 +584,7 @@ describe('the menu', () => {
         const page = await start(store, { kind: 'carry_on', text, game: 'mine' });
         await page.keeper.save('slot-1');
         /** Leaves from the end once more, plays on, and gives what was reached. */
-        const reach = async ([to, where]: [number, Tile?], saves: number) => {
+        const reach = async ([to, where]: [number, Tile], saves: number) => {
           const { keeper, carried } = await start(store, { kind: 'load', key: 'slot-1' });
           await keeper.carryOn(to, where);
           const next = await start(store, { kind: 'carry_on', ...(carried[0] as Carried) });
@@ -723,8 +757,9 @@ describe('leaving a planet', () => {
   const over = editState(atTheEnd, (state) => {
     if (state.journey) state.journey.countdown = 0;
   });
+  const there = placeOn(over.state.journey?.system as StarSystem, 1);
   const landed = new Simulation(over.state);
-  leaveFor(landed, 1);
+  leaveFor(landed, 1, () => there);
 
   const carry = (simulation: Simulation, game = 'mine'): Choice => ({
     kind: 'carry_on',
@@ -800,7 +835,7 @@ describe('leaving a planet', () => {
     const store = new MemoryStore();
     const { keeper, simulation, carried, leftFor } = await start(store, carry(over));
     const before = hash(simulation);
-    await keeper.carryOn(1);
+    await keeper.carryOn(1, there);
     // The scene still draws the old planet.
     expect(hash(simulation)).toBe(before);
     expect(carried).toHaveLength(1);
@@ -824,9 +859,10 @@ describe('leaving a planet', () => {
   test('nothing writes the old planet over the new one while the page starts again', async () => {
     const store = new MemoryStore();
     const { keeper } = await start(store, carry(over));
-    const going = keeper.carryOn(1);
+    const going = keeper.carryOn(1, there);
     // Reloading hides the page.
-    await Promise.all([keeper.autosave(), keeper.save('slot-1'), going, keeper.carryOn(1)]);
+    await expect(keeper.carryOn(1, there)).rejects.toThrow();
+    await Promise.all([keeper.autosave(), keeper.save('slot-1'), going]);
     await keeper.autosave();
     isLanded(store.newest.text);
     expect(keys(store)).toEqual(['auto-1', 'auto-2']);
@@ -834,7 +870,7 @@ describe('leaving a planet', () => {
 
   test('works where nothing can be saved', async () => {
     const { keeper, carried } = await start(null, carry(over));
-    await keeper.carryOn(1);
+    await keeper.carryOn(1, there);
     isLanded(carried[0]?.text);
     const next = await start(null, { kind: 'carry_on', ...(carried[0] as Carried) });
     expect(hash(next.simulation)).toBe(hash(landed));
@@ -847,7 +883,7 @@ describe('leaving a planet', () => {
     const put = store.put;
     const { keeper, carried } = await start(store, carry(over));
     store.put = () => Promise.reject(new Error('Full'));
-    await keeper.carryOn(1);
+    await keeper.carryOn(1, there);
     const choice = { kind: 'carry_on', ...(carried[0] as Carried) } as const;
     const next = await start(store, choice);
     expect(hash(next.simulation)).toBe(hash(landed));
@@ -858,10 +894,36 @@ describe('leaving a planet', () => {
     isLanded(store.newest.text);
   });
 
+  test('after a failure, the Engine can land elsewhere, and that place is the one to continue', async () => {
+    const store = new MemoryStore();
+    const page = await start(store, carry(over), false);
+    await page.keeper.autosave();
+    const { seed = 0, kind = 'quiet' } = over.state.journey?.system.planets[1] ?? {};
+    const elsewhere = LANDING_SAMPLE.places.find(
+      (at) => at.x !== there.x && judge(makePlanet(seed, kind), at).ok,
+    );
+    if (!elsewhere) throw new Error('No other place');
+    // The first is stored, but the page cannot start again.
+    const refusing = vi.spyOn(page.leftFor, 'push').mockImplementation(() => {
+      throw new Error('No storage for the session');
+    });
+    await expect(page.keeper.carryOn(1, there)).rejects.toThrow();
+    isLanded(store.newest.text);
+    // Whoever closes the page now still has the choice.
+    page.keeper.dismissNotice();
+    expect(await page.keeper.autosave()).toBe(true);
+    expect((await start(store)).simulation.isLeaving).toBe(true);
+
+    refusing.mockRestore();
+    expect(await page.keeper.carryOn(1, elsewhere)).toBeNull();
+    expect([...page.leftFor]).toEqual([store.newest.key]);
+    expect((await start(store)).simulation.state).toMatchObject({ landing: elsewhere });
+  });
+
   test('opens the save if the browser does not keep the text', async () => {
     const store = new MemoryStore();
     const { keeper, leftFor } = await start(store, carry(over), false);
-    await keeper.carryOn(1);
+    await keeper.carryOn(1, there);
     expect(leftFor).toEqual([store.newest.key]);
     isLanded(store.newest.text);
   });
@@ -875,7 +937,7 @@ describe('leaving a planet', () => {
     const { keeper, simulation, read, leftFor, carried } = await start(store, carry(almost), false);
     store.put = () => Promise.reject(new Error('Full'));
     ticks(simulation, 1);
-    await keeper.carryOn(1);
+    await expect(keeper.carryOn(1, there)).rejects.toThrow();
     expect([leftFor, carried]).toEqual([[], []]);
     expect(read().notice).toEqual({ kind: 'cannot_carry_on' });
     // A save that fails meanwhile must not take the way on from the player.
@@ -886,7 +948,7 @@ describe('leaving a planet', () => {
     // The end of the countdown can be saved again, and leads on.
     await keeper.autosave();
     expect((await start(store)).simulation.isLeaving).toBe(true);
-    await keeper.carryOn(1);
+    await keeper.carryOn(1, there);
     expect(leftFor).toEqual([store.newest.key]);
     expect(store.newest).toMatchObject({ place: 1, tick: simulation.state.tick + 1 });
   });
@@ -894,7 +956,7 @@ describe('leaving a planet', () => {
   test('does nothing before the countdown is over', async () => {
     const store = new MemoryStore();
     const { keeper, carried, simulation } = await start(store, carry(built));
-    await keeper.carryOn(1);
+    await expect(keeper.carryOn(1, there)).rejects.toThrow();
     expect(carried).toEqual([]);
     ticks(simulation, 1);
     expect(await keeper.autosave()).toBe(true);
@@ -942,7 +1004,7 @@ describe('leaving a planet', () => {
   describe('a text that is still there later', () => {
     /** Leaves the planet and returns what the next page finds. */
     const leaveIt = async (keeper: SaveKeeper, carried: Carried[]): Promise<Carried> => {
-      await keeper.carryOn(1);
+      await keeper.carryOn(1, there);
       const text = carried.at(-1);
       if (!text) throw new Error('Nothing handed over');
       return text;
@@ -1062,7 +1124,7 @@ describe('leaving a planet', () => {
       await keeper.saveBeforeLeaving();
       expect(run(simulation, { type: 'overload' })).toEqual({ ok: true });
       while (!simulation.isLeaving) simulation.tick();
-      await keeper.carryOn(1);
+      await keeper.carryOn(1, there);
       const next = await start(store, { kind: 'carry_on', ...(carried[0] as Carried) });
       await playOn(next.keeper, next.simulation, saves);
       return next.simulation.state.tick;
@@ -1277,7 +1339,7 @@ describe('leaving a planet', () => {
       const one = await start(store, carry(over));
       await one.keeper.saveBeforeLeaving();
       store.records.set('slot-1', { ...store.newest, ...recordOf(built), key: 'slot-1' });
-      await one.keeper.carryOn(1);
+      await one.keeper.carryOn(1, there);
       const text = one.carried[0] as Carried;
       const back = await goBack(store, 'slot-1');
       expect(await keeperOf(store).keeper.lookUp(text)).toBe('stored');
@@ -1285,7 +1347,7 @@ describe('leaving a planet', () => {
       expect(await keeperOf(store).keeper.lookUp(text)).toBe('over');
       run(back.simulation, { type: 'overload' });
       while (!back.simulation.isLeaving) back.simulation.tick();
-      await back.keeper.carryOn(1);
+      await back.keeper.carryOn(1, there);
       expect(await keeperOf(store).keeper.lookUp(back.carried[0] as Carried)).toBe('stored');
     });
   });

@@ -1,6 +1,7 @@
 import { SaveError, serializeSave } from '../saves/saveGame';
 import type { SaveRecord, SaveStore } from '../saves/saveStore';
 import type { Tile } from '../shared/building';
+import type { LandingProblem } from '../shared/hud';
 import type { Carried, Choice } from '../shared/menu';
 import { itemEntries } from '../shared/items';
 import type { Ground, StarSystem } from '../shared/planet';
@@ -17,7 +18,7 @@ import {
   type SaveProblem,
   type SavesModel,
 } from '../shared/savesModel';
-import { choiceProblem, depart } from '../simulation/departure';
+import { depart, placeProblem } from '../simulation/departure';
 import { Simulation, type SimulationState } from '../simulation/simulation';
 import { groundIn } from '../world/system';
 import { openSave } from './openSave';
@@ -323,12 +324,15 @@ export class SaveKeeper implements SaveControls {
   }
 
   /**
-   * Goes to a planet of the system once the countdown is over, and lands at a place if there is one. The
-   * game that is drawn stays as it is.
+   * Goes to a planet of the system once the countdown is over, and lands there, or says why the Engine
+   * cannot. The game that is drawn stays as it is. If it fails, nothing is lost and it can be tried again.
    */
-  async carryOn(planet: number, at?: Tile): Promise<void> {
+  async carryOn(planet: number, at: Tile): Promise<LandingProblem | null> {
     const simulation = this.#simulation;
-    if (this.#left || !simulation || choiceProblem(simulation.state, planet, at)) return;
+    if (this.#left || !simulation?.isLeaving) throw new Error('There is no planet to leave');
+    const next = simulation.state.journey?.system.planets[planet];
+    const problem = next && placeProblem(next, at);
+    if (problem) return problem;
     // From now on, nothing may save the old planet over the new one.
     this.#left = true;
     try {
@@ -345,11 +349,12 @@ export class SaveKeeper implements SaveControls {
         if (!isSaved || !key) throw error;
         this.#options.leave(key);
       }
+      return null;
     } catch (error) {
-      console.warn('Could not go on to the next planet', error);
       this.#left = false;
       this.#notice = { kind: 'cannot_carry_on' };
       this.#publish();
+      throw error;
     }
   }
 

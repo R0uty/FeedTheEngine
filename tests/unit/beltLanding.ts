@@ -101,5 +101,5 @@ export function buildAcrossTheLine(simulation: Simulation): void {
   if (!columns.has(0) || !columns.has(GRID.width - 1)) throw new Error('Nothing crosses the line');
 }
 
-export const choose = (simulation: Simulation, planet: number, at?: Tile) =>
-  run(simulation, { type: 'choose_planet', planet, ...(at && { at }) });
+export const choose = (simulation: Simulation, planet: number, at: Tile) =>
+  run(simulation, { type: 'choose_planet', planet, at });

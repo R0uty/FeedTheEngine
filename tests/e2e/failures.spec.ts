@@ -19,7 +19,7 @@ import {
   openGame,
   openMenu,
   photo,
-  startPlanet,
+  openRound,
   untilRunning,
 } from './helpers';
 import { bring, choose, leaving, NEXT } from './leavingGame';
@@ -47,8 +47,7 @@ test('says so once if the driver refuses the ground, and the game can be saved',
 }) => {
   // Only the ground looks up tiles.
   await refuseShader(page, 'usampler2D tiles');
-  const problems = await openMenu(page);
-  await startPlanet(page, 4);
+  const problems = await openRound(page);
   const notice = page.locator('#world').getByRole('alert');
   await expect(notice).toContainText('cannot be drawn');
   for (let i = 0; i < 5; i++) await nextFrames(page);
@@ -103,8 +102,7 @@ test('a planet that could not be drawn from afar is tried again the next time', 
   });
   const askedFor = () =>
     page.evaluate(() => (window as unknown as { asked: { count: number } }).asked.count);
-  const problems = await openMenu(page);
-  await startPlanet(page, 4);
+  const problems = await openRound(page);
   await pause(page);
   await zoom(page, -2);
   await expect(page.locator('#world [data-globe]')).toBeVisible();
@@ -136,11 +134,24 @@ test('a game starts although the driver refuses the globe', async ({ page }) => 
     await expect(planets.nth(i)).toContainText(name);
     await expect(planets.nth(i).getByText(name)).toBeVisible();
   }
-  // Once for all planets, however often the map is shown.
-  expect(await compiled(page)).toBe(1);
   await landOn(page, expected[0]?.name ?? '');
   await untilRunning(page);
-  expect(await compiled(page)).toBe(1);
+  // New planets do without it.
+  expect(await compiled(page)).toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test('an older game goes on although the driver refuses the globe', async ({ page }) => {
+  await refuseShader(page, GLOBE);
+  const problems = await openRound(page);
+  const map = page.getByRole('region', { name: 'Star map' });
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Star map' }).click();
+    await expect(map.getByText('You are here')).toBeVisible();
+    // Once, however often the map is shown.
+    await expect.poll(() => compiled(page)).toBe(1);
+    await page.keyboard.press('Escape');
+  }
 
   // From afar there are only the stars.
   await zoom(page, -2);
@@ -165,8 +176,8 @@ test('the next planet can be chosen although the driver refuses the globe', asyn
   const map = page.getByRole('main', { name: 'Next planet' });
   await expect(map).toBeVisible({ timeout: 60_000 });
   await expect(map.getByText(NEXT)).toBeVisible();
-  // For the farewell, and for the map.
-  expect(await compiled(page)).toBe(2);
+  // For the farewell.
+  expect(await compiled(page)).toBe(1);
   await choose(page);
   await expect(page.getByTestId('place')).toHaveText(NEXT, { timeout: 60_000 });
   await untilRunning(page);
@@ -177,8 +188,7 @@ test('says once if the globe cannot be made anew, and tries again the next time'
   page,
 }) => {
   await refuseShader(page, GLOBE, false);
-  const problems = await openMenu(page);
-  await startPlanet(page, 4);
+  const problems = await openRound(page);
   await zoom(page, -2);
   const globe = page.locator('#world [data-globe] canvas').nth(1);
   await expect(globe).toBeVisible();
@@ -210,8 +220,7 @@ const ours = (problems: string[]) =>
 for (const file of ['sprites-5.png', 'sprites.json', 'deposits.png'])
   test(`says so if ${file} cannot be loaded`, async ({ page }) => {
     await page.route(`**/${file}`, (route) => route.abort());
-    const problems = await openMenu(page);
-    await startPlanet(page, 4);
+    const problems = await openRound(page);
     await expect(lacking(page)).toBeVisible();
     await expect(page.getByRole('alert')).toHaveText(
       'Some pictures could not be loaded. Loading the page again may bring them back, but what is not saved is lost.',

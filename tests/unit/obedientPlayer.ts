@@ -58,7 +58,7 @@ export class ObedientPlayer {
 
   /** Whether to leave as soon as that is possible, without waiting for cargo. */
   readonly #leavesEarly: boolean;
-  /** Where to land on the next planet. Without it, that has a round map. */
+  /** Where to land on the next planet. Without it, at a good place. */
   readonly #landing: LandingOn | undefined;
   #lastPlace = 0;
 

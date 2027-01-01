@@ -9,9 +9,9 @@ import {
   nextFrames,
   openGame,
   openMenu,
+  openRound,
   photo,
   START,
-  startPlanet,
   TILE,
 } from './helpers';
 import { calmly, giveBack, loseContexts, pause, zoom, type Lost } from './graphics';
@@ -64,8 +64,7 @@ test('after a lost graphics context the world is drawn as before', async ({ cont
 
 test('so are the edge of a round planet, and the planet from afar', async ({ context, page }) => {
   await calmly(context);
-  const problems = await openMenu(page);
-  await startPlanet(page, 4);
+  const problems = await openRound(page);
   await pause(page);
   await zoom(page, -1);
   await dragWorld(page, -1700, 0);

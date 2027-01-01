@@ -11,7 +11,9 @@ import {
   dragWorld,
   leaveWorld,
   nextFrames,
+  landOn,
   openMenu,
+  openRound,
   startPlanet,
   TILE,
   untilRunning,
@@ -23,6 +25,19 @@ import { ALL_SEEN, editState } from '../unit/factory';
 import { database, prepare, stage4, tickOf } from './savedGame';
 
 const planets = (page: Page) => page.getByRole('list', { name: 'Planets' });
+/** A number for the picture of each planet on the star map. `null` for those that are not drawn yet. */
+const discs = (page: Page): Promise<(number | null)[]> =>
+  planets(page)
+    .locator('canvas')
+    .evaluateAll((all) =>
+      (all as HTMLCanvasElement[]).map((canvas) => {
+        const { width, height } = canvas;
+        const pixels = canvas.getContext('2d')?.getImageData(0, 0, width, height).data ?? [];
+        let sum = 0;
+        for (const value of pixels) sum = (sum * 31 + value) % 1_000_000_007;
+        return new Set(pixels).size > 50 ? sum : null;
+      }),
+    );
 
 test('the menu starts nothing, and a number always gives the same star system', async ({
   page,
@@ -48,24 +63,24 @@ test('the menu starts nothing, and a number always gives the same star system', 
   expect(await names(4)).toEqual(first);
 
   // What a planet is like is told before anyone lands there.
-  const land = page.getByRole('button', { name: /^Land/ });
-  await expect(land).toBeDisabled();
+  const approach = page.getByRole('button', { name: /^Approach/ });
+  await expect(approach).toBeDisabled();
   const details = page.getByRole('region', { name: 'Selected planet' });
   for (const { name, kind, seed, look } of makeSystem(4).planets) {
     await planets(page).getByRole('button', { name }).click();
     await expect(details).toContainText(name);
     await expect(details).toContainText(TERRAINS[look][characterOf(seed, 'home').terrain]);
     for (const { text } of traitsOf(kind)) await expect(details).toContainText(text);
-    await expect(land).toHaveText(`Land on ${name}`);
+    await expect(approach).toHaveText(`Approach ${name}`);
   }
   // The choice does not outlive the system it was made in.
   await names(5);
-  await expect(land).toBeDisabled();
+  await expect(approach).toBeDisabled();
 
   for (const wrong of ['', '0', '1.5', 'abc']) {
     await number.fill(wrong);
     await expect(page.getByRole('alert')).toContainText('A whole number from 1 to');
-    await expect(land).toHaveCount(0);
+    await expect(approach).toHaveCount(0);
   }
   expect(await database(page)).toEqual([]);
   expect(problems).toEqual([]);
@@ -77,24 +92,85 @@ test('every planet of the star map is drawn, and can be chosen with the keyboard
   const problems = await openMenu(page);
   await page.getByRole('button', { name: /^New game/ }).click();
   await page.getByLabel('System number').fill('4');
-  const drawn = await planets(page)
-    .locator('canvas')
-    .evaluateAll((all) =>
-      all.map((canvas) => {
-        const { width, height } = canvas as HTMLCanvasElement;
-        const context = (canvas as HTMLCanvasElement).getContext('2d');
-        const pixels = context?.getImageData(0, 0, width, height).data ?? [];
-        return new Set(pixels).size > 50;
-      }),
-    );
-  expect(drawn).toEqual([true, true, true, true, true, true]);
+  await expect.poll(() => discs(page)).toEqual(Array(6).fill(expect.any(Number)));
+  const pictures = await discs(page);
+  expect(new Set(pictures).size).toBe(6);
   const [first] = makeSystem(4).planets;
   await planets(page).getByRole('button').first().focus();
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: `Land on ${first?.name}` }).press('Enter');
+  await page.getByRole('button', { name: `Approach ${first?.name}` }).press('Enter');
+  await expect(page.getByRole('application')).toHaveAttribute('aria-busy', 'false');
+  await page.getByRole('button', { name: 'Choose for me' }).press('Enter');
+  await page.getByRole('button', { name: 'Land here' }).press('Enter');
   await untilRunning(page);
   await expect(page.getByTestId('place')).toHaveText(first?.name ?? '');
   expect(problems).toEqual([]);
+});
+
+test('of many numbers in a row only the last one is drawn, one planet in each frame', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const copies: number[] = [];
+    let frame = 0;
+    const count = () => {
+      frame += 1;
+      requestAnimationFrame(count);
+    };
+    requestAnimationFrame(count);
+    const { drawImage } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      this: CanvasRenderingContext2D,
+      ...args: unknown[]
+    ) {
+      copies.push(frame);
+      Reflect.apply(drawImage, this, args);
+    } as typeof drawImage;
+    Object.assign(window, { copies });
+  });
+  const copies = () => page.evaluate(() => (window as unknown as { copies: number[] }).copies);
+  const problems = await openMenu(page);
+  await page.getByRole('button', { name: /^New game/ }).click();
+  const number = page.getByLabel('System number');
+  await number.fill('9');
+  await expect.poll(() => discs(page)).not.toContain(null);
+  const wanted = await discs(page);
+  await number.fill('1');
+  await expect.poll(() => discs(page)).not.toContain(null);
+  const before = (await copies()).length;
+
+  // As fast as the page takes them, and all within a few frames.
+  await number.evaluate((input: HTMLInputElement) => {
+    const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value') ?? {};
+    for (let i = 20; i > 0; i--) {
+      set?.call(input, String(i === 1 ? 9 : 100 + i));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  await expect(page.getByRole('heading', { name: 'System 9' })).toBeVisible();
+  await expect.poll(() => discs(page)).toEqual(wanted);
+  const frames = (await copies()).slice(before);
+  expect(new Set(frames).size).toBe(frames.length);
+  // Not the 120 planets of all numbers. A frame may have come in between.
+  expect(frames.length).toBeLessThan(12);
+  expect(problems).toEqual([]);
+});
+
+test('an older game shows its own planet round, and all others as they will be', async ({
+  page,
+}) => {
+  await openRound(page);
+  await page.getByRole('button', { name: 'Star map' }).click();
+  await expect.poll(() => discs(page)).not.toContain(null);
+  const old = await discs(page);
+  const own = makeSystem(4).planets.findIndex(({ kind }) => kind === 'ordinary');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: /^New game/ }).click();
+  await page.getByLabel('System number').fill('4');
+  await expect.poll(() => discs(page)).not.toContain(null);
+  const now = await discs(page);
+  expect(now.map((disc, i) => disc === old[i])).toEqual(now.map((_, i) => i !== own));
 });
 
 test('the star map can be looked at during a game', async ({ page }) => {
@@ -104,7 +180,7 @@ test('the star map can be looked at during a game', async ({ page }) => {
   const map = page.getByRole('region', { name: 'Star map' });
   await expect(map.getByRole('button', { name })).toContainText('You are here');
   await expect(map.getByRole('region', { name: 'Selected planet' })).toContainText(name);
-  await expect(map.getByRole('button', { name: /^Land/ })).toHaveCount(0);
+  await expect(map.getByRole('button', { name: /^Approach/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(map).toHaveCount(0);
   expect(problems).toEqual([]);
@@ -124,7 +200,7 @@ test('the star map fits in a small window with the largest text', async ({ page 
   const traits = page.getByRole('region', { name: 'Selected planet' }).getByRole('listitem');
   await expect(traits).toHaveCount(4);
   await expect(traits.last()).toBeInViewport({ ratio: 1 });
-  await page.getByRole('button', { name: `Land on ${scarred?.name}` }).click();
+  await landOn(page, scarred?.name ?? '');
   await untilRunning(page);
   await page.getByRole('button', { name: 'Star map' }).click();
   await expect(traits).toHaveCount(4);
@@ -150,8 +226,7 @@ test('the way to the menu saves the game, and Continue goes on with it', async (
 });
 
 test('the globe turns, and stands still with calmer effects', async ({ page }) => {
-  const problems = await openMenu(page);
-  await startPlanet(page, 4);
+  const problems = await openRound(page);
   await page.mouse.move(640, 300);
   await page.mouse.wheel(0, 100);
   await page.mouse.wheel(0, 100);
@@ -172,8 +247,7 @@ test('the globe turns, and stands still with calmer effects', async ({ page }) =
 test('zooming far out shows the globe, where nothing can be built, and zooming in leads back', async ({
   page,
 }) => {
-  const problems = await openMenu(page);
-  await startPlanet(page, 4);
+  const problems = await openRound(page);
   const globe = page.locator('#world [data-globe]');
   await page.keyboard.press('1');
   await page.mouse.move(640, 300);

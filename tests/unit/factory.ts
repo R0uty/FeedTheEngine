@@ -4,7 +4,8 @@ import { ENGINE_STAGES } from '../../src/data/engine';
 import { RECIPES } from '../../src/data/recipes';
 import type { MachineType, Placement, Rotation, Tile } from '../../src/shared/building';
 import { ITEM_IDS, type ItemCounts, type ItemId } from '../../src/shared/items';
-import type { SystemPlanet } from '../../src/shared/planet';
+import type { Ground, StarSystem, SystemPlanet } from '../../src/shared/planet';
+import { arrive } from '../../src/simulation/departure';
 import { recordsInWork } from '../../src/simulation/research';
 import {
   Simulation,
@@ -12,8 +13,12 @@ import {
   type CommandResult,
   type SimulationState,
 } from '../../src/simulation/simulation';
+import type { State } from '../../src/simulation/state';
+import { makePlanet } from '../../src/world/belt';
 import { planBeltLine } from '../../src/world/beltLine';
+import { generateWorld } from '../../src/world/generateWorld';
 import { gridOf } from '../../src/world/grid';
+import { choosePlace } from '../../src/world/landing';
 
 export const SEED = 1;
 type Point = readonly [number, number];
@@ -78,10 +83,12 @@ export function buildFoundry(simulation: Simulation): void {
   }
 }
 
-/** Where to land on a planet with a belt. */
+/** Where to land on a planet. */
 export type LandingOn = (planet: Readonly<SystemPlanet>) => Tile;
+/** What the button of the landing screen chooses. */
+export const goodPlace: LandingOn = ({ seed, kind }) => choosePlace(makePlanet(seed, kind));
 
-export function ticks(simulation: Simulation, count: number, landing?: LandingOn): void {
+export function ticks(simulation: Simulation, count: number, landing = goodPlace): void {
   for (let i = 0; i < count; i++) {
     // Whoever does not say which planet is next goes to the first one that is left.
     if (simulation.isLeaving) leaveFor(simulation, firstLeft(simulation), landing);
@@ -93,11 +100,25 @@ const firstLeft = ({ state: { journey } }: Simulation) =>
   journey?.system.planets.findIndex(({ isGone }, i) => !isGone && i !== journey.planet) ?? -1;
 
 /** Once the countdown is over. */
-export function leaveFor(simulation: Simulation, planet: number, landing?: LandingOn): void {
+export function leaveFor(simulation: Simulation, planet: number, landing = goodPlace): void {
   const next = simulation.state.journey?.system.planets[planet];
-  const at = next && landing?.(next);
-  const result = run(simulation, { type: 'choose_planet', planet, ...(at && { at }) });
+  if (!next) throw new Error('No such planet');
+  const result = run(simulation, { type: 'choose_planet', planet, at: landing(next) });
   if (!result.ok) throw new Error(`Cannot go there: ${JSON.stringify(result)}`);
+}
+
+/** What a journey was made from before there were belts. */
+export function roundIn(system: StarSystem, planet: number): Ground {
+  const { seed } = system.planets[planet] ?? {};
+  if (seed === undefined) throw new Error('No such planet');
+  return { seed, map: 'round', rules: 'journey', from: { system, planet } };
+}
+
+/** The second planet of a journey as it was before there were belts. Such games are still played on. */
+export function arriveOnRound({ state }: Simulation, planet: number): State {
+  const { seed, kind } = state.journey?.system.planets[planet] ?? {};
+  if (seed === undefined) throw new Error('No such planet');
+  return arrive(state, planet, 'round', generateWorld(seed, 'home', 'round', kind));
 }
 
 export function at(simulation: Simulation, x: number, y: number) {

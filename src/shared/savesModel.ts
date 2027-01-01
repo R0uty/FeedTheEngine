@@ -50,8 +50,6 @@ export interface SaveInfo {
 }
 
 export type SaveNotice =
-  /** A game to try out, during development only. */
-  | { kind: 'trial' }
   /** The newest saves could not be opened, so an older one was, or a new game was started. */
   | {
       kind: 'fell_back';

@@ -3,7 +3,7 @@ import { SteadyGuide } from '../../src/app/steadyGuide';
 import type { GuideStep } from '../../src/shared/guide';
 import { Simulation } from '../../src/simulation/simulation';
 import { play, TICKS_PER_MINUTE } from '../play';
-import { JOURNEY } from '../playthrough';
+import { THROUGH_THE_GATE, TO_THE_GATE } from '../playthrough';
 import { SEED } from './factory';
 
 /** The iron field by the start of the square map. */
@@ -41,12 +41,12 @@ test('whoever builds no second field of iron is soon told which way there is one
   const technologies = ['sharper_drills', 'hotter_fires', 'cast_cogs', 'tighter_gears'] as const;
   const simulation = new Listening({ ...state, technologies: [...technologies] });
   // Nor is there a Research Lab, which would use up some of the iron.
-  const careless = JOURNEY.filter(({ low, name }) => !low && name !== 'The Research Lab').map(
-    (chapter) => ({
+  const careless = [...TO_THE_GATE, ...THROUGH_THE_GATE]
+    .filter(({ low, name }) => !low && name !== 'The Research Lab')
+    .map((chapter) => ({
       ...chapter,
       actions: chapter.actions.filter((action) => action.do !== 'research'),
-    }),
-  );
+    }));
   expect(() => {
     play(simulation, () => undefined, careless, 0, 6);
   }).toThrow(Enough);

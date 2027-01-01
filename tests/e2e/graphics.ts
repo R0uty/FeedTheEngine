@@ -132,3 +132,33 @@ export const refuse = (page: Page, isOn: boolean) =>
 /** How often such a shader was compiled since the page was opened. */
 export const compiled = (page: Page) =>
   page.evaluate(() => (window as unknown as Broken).broken.compiled);
+
+type Contexts = Window & { contexts: WeakRef<WebGL2RenderingContext>[] };
+
+/** Remembers every graphics context that the page makes. To be called before it is opened. */
+export const countContexts = (on: Pick<Page, 'addInitScript'>) =>
+  on.addInitScript(() => {
+    const contexts: Contexts['contexts'] = [];
+    Object.assign(window, { contexts });
+    const known = new WeakSet<WebGL2RenderingContext>();
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: unknown[]
+    ) {
+      const made = Reflect.apply(original, this, args) as unknown;
+      if (made instanceof WebGL2RenderingContext && !known.has(made)) {
+        known.add(made);
+        contexts.push(new WeakRef(made));
+      }
+      return made;
+    } as typeof original;
+  });
+/** How many of them have not been given up. */
+export const contextsNow = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as Contexts).contexts.filter(
+        (made) => made.deref()?.isContextLost() === false,
+      ).length,
+  );

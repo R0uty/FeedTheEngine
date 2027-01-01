@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { BallCamera } from '../../src/game/ballCamera';
 import type { OrbitView } from '../../src/game/OrbitView';
 import { toScreen, type BallView } from '../../src/game/render/projection';
@@ -9,7 +9,7 @@ import { nextFrames, VIEW } from './helpers';
 
 // The screen on which the player chooses where to land.
 
-/** Only what is built for development knows `?planet=`. */
+/** Only what is built for development shows a test what is behind the screen. */
 export const DEVELOPMENT = 'http://localhost:4174';
 export const planet = (page: Page) => page.getByRole('application');
 export const CANVAS = '[role=application] canvas';
@@ -19,12 +19,29 @@ export type Shown = Window & {
   approaching: Approaching;
   orbitView: OrbitView;
   clicked: Tile | null;
-  /** Has to be done before the game begins. */
-  landing: { start: () => Promise<void> };
 };
 
-/** Opens it and collects errors, which the test should expect to be empty at the end. */
-export async function openApproach(page: Page, query: string, size = VIEW): Promise<string[]> {
+/** Which planet of a system, by its place from 1 to 6. */
+export interface Where {
+  readonly system: number;
+  readonly place: number;
+}
+
+/** Selects it on the star map of a new game, which is opened first. Returns the button that leads there. */
+export async function selectPlanet(page: Page, { system, place }: Where): Promise<Locator> {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^New game/ }).click();
+  await page.getByLabel('System number').fill(String(system));
+  const planets = page.getByRole('list', { name: 'Planets' });
+  await planets
+    .getByRole('button')
+    .nth(place - 1)
+    .click();
+  return page.getByRole('button', { name: /^Approach / });
+}
+
+/** Opens it for a new game and collects errors, which the test should expect to be empty at the end. */
+export async function openApproach(page: Page, where: Where, size = VIEW): Promise<string[]> {
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(String(error)));
   page.on('console', (message) => {
@@ -33,7 +50,7 @@ export async function openApproach(page: Page, query: string, size = VIEW): Prom
       problems.push(message.text());
   });
   await page.setViewportSize(size);
-  await page.goto(`/${query}`);
+  await (await selectPlanet(page, where)).click();
   await expect(planet(page)).toHaveAttribute('aria-busy', 'false');
   await page.evaluate(() => {
     const shown = window as unknown as Shown;

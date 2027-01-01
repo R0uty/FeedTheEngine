@@ -14,6 +14,7 @@ import type { WorldMap } from '../../src/world/generateWorld';
 import { makeGrid } from '../../src/world/grid';
 import {
   ALL_SEEN,
+  arriveOnRound,
   at,
   build,
   coreOf,
@@ -44,16 +45,17 @@ const builtUp = (stock: ItemCounts = PLENTY, cargo: ItemCounts = {}) =>
     for (const b of state.planets.home.buildings) if (b.type === 'core') b.stock = { ...stock };
   });
 
-/** Right after a landing, with a long history on the planet before. */
+/** Right after a landing on a round map, with a long history on the planet before. */
 function landed(): Simulation {
   const simulation = editState(builtUp({ ...STARTER_KIT }), (state) => {
     state.statistics.crafted = { iron_plate: 5000 };
     state.statistics.extracted = { iron_ore: 5000 };
   });
   expect(run(simulation, { type: 'overload' })).toEqual({ ok: true });
-  ticks(simulation, COUNTDOWN_TICKS + 1);
-  expect(simulation.state.journey?.place).toBe(1);
-  return simulation;
+  ticks(simulation, COUNTDOWN_TICKS);
+  const there = new Simulation(arriveOnRound(simulation, 1));
+  expect(there.state.journey?.place).toBe(1);
+  return there;
 }
 
 describe('on planet 2', () => {

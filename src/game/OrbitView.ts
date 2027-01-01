@@ -4,21 +4,14 @@ import type { Look } from '../shared/planet';
 import type { BeltPlanet } from '../world/belt';
 import { gridOf } from '../world/grid';
 import { BallCamera } from './ballCamera';
+import { BareBall, bareLayers, type BareSheets } from './bareBall';
 import { load, readImage } from './files';
 import { isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
-import { AIR } from './globe';
-import { CORRUPTION_SHEET, FIRST_DEADLY, ORE_SHEET, scarredTiles } from './ground';
 import { addSite, HALF_ENGINE } from './landingSite';
-import { PlanetGround } from './planetGround';
-import type { BallLight } from './render/ballLight';
-import { BallScreen } from './render/ballScreen';
-import { CapPass } from './render/capPass';
-import type { Context, Texture } from './render/context';
+import type { Context } from './render/context';
 import { cutFor } from './render/cut';
-import { GroundPass, SMALLEST_GROUND } from './render/groundPass';
 import { canvasSize, shrinkOf, underPoint, zoomFrom, type Point } from './render/projection';
 import { Shapes } from './render/shapes';
-import { GLOWS } from './scenery';
 import { SKY } from './sky';
 import { Stage } from './stage';
 
@@ -31,17 +24,13 @@ const THERE = 0.5;
 
 interface OnGpu {
   readonly context: Context;
-  readonly layers: readonly { sheet: Texture; tiles: PlanetGround['layers'][number]['tiles'] }[];
-  readonly screen: BallScreen;
-  readonly ground: GroundPass;
-  readonly caps: CapPass;
+  readonly ball: BareBall;
   readonly sites: Shapes;
 }
 
 /**
  * A planet on which no game is played yet. The player spins it and points at places, where it shows the
- * outline of the Engine. It shows ground, lava and old corruption, but never ore: finding it is part of
- * the game.
+ * outline of the Engine.
  */
 export class OrbitView {
   readonly camera = new BallCamera();
@@ -49,10 +38,11 @@ export class OrbitView {
   onPoint: ((tile: Tile | null) => void) | null = null;
   /** Not called after a drag, nor beside the belt, nor for a press that caught a spin. */
   onClick: ((tile: Tile) => void) | null = null;
+  /** Called when `isSeen` has changed. */
+  onSeen: (() => void) | null = null;
   readonly #element: HTMLElement;
   readonly #planet: BeltPlanet;
   readonly #isAllowed: (at: Tile) => boolean;
-  readonly #light: BallLight;
   readonly #stage: Stage<OnGpu>;
   readonly #closing = new AbortController();
   readonly #tilting = new Set<string>();
@@ -77,8 +67,11 @@ export class OrbitView {
   #goal: Tile | null = null;
   #mark: Tile | null = null;
   #lastMs: number | null = null;
+  /** What it is drawn from, once that is loaded. */
+  #bare: { layers: ReturnType<typeof bareLayers>; look: Look; images: BareSheets } | null = null;
   /** What the canvas shows. */
   #drawn = '';
+  #wasSeen = false;
 
   constructor(
     element: HTMLElement,
@@ -92,7 +85,6 @@ export class OrbitView {
     element.ariaBusy = 'true';
     this.#planet = planet;
     this.#isAllowed = isAllowed;
-    this.#light = { air: AIR[look], shinesFrom: GLOWS[look] ? FIRST_DEADLY : null };
     this.#stage = new Stage(element, 'planet', 'Loading the page again may bring it back.');
     this.#open(look).catch((error: unknown) => {
       if (this.#isStopped) return;
@@ -104,6 +96,11 @@ export class OrbitView {
   /** The tile under the marker. */
   get pointed(): Tile | null {
     return this.#pointed;
+  }
+
+  /** Whether the planet is on the screen. */
+  get isSeen(): boolean {
+    return this.#stage.isShown;
   }
 
   /** Shows where the player wants to land. */
@@ -143,32 +140,17 @@ export class OrbitView {
   }
 
   async #open(look: Look): Promise<void> {
-    const { scars, terrainAt } = this.#planet;
-    const land = { grid: GRID, radius: GRID.width / 2, terrainAt, depositAt: () => null };
-    const ground = new PlanetGround(land, look, () => false);
-    ground.corrupt({ key: 'old', tiles: () => scarredTiles(scars, GRID) }, 0);
-    const layers = ground.layers.filter(
-      ({ sheet }) => sheet !== ORE_SHEET && (sheet !== CORRUPTION_SHEET || scars.length > 0),
+    const layers = bareLayers(this.#planet, look);
+    const images = new Map(
+      await Promise.all(
+        layers.map(async ({ sheet }) => [sheet, await load(sheet, readImage)] as const),
+      ),
     );
-    const images = await Promise.all(layers.map(({ sheet }) => load(sheet, readImage)));
     if (this.#isStopped) return;
+    this.#bare = { layers, look, images };
     this.#stage.open((context) => {
       this.#drawn = '';
-      return {
-        context,
-        layers: layers.map(({ tiles }, i) => ({
-          tiles,
-          sheet: context.texture(
-            images[i] ?? new ImageData(1, 1),
-            images[i] ? SMALLEST_GROUND : 0,
-            context.isSlow,
-          ),
-        })),
-        screen: new BallScreen(context),
-        ground: new GroundPass(context),
-        caps: new CapPass(context, GLOWS[look] ? 'molten' : 'ice'),
-        sites: new Shapes(context),
-      };
+      return { context, ball: new BareBall(context), sites: new Shapes(context) };
     });
     this.#listen();
     requestAnimationFrame((nowMs) => {
@@ -197,19 +179,20 @@ export class OrbitView {
     this.#glide(elapsedMs);
     this.#point();
 
-    const { view } = camera;
+    this.#draw();
+    if (this.isSeen === this.#wasSeen) return;
+    this.#wasSeen = this.isSeen;
+    this.onSeen?.();
+  }
+
+  #draw(): void {
+    const { view } = this.camera;
     const picture = JSON.stringify([view, this.#pointed, this.#mark]);
     if (picture === this.#drawn) return;
-    this.#stage.draw(({ context: { gl }, layers, screen, ground, caps, sites }) => {
-      const size = canvasSize(view);
-      this.#stage.resize(size);
-      gl.viewport(0, 0, size.width, size.height);
-      gl.clearColor(...SKY.space, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      screen.show(view);
-      ground.drawOnBall(layers, screen, view, this.#light);
-      caps.drawCaps(screen, view, this.#light);
-      caps.drawSky(screen, view, this.#light, SKY);
+    const bare = this.#bare;
+    this.#stage.draw(({ ball, sites }) => {
+      this.#stage.resize(canvasSize(view));
+      if (bare) ball.draw(bare, bare.images, view, SKY);
       sites.clear();
       sites.cut = cutFor(view);
       const zoomAt = ({ y }: Tile) => zoomFrom(view) * shrinkOf(y * TILE_SIZE);

@@ -19,18 +19,29 @@ import {
   pointed,
   pointedNow,
   screenOf,
+  selectPlanet,
   viewNow,
   type Shown,
 } from './approach';
-import { calmly, giveBack, holdTime, loseContexts, ownTime, passTime } from './graphics';
-import { changedBox, nextFrames, openGame, photo, untilRunning, VIEW } from './helpers';
-import { database } from './savedGame';
+import {
+  calmly,
+  contextsNow,
+  countContexts,
+  giveBack,
+  hide,
+  holdTime,
+  loseContexts,
+  ownTime,
+  passTime,
+} from './graphics';
+import { changedBox, nextFrames, photo, untilRunning, VIEW } from './helpers';
+import { database, holdStore, letStoreGo, prepare, stage4, tickOf } from './savedGame';
 
-// The player chooses where to land. Only the address for development leads here.
+// The player of a new game chooses where to land. After a departure it is the same: see departure.spec.ts.
 test.use({ baseURL: DEVELOPMENT });
 
 const GRID = gridOf('belt');
-/** A planet of a system, counted as the address does. */
+/** A planet of a system, by its place from 1 to 6. */
 function planetOf(system: number, place: number) {
   const entry = makeSystem(system).planets[place - 1];
   if (!entry) throw new Error('No such planet');
@@ -38,7 +49,7 @@ function planetOf(system: number, place: number) {
   return {
     entry,
     map,
-    query: `?planet=${system}&place=${place}`,
+    where: { system, place },
     on: (at: Tile) => judge(map, at),
   };
 }
@@ -90,7 +101,7 @@ async function expectMarked(page: Page, { on, entry }: Judged, at: Tile): Promis
 async function expectLanded(page: Page, { map, entry }: Judged, at: Tile): Promise<void> {
   await untilRunning(page);
   await expect(planet(page)).toHaveCount(0);
-  await expect(page.getByRole('alert')).toContainText('This game is only to try out.');
+  await expect(page.getByRole('alert')).toBeHidden();
   const camera = new BallCamera(startView(landOn(map, at), VIEW));
   camera.resize(VIEW.width, VIEW.height);
   const middle = toScreen(camera.view, at.x * TILE_SIZE, at.y * TILE_SIZE);
@@ -105,7 +116,7 @@ const SECRET = /crystal|grave|soul|corruption|iron|copper|coal|stone|\bore\b|in 
 
 test('the whole way with the mouse', async ({ context, page }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   const allowed = find(ORDINARY, isAllowed, NEAR_MIDDLE);
   await expect(landHere(page)).toBeDisabled();
   await moveTo(page, allowed);
@@ -125,7 +136,7 @@ test('the whole way with the mouse', async ({ context, page }) => {
 
 test('the whole way with the keys', async ({ context, page }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   // From the middle of the view, over the line where the belt meets itself.
   await page.keyboard.press('ArrowLeft');
   expect(await pointed(page)).toEqual({ x: 383, y: 62 });
@@ -173,7 +184,7 @@ test('buttons keep their own Enter, and arrows lead back to the planet', async (
   page,
 }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   await page.keyboard.press('Tab');
   await expect(planet(page)).toBeFocused();
   await page.keyboard.press('Tab');
@@ -213,7 +224,7 @@ for (const [name, judged] of [
     page,
   }) => {
     await calmly(context);
-    const problems = await openApproach(page, judged.query);
+    const problems = await openApproach(page, judged.where);
     const { look, kind } = judged.entry;
     const reasons = ['lava', 'near_pole', 'cut_off', 'no_room'] as const;
     const seen: string[] = [];
@@ -242,7 +253,7 @@ test('a click on a refused place says why and keeps the mark, another moves it',
   page,
 }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   const first = find(ORDINARY, isAllowed, NEAR_MIDDLE);
   const refused = find(ORDINARY, isRefused, NEAR_MIDDLE);
   const next = find(
@@ -269,7 +280,7 @@ test('a click on a refused place says why and keeps the mark, another moves it',
 
 test('a drag, the sky, and a press that catches the planet mark nothing', async ({ page }) => {
   await ownTime(page);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   await holdTime(page);
   const none = () => expect(place(page)).toContainText('None yet.');
   await page.mouse.click(250, 360);
@@ -327,7 +338,7 @@ test('the outline is as large as the Engine, and lies where that would stand', a
   page,
 }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   for (const isMeant of [isAllowed, isRefused]) {
     const at = find(ORDINARY, isMeant, NEAR_MIDDLE);
     await page.mouse.move(400, 5);
@@ -347,7 +358,7 @@ test('the picture and the mark come back after a lost graphics context', async (
   page,
 }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   const empty = await photo(page);
   const at = find(ORDINARY, isAllowed, NEAR_MIDDLE);
   await clickOn(page, at);
@@ -372,7 +383,7 @@ test('asks the judge once more before the landing, and says no in words', async 
   page,
 }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   const verdict = ORDINARY.on(find(ORDINARY, isAllowed));
   // As if the place had been allowed when it was marked.
   await page.evaluate((verdict) => {
@@ -387,29 +398,40 @@ test('asks the judge once more before the landing, and says no in words', async 
   expect(problems).toEqual([]);
 });
 
-test('can be opened again and again, and Escape leads back', async ({ context, page }) => {
+test('can be opened again and again, and Escape leads back to the same system', async ({
+  context,
+  page,
+}) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  await countContexts(page);
+  const problems = await openApproach(page, ORDINARY.where);
   await page.mouse.move(400, 5);
   const before = await photo(page);
-  for (let i = 0; i < 10; i++) {
+  const approach = page.getByRole('button', { name: `Approach ${ORDINARY.entry.name}` });
+  for (let i = 0; i < 20; i++) {
     if (i % 2) await page.keyboard.press('Escape');
     else await page.getByRole('button', { name: 'Back' }).click();
-    await expect(page.locator('canvas')).toHaveCount(0);
-    await page.getByRole('button', { name: `Approach ${ORDINARY.entry.name}` }).click();
+    await expect(page.locator(CANVAS)).toHaveCount(0);
+    await expect(page.getByLabel('System number')).toHaveValue('4');
+    // With the keyboard, it goes on from there.
+    await expect(approach).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(planet(page)).toHaveAttribute('aria-busy', 'false');
   }
   await page.mouse.move(400, 5);
-  await expect(page.locator('canvas')).toHaveCount(1);
+  await expect(page.locator(CANVAS)).toHaveCount(1);
   expect(await photo(page)).toBe(before);
+  // This one and the one that draws the planets of the star map.
+  expect(await contextsNow(page)).toBeLessThanOrEqual(2);
   expect(problems).toEqual([]);
 });
 
 test('a view that is stopped before its first picture does not say that the next one is ready', async ({
   page,
 }) => {
+  const approach = await selectPlanet(page, ORDINARY.where);
   // Frames wait until the test lets them come.
-  await page.addInitScript(() => {
+  await page.evaluate(() => {
     const real = window.requestAnimationFrame.bind(window);
     const waiting: FrameRequestCallback[] = [];
     window.requestAnimationFrame = (draw) => waiting.push(draw);
@@ -421,7 +443,7 @@ test('a view that is stopped before its first picture does not say that the next
       },
     });
   });
-  await page.goto(`/${ORDINARY.query}`);
+  await approach.click();
   type Held = Shown & { waiting: FrameRequestCallback[]; go: () => void };
   await expect
     .poll(() => page.evaluate(() => (window as unknown as Held).waiting.length))
@@ -460,7 +482,7 @@ const holdClock = async (page: Page) => {
 
 test('a screen reader hears where the marker rests, not every tile', async ({ context, page }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   await listen(page);
   const heard = () => heardOn(page);
   const show = (at: Tile) =>
@@ -491,7 +513,7 @@ test('a screen reader hears where the marker rests, not every tile', async ({ co
 
 test('a move and a click before the next frame are told once', async ({ context, page }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   await listen(page);
   await holdClock(page);
   const tile = find(ORDINARY, isAllowed, NEAR_MIDDLE);
@@ -513,7 +535,7 @@ test('a move and a click before the next frame are told once', async ({ context,
 
 test('a marker of the keys never gets out of sight', async ({ page }) => {
   await ownTime(page);
-  const problems = await openApproach(page, ORDINARY.query);
+  const problems = await openApproach(page, ORDINARY.where);
   await holdTime(page);
   const elsewhere = { x: 850, y: 300 };
   const inMiddle = async (size = VIEW) => {
@@ -564,36 +586,16 @@ test('a marker of the keys never gets out of sight', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
-type Slow = Shown & { starts: number; finish: () => void; fail: () => void };
-/** The landing waits until the test ends it. */
-const landSlowly = (page: Page) =>
-  page.evaluate(() => {
-    const slow = window as unknown as Slow;
-    slow.starts = 0;
-    slow.landing.start = () => {
-      slow.starts += 1;
-      return new Promise((resolve, reject) => {
-        slow.finish = resolve;
-        slow.fail = () => reject(new Error('No room on the disk'));
-      });
-    };
-  });
-
-test('while the Engine lands, nothing else counts, and a failure can be tried again', async ({
-  context,
-  page,
-}) => {
+test('while the Engine lands, nothing else counts', async ({ context, page }) => {
   await calmly(context);
-  const problems = await openApproach(page, ORDINARY.query);
-  await landSlowly(page);
+  const problems = await openApproach(page, ORDINARY.where);
   const tile = find(ORDINARY, isAllowed, NEAR_MIDDLE);
   const other = find(ORDINARY, ({ ok }) => !ok, NEAR_MIDDLE);
-  const starts = () => page.evaluate(() => (window as unknown as Slow).starts);
-  const back = page.getByRole('button', { name: 'Back' });
   const landing = page.getByTestId('landing');
   await clickOn(page, tile);
   await expectMarked(page, ORDINARY, tile);
   const marked = await place(page).locator('dd').allTextContents();
+  await holdStore(page);
   // Frames come only with the time, too.
   await holdClock(page);
   await landHere(page).focus();
@@ -608,7 +610,7 @@ test('while the Engine lands, nothing else counts, and a failure can be tried ag
   await page.keyboard.press('Escape');
   for (const button of [
     landHere(page),
-    back,
+    page.getByRole('button', { name: 'Back' }),
     page.getByRole('button', { name: 'Choose for me' }),
   ]) {
     await expect(button).toHaveAttribute('aria-disabled', 'true');
@@ -628,24 +630,40 @@ test('while the Engine lands, nothing else counts, and a failure can be tried ag
   await expect(page.getByTestId('refused')).toHaveCount(0);
   await expect(place(page).locator('dd')).toHaveText(marked);
   await expect(said(page)).toHaveText('The Engine is landing.');
-  expect(await starts()).toBe(1);
 
-  await page.evaluate(() => (window as unknown as Slow).fail());
-  await expect(landing).toContainText('✕ The landing failed.');
-  await expect(said(page)).toContainText('✕ The landing failed.');
-  await expect(back).toHaveAttribute('aria-disabled', 'false');
-  // It can be used again.
   await page.clock.resume();
-  await clickOn(page, other);
-  await expect(page.getByTestId('refused')).toBeVisible();
-  await expect(landing).toHaveCount(0);
-  await expectMarked(page, ORDINARY, tile);
-  await landHere(page).click();
-  await expect.poll(starts).toBe(2);
-  await page.evaluate(() => (window as unknown as Slow).finish());
+  await letStoreGo(page);
   await expectLanded(page, ORDINARY, tile);
-  // Only what the failure itself has written.
-  expect(problems).toEqual([expect.stringContaining('Could not land.')]);
+  // Had it landed twice, there would be two games.
+  await hide(page, true);
+  await expect.poll(async () => (await database(page)).length).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+test('while the planet cannot be seen, the Engine does not land, and that is told', async ({
+  context,
+  page,
+}) => {
+  await calmly(context);
+  const problems = await openApproach(page, ORDINARY.where);
+  const tile = find(ORDINARY, isAllowed, NEAR_MIDDLE);
+  await clickOn(page, tile);
+  await loseContexts(page, CANVAS);
+  const landing = page.getByTestId('landing');
+  const unseen = '✕ The planet cannot be seen now, so the Engine does not land.';
+  await page.keyboard.press('Enter');
+  await expect(landing).toContainText(unseen);
+  await expect(said(page)).toContainText(unseen);
+  await landHere(page).click();
+  await nextFrames(page);
+  await expect(planet(page)).toBeVisible();
+  await expectMarked(page, ORDINARY, tile);
+  // It takes that back itself.
+  await giveBack(page);
+  await expect(landing).toHaveCount(0);
+  await landHere(page).click();
+  await expectLanded(page, ORDINARY, tile);
+  expect(problems).toEqual([]);
 });
 
 test('has room for everything in a small window with the largest interface', async ({
@@ -658,7 +676,7 @@ test('has room for everything in a small window with the largest interface', asy
   });
   const size = { width: 1024, height: 640 };
   const judged = planetOf(9, 5);
-  const problems = await openApproach(page, judged.query, size);
+  const problems = await openApproach(page, judged.where, size);
   const show = (at: Tile) =>
     page.evaluate((at) => (window as unknown as Shown).orbitView.show(at), at);
   await show(find(judged, isAllowed));
@@ -707,38 +725,47 @@ test('has room for everything in a small window with the largest interface', asy
   expect(problems).toEqual([]);
 });
 
-test('a game that begins here leaves the saves of the player alone', async ({ context, page }) => {
-  await context.route('**/quiet', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<p>Quiet</p>' }),
+test('nothing is stored before the Engine has landed, and then no other game is lost', async ({
+  context,
+  page,
+}) => {
+  const slots = ['auto-1', 'auto-2', 'auto-3', 'slot-1'];
+  const quiet = await prepare(
+    context,
+    slots.map((key, i) => ({ ...stage4(100 + i, key), game: 'before' })),
   );
-  await openGame(page);
-  await page.goto('/quiet');
-  const stored = async () => ({
-    saves: await database(page),
-    local: await page.evaluate(() => ({ ...localStorage })),
-    session: await page.evaluate(() => ({ ...sessionStorage })),
-  });
+  await quiet.close();
+  const stored = async () => {
+    const saves = (await database(page)).map((save) => [save.key, save.order, save.text]);
+    return { saves, local: await page.evaluate(() => ({ ...localStorage })) };
+  };
+  await page.goto('/');
   const before = await stored();
-  expect(before.saves.length).toBeGreaterThan(0);
+  expect(before.saves).toHaveLength(4);
 
-  await openApproach(page, ORDINARY.query);
-  await page.getByRole('button', { name: 'Choose for me' }).click();
+  for (const leave of ['reload', 'hide'] as const) {
+    await openApproach(page, ORDINARY.where);
+    await page.getByRole('button', { name: 'Choose for me' }).click();
+    await expect(landHere(page)).toBeEnabled();
+    await hide(page, true);
+    expect(await stored()).toEqual(before);
+    if (leave === 'reload') {
+      // The choice belongs to no game yet, so the menu is the way back to it.
+      await page.reload();
+      await expect(page.getByRole('button', { name: /^Continue/ })).toBeVisible();
+      expect(await stored()).toEqual(before);
+    } else await hide(page, false);
+  }
   await landHere(page).click();
   await untilRunning(page);
-  // Any other game is saved now.
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'hidden', { get: () => true, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await nextFrames(page);
-  // There is no way to do it by hand either, and the menu of the game leads back to the planet.
-  await page.getByRole('button', { name: 'Saves' }).click();
-  await expect(
-    page.getByRole('region', { name: 'Saves' }).getByRole('button', { name: 'Save' }).first(),
-  ).toBeDisabled();
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('button', { name: 'Lose this game?' }).click();
-  await expect(planet(page)).toBeVisible();
-  await page.goto('/quiet');
-  expect(await stored()).toEqual(before);
+  for (let i = 0; i < 4; i++) {
+    const tick = await tickOf(page);
+    await expect.poll(() => tickOf(page)).toBeGreaterThan(tick);
+    await hide(page, true);
+    await hide(page, false);
+  }
+  const after = await database(page);
+  const last = before.saves.find(([key]) => key === 'auto-3');
+  expect(after.find(({ key }) => key === 'left-1')?.text).toBe(last?.[2]);
+  expect(after.find(({ key }) => key === 'slot-1')?.order).toBe(103);
 });

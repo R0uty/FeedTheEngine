@@ -18,7 +18,7 @@ export type Action =
   /** The first landing, from the pad at `at`. The view follows the barge. */
   | { do: 'land'; at: Point }
   | { do: 'look'; planet: PlanetId }
-  /** Loads the Gate at `gate` with so much cargo, overloads the Engine and arrives on the next planet. */
+  /** Loads the Gate at `gate` with so much cargo, overloads the Engine and waits for the end. */
   | { do: 'depart'; gate: Point; cargo: number };
 
 export interface Chapter {
@@ -577,8 +577,8 @@ const recipe = (x: number, y: number, recipeId: string, name: string): Action =>
 
 const lab = PLAYTHROUGH.findIndex(({ name }) => name === 'The Research Lab');
 
-/** The first planet of a journey on seed 1, square, and the second one until stage 7 is complete. */
-export const JOURNEY: Chapter[] = [
+/** The first planet of a journey on seed 1, square, until it is left. */
+const CINDER: Chapter[] = [
   ...PLAYTHROUGH.slice(0, lab + 1),
   {
     name: 'Iron in the north',
@@ -686,6 +686,10 @@ export const JOURNEY: Chapter[] = [
     stage: 6,
     actions: [{ do: 'depart', gate: [126, 135], cargo: 1000 }],
   },
+];
+
+/** The second one, on its round map, until stage 7 is complete. New departures lead to belts. */
+export const BARROW: Chapter[] = [
   {
     name: 'Stone and iron for the new Core',
     stage: 6,
@@ -767,6 +771,6 @@ export const JOURNEY: Chapter[] = [
   },
 ];
 
-const gate = JOURNEY.findIndex(({ name }) => name === 'The Demon Gate');
+const gate = CINDER.findIndex(({ name }) => name === 'The Demon Gate');
 /** The browser plays the two at the same time. */
-export const [TO_THE_GATE, TO_BARROW] = [JOURNEY.slice(0, gate), JOURNEY.slice(gate)];
+export const [TO_THE_GATE, THROUGH_THE_GATE] = [CINDER.slice(0, gate), CINDER.slice(gate)];

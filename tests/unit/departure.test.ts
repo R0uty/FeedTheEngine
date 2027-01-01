@@ -17,6 +17,7 @@ import { firstSight } from '../../src/world/sight';
 import { nextNumber } from '../../src/world/system';
 import { choose, placeOn, refusedPlace } from './beltLanding';
 import {
+  arriveOnRound,
   build,
   coreOf,
   editState,
@@ -54,6 +55,9 @@ function ready(stock: ItemCounts = PLENTY) {
   });
   return { simulation: loaded, north };
 }
+
+const goodPlaceOn = ({ state: { journey } }: Simulation, planet: number) =>
+  placeOn(journey?.system as StarSystem, planet);
 
 const overload = (simulation: Simulation) => run(simulation, { type: 'overload' });
 
@@ -242,7 +246,7 @@ describe('leaving', () => {
   test('is worked out without touching the state, and is what the choice does', () => {
     const simulation = leavingIn(0, busy().simulation);
     const before = structuredClone(simulation.state);
-    const next = depart(simulation.state, 1);
+    const next = depart(simulation.state, 1, goodPlaceOn(simulation, 1));
     expect(simulation.state).toEqual(before);
     leaveFor(simulation, 1);
     expect(next).toEqual(simulation.state);
@@ -250,8 +254,9 @@ describe('leaving', () => {
   });
 
   test('leads to the planet that was chosen, and to no other', () => {
+    const at = { x: 5, y: 62 };
     const choose = (simulation: Simulation, planet: number) =>
-      run(simulation, { type: 'choose_planet', planet });
+      run(simulation, { type: 'choose_planet', planet, at });
     const early = leavingIn(5);
     expect(choose(early, 1)).toEqual({ ok: false, reason: 'not_leaving' });
     const simulation = leavingIn(0);
@@ -264,12 +269,12 @@ describe('leaving', () => {
 
     const chosen = journey?.system.planets.findIndex(({ kind }) => kind === 'crystal') ?? -1;
     const planet = structuredClone(journey?.system.planets[chosen]);
-    expect(choose(simulation, chosen)).toEqual({ ok: true });
+    leaveFor(simulation, chosen);
     const { state, world } = simulation;
     expect(state.seed).toBe(planet?.seed);
     expect(state.look).toBe(planet?.look);
     expect(world.kind).toBe('crystal');
-    expect(world.distantDeposits.crystal).toHaveLength(4);
+    expect(world.distantDeposits.crystal).toHaveLength(8);
     expect(state.journey?.planet).toBe(chosen);
     expect(state.journey?.system.planets.map(({ isGone }) => isGone)).toEqual(
       [0, 1, 2, 3, 4, 5].map((i) => i === 0),
@@ -336,7 +341,8 @@ describe('leaving', () => {
     const { nextId, seed } = simulation.state;
     landed(simulation);
     const { state, progress, world } = simulation;
-    expect(state).toMatchObject({ map: 'round', seed: nextNumber(seed), nextId: nextId + 2 });
+    expect(state).toMatchObject({ map: 'belt', seed: nextNumber(seed), nextId: nextId + 2 });
+    expect(state.landing).toEqual(world.start);
     expect(state.look).toBe(lookOf(state.seed));
     expect(state.planets.frozen).toBeNull();
     const { buildings, corruption, taken, seen } = state.planets.home;
@@ -513,7 +519,7 @@ describe('a departure onto a belt', () => {
     expect(far.landing).toEqual(at);
   });
 
-  test('can lead from a belt to a round map, which has no landing', () => {
+  test('can lead from one belt to another', () => {
     const { simulation, planet, at } = atTheEnd();
     expect(choose(simulation, planet, at)).toEqual({ ok: true });
     // As if this were the first planet, since only that can be left so far.
@@ -524,7 +530,20 @@ describe('a departure onto a belt', () => {
     const gate = structuredClone(gateOf(leavingIn(0)));
     onBelt.planets.home.buildings.push(gate as EditableState['planets']['home']['buildings'][0]);
     const next = journey.system.planets.findIndex(({ isGone }, i) => !isGone && i !== planet);
-    expect(depart(onBelt, next)).toMatchObject({ map: 'round', landing: null });
+    const there = placeOn(journey.system as StarSystem, next);
+    expect(depart(onBelt, next, there)).toMatchObject({
+      ...{ map: 'belt', landing: there, journey: { planet: next } },
+    });
+  });
+
+  test('leaves older games alone that are on a second round map', () => {
+    const simulation = new Simulation(arriveOnRound(leavingIn(0), 1));
+    expect(simulation.state).toMatchObject({ map: 'round', landing: null, journey: { place: 1 } });
+    expect(simulation.world.grid.wraps).toBe(false);
+    const loaded = openSave(serializeSave(simulation.state, 0));
+    ticks(simulation, 300);
+    ticks(loaded, 300);
+    expect(hash(loaded)).toBe(hash(simulation));
   });
 
   test('can end a journey that version 11 saved', () => {
@@ -589,7 +608,7 @@ describe('commands that come when the planet is being left', () => {
     const { simulation, north } = ready();
     leavingIn(0, simulation);
     const waiting = structuredClone(simulation.state);
-    const next = depart(waiting, 1);
+    const next = depart(waiting, 1, goodPlaceOn(simulation, 1));
     const results = answered(simulation, commandsFor(simulation, north), () => {
       simulation.tick();
     });
@@ -700,7 +719,8 @@ describe('a save that no game can have made counts as damaged', () => {
   });
 
   test('a stage before those of the place', () => {
-    const there = new Simulation(depart(leavingIn(0).state, 1));
+    const over = leavingIn(0);
+    const there = new Simulation(depart(over.state, 1, goodPlaceOn(over, 1)));
     expect(() => openSave(serializeSave(there.state, 0))).not.toThrow();
     const odd = editState(there, (state) => (engine(state).stage = 5));
     expect(() => openSave(serializeSave(odd.state, 0))).toThrow(problem);

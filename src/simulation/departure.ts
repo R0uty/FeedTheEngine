@@ -3,7 +3,7 @@ import { COUNTDOWN_TICKS, PLACES, STARTER_KIT, type Place } from '../data/journe
 import type { Tile } from '../shared/building';
 import type { ChoiceProblem, DepartureProblem, LandingProblem } from '../shared/hud';
 import { addItems, itemEntries, type ItemCounts } from '../shared/items';
-import type { SystemPlanet } from '../shared/planet';
+import type { MapKind, SystemPlanet } from '../shared/planet';
 import { makePlanet } from '../world/belt';
 import { generateWorld, type WorldMap } from '../world/generateWorld';
 import { judge } from '../world/landing';
@@ -108,42 +108,56 @@ export function placeProblem(
 export function choiceProblem(
   { journey }: SimulationState,
   planet: number,
-  at?: Tile,
+  at: Tile,
 ): ChoiceProblem | LandingProblem | null {
   if (journey?.countdown !== 0) return 'not_leaving';
   const chosen = journey.system.planets[planet];
   if (!chosen) return 'not_a_planet';
   if (chosen.isGone || planet === journey.planet) return 'planet_gone';
-  return at ? placeProblem(chosen, at) : null;
+  return placeProblem(chosen, at);
 }
 
 /**
- * The state on the next planet, after `choiceProblem` found nothing against it. That takes a tick. The
- * state given stays as it is. With a place to land, the next planet has a belt, otherwise it is round.
+ * The state on the next planet, where the Engine has landed at that place, after `choiceProblem` found
+ * nothing against it. That takes a tick. The state given stays as it is.
  */
-export function depart(from: SimulationState, planet: number, at?: Tile): State {
+export function depart(from: SimulationState, planet: number, at: Tile): State {
+  const next = from.journey?.system.planets[planet];
+  if (!next || choiceProblem(from, planet, at))
+    throw new Error('There is no way to another planet');
+  return arrive(from, planet, 'belt', generateWorld(next.seed, 'home', 'belt', next.kind, at));
+}
+
+/**
+ * What `depart` does once the ground is known. On its own, it makes journeys with a second planet on a
+ * round map, as they were before there were belts.
+ */
+export function arrive(
+  from: SimulationState,
+  planet: number,
+  map: MapKind,
+  world: WorldMap,
+): State {
   const state = structuredClone(from) as State;
   const { journey, planets, statistics } = state;
   const [place, gate] = [nextPlace(state), builtGate(planets.home)];
   const next = journey?.system.planets[planet];
   const old = journey?.system.planets[journey.planet];
-  if (!journey || !place || !gate || !next || !old || choiceProblem(from, planet, at))
+  if (!journey || !place || !gate || !next || !old)
     throw new Error('There is no way to another planet');
   addLost(statistics.lost, planets.home);
   const { cargo } = gate;
   const stock = { ...gate.kit };
   for (const [item, count] of itemEntries(cargo)) addItems(stock, item, count);
   const tick = state.tick + 1;
-  const { seed, look, kind } = next;
-  const map = at ? 'belt' : 'round';
-  const world = generateWorld(seed, 'home', map, kind, at);
+  const { seed, look } = next;
   old.isGone = true;
   return {
     ...state,
     tick,
     seed,
     map,
-    landing: at ? { ...world.start } : null,
+    landing: map === 'belt' ? { ...world.start } : null,
     look,
     nextId: state.nextId + 2,
     planets: {

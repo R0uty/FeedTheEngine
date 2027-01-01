@@ -6,33 +6,39 @@ import { KindSign } from './KindSign';
 import { ORES, TERRAINS, traitsOf } from './planetText';
 
 /**
- * All planets of a system. The first click selects one, and `land` goes there. Without `land` there is
- * only something to look at.
+ * All planets of a system. The first click selects one, and `approach` goes there. Without `approach`
+ * there is only something to look at.
  */
 export function StarMap({
   system,
   here = null,
+  map = 'belt',
+  from = null,
   sky,
-  land,
+  approach,
   heading,
   children,
 }: {
   system: StarSystem;
   /** Where the player is, or just was. */
   here?: number | null;
+  /** What kind of map that planet has. It is a round one in older games. All others have a belt. */
+  map?: 'belt' | 'round';
+  /** The planet that the player comes back from without having landed. */
+  from?: number | null;
   sky: Sky;
-  land?: ((planet: number) => void) | undefined;
+  approach?: ((planet: number) => void) | undefined;
   /** Beside the name of the system. */
   heading?: React.ReactNode;
   /** Beside the planet that is selected. */
   children?: React.ReactNode;
 }) {
-  const [selected, setSelected] = useState<number | null>(land ? null : here);
+  const [selected, setSelected] = useState<number | null>(approach ? from : here);
   // Another system has other planets.
   const [shown, setShown] = useState(system.number);
   if (shown !== system.number) {
     setShown(system.number);
-    setSelected(land ? null : here);
+    setSelected(approach ? null : here);
   }
   const planet = selected === null ? undefined : system.planets[selected];
   return (
@@ -54,9 +60,10 @@ export function StarMap({
             <li key={entry.seed} className="min-w-0">
               <Planet
                 planet={entry}
-                isHere={i === here && !entry.isGone && land === undefined}
+                map={i === here ? map : 'belt'}
+                isHere={i === here && !entry.isGone && !approach}
                 // The planet that was just left counts as gone, although the game still holds it.
-                isGone={entry.isGone || (land !== undefined && i === here)}
+                isGone={entry.isGone || (!!approach && i === here)}
                 isSelected={i === selected}
                 sky={sky}
                 select={() => setSelected(i)}
@@ -68,21 +75,23 @@ export function StarMap({
       <div className="flex min-h-0 flex-1 gap-4 overflow-y-auto [scrollbar-color:var(--color-bronze)_transparent]">
         <section aria-label="Selected planet" className="min-w-0 flex-1" aria-live="polite">
           {planet ? (
-            <Details planet={planet} sky={sky} />
+            <Details planet={planet} map={selected === here ? map : 'belt'} sky={sky} />
           ) : (
             <p className="text-bone/70">Select a planet to see what it is like.</p>
           )}
         </section>
         {children}
       </div>
-      {land && (
+      {approach && (
         <Button
           look="entry"
           className="shrink-0 self-end"
           disabled={selected === null}
-          onClick={() => selected !== null && land(selected)}
+          // The button that led there has the focus again.
+          autoFocus={from !== null}
+          onClick={() => selected !== null && approach(selected)}
         >
-          {planet ? `Land on ${planet.name}` : 'Land'}
+          {planet ? `Approach ${planet.name}` : 'Approach'}
         </Button>
       )}
     </div>
@@ -91,6 +100,7 @@ export function StarMap({
 
 function Planet({
   planet,
+  map,
   isHere,
   isGone,
   isSelected,
@@ -98,6 +108,7 @@ function Planet({
   select,
 }: {
   planet: SystemPlanet;
+  map: 'belt' | 'round';
   isHere: boolean;
   isGone: boolean;
   isSelected: boolean;
@@ -108,8 +119,8 @@ function Planet({
   const { seed, kind, look } = planet;
   useEffect(() => {
     if (!canvas.current || isGone) return;
-    sky.draw(canvas.current, { seed, kind, look, name: '', isGone });
-  }, [sky, seed, kind, look, isGone]);
+    return sky.draw(canvas.current, { seed, kind, look, name: '', isGone }, map);
+  }, [sky, seed, kind, look, isGone, map]);
   return (
     <button
       type="button"
@@ -140,10 +151,10 @@ function Planet({
   );
 }
 
-function Details({ planet, sky }: { planet: SystemPlanet; sky: Sky }) {
+function Details({ planet, map, sky }: { planet: SystemPlanet; map: 'belt' | 'round'; sky: Sky }) {
   const { name, kind, look } = planet;
   const { terrain, ore } = sky.character(planet);
-  const traits = traitsOf(kind);
+  const traits = traitsOf(kind, map);
   return (
     <>
       <div className="flex items-center gap-2">

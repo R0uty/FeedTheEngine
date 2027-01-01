@@ -6,11 +6,17 @@ import type { PlanetKind, StarSystem } from '../../src/shared/planet';
 import { serializeSave } from '../../src/saves/saveGame';
 import { isPoleType, type Tile } from '../../src/shared/building';
 import type { Simulation } from '../../src/simulation/simulation';
-import { makePlanet } from '../../src/world/belt';
-import { choosePlace } from '../../src/world/landing';
 import { groundIn, makeSystem } from '../../src/world/system';
 import { placeOn, type Landing } from './beltLanding';
-import { engineOf, hash, ticks, type LandingOn } from './factory';
+import {
+  arriveOnRound,
+  engineOf,
+  goodPlace,
+  hash,
+  roundIn,
+  ticks,
+  type LandingOn,
+} from './factory';
 import { ObedientPlayer, obeyUntil, obeyUntilPlace, obeyUntilStage } from './obedientPlayer';
 import { planetsOf, worstPlace } from './worstPlace';
 
@@ -37,7 +43,7 @@ function expectToOpen(simulation: Simulation): void {
 /** Whoever only follows the guide gets away from such a planet. */
 export function leaves(kind: PlanetKind): void {
   test(`whoever obeys leaves a planet of the kind ${KINDS[kind].name}`, () => {
-    const { player, minutes } = obeyUntilPlace(groundIn(systemWith(kind, true), 0), 1);
+    const { player, minutes } = obeyUntilPlace(roundIn(systemWith(kind, true), 0), 1);
     expect(player.simulation.state.journey).toMatchObject({ place: 1 });
     expect(player.simulation.state.journey?.system.planets[0]).toMatchObject({
       kind,
@@ -50,10 +56,15 @@ export function leaves(kind: PlanetKind): void {
   }, 120_000);
 }
 
-/** All that there is to do on a second planet of the kind. */
+/** All that there is to do on a second planet of the kind, on the round maps of older games. */
 export function finishes(kind: PlanetKind): void {
   test(`whoever obeys completes stage 12 on a second planet of the kind ${KINDS[kind].name}`, () => {
-    const { player } = obeyUntilStage(groundIn(systemWith(kind, false), 0), 12);
+    const first = new ObedientPlayer(roundIn(systemWith(kind, false), 0));
+    const { simulation } = first;
+    obeyUntil(first, ({ state }) => state.journey?.countdown !== null, 5);
+    while (!simulation.isLeaving) simulation.tick();
+    const { player } = obeyUntilStage(arriveOnRound(simulation, 1), 12);
+    expect(player.simulation.state.map).toBe('round');
     expect(player.simulation.world.kind).toBe(kind);
     expect(player.simulation.state.journey).toMatchObject({ place: 1, planet: 1 });
     expectToOpen(player.simulation);
@@ -146,8 +157,6 @@ export function leavesFromTheLine(): void {
   }, 120_000);
 }
 
-const good: LandingOn = ({ seed, kind }) => choosePlace(makePlanet(seed, kind));
-
 /** All that there is to do on a second planet of the kind, on belts. */
 export function finishesBelt(kind: PlanetKind, from: 'chosen' | 'worst'): void {
   test(`whoever obeys completes stage 12 on a second belt of the kind ${KINDS[kind].name}, ${from} place`, () => {
@@ -155,8 +164,8 @@ export function finishesBelt(kind: PlanetKind, from: 'chosen' | 'worst'): void {
     const system = systemWith(kind, false, worst?.system.number);
     const [first] = system.planets;
     if (!first) throw new Error('No planet');
-    const landing: LandingOn = (next) => worst?.at ?? good(next);
-    const player = new ObedientPlayer(groundIn(system, 0, good(first)), false, landing);
+    const landing: LandingOn = (next) => worst?.at ?? goodPlace(next);
+    const player = new ObedientPlayer(groundIn(system, 0, goodPlace(first)), false, landing);
     const { simulation } = player;
     const { minutes } = obeyUntil(
       player,
@@ -168,7 +177,10 @@ export function finishesBelt(kind: PlanetKind, from: 'chosen' | 'worst'): void {
     );
     const { world, state } = simulation;
     expect(state.journey).toMatchObject({ place: 1, planet: 1 });
-    expect(world).toMatchObject({ kind, start: worst?.at ?? good(system.planets[1] ?? first) });
+    expect(world).toMatchObject({
+      kind,
+      start: worst?.at ?? goodPlace(system.planets[1] ?? first),
+    });
     expect(world.grid.wraps).toBe(true);
     console.info(`Two belts, ${kind}, ${from}: stage 12 after ${Math.round(minutes)} minutes`);
     expectToOpen(simulation);

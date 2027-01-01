@@ -16,7 +16,10 @@ import type { Settings, SettingsControls } from '../shared/settings';
 import type { ResearchControls } from '../shared/technology';
 import type { VolumeControls } from '../shared/volume';
 import { Simulation } from '../simulation/simulation';
+import { placeProblem } from '../simulation/departure';
+import { makePlanet } from '../world/belt';
 import { characterOf } from '../world/character';
+import { choosePlace } from '../world/landing';
 import { groundIn, makeSystem, starOf } from '../world/system';
 import { FarewellScreen } from '../ui/Departure';
 import { Hud } from '../ui/Hud';
@@ -59,7 +62,6 @@ const sky: Sky = {
   system: makeSystem,
   star: starOf,
   character: ({ seed }) => characterOf(seed, 'home'),
-  ground: groundIn,
   draw: drawPlanet,
   approach: (element, planet) => approach(element, planet, useSettingsStore.getState().calmEffects),
 };
@@ -78,16 +80,9 @@ const OPEN_KEY = 'open-save';
  */
 const benchmark = import.meta.env.DEV && /^\?benchmark=(factory|belt)$/.exec(location.search)?.[1];
 
-/**
- * `?planet=<number>` begins with the choice of a place on a planet, during development only. The game
- * that follows neither loads nor saves either.
- */
-const trial = import.meta.env.DEV ? await import('./showPlanet') : null;
-const shown = trial?.planetIn(location.search) ?? null;
-
 let store: SaveStore | null = null;
-let reason: SaveNotice = { kind: shown ? 'trial' : 'unavailable' };
-if (!benchmark && !shown) {
+let reason: SaveNotice = { kind: 'unavailable' };
+if (!benchmark) {
   if (await isOnlyTab()) store = await openSaveStore().catch(() => null);
   else reason = { kind: 'open_elsewhere' };
 }
@@ -96,10 +91,9 @@ const keeper = new SaveKeeper({
   reason,
   fresh: () => {
     const system = makeSystem(randomNumber());
-    return groundIn(
-      system,
-      system.planets.findIndex(({ kind }) => kind === 'ordinary'),
-    );
+    const planet = system.planets.findIndex(({ kind }) => kind === 'ordinary');
+    const { seed = 0, kind = 'ordinary' } = system.planets[planet] ?? {};
+    return groundIn(system, planet, choosePlace(makePlanet(seed, kind)));
   },
   now: Date.now,
   newId: () => `${Date.now()}-${randomNumber()}`,
@@ -151,15 +145,34 @@ const settings: SettingsControls = {
 };
 const root = createRoot(requireElement('hud'));
 
-/** Nothing of a game exists while the menu is open. */
-async function askInMenu(): Promise<Choice> {
+/** Nothing of a game exists while the menu is open. It closes once the game that was chosen is there. */
+async function askInMenu(): Promise<Simulation> {
   await keeper.list();
   return new Promise((resolve) => {
+    let isStarting = false;
+    const start = async (choice: Choice) => {
+      // The menu can still be seen meanwhile.
+      if (isStarting) return;
+      isStarting = true;
+      try {
+        resolve(await keeper.start(choice));
+      } catch (error) {
+        isStarting = false;
+        throw error;
+      }
+    };
     root.render(
       <StrictMode>
         <Menu
           controls={{
-            start: resolve,
+            start: (choice) => void start(choice),
+            async land(system, planet, at) {
+              const chosen = system.planets[planet];
+              const problem = chosen && placeProblem(chosen, at);
+              if (problem) return problem;
+              await start({ kind: 'new', ground: groundIn(system, planet, at) });
+              return null;
+            },
             check: (key) => keeper.check(key),
             randomSystem: randomNumber,
           }}
@@ -174,17 +187,13 @@ async function askInMenu(): Promise<Choice> {
   });
 }
 
-const simulation = !benchmark
-  ? await keeper.start(
-      carried
-        ? { kind: 'carry_on', ...carried }
-        : requested
-          ? { kind: 'load', key: requested }
-          : trial && shown
-            ? { kind: 'new', ground: await trial.askWhere(root, sky, shown) }
-            : await askInMenu(),
-    )
-  : new Simulation((await import('./benchmarkFactory')).benchmarkFactory(benchmark === 'belt'));
+const simulation = benchmark
+  ? new Simulation((await import('./benchmarkFactory')).benchmarkFactory(benchmark === 'belt'))
+  : carried
+    ? await keeper.start({ kind: 'carry_on', ...carried })
+    : requested
+      ? await keeper.start({ kind: 'load', key: requested })
+      : await askInMenu();
 // If it was not stored, not before it is open: until then, starting the page once more has to find it.
 if (carried) forgetCarried();
 /** What is seen of the end of a planet, once it has come. */
@@ -260,6 +269,7 @@ function whereabouts(): Whereabouts | null {
     journey && {
       system: structuredClone(journey.system) as StarSystem,
       planet: journey.planet,
+      map: simulation.state.map === 'belt' ? 'belt' : 'round',
       leadsOn: !!PLACES[journey.place + 1],
     }
   );
@@ -274,10 +284,11 @@ function chooseNext(): void {
     root.render(
       <StrictMode>
         <NextPlanet
-          {...where}
+          system={where.system}
+          planet={where.planet}
           sky={sky}
           saves={keeper}
-          land={(planet) => void keeper.carryOn(planet)}
+          land={(planet, at) => keeper.carryOn(planet, at)}
         />
       </StrictMode>,
     ),

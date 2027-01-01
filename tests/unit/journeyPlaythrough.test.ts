@@ -7,8 +7,8 @@ import { FIFTH } from '../../src/simulation/guide';
 import { Simulation } from '../../src/simulation/simulation';
 import { FieldMap } from '../../src/world/fields';
 import { play, TICKS_PER_MINUTE, whatIsStuck } from '../play';
-import { JOURNEY } from '../playthrough';
-import { engineOf, expectAccountsToBalance, hash, SEED, ticks } from './factory';
+import { BARROW, THROUGH_THE_GATE, TO_THE_GATE } from '../playthrough';
+import { arriveOnRound, engineOf, expectAccountsToBalance, hash, SEED, ticks } from './factory';
 
 /**
  * Five seconds of game time for each press of the mouse. That is an assumption, nobody was timed, and
@@ -20,12 +20,19 @@ const inMinutes = (ticks: number) => (ticks / TICKS_PER_MINUTE).toFixed(1);
 
 /** Notes when something happens for the first time on a planet. */
 class Watched extends Simulation {
-  readonly log: string[] = [];
+  readonly log: string[];
   /** In ticks since the arrival. */
-  readonly #when = new Map<string, number>();
+  readonly #when: Map<string, number>;
   #stage = 0;
   /** When the stage that is being fed began, in ticks since the start of the game. */
   #since = 0;
+
+  /** With `before`, the notes go on. */
+  constructor(game: ConstructorParameters<typeof Simulation>[0], before?: Watched) {
+    super(game);
+    this.log = before?.log ?? [];
+    this.#when = before ? before.#when : new Map<string, number>();
+  }
 
   override tick(): void {
     super.tick();
@@ -88,10 +95,13 @@ class Watched extends Simulation {
 }
 
 test('a player strips Cinder, leaves and completes stage 7', () => {
-  const simulation = new Watched({ seed: SEED, map: 'square', rules: 'journey' });
+  let simulation = new Watched({ seed: SEED, map: 'square', rules: 'journey' });
   const { log } = simulation;
+  const report = (text: string) => log.push(text);
   try {
-    play(simulation, (text) => log.push(text), JOURNEY, PAUSE, 7);
+    play(simulation, report, [...TO_THE_GATE, ...THROUGH_THE_GATE], PAUSE, 6);
+    simulation = new Watched(arriveOnRound(simulation, 1), simulation);
+    play(simulation, report, BARROW, PAUSE, 7);
   } catch (error) {
     throw new Error([...log, String(error), ...whatIsStuck(simulation)].join('\n'), {
       cause: error,

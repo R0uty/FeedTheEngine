@@ -1,5 +1,5 @@
 import { FIELD } from '../data/journey';
-import { engineReach, KINDS } from '../data/kinds';
+import { beltFields, engineReach, KINDS, roundFields } from '../data/kinds';
 import type { LandingProblem } from '../shared/hud';
 import type { SaveInfo } from '../shared/savesModel';
 import type {
@@ -38,16 +38,25 @@ export interface Trait {
   readonly text: string;
 }
 
-/** What makes a planet better or worse than an ordinary one, worked out from what the game uses. */
-export function traitsOf(kind: PlanetKind): Trait[] {
+const NUMBERS: Readonly<Record<number, string>> = { 2: 'two', 4: 'four', 8: 'eight' };
+const inWords = (count: number) => NUMBERS[count] ?? String(count);
+
+/**
+ * What makes a planet better or worse than an ordinary one, worked out from what the game uses. New
+ * planets have a belt, and only older games are played on round maps.
+ */
+export function traitsOf(kind: PlanetKind, map: 'belt' | 'round' = 'belt'): Trait[] {
+  const fieldsOn = map === 'belt' ? beltFields : roundFields;
   const { basicPerTile, doubled, scars, engineStep } = KINDS[kind];
-  const traits: Trait[] = doubled.map((item) => ({
-    isGood: true,
-    text:
-      item === 'soul_essence'
-        ? 'Four mass graves instead of two'
-        : 'Four crystal fields instead of two',
-  }));
+  const traits: Trait[] = doubled.map((item) => {
+    const count = inWords(fieldsOn(kind, item));
+    const name = item === 'soul_essence' ? 'mass graves' : 'crystal fields';
+    const usual = inWords(fieldsOn('ordinary', item));
+    return {
+      isGood: true,
+      text: `${count[0]?.toUpperCase()}${count.slice(1)} ${name} instead of ${usual}`,
+    };
+  });
   if (engineStep !== KINDS.ordinary.engineStep)
     traits.push({
       isGood: engineStep < KINDS.ordinary.engineStep,
@@ -64,8 +73,8 @@ export function traitsOf(kind: PlanetKind): Trait[] {
 }
 
 /** The same in a sentence. */
-export const kindText = (kind: PlanetKind): string => {
-  const traits = traitsOf(kind);
+export const kindText = (kind: PlanetKind, map: 'belt' | 'round' = 'belt'): string => {
+  const traits = traitsOf(kind, map);
   return traits.length > 0
     ? `${traits.map(({ text }) => text).join('. ')}.`
     : 'Nothing special, good or bad.';

@@ -49,7 +49,7 @@ export function Menu({
       <NewGame
         randomSystem={() => controls.randomSystem()}
         sky={sky}
-        start={(ground) => controls.start({ kind: 'new', ground })}
+        land={(...place) => controls.land(...place)}
         back={() => show('start')}
       />
     );

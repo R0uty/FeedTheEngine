@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { STARTER_KIT } from '../data/journey';
 import { gateCargo } from '../data/progression';
-import { PLANET_NUMBERS, type Ground, type Sky, type StarSystem } from '../shared/planet';
+import type { Tile } from '../shared/building';
+import type { LandingProblem } from '../shared/hud';
+import type { MenuControls } from '../shared/menu';
+import { PLANET_NUMBERS, type Sky, type StarSystem } from '../shared/planet';
 import type { SaveControls } from '../shared/savesModel';
+import { Approach } from './Approach';
 import { Button } from './Button';
 import { useHudStore } from './hudStore';
 import { describeItems } from './ItemList';
@@ -14,22 +18,36 @@ import { useProgress } from './useProgress';
 export interface Whereabouts {
   readonly system: StarSystem;
   readonly planet: number;
+  /** What kind of map that one has. */
+  readonly map: 'belt' | 'round';
   /** Whether there is a way from here to another one. */
   readonly leadsOn: boolean;
 }
 
 const SCREEN = 'star-map pointer-events-auto flex h-full flex-col gap-3 p-6 text-sm select-none';
 
+/** Which planet was approached last, and whether the player still chooses a place on it. */
+function useApproach() {
+  const [near, setNear] = useState({ planet: null as number | null, isOpen: false });
+  return {
+    from: near.planet,
+    open: near.isOpen ? near.planet : null,
+    approach: (planet: number) => setNear({ planet, isOpen: true }),
+    back: () => setNear({ ...near, isOpen: false }),
+    forget: () => setNear({ planet: null, isOpen: false }),
+  };
+}
+
 /** The first planet of a new game. */
 export function NewGame({
   randomSystem,
   sky,
-  start,
+  land,
   back,
 }: {
   randomSystem: () => number;
   sky: Sky;
-  start: (ground: Ground) => void;
+  land: MenuControls['land'];
   back: () => void;
 }) {
   // Kept as text, so that it can be empty while the player types.
@@ -38,6 +56,21 @@ export function NewGame({
   const { least, most } = PLANET_NUMBERS;
   const valid = /^\d+$/.test(text) && number >= least && number <= most;
   const system = valid ? sky.system(number) : null;
+  const near = useApproach();
+  const goTo = (number: string) => {
+    setText(number);
+    near.forget();
+  };
+  const open = near.open === null ? undefined : system?.planets[near.open];
+  if (system && open)
+    return (
+      <Approach
+        planet={open}
+        sky={sky}
+        land={(at) => land(system, system.planets.indexOf(open), at)}
+        back={near.back}
+      />
+    );
   return (
     <main aria-label="New game" className={SCREEN}>
       <div className="flex flex-wrap items-center gap-2">
@@ -50,17 +83,18 @@ export function NewGame({
             autoComplete="off"
             maxLength={6}
             value={text}
-            onChange={(event) => setText(event.target.value.trim())}
+            onChange={(event) => goTo(event.target.value.trim())}
           />
         </label>
-        <Button onClick={() => setText(String(randomSystem()))}>Another</Button>
+        <Button onClick={() => goTo(String(randomSystem()))}>Another</Button>
         <Button onClick={back}>Back</Button>
       </div>
       {system ? (
         <StarMap
           system={system}
           sky={sky}
-          land={(planet) => start(sky.ground(system, planet))}
+          from={near.from}
+          approach={near.approach}
           heading={
             <p className="text-bone/70">The same number always gives the same star system.</p>
           }
@@ -84,13 +118,29 @@ export function NextPlanet({
   sky,
   saves,
   land,
-}: Omit<Whereabouts, 'leadsOn'> & {
+}: Pick<Whereabouts, 'system' | 'planet'> & {
   sky: Sky;
   saves: SaveControls;
-  land: (planet: number) => void;
+  /** Rejects if the next planet cannot be opened. */
+  land: (planet: number, at: Tile) => Promise<LandingProblem | null>;
 }) {
   const cargo = useHudStore((hud) => hud.journey?.cargo) ?? [];
   const items = Object.fromEntries(cargo.map(({ item, count }) => [item, count]));
+  const near = useApproach();
+  const open = near.open === null ? undefined : system.planets[near.open];
+  if (open)
+    return (
+      <Approach
+        planet={open}
+        sky={sky}
+        land={(at) => land(system.planets.indexOf(open), at)}
+        back={near.back}
+      >
+        <div className="absolute inset-x-4 top-20 flex flex-col">
+          <SaveNoticeBar saves={saves} />
+        </div>
+      </Approach>
+    );
   return (
     <main aria-label="Next planet" className={SCREEN}>
       <SaveNoticeBar saves={saves} />
@@ -101,8 +151,9 @@ export function NextPlanet({
       <StarMap
         system={system}
         here={planet}
+        from={near.from}
         sky={sky}
-        land={land}
+        approach={near.approach}
         heading={<p className="text-bone/70">Time stands still until you land.</p>}
       >
         <section aria-label="Brought along" className="w-72 shrink-0">
@@ -119,6 +170,7 @@ export function NextPlanet({
 export function StarMapPanel({
   system,
   planet,
+  map,
   leadsOn,
   sky,
   onClose,
@@ -147,6 +199,7 @@ export function StarMapPanel({
       <StarMap
         system={system}
         here={planet}
+        map={map}
         sky={sky}
         heading={
           <Button className="ml-auto" title="Esc" onClick={onClose}>

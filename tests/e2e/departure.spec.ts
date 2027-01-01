@@ -6,8 +6,16 @@ import type { Simulation } from '../../src/simulation/simulation';
 import { generateWorld } from '../../src/world/generateWorld';
 import { editState, leaveFor, PLENTY, ticks } from '../unit/factory';
 import { gateOf } from '../unit/gateSite';
-import { countDraws, drawnNow, hide } from './graphics';
-import { continueGame, nextFrames, openGame, openMenu, TILE, untilRunning } from './helpers';
+import { contextsNow, countContexts, countDraws, drawnNow, hide } from './graphics';
+import {
+  continueGame,
+  goNear,
+  nextFrames,
+  openGame,
+  openMenu,
+  TILE,
+  untilRunning,
+} from './helpers';
 import { bring, choose, leaving, NEXT, ready, SEED, textOf } from './leavingGame';
 import { database, openQuietPage, prepare, tickOf } from './savedGame';
 
@@ -233,7 +241,8 @@ test('a page closed or hidden while the planet breaks up gets there later', asyn
   await expect(map).toBeVisible({ timeout: 40_000 });
   // Nothing goes on behind it.
   await expect(page.locator('#world canvas')).toHaveCount(0);
-  expect(await drawnNow(page)).toBe(0);
+  // The planets of the map are drawn once.
+  await expect.poll(() => drawnNow(page)).toBe(0);
   // The choice can wait, and there is a way out of it.
   await map.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
@@ -289,7 +298,12 @@ test('says so if the browser keeps nothing at all, and can try again', async ({
   await page.goto('/');
   await choose(page);
   await expect(page.getByRole('alert')).toContainText('does not open the next planet');
-  await page.getByRole('button', { name: `Land on ${NEXT}` }).click();
+  const landHere = page.getByRole('button', { name: 'Land here' });
+  await expect(page.getByTestId('landing')).toContainText('✕ The landing failed.');
+  // The screen can be used again, and left.
+  await expect(landHere).toHaveAttribute('aria-disabled', 'false');
+  await page.keyboard.press('Escape');
+  await choose(page);
   await expect(place(page)).toHaveText(NEXT, { timeout: 30_000 });
 });
 
@@ -375,4 +389,100 @@ test('the question is over when the Core no longer holds the kit', async ({ cont
   await expect(question(page)).toHaveCount(0);
   await expect(overload(page)).toBeDisabled();
   expect(problems).toEqual([]);
+});
+
+const nextMap = (page: Page) => page.getByRole('main', { name: 'Next planet' });
+const landing = (page: Page) => page.getByRole('main', { name: 'Landing place' });
+const stateOf = (save: SaveRecord | undefined) => parseSave(save?.text ?? '').state;
+
+test('the landing screen can be left and the page started again, and the choice is still open', async ({
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await calm(context);
+  await countContexts(context);
+  const before = leaving(20);
+  const quiet = await prepare(context, [record(before)]);
+  const page = await context.newPage();
+  const problems = await openMenu(page);
+  const goOn = () => page.getByRole('button', { name: /^Continue/ }).click();
+  await goOn();
+  await expect(nextMap(page)).toBeVisible({ timeout: 40_000 });
+  const waiting = await database(quiet);
+  expect(stateOf(waiting[0]).journey).toMatchObject({ place: 0, countdown: 0 });
+
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 4; j++) {
+      await goNear(page, NEXT);
+      if (j % 2) await page.keyboard.press('Escape');
+      else await page.getByRole('button', { name: 'Back' }).click();
+      await expect(nextMap(page)).toBeVisible();
+      await expect(nextMap(page)).toContainText('340 Steel');
+    }
+    // The landing screen's own is given up, and only the one of the star map may be left.
+    await expect.poll(() => contextsNow(page)).toBeLessThanOrEqual(1);
+    await goNear(page, NEXT);
+    await page.getByRole('button', { name: 'Choose for me' }).click();
+    await expect(page.getByRole('button', { name: 'Land here' })).toBeEnabled();
+    expect(await contextsNow(page)).toBeLessThanOrEqual(2);
+    await expect(landing(page)).toBeVisible();
+    // Time stands still, so there is nothing to save either.
+    await hide(page, true);
+    await hide(page, false);
+    expect(await database(quiet)).toEqual(waiting);
+
+    await page.reload();
+    await goOn();
+    await expect(nextMap(page)).toBeVisible({ timeout: 40_000 });
+    expect(await database(quiet)).toEqual(waiting);
+  }
+  await choose(page);
+  await expectNext(page);
+  const [landed] = await database(quiet);
+  const state = stateOf(landed);
+  expect(state).toMatchObject({ map: 'belt', journey: { place: 1 } });
+  expect(state.journey?.left?.cargo).toEqual(gateOf(before).cargo);
+  expect(problems).toEqual([]);
+});
+
+test('a landing that fails on a slow disk loses nothing, and the next one counts', async ({
+  context,
+}) => {
+  test.setTimeout(90_000);
+  await calm(context);
+  const quiet = await prepare(context, [record(leaving(1))]);
+  const page = await context.newPage();
+  const problems = await openMenu(page);
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(nextMap(page)).toBeVisible({ timeout: 40_000 });
+  const waiting = await database(quiet);
+  await goNear(page, NEXT);
+  await page.getByRole('button', { name: 'Choose for me' }).click();
+  await page.evaluate(() => {
+    const broken = window as unknown as { heal: () => void };
+    const { replaceState } = history;
+    const { put } = IDBObjectStore.prototype;
+    const refuse = () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+    history.replaceState = refuse;
+    IDBObjectStore.prototype.put = refuse;
+    broken.heal = () => {
+      history.replaceState = replaceState;
+      IDBObjectStore.prototype.put = put;
+    };
+  });
+  const landHere = page.getByRole('button', { name: 'Land here' });
+  await landHere.click();
+  await expect(page.getByTestId('landing')).toContainText('✕ The landing failed.');
+  await expect(page.getByRole('alert')).toContainText('does not open the next planet');
+  // Neither lies over the other, or over a button.
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('alert')).toBeHidden();
+  expect(await database(quiet)).toEqual(waiting);
+
+  await page.evaluate(() => (window as unknown as { heal: () => void }).heal());
+  await landHere.click();
+  await expectNext(page);
+  expect(problems.filter((problem) => !problem.includes('Could not land.'))).toEqual([]);
 });

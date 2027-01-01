@@ -40,10 +40,17 @@ export function approach(
     },
     onPoint: null,
     onClick: null,
+    get isSeen() {
+      return view.isSeen;
+    },
+    onSeen: null,
     move: (dx, dy) => view.move(dx, dy),
     stop: () => view.stop(),
   };
   view.onPoint = (at) => approaching.onPoint?.(at);
   view.onClick = (at) => approaching.onClick?.(at);
+  view.onSeen = () => approaching.onSeen?.();
+  // For the browser tests, which look at what the page does not tell.
+  if (import.meta.env.DEV) Object.assign(window, { approaching, orbitView: view });
   return approaching;
 }

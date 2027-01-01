@@ -32,7 +32,11 @@ export const KINDS: Readonly<Record<PlanetKind, Kind>> = {
   },
 };
 
-/** How many fields of a kind there are on a belt, which is longer than a round planet is wide. */
+/** How many fields of a kind there are on a round planet. */
+export const roundFields = (kind: PlanetKind, item: Kind['doubled'][number]): number =>
+  KINDS[kind].doubled.includes(item) ? 4 : 2;
+
+/** The same on a belt, which is longer than a round planet is wide. */
 export const beltFields = (kind: PlanetKind, item: Kind['doubled'][number]): number =>
   KINDS[kind].doubled.includes(item) ? 8 : 4;
 

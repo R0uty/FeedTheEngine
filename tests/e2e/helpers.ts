@@ -3,7 +3,8 @@ import { serializeSave } from '../../src/saves/saveGame';
 import type { SaveRecord } from '../../src/saves/saveStore';
 import type { SystemPlanet } from '../../src/shared/planet';
 import { makeSystem } from '../../src/world/system';
-import { openGame as onOpenGround } from '../unit/factory';
+import { Simulation } from '../../src/simulation/simulation';
+import { openGame as onOpenGround, roundIn } from '../unit/factory';
 
 export const VIEW = { width: 1280, height: 720 };
 export const TILE = 64;
@@ -19,8 +20,16 @@ const FRESH: SaveRecord = {
   text: serializeSave(onOpenGround(1).state, 0),
 };
 
-/** Stores the fresh game if there is no save at all, before the game itself is opened. */
-async function ensureSave(page: Page): Promise<void> {
+const ORDINARY = ({ kind }: SystemPlanet) => kind === 'ordinary';
+/** A journey as it began before there were belts, on the ordinary planet of system 4. */
+const onRoundMap = (): SaveRecord => {
+  const system = makeSystem(4);
+  const { state } = new Simulation(roundIn(system, system.planets.findIndex(ORDINARY)));
+  return { ...FRESH, text: serializeSave(state, 0) };
+};
+
+/** Stores the game if there is no save at all, before the game itself is opened. */
+async function ensureSave(page: Page, record = FRESH): Promise<void> {
   await page.route('**/empty', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<p>Empty</p>' }),
   );
@@ -45,13 +54,21 @@ async function ensureSave(page: Page): Promise<void> {
           };
         };
       }),
-    FRESH,
+    record,
   );
 }
 
 /** Goes on with the newest save, or with a fresh game on the old square map if there is none. */
 export async function openGame(page: Page): Promise<string[]> {
   await ensureSave(page);
+  const problems = await openMenu(page);
+  await continueGame(page);
+  return problems;
+}
+
+/** Goes on with an older journey, whose planet has a round map. */
+export async function openRound(page: Page): Promise<string[]> {
+  await ensureSave(page, onRoundMap());
   const problems = await openMenu(page);
   await continueGame(page);
   return problems;
@@ -74,18 +91,25 @@ export async function startPlanet(page: Page, number?: number): Promise<SystemPl
   await page.getByRole('button', { name: /^New game/ }).click();
   const field = page.getByLabel('System number');
   if (number) await field.fill(String(number));
-  const system = makeSystem(Number(await field.inputValue()));
-  const planet = system.planets.find(({ kind }) => kind === 'ordinary');
+  const planet = makeSystem(Number(await field.inputValue())).planets.find(ORDINARY);
   if (!planet) throw new Error('No ordinary planet');
   await landOn(page, planet.name);
   await untilRunning(page);
   return planet;
 }
 
-/** On the star map that is open. */
-export async function landOn(page: Page, name: string): Promise<void> {
+/** Goes from the star map that is open to the landing screen of a planet. */
+export async function goNear(page: Page, name: string): Promise<void> {
   await page.getByRole('list', { name: 'Planets' }).getByRole('button', { name }).click();
-  await page.getByRole('button', { name: `Land on ${name}`, exact: true }).click();
+  await page.getByRole('button', { name: `Approach ${name}`, exact: true }).click();
+  await expect(page.getByRole('application')).toHaveAttribute('aria-busy', 'false');
+}
+
+/** Lands on a planet of the star map that is open, where the game itself would. */
+export async function landOn(page: Page, name: string): Promise<void> {
+  await goNear(page, name);
+  await page.getByRole('button', { name: 'Choose for me' }).click();
+  await page.getByRole('button', { name: 'Land here' }).click();
 }
 
 /** Opens the page and collects errors, which the test should expect to be empty at the end. */

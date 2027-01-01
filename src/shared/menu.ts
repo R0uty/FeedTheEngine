@@ -1,4 +1,6 @@
-import type { Ground } from './planet';
+import type { Tile } from './building';
+import type { LandingProblem } from './hud';
+import type { Ground, StarSystem } from './planet';
 
 /** What the player wants to play. `continue` is the newest save that can be opened. */
 export type Choice =
@@ -20,8 +22,13 @@ export interface Carried {
 }
 
 export interface MenuControls {
-  /** Closes the menu and starts the game. */
-  start(choice: Choice): void;
+  /** Opens a save and closes the menu. */
+  start(choice: Extract<Choice, { kind: 'continue' | 'load' }>): void;
+  /**
+   * Starts a new game at a place on a planet of a system and closes the menu, or says why the Engine
+   * cannot land there. Nothing is stored before that.
+   */
+  land(system: StarSystem, planet: number, at: Tile): Promise<LandingProblem | null>;
   /** Whether a save can be opened. One that cannot is reported and set aside. */
   check(key: string): Promise<boolean>;
   /** The number of any star system. */
