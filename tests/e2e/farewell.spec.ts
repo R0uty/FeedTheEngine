@@ -34,18 +34,27 @@ async function openEnd(context: BrowserContext, page: Page): Promise<string[]> {
   return problems;
 }
 
-/** How bright the picture is on the whole, from 0 to 255. */
-const brightness = async (page: Page) =>
+/** The mean of all colours from 0 to 255, or how far they are from those of another picture. */
+const meanOf = (page: Page, photo: string, other?: string) =>
   page.evaluate(
-    async (image) => {
-      const from = await createImageBitmap(await (await fetch(image)).blob());
-      const small = new OffscreenCanvas(160, 90).getContext('2d');
-      if (!small) throw new Error('No canvas');
-      small.drawImage(from, 0, 0, 160, 90);
-      const { data } = small.getImageData(0, 0, 160, 90);
-      return data.reduce((sum, value, i) => sum + (i % 4 < 3 ? value : 0), 0) / (160 * 90 * 3);
+    async (photos) => {
+      const [one, two] = await Promise.all(
+        photos.map(async (base64) => {
+          const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
+          const bitmap = await createImageBitmap(blob);
+          const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+          if (!context) throw new Error('No 2D context');
+          context.drawImage(bitmap, 0, 0);
+          return context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        }),
+      );
+      if (!one) throw new Error('No picture');
+      let sum = 0;
+      for (let i = 0; i < one.length; i++)
+        if (i % 4 < 3) sum += Math.abs((one[i] ?? 0) - (two?.[i] ?? 0));
+      return sum / (one.length * 0.75);
     },
-    `data:image/png;base64,${await photo(page)}`,
+    other === undefined ? [photo] : [photo, other],
   );
 
 test('the pieces take over the ball that was played on without a trace', async ({
@@ -59,23 +68,28 @@ test('the pieces take over the ball that was played on without a trace', async (
   const start = await photo(page);
   await passTime(page, CRACKS * (CALM_FAREWELL_MS / FAREWELL_MS) - 150);
   let last = await photo(page);
-  /** What changes in a moment. */
   const step = async () => {
-    await passTime(page, 25);
+    await passTime(page, 10);
     const [before, now] = [last, await photo(page)];
     last = now;
-    return changedBox(page, before, now);
+    return { box: await changedBox(page, before, now), by: await meanOf(page, before, now) };
   };
+  // The camera slows down, so less changes in each step. The pieces take over as soon as it rests: if
+  // that could be seen, more would change again.
   let change = await step();
-  for (let i = 0; i < 30 && change; i++) change = await step();
-  expect(change, 'the camera has come to rest').toBeNull();
+  for (let i = 0; i < 40 && change.box; i++) {
+    const next = await step();
+    expect(next.by).toBeLessThan(change.by * 1.2);
+    change = next;
+  }
+  expect(change.box, 'the camera has come to rest').toBeNull();
   const whole = last;
   expect(await changedBox(page, start, whole)).not.toBeNull();
-  // By the first change that can be seen, the pieces have the picture.
-  for (let i = 0; i < 20 && !change; i++) change = await step();
-  if (!change) throw new Error('No crack');
-  expect(change.right - change.left).toBeLessThan(120);
-  expect(change.bottom - change.top).toBeLessThan(120);
+  for (let i = 0; i < 40 && !change.box; i++) change = await step();
+  const { box } = change;
+  if (!box) throw new Error('No crack');
+  expect(box.right - box.left).toBeLessThan(120);
+  expect(box.bottom - box.top).toBeLessThan(120);
   await passTime(page, 1200);
   const all = await changedBox(page, whole, await photo(page));
   expect((all?.right ?? 0) - (all?.left ?? 0)).toBeGreaterThan(450);
@@ -111,7 +125,7 @@ test('there is one flash, and nothing flickers', async ({ context, page }) => {
   await passTime(page, CRACKS);
   const seen: number[] = [];
   for (let ms = CRACKS; ms < FAREWELL_MS - 300; ms += 100) {
-    seen.push(await brightness(page));
+    seen.push(await meanOf(page, await photo(page)));
     await passTime(page, 100);
   }
   const peak = seen.indexOf(Math.max(...seen));
