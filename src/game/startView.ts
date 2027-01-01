@@ -21,7 +21,8 @@ interface Window {
 /**
  * Halfway between the Engine and the ore it needs first, so a new player sees both. Elsewhere, where
  * the barge comes down. On a belt the player chose the place, so the ore may be far away. There no bar
- * and no notice covers the Engine, which takes the size of the window. Panels may, until they are closed.
+ * and no single notice covers the Engine, which takes the size of the window. Two notices at once may,
+ * and panels, until they are closed.
  */
 export function startView(world: WorldMap, window?: Window): View {
   const { start, grid } = world;

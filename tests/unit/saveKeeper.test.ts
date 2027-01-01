@@ -423,6 +423,35 @@ describe('the menu', () => {
     expect(texts).toContain(last?.text);
   });
 
+  test('a new game after a save that failed to open loses nothing of the old one', async () => {
+    const store = new MemoryStore();
+    const one = await start(store);
+    build(one.simulation, { type: 'furnace', x: 108, y: 108, rotation: 0 });
+    await playOn(one.keeper, one.simulation, 3);
+    const { text } = store.newest;
+    let isFailing = false;
+    const keeper = new SaveKeeper({
+      store,
+      fresh: () => ({ seed: 9, map: 'round' }),
+      now: () => 1000,
+      newId: () => 'another',
+      // The last thing that is done, so the save has been opened by then.
+      publish: () => {
+        if (isFailing) throw new Error('Cannot show it');
+      },
+      leave: () => undefined,
+      handOver: () => undefined,
+    });
+    await keeper.list();
+    isFailing = true;
+    await expect(keeper.start({ kind: 'continue' })).rejects.toThrow('Cannot show it');
+    isFailing = false;
+    const ground = { seed: 9, map: 'round' } as const;
+    await playOn(keeper, await keeper.start({ kind: 'new', ground }), 5);
+    expect([...store.records.values()].map((record) => record.text)).toContain(text);
+    expect(store.newest.game).toBe('another');
+  });
+
   test('says which ground a save stands on', async () => {
     const store = new MemoryStore();
     const old = await start(store);

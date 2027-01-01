@@ -281,7 +281,7 @@ Everything is built from **the Core**, the foundry's surviving heart. It stands 
 
 ## The Engine
 
-The Engine stands in the centre of the map, or on a belt where it landed, and is fed by belts from any side. It cannot be demolished. The game opens on a view of the Engine, the Core and the ore the first stage needs. On a belt no bar and no notice covers the Engine, and the ore is in view only if it is near enough. After a departure the report may lie over the Engine until it is closed. It accepts items the current stage still needs and refuses others, which creates backpressure. After its last stage it accepts any item that its stages asked for and keeps a lifetime total, so the factory never stalls.
+The Engine stands in the centre of the map, or on a belt where it landed, and is fed by belts from any side. It cannot be demolished. The game opens on a view of the Engine, the Core and the ore the first stage needs. On a belt neither the bars nor a single notice covers the Engine, and the ore is in view only if it is near enough. After a departure the report may lie over the Engine until it is closed. It accepts items the current stage still needs and refuses others, which creates backpressure. After its last stage it accepts any item that its stages asked for and keeps a lifetime total, so the factory never stalls.
 
 | Stage | Demand | Opens when complete |
 |---|---|---|

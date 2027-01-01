@@ -60,7 +60,7 @@ export type SaveNotice =
     }
   /** The chosen save could not be opened. The current game goes on. */
   | { kind: 'unreadable'; problem: SaveProblem }
-  /** It was not the fault of a save, so all of them are where they were. */
+  /** It was not the fault of a save, and none is lost. */
   | { kind: 'cannot_open' }
   | { kind: 'save_failed' }
   | { kind: 'delete_failed' }
