@@ -290,7 +290,7 @@ The approved design is in [superpowers/specs/2026-12-30-planet-as-a-ball-design.
 
 - A renderer of our own in WebGL 2 in place of Phaser. The game looks and plays as before, and there is no ball to see yet
 
-**Status: built 2026-12-31, not finished.** The game draws itself with the new renderer, and Phaser is gone. Both criteria below are met: pictures and tests on 2026-12-31, with a whole game and a journey played by a script with the mouse, in six parts, four of them from prepared saves, and every run of the benchmark faster than every run before (the figures are in [ARCHITECTURE.md](ARCHITECTURE.md#performance-targets)). The last review of the whole branch is done, and what it found is fixed. Still open: the owner has not seen it yet.
+**Status: built 2026-12-31, not yet seen by the owner.** The game draws itself with the new renderer, and Phaser is gone. Both criteria below are met: pictures and tests on 2026-12-31, with a whole game and a journey played by a script with the mouse, in six parts, four of them from prepared saves, and every run of the benchmark faster than every run before (the figures are in [ARCHITECTURE.md](ARCHITECTURE.md#performance-targets)). The last review of the whole branch is done, and what it found is fixed.
 
 **Acceptance criteria**
 - Pictures of the same saves before and after look alike, and every browser test passes.
