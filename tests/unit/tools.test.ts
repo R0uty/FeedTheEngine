@@ -291,6 +291,14 @@ describe('on a belt', () => {
 });
 
 describe('seen from afar', () => {
+  test('says where nothing in view was ever uncovered', () => {
+    const { tools, model } = setup();
+    tools.setLost(true);
+    expect(model()).toMatchObject({ isLost: true });
+    tools.setLost(false);
+    expect(model()).toMatchObject({ isLost: false });
+  });
+
   test('tools rest, and say so', () => {
     const { simulation, tools, model, click } = setup();
     tools.chooseBuilding('furnace');

@@ -26,6 +26,8 @@ export interface ToolModel {
   isUnsaved: boolean;
   /** A ball is seen from afar: tools do nothing, and the mouse spins it. */
   isResting: boolean;
+  /** A ball is seen close by, and nothing in view was ever uncovered. */
+  isLost: boolean;
 }
 
 /** What the build bar may do. */

@@ -178,10 +178,11 @@ describe('the manual of a journey', () => {
     expect(ball).toContain('Closer to the ground, Page Up tilts the view');
     expect(ball).toContain('come back to where you began');
     expect(ball).toContain('From afar, tools rest');
+    expect(ball).toContain('Home leads back to the Engine');
     for (const rules of RULE_SETS) {
       const flat = textOfSections(loopSections(rules, false));
       expect(flat).toContain('tools rest');
-      expect(flat).not.toMatch(/page up|spin|come back/i);
+      expect(flat).not.toMatch(/page up|spin|come back|home leads/i);
     }
   });
 

@@ -587,6 +587,7 @@ const movingSection = (isBall: boolean): Section => ({
         'Drag with the middle mouse button, or use WASD or the arrow keys. In the east and west there is no edge: go on, and you come back to where you began. In the north and south the ground ends before the poles.',
         'The wheel zooms, from close by to the whole planet. Closer to the ground, Page Up tilts the view towards the horizon, and Page Down tilts it back. North is always up.',
         'From afar, tools rest: you can neither build nor demolish, nor click a building. Drag to spin the planet, and click a place to go there.',
+        'Home leads back to the Engine, from wherever you are.',
       ]
     : [
         'Drag with the middle mouse button, or use WASD or the arrow keys.',

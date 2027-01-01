@@ -1,7 +1,7 @@
 import { BUILD_KEYS, BUILDABLE_TYPES } from '../shared/building';
 import { BallCamera } from './ballCamera';
 import type { WorldEye } from './camera';
-import { isStillHeld, isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
+import { isForPanel, isStillHeld, isTilt, pixelsScrolled, STEADY, TILT_KEYS } from './gestures';
 import { altitudeAt, type Point } from './render/projection';
 import type { Tools } from './tools';
 
@@ -42,6 +42,7 @@ export class WorldInput {
   readonly #togglePause: () => void;
   readonly #speed: () => number;
   readonly #switchPlanet: () => void;
+  readonly #goHome: () => void;
   readonly #held = new Set<string>();
   /** Of a flat map. */
   #panning = false;
@@ -60,10 +61,13 @@ export class WorldInput {
     /** How fast keys move the camera. 1 is normal. */
     speed: () => number,
     switchPlanet: () => void,
+    /** Leads the view back to the Engine. */
+    goHome: () => void,
     /** Ends it. */
     signal: AbortSignal,
   ) {
     this.#switchPlanet = switchPlanet;
+    this.#goHome = goHome;
     this.#speed = speed;
     this.#element = element;
     this.#camera = camera;
@@ -231,6 +235,13 @@ export class WorldInput {
     if (event.code in PAN_KEYS || (this.#ball && isTilt(event))) {
       event.preventDefault();
       this.#held.add(event.code);
+      return;
+    }
+    if (event.code === 'Home' && this.#ball && !isForPanel(event)) {
+      event.preventDefault();
+      // The planet does not follow the pointer from there.
+      this.#turn = null;
+      this.#goHome();
       return;
     }
     if (event.repeat) return;

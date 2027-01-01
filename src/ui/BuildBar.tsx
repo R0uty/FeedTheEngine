@@ -48,7 +48,8 @@ const LAVA: Readonly<Record<Look, string>> = {
 };
 
 const FROM_AFAR =
-  'From afar, tools rest · Drag to spin the planet · Click a place to go there · wheel to zoom';
+  'From afar, tools rest · Drag to spin the planet · Click a place to go there · wheel to zoom · Home for the Engine';
+const LOST = 'Nothing is uncovered here · Home leads back to the Engine';
 
 const CATEGORIES = ['logistics', 'production', 'power'] as const;
 
@@ -116,6 +117,14 @@ export function BuildBar({ tools, pictureOf }: { tools: ToolControls; pictureOf:
   const locked = building !== null && !isBuildingOpen(building, progress);
   const problem = locked ? opensWhen(buildingOpenedBy(building)) : problemText(model, look);
 
+  const line = model.isResting
+    ? FROM_AFAR
+    : model.isLost
+      ? LOST
+      : problem
+        ? `✕ ${problem}`
+        : hint(model, field, isBall);
+
   return (
     <footer
       data-smith={smith || undefined}
@@ -124,7 +133,7 @@ export function BuildBar({ tools, pictureOf }: { tools: ToolControls; pictureOf:
       {smith && <div aria-hidden className="smith" />}
       <GuideLine />
       <p role="status" className="mb-1 h-4">
-        {model.isResting ? FROM_AFAR : problem ? `✕ ${problem}` : hint(model, field, isBall)}
+        {line}
         {!problem && landed && model.mode === 'select' && ' · M for the other planet'}
       </p>
       <div className="flex flex-wrap items-stretch gap-1">

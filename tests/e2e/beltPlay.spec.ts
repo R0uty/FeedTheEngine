@@ -6,6 +6,7 @@ import { holdTime, ownTime, passTime } from './graphics';
 import { leaveWorld, nextFrames, photo } from './helpers';
 import { BELT, boxOf, firstCamera, openBelt } from './savedBelt';
 import { database } from './savedGame';
+import { TILE_SIZE } from '../../src/shared/grid';
 
 // A game on a ball, played with the mouse and the keys of a player. The game stands still, unless said
 // otherwise, but what is built is built.
@@ -408,5 +409,54 @@ test('Page Up and Page Down belong to a panel with the focus that scrolls', asyn
   await saves.focus();
   await press('PageUp');
   expect(await photo(page)).not.toBe(before);
+  expect(problems).toEqual([]);
+});
+
+test('lost over ground that nobody has seen, a hint names the key that leads back to the Engine', async ({
+  context,
+}) => {
+  const { page, problems } = await openBelt(context);
+  const LOST = 'Nothing is uncovered here · Home leads back to the Engine';
+  const camera = firstCamera();
+  await expect(hint(page)).not.toContainText('Home');
+  for (let i = 0; i < 20; i++) await scroll(page, camera, 100);
+  // From afar a click leads there, and the key does too.
+  await expect(hint(page)).toContainText('Home for the Engine');
+  await page.mouse.click(900, 360);
+  await expect(hint(page)).toHaveText(LOST);
+  // Also with a tool in hand, which could do nothing here.
+  await page.keyboard.press('1');
+  await expect(hint(page)).toHaveText(LOST);
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('Home');
+  await expect(hint(page)).not.toContainText('Home');
+  const { x, y } = parseSave(BELT).state.landing ?? { x: NaN, y: NaN };
+  camera.goTo(x * TILE_SIZE, y * TILE_SIZE, altitudeAt(1, 720));
+  const atEngine = await photo(page);
+  // A conveyor beside the Engine, which has to be where the key has led.
+  await clickOn(page, camera, x, y);
+  await expect(inspector(page)).toContainText('Engine');
+  await page.keyboard.press('Escape');
+
+  // From closer by, the zoom stays.
+  await scroll(page, camera, 200);
+  const nearer = camera.view.altitude;
+  await page.keyboard.press('Home');
+  camera.goTo(x * TILE_SIZE, y * TILE_SIZE, nearer);
+  await nextFrames(page);
+  expect(await photo(page)).not.toBe(atEngine);
+  await clickOn(page, camera, x + 3, y + 3);
+  await expect(inspector(page)).toContainText('Engine');
+  await page.keyboard.press('Escape');
+
+  // From afar, as a click does.
+  for (let i = 0; i < 20; i++) await scroll(page, camera, 100);
+  await page.keyboard.press('Home');
+  await page.mouse.move(640, 8);
+  await expect(hint(page)).not.toContainText(FROM_AFAR);
+  camera.goTo(x * TILE_SIZE, y * TILE_SIZE, altitudeAt(1, 720));
+  await clickOn(page, camera, x, y);
+  await expect(inspector(page)).toContainText('Engine');
   expect(problems).toEqual([]);
 });

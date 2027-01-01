@@ -30,6 +30,7 @@ test('once it is ended, no key and no button reaches the game', () => {
     tell('pointer'),
     () => 1,
     tell('planet'),
+    tell('home'),
     closing.signal,
   );
   const use = () => {

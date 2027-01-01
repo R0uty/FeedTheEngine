@@ -10,18 +10,22 @@ export const isStillHeld = (button: number, { buttons }: MouseEvent): boolean =>
 /** The keys that tilt the view of a ball, in radians for each millisecond. */
 export const TILT_KEYS: Readonly<Record<string, number>> = { PageUp: 0.001, PageDown: -0.001 };
 
-/** Whether a key is meant for the tilt, and not for a panel with the focus that can scroll. */
-export function isTilt({ code, target }: KeyboardEvent): boolean {
-  if (!(code in TILT_KEYS) || target instanceof HTMLInputElement) return false;
+/** Whether a key belongs to what has the focus: a field for text, or a panel that can scroll. */
+export function isForPanel({ target }: KeyboardEvent): boolean {
+  if (target instanceof HTMLInputElement) return true;
   let element = target instanceof Element ? target : null;
   for (; element; element = element.parentElement)
     if (
       element.scrollHeight > element.clientHeight &&
       /auto|scroll/.test(getComputedStyle(element).overflowY)
     )
-      return false;
-  return true;
+      return true;
+  return false;
 }
+
+/** Whether a key is meant for the tilt. */
+export const isTilt = (event: KeyboardEvent): boolean =>
+  event.code in TILT_KEYS && !isForPanel(event);
 
 const PIXELS_PER_WHEEL_LINE = 40;
 

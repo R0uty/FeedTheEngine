@@ -59,6 +59,7 @@ export class Tools implements ToolControls {
   #dragStart: Tile | null = null;
   #flipBend = false;
   #isAfar = false;
+  #isLost = false;
   #selectedId: number | null = null;
   #published: ToolModel = {
     mode: 'select',
@@ -70,6 +71,7 @@ export class Tools implements ToolControls {
     deposit: null,
     isUnsaved: false,
     isResting: false,
+    isLost: false,
   };
 
   /**
@@ -220,6 +222,13 @@ export class Tools implements ToolControls {
     this.refresh();
   }
 
+  /** Whether nothing that is in view was ever uncovered. The player is told the way back. */
+  setLost(isLost: boolean): void {
+    if (isLost === this.#isLost) return;
+    this.#isLost = isLost;
+    this.refresh();
+  }
+
   get #isResting(): boolean {
     return this.#isAfar && (this.#dragStart === null || this.#tool.mode === 'select');
   }
@@ -282,6 +291,7 @@ export class Tools implements ToolControls {
       deposit: this.#isInSight ? this.#world.world.depositAt(hover?.x ?? -1, hover?.y ?? -1) : null,
       isUnsaved: this.#unsavedId !== null,
       isResting: this.#isResting,
+      isLost: this.#isLost,
     };
     const last = this.#published;
     const same =
@@ -294,6 +304,7 @@ export class Tools implements ToolControls {
       model.deposit === last.deposit &&
       model.isUnsaved === last.isUnsaved &&
       model.isResting === last.isResting &&
+      model.isLost === last.isLost &&
       JSON.stringify(model.cost) === JSON.stringify(last.cost);
     if (same) return;
     this.#published = model;

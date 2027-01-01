@@ -22,7 +22,13 @@ import { makePieces, type Pieces } from './render/pieces';
 import { CapPass } from './render/capPass';
 import type { Context, Texture } from './render/context';
 import { GroundPass, SMALLEST_GROUND, type Layer } from './render/groundPass';
-import { canvasSize, type BallView, type Point, type Projection } from './render/projection';
+import {
+  altitudeAt,
+  canvasSize,
+  type BallView,
+  type Point,
+  type Projection,
+} from './render/projection';
 import { Shapes } from './render/shapes';
 import { GLOWS, type Scenery } from './scenery';
 import { SKY } from './sky';
@@ -151,6 +157,7 @@ export class WorldView {
       () => this.#updateHover(),
       () => settings().cameraSpeed / 100,
       switchPlanet,
+      () => this.#goHome(),
       this.#closing.signal,
     );
     requestAnimationFrame((nowMs) => {
@@ -195,6 +202,14 @@ export class WorldView {
           }
         : null,
     };
+  }
+
+  /** To the Engine, as close as now. From afar as close as a click leads. */
+  #goHome(): void {
+    const camera = this.#camera;
+    if (!(camera instanceof BallCamera)) return;
+    const { x, y } = this.#engine;
+    camera.goTo(x, y, camera.isAfar ? altitudeAt(1, camera.view.height) : undefined);
   }
 
   /** Takes the picture away for good, once something else covers it. */
@@ -433,11 +448,30 @@ export class WorldView {
     return made;
   }
 
+  /** Whether a part of what is in view was ever uncovered. Places close to each other stand for all. */
+  get #isAnythingSeen(): boolean {
+    const { world, isSeen } = this.#options.source;
+    const { width, height } = this.#camera.projection;
+    // From the middle, where it is found at once as a rule.
+    return [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, 0.95].some((right) =>
+      [0.5, 0.3, 0.7, 0.1, 0.9].some((down) => {
+        const at = this.#camera.toWorld(right * width, down * height);
+        return (
+          at !== null &&
+          isSeen(world.grid.column(Math.floor(at.x / TILE_SIZE)), Math.floor(at.y / TILE_SIZE))
+        );
+      }),
+    );
+  }
+
   #updateHover(): void {
     const { source, tools } = this.#options;
     const pointer = this.#input?.pointer;
     const { isAfar } = this.#camera;
-    if (this.#isBall) tools.setAfar(isAfar);
+    if (this.#isBall) {
+      tools.setAfar(isAfar);
+      tools.setLost(!isAfar && !this.#isAnythingSeen);
+    }
     if (!pointer || (isAfar && !this.#isBall)) {
       tools.hover(null);
       return;

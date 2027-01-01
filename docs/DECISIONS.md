@@ -346,6 +346,7 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 223 | Each amount of lava gets two arrangements of fields and old corruption before there is less of it | With one, 3 of 300 Scarred planets did not reach their share of landing places. With two, all of 1,000 did |
 | 224 | If no try gives a planet enough landing places, the best one is used, and nothing fails | The player has chosen that planet from the map and must be able to go there. It has not happened on any planet that was tried |
 | 225 | The manual lists the kinds of planet with the numbers of a belt, also in an older game on a round one, and adds what that planet has | The list is there to choose the next planet, and that always has a belt. The header of such a game tells of its own planet |
+| 226 | Home leads back to the Engine on a planet with a belt, and the hint line names the key where nothing in view was ever uncovered | A click from afar on dark ground left the player in front of a black screen without a way back. H is taken by a building. The flat maps of older games are small and have an edge |
 
 ## Open questions for the owner
 
