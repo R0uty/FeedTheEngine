@@ -22,15 +22,7 @@ import { LEFT_SLOTS, MANUAL_SLOTS } from '../../src/shared/savesModel';
 import { serializeSave } from '../../src/saves/saveGame';
 import { Simulation } from '../../src/simulation/simulation';
 import { ALL_SEEN, editState } from '../unit/factory';
-import {
-  contextsNow,
-  countContexts,
-  giveBack,
-  loseUnseen,
-  refuse,
-  refuseShader,
-  type Lost,
-} from './graphics';
+import { countContexts, giveBack, loseUnseen, refuse, refuseShader, type Lost } from './graphics';
 import { database, prepare, stage4, tickOf } from './savedGame';
 
 const planets = (page: Page) => page.getByRole('list', { name: 'Planets' });
@@ -253,7 +245,7 @@ test('a graphics context that comes back after the star map was closed is given 
   await page.getByRole('button', { name: 'Back' }).click();
   // It is kept for a second, for other planets.
   await page.waitForTimeout(1500);
-  await page.evaluate(async () => {
+  const isGivenUp = await page.evaluate(async () => {
     const [lost] = (window as Lost).lost ?? [];
     if (!lost) throw new Error('No context');
     const isBack = new Promise((resolve) =>
@@ -261,8 +253,9 @@ test('a graphics context that comes back after the star map was closed is given 
     );
     lost.extension.restoreContext();
     await isBack;
+    return lost.gl.isContextLost();
   });
-  expect(await contextsNow(page)).toBe(0);
+  expect(isGivenUp).toBe(true);
   expect(problems).toEqual([]);
 });
 
