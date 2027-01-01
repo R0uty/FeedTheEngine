@@ -106,7 +106,8 @@ void main() {
   float day = daylightAt(normalize(up));
   float cool = pow(1.0 - falling, 1.5);
   vec3 colour;
-  if (inwards < 0.0) {
+  // Antialiasing shades pixels a little beyond the border of the ground, where this is just below 0.
+  if (inwards < -0.5) {
     // Broken rock, the hotter the deeper.
     float heat = min(0.4 * pow(1.0 - falling, 6.0) + 0.7 * deep * deep, 1.0) * cool * cool;
     colour = ROCK * day * (1.0 - 0.6 * heat) + mix(FIRE, WHITE, 0.55 * heat * heat) * heat * reached;
@@ -121,7 +122,7 @@ void main() {
     colour = max(seen + hidden * (ROCK * before - air), 0.0);
     // The photo has the light of the old place.
     colour *= clamp(day / before, 0.25, 2.5);
-    colour += FIRE * exp(-inwards * 26.0) * reached * opening * cool;
+    colour += FIRE * exp(-max(inwards, 0.0) * 26.0) * reached * opening * cool;
     // The Engine burns through.
     float near = max(dot(whole[2], normalize(was)), 0.0);
     colour += WHITE * (pow(near, 700.0) * 0.9 + pow(near, 90.0) * 0.12) * smoothstep(0.0, 0.2, opening) * cool;

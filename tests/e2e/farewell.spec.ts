@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { CALM_FAREWELL_MS, FAREWELL_MS } from '../../src/game/farewell';
 import { calmly, giveBack, holdTime, loseContexts, ownTime, passTime } from './graphics';
 import { changedBox, nextFrames, photo } from './helpers';
@@ -14,14 +14,13 @@ const NAME = 'Ossery';
 /** When the first crack opens, and when the planet bursts. */
 const [CRACKS, BURSTS] = [2250, 6100];
 
-/** Opens the factory on the belt a moment before its planet is gone, and stops at the end of it. */
-async function openEnd(context: BrowserContext, page: Page): Promise<string[]> {
+/** Opens the factory on the belt a moment before its planet is gone, and stops at the end of it. Needs `ownTime`. */
+async function openEnd(page: Page): Promise<string[]> {
   const problems: string[] = [];
   page.on('pageerror', ({ message }) => problems.push(message));
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(message.text());
   });
-  await ownTime(context);
   await bring(page, leavingBelt(100));
   await page.goto('/');
   await expect(page.locator('#world')).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
@@ -57,36 +56,73 @@ const meanOf = (page: Page, photo: string, other?: string) =>
     other === undefined ? [photo] : [photo, other],
   );
 
+type Gated = Window & { heldAt: number; letThrough: number };
+/** Lets a test decide which frames the game gets. To be called after `ownTime`. */
+const ownFrames = (page: Page) =>
+  page.addInitScript(() => {
+    const gated = window as unknown as Gated;
+    gated.letThrough = Infinity;
+    const real = window.requestAnimationFrame.bind(window);
+    let isOpen = true;
+    // Asked for before anything else, so it comes first in every frame.
+    const count = () => {
+      isOpen = gated.letThrough > 0;
+      if (isOpen) gated.letThrough -= 1;
+      real(count);
+    };
+    real(count);
+    window.requestAnimationFrame = (draw) => {
+      const ask = (nowMs: number) => {
+        if (isOpen) draw(nowMs);
+        else real(ask);
+      };
+      return real(ask);
+    };
+  });
+/** One frame in which so much time passes, and what is seen then. */
+async function oneFrame(page: Page, ms: number): Promise<string> {
+  await page.evaluate((ms) => {
+    const gated = window as unknown as Gated;
+    gated.heldAt += ms;
+    gated.letThrough = 1;
+  }, ms);
+  await page.waitForFunction(() => (window as unknown as Gated).letThrough === 0, null, {
+    polling: 20,
+  });
+  return (await page.screenshot()).toString('base64');
+}
+
 test('the pieces take over the ball that was played on without a trace', async ({
   context,
   page,
 }) => {
   // Without lurching, so that only the cracks change anything.
   await calmly(context);
-  const problems = await openEnd(context, page);
+  await ownTime(page);
+  await ownFrames(page);
+  const problems = await openEnd(page);
   await expect(page.locator('#world [data-globe]')).toHaveCount(0);
-  const start = await photo(page);
-  await passTime(page, CRACKS * (CALM_FAREWELL_MS / FAREWELL_MS) - 150);
-  let last = await photo(page);
-  const step = async () => {
-    await passTime(page, 10);
-    const [before, now] = [last, await photo(page)];
-    last = now;
-    return { box: await changedBox(page, before, now), by: await meanOf(page, before, now) };
-  };
-  // The camera slows down, so less changes in each step. The pieces take over as soon as it rests: if
-  // that could be seen, more would change again.
-  let change = await step();
-  for (let i = 0; i < 40 && change.box; i++) {
-    const next = await step();
-    expect(next.by).toBeLessThan(change.by * 1.2);
-    change = next;
+  const rests = CRACKS * (CALM_FAREWELL_MS / FAREWELL_MS);
+  await passTime(page, rests - 130);
+  await page.evaluate(() => void ((window as unknown as Gated).letThrough = 0));
+  // Where the camera rests, the first frame shows the whole ball and the second one its pieces. Until
+  // then, both show the same.
+  let whole = await oneFrame(page, 0);
+  const takenOver: number[] = [];
+  for (let i = 0; i < 16; i++) {
+    const first = await oneFrame(page, 10);
+    whole = first;
+    takenOver.push(await meanOf(page, first, await oneFrame(page, 0)));
   }
-  expect(change.box, 'the camera has come to rest').toBeNull();
-  const whole = last;
-  expect(await changedBox(page, start, whole)).not.toBeNull();
-  for (let i = 0; i < 40 && !change.box; i++) change = await step();
-  const { box } = change;
+  expect(Math.max(...takenOver)).toBeGreaterThan(0);
+  expect(Math.max(...takenOver)).toBeLessThan(0.02);
+  await page.evaluate(() => void ((window as unknown as Gated).letThrough = Infinity));
+  // A crack that begins is short and thin.
+  let box = null;
+  for (let i = 0; i < 20 && !box; i++) {
+    await passTime(page, 20);
+    box = await changedBox(page, whole, await photo(page));
+  }
   if (!box) throw new Error('No crack');
   expect(box.right - box.left).toBeLessThan(120);
   expect(box.bottom - box.top).toBeLessThan(120);
@@ -96,11 +132,9 @@ test('the pieces take over the ball that was played on without a trace', async (
   expect(problems).toEqual([]);
 });
 
-test('a planet that breaks up comes back after a lost graphics context', async ({
-  context,
-  page,
-}) => {
-  const problems = await openEnd(context, page);
+test('a planet that breaks up comes back after a lost graphics context', async ({ page }) => {
+  await ownTime(page);
+  const problems = await openEnd(page);
   let passed = 0;
   // While it cracks, in the flash, and while it falls apart.
   for (const ms of [4500, BURSTS + 200, BURSTS + 900]) {
@@ -118,10 +152,11 @@ test('a planet that breaks up comes back after a lost graphics context', async (
   expect(problems).toEqual([]);
 });
 
-test('there is one flash, and nothing flickers', async ({ context, page }) => {
+test('there is one flash, and nothing flickers', async ({ page }) => {
   // Many pictures, of which only the brightness counts.
   await page.setViewportSize({ width: 480, height: 270 });
-  await openEnd(context, page);
+  await ownTime(page);
+  await openEnd(page);
   await passTime(page, CRACKS);
   const seen: number[] = [];
   for (let ms = CRACKS; ms < FAREWELL_MS - 300; ms += 100) {
@@ -142,7 +177,8 @@ test('the departure goes on without a graphics context, and with calmer effects'
   page,
 }) => {
   await calmly(context);
-  await openEnd(context, page);
+  await ownTime(page);
+  await openEnd(page);
   await passTime(page, CALM_FAREWELL_MS / 2);
   await loseContexts(page);
   await passTime(page, CALM_FAREWELL_MS / 2 + 100);
