@@ -5,8 +5,11 @@ import type { WorldMap } from '../world/generateWorld';
 import type { View } from './camera';
 
 const ZOOM = 0.5;
-/** What header and build bar cover at most, in pixels: in a small window with the largest interface. */
-const COVERED = { top: 100, bottom: 150 };
+/**
+ * What header and build bar cover at most, in pixels: in a small window with the largest interface, and
+ * with every item in the Core, as after a departure.
+ */
+const COVERED = { top: 160, bottom: 150 };
 
 /**
  * Halfway between the Engine and the ore it needs first, so a new player sees both. Elsewhere, where

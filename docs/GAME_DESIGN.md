@@ -270,7 +270,7 @@ Everything is built from **the Core**, the foundry's surviving heart. It stands 
 - Building spends items from the Core. Belts can deliver any item to it. It has no output and no capacity limit.
 - Demolishing refunds the full cost to the Core, plus any contents.
 - The game starts with 100 iron plates and 50 stone in the Core.
-- The starting area always has iron, copper, coal and stone within 30 tiles of the map's centre, and no lava. The innermost 12 tiles have no deposits, leaving room for the Core and the Engine.
+- The starting area always has iron, copper, coal and stone within 30 tiles of the map's centre, and no lava. On a belt, the place where the Engine landed counts as the centre, and the way around lava can be longer. The innermost 12 tiles have no deposits, leaving room for the Core and the Engine.
 
 **There must be no dead end.** Test this, and keep it when changing costs.
 
@@ -281,7 +281,7 @@ Everything is built from **the Core**, the foundry's surviving heart. It stands 
 
 ## The Engine
 
-The Engine stands in the centre of the map and is fed by belts from any side. It cannot be demolished. The game opens on a view of the Engine, the Core and the ore the first stage needs. On a belt the whole Engine is in view, and the ore only if it is near enough. It accepts items the current stage still needs and refuses others, which creates backpressure. After its last stage it accepts any item that its stages asked for and keeps a lifetime total, so the factory never stalls.
+The Engine stands in the centre of the map, or on a belt where it landed, and is fed by belts from any side. It cannot be demolished. The game opens on a view of the Engine, the Core and the ore the first stage needs. On a belt the whole Engine is in view, and the ore only if it is near enough. It accepts items the current stage still needs and refuses others, which creates backpressure. After its last stage it accepts any item that its stages asked for and keeps a lifetime total, so the factory never stalls.
 
 | Stage | Demand | Opens when complete |
 |---|---|---|
@@ -349,9 +349,9 @@ Two things open what is new: feeding the Engine, and research in a Research Lab.
 
 A craft takes whole ticks, so 50% faster means 27 ticks instead of 40, 40 instead of 60 and 54 instead of 80.
 
-**Crystal** lies in two deposits, 40 to 60 tiles from the centre, on opposite sides of the map. Both can always be reached over land. The distance is the challenge: a long conveyor and a long power line.
+**Crystal** lies in two deposits, 40 to 60 tiles from the centre, on opposite sides of the map. Both can always be reached over land. On [a belt](#a-belt-around-the-planet) there are more, and how far they are depends on the landing. The distance is the challenge: a long conveyor and a long power line.
 
-**Mass graves** lie in two places, 60 to 90 tiles from the centre, on opposite sides of the map, and can be reached over land like Crystal.
+**Mass graves** lie in two places, 60 to 90 tiles from the centre, on opposite sides of the map, and can be reached over land like Crystal. On a belt it is as with Crystal.
 
 **Infernal power** is the challenge of these stages: a second network, beside the first, fed by the product of the first.
 

@@ -9,6 +9,7 @@ import { startView } from '../../src/game/startView';
 import { parseSave, serializeSave } from '../../src/saves/saveGame';
 import { BUILD_KEYS, BUILDABLE_TYPES, type Placement, type Tile } from '../../src/shared/building';
 import { TILE_SIZE } from '../../src/shared/grid';
+import { ITEM_IDS } from '../../src/shared/items';
 import type { StarSystem } from '../../src/shared/planet';
 import { Simulation } from '../../src/simulation/simulation';
 import { makePlanet } from '../../src/world/belt';
@@ -20,6 +21,7 @@ import { editState, PLENTY } from '../unit/factory';
 import { firstView, screenOf } from './approach';
 import { calmly, pause } from './graphics';
 import { goNear, landOn, nextFrames, openMenu, untilRunning, VIEW } from './helpers';
+import { bring } from './leavingGame';
 import { leavingBelt } from './savedBelt';
 import { database, prepare, stage4 } from './savedGame';
 
@@ -225,18 +227,34 @@ test('a game on a ball with the mouse: overload the Engine, land on a second bal
   expect(problems).toEqual([]);
 });
 
+/** The smallest window, with the largest interface. */
+const SMALL = { width: 1024, height: 640 };
+const largeInterface = () =>
+  localStorage.setItem('settings', JSON.stringify({ calmEffects: true, interfaceSize: 130 }));
+
+/** Nothing lies over the Engine in the first view. */
+async function expectWholeEngine(page: Page, game: Simulation): Promise<void> {
+  const { view } = cameraOf(game, SMALL);
+  const { x, y } = game.world.engineSite;
+  const points = [0.1, 4, 7.9].flatMap((right) =>
+    [0.1, 4, 7.9].map((down) => toScreen(view, (x + right) * TILE_SIZE, (y + down) * TILE_SIZE)),
+  );
+  const covered = await page.evaluate(
+    (all) => all.filter((at) => !at || !document.elementFromPoint(at.x, at.y)?.closest('#world')),
+    points,
+  );
+  expect.soft(covered, `seed ${game.state.seed}`).toEqual([]);
+}
+
 test('the first view after a landing shows the whole Engine, also in a small window', async ({
   context,
 }) => {
   test.setTimeout(120_000);
-  await context.addInitScript(() =>
-    localStorage.setItem('settings', JSON.stringify({ calmEffects: true, interfaceSize: 130 })),
-  );
-  const size = { width: 1024, height: 640 };
+  await context.addInitScript(largeInterface);
   for (const number of [1, 2, 4, 5]) {
     const page = await context.newPage();
     await openMenu(page);
-    await page.setViewportSize(size);
+    await page.setViewportSize(SMALL);
     await page.getByRole('button', { name: /^New game/ }).click();
     await page.getByLabel('System number').fill(String(number));
     const system = makeSystem(number);
@@ -245,17 +263,45 @@ test('the first view after a landing shows the whole Engine, also in a small win
     await landOn(page, name);
     await untilRunning(page);
     const game = new Simulation(groundIn(system, planet, choosePlace(makePlanet(seed, kind))));
-    const { view } = cameraOf(game, size);
-    const { x, y } = game.world.engineSite;
-    const corners = [0.1, 4, 7.9].flatMap((right) =>
-      [0.1, 4, 7.9].map((down) => toScreen(view, (x + right) * TILE_SIZE, (y + down) * TILE_SIZE)),
-    );
-    const covered = await page.evaluate(
-      (all) => all.filter((at) => !at || !document.elementFromPoint(at.x, at.y)?.closest('#world')),
-      corners,
-    );
-    await page.screenshot({ path: `test-results/first-view-${number}.png` });
-    expect.soft(covered, `system ${number}`).toEqual([]);
+    await expectWholeEngine(page, game);
+    await page.close();
+  }
+});
+
+test('so does the first view after a departure, with much in the Core', async ({ context }) => {
+  test.setTimeout(180_000);
+  await context.addInitScript(largeInterface);
+  const late = editState(leavingBelt(1), ({ planets }) => {
+    for (const building of planets.home.buildings)
+      if (building.type === 'gate')
+        building.cargo = Object.fromEntries(ITEM_IDS.map((item) => [item, 10]));
+  });
+  const { system, planet } = late.state.journey ?? {};
+  if (!system) throw new Error('No journey');
+  const all = system.planets.map(({ name, seed, kind }, i) => {
+    const at = choosePlace(makePlanet(seed, kind));
+    const game = new Simulation(groundIn(structuredClone(system) as StarSystem, i, at));
+    const ore = game.world.startDeposits[firstOre()];
+    return { i, name, game, south: (ore?.y ?? 0) - at.y };
+  });
+  const others = all.filter(({ i }) => i !== planet).sort((a, b) => a.south - b.south);
+  // Where the ore lies farthest to the north, and to the south.
+  for (const next of [others[0], others.at(-1)]) {
+    if (!next) throw new Error('No planet');
+    const page = await context.newPage();
+    await page.setViewportSize(SMALL);
+    // Each a game of its own, or the second would be an older save of the first.
+    await bring(page, late, next.name);
+    await page.goto('/');
+    await expect(page.getByRole('main', { name: 'Next planet' })).toBeVisible({ timeout: 60_000 });
+    await landOn(page, next.name);
+    await untilRunning(page);
+    await page
+      .getByRole('region', { name: 'Departure report' })
+      .getByRole('button', { name: 'Close' })
+      .click();
+    await page.screenshot({ path: `test-results/first-view-${next.name}.png` });
+    await expectWholeEngine(page, next.game);
     await page.close();
   }
 });

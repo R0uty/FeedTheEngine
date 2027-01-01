@@ -80,7 +80,7 @@ describe('startView', () => {
       const view = startView(world, size);
       const camera = new WorldCamera(world.grid.width * TILE_SIZE, view);
       camera.resize(size.width, size.height);
-      const from = camera.toWorld(0, 96);
+      const from = camera.toWorld(0, 155);
       const to = camera.toWorld(size.width, size.height - 145);
       const middle = world.grid.across(view.x, 2 * TILE_SIZE, TILE_SIZE) + view.x;
       expect(middle - 4 * TILE_SIZE).toBeGreaterThanOrEqual(from.x);

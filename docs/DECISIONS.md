@@ -207,7 +207,7 @@ The owner approved spec v2 on 2026-12-28 by starting Milestone 0.
 
 | # | Decision | Reason |
 |---|---|---|
-| 131 | The planet is a globe from afar, and the factory stays flat (owner). To be replaced by 207 | A grid of squares does not fit on a ball, and conveyors need the grid |
+| 131 | The planet is a globe from afar, and the factory stays flat (owner). Since 207 for older games only | A grid of squares does not fit on a ball, and conveyors need the grid |
 | 132 | The globe is a shader of about a hundred lines, not a 3D library | One ball needs no library. With a graphics card it keeps up with the screen. Without one, a frame takes about 24 ms at 1920 x 1080, half as long as the ground |
 | 133 | Ground has to be uncovered by building, and stays uncovered (owner) | Exploring becomes part of building the factory. There are no units to send |
 | 134 | The start uncovers 34 tiles, not the 30 first proposed | On round planets the first ores reach 33.2 tiles from the centre, measured on 250 of them |
@@ -327,7 +327,7 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 |---|---|---|
 | 205 | The game draws itself with WebGL 2, without Phaser (owner). This replaces 1, 30 and the reason of 119. The light itself stays as 119 says | Phaser cannot bend its pictures over a ball. Inside it, all of the drawing would have been ours anyway. How it works is in `ARCHITECTURE.md` |
 | 206 | All layers of the ground are drawn in one pass that looks up each pixel. This replaces 59 | Without a graphics card it was faster than the layers of 59 at every zoom. With a rectangle for each tile of the upper layers, drawn as instances, the ground took twice as long as those when zoomed out |
-| 207 | The factory will stand on the ball itself, on a belt around it, with a wild cap at each pole (owner). This replaces 131 once it is built. Until then the game is as 131 says | The owner wants to spin the planet inside the game and to choose where to land. A belt of squares that meets itself has no seam, and all artwork fits |
+| 207 | The factory will stand on the ball itself, on a belt around it, with a wild cap at each pole (owner). This replaces 131 for all planets on which the Engine lands from now on. Older games stay as 131 says | The owner wants to spin the planet inside the game and to choose where to land. A belt of squares that meets itself has no seam, and all artwork fits |
 | 208 | A sharp screen gets all its pixels, also without a graphics card, where a large factory is then very slow | Such a screen without a working graphics card is rare. A limit would be a small change if it turns out to be needed |
 | 209 | On a belt, the Engine may land on hidden crystal and mass graves. What lies under it, the Core or the first ores is lost, and a field with less than half left does not count (owner) | A refusal on open ground gave hidden fields away, and finding them is part of the game, as 129 says |
 | 210 | On a belt, a place stays allowed even if its first iron line needs more than the 90 conveyors that the starting stock pays (owner) | It is so in about 10 of 160,000 allowed places. The longest way was 261 tiles |
