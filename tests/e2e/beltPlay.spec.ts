@@ -130,6 +130,8 @@ test('Page Up tilts the view, and an Extractor stands where the pointer is', asy
   const { page, problems } = await openBelt(context);
   await holdTime(page);
   const camera = firstCamera();
+  // The ore lies too far north to be in view at first.
+  for (let i = 0; i < 4; i++) await scroll(page, camera, 100);
   const flat = await photo(page);
   await hold(page, 'PageUp', 1500);
   // As far as it goes, which is told by the camera itself.

@@ -91,7 +91,7 @@ async function expectLanded(page: Page, { map, entry }: Judged, at: Tile): Promi
   await untilRunning(page);
   await expect(planet(page)).toHaveCount(0);
   await expect(page.getByRole('alert')).toContainText('This game is only to try out.');
-  const camera = new BallCamera(startView(landOn(map, at)));
+  const camera = new BallCamera(startView(landOn(map, at), VIEW));
   camera.resize(VIEW.width, VIEW.height);
   const middle = toScreen(camera.view, at.x * TILE_SIZE, at.y * TILE_SIZE);
   if (!middle) throw new Error('The Engine is not in view');

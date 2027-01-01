@@ -66,4 +66,29 @@ describe('startView', () => {
     expect(world.grid.across(x * TILE_SIZE, view.x, TILE_SIZE)).toBe(-4 * TILE_SIZE);
     expect(view.y).toBe(43 * TILE_SIZE);
   });
+
+  test.each([
+    { east: -60, south: 50 },
+    { east: 60, south: -50 },
+    { east: 0, south: 30 },
+  ])('shows the whole Engine on a belt, however far the ore is: $east, $south', (far) => {
+    const world = emptyBelt({ x: 2, y: 62 }, { item: 'iron_ore', ...far, reach: 1 });
+    for (const size of [
+      { width: 1024, height: 640 },
+      { width: 1600, height: 900 },
+    ]) {
+      const view = startView(world, size);
+      const camera = new WorldCamera(world.grid.width * TILE_SIZE, view);
+      camera.resize(size.width, size.height);
+      const from = camera.toWorld(0, 96);
+      const to = camera.toWorld(size.width, size.height - 145);
+      const middle = world.grid.across(view.x, 2 * TILE_SIZE, TILE_SIZE) + view.x;
+      expect(middle - 4 * TILE_SIZE).toBeGreaterThanOrEqual(from.x);
+      expect(middle + 4 * TILE_SIZE).toBeLessThanOrEqual(to.x);
+      expect(58 * TILE_SIZE).toBeGreaterThanOrEqual(from.y);
+      expect(66 * TILE_SIZE).toBeLessThanOrEqual(to.y);
+      // Towards the ore all the same.
+      expect(Math.sign(view.y - 62 * TILE_SIZE)).toBe(Math.sign(far.south));
+    }
+  });
 });

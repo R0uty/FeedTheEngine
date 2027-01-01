@@ -11,7 +11,7 @@ test('a game on a belt marks the tile under the pointer on both sides of the lin
   const before = await photo(page);
   // Bare ground.
   for (const [x, y] of [
-    [382, 24],
+    [382, 28],
     [6, 31],
   ] as const) {
     const tile = boxOf(view, x, y);

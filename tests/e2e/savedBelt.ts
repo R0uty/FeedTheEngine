@@ -76,7 +76,7 @@ export function leavingBelt(countdown: number, at?: Tile): Simulation {
 export function firstCamera(): BallCamera {
   const world = new Simulation(parseSave(BELT).state).planet('home')?.world;
   if (!world) throw new Error('No home');
-  const camera = new BallCamera(startView(world));
+  const camera = new BallCamera(startView(world, VIEW));
   camera.resize(VIEW.width, VIEW.height);
   return camera;
 }
