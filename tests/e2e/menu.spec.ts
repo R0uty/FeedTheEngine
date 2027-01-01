@@ -22,7 +22,15 @@ import { LEFT_SLOTS, MANUAL_SLOTS } from '../../src/shared/savesModel';
 import { serializeSave } from '../../src/saves/saveGame';
 import { Simulation } from '../../src/simulation/simulation';
 import { ALL_SEEN, editState } from '../unit/factory';
-import { countContexts, giveBack, loseUnseen, refuse, refuseShader, type Lost } from './graphics';
+import {
+  contextsNow,
+  countContexts,
+  giveBack,
+  loseUnseen,
+  refuse,
+  refuseShader,
+  type Lost,
+} from './graphics';
 import { database, prepare, stage4, tickOf } from './savedGame';
 
 const planets = (page: Page) => page.getByRole('list', { name: 'Planets' });
@@ -212,6 +220,77 @@ test('a planet that takes the graphics context away each time is given up, and t
   for (let i = 0; i < 5; i++) await nextFrames(page);
   expect(await undrawn()).toBe(1);
   expect(problems).toEqual([]);
+});
+
+test('planets for which there was no graphics context at first are drawn with the next one', async ({
+  page,
+}) => {
+  const problems = await openMenu(page);
+  await page.evaluate(() => {
+    let isRefused = false;
+    const canvas = HTMLCanvasElement.prototype;
+    const { getContext } = canvas;
+    canvas.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      if (args[0] !== 'webgl2' || isRefused)
+        return Reflect.apply(getContext, this, args) as unknown;
+      isRefused = true;
+      return null;
+    } as typeof getContext;
+  });
+  await page.getByRole('button', { name: /^New game/ }).click();
+  await expect.poll(() => discs(page)).toEqual(Array(6).fill(expect.any(Number)));
+  expect(problems).toHaveLength(1);
+});
+
+test('a graphics context that comes back after the star map was closed is given up', async ({
+  page,
+}) => {
+  await countContexts(page);
+  const problems = await openMenu(page);
+  await page.getByRole('button', { name: /^New game/ }).click();
+  await expect.poll(() => discs(page)).not.toContain(null);
+  await loseUnseen(page);
+  await page.getByRole('button', { name: 'Back' }).click();
+  // It is kept for a second, for other planets.
+  await page.waitForTimeout(1500);
+  await page.evaluate(async () => {
+    const [lost] = (window as Lost).lost ?? [];
+    if (!lost) throw new Error('No context');
+    const isBack = new Promise((resolve) =>
+      lost.gl.canvas.addEventListener('webglcontextrestored', resolve, { once: true }),
+    );
+    lost.extension.restoreContext();
+    await isBack;
+  });
+  expect(await contextsNow(page)).toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test('a round planet that cannot be drawn is reported, also while the others wait for a context', async ({
+  page,
+}) => {
+  const problems = await openRound(page);
+  const map = page.getByRole('button', { name: 'Star map' });
+  await map.click();
+  await expect.poll(() => discs(page)).not.toContain(null);
+  await page.evaluate(() => {
+    const on = CanvasRenderingContext2D.prototype;
+    const { drawImage } = on;
+    on.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+      const gl = (args[0] as HTMLCanvasElement).getContext('webgl2');
+      // Only the globe lets the page shine through.
+      if (gl?.getContextAttributes()?.alpha) throw new Error('Refused');
+      Reflect.apply(drawImage, this, args);
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    } as typeof drawImage;
+  });
+  // The first planet takes the context away, and the round one is a later one.
+  expect(makeSystem(4).planets[0]?.kind).not.toBe('ordinary');
+  await map.click();
+  // Within a second, or its pictures are loaded again and the round one comes first.
+  await map.click();
+  await expect.poll(() => problems.length).toBe(1);
+  expect(problems[0]).toContain('Could not draw the planet.');
 });
 
 test('an older game shows its own planet round, and all others as they will be', async ({

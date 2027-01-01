@@ -94,7 +94,7 @@ function ask(): void {
     } catch (error) {
       if (job.map === 'belt') putAside(job);
       // Without its context, nothing can be made. It comes back.
-      if (studio?.context.isLost) return;
+      if (job.map === 'belt' && studio?.context.isLost) return;
       if (!isBroken) console.error('Could not draw the planet.', error);
       isBroken = true;
     }
@@ -104,6 +104,13 @@ function ask(): void {
 function putAside(job: Job): void {
   job.failures += 1;
   if (job.failures < MOST_FAILURES) undrawn.add(job);
+}
+
+/** To be called once there is a new context. */
+function tryAgain(): void {
+  waiting.unshift(...undrawn);
+  undrawn.clear();
+  ask();
 }
 
 function isLoaded(look: Look): boolean {
@@ -129,18 +136,24 @@ function openStudio(): Studio {
     event.preventDefault();
   });
   canvas.addEventListener('webglcontextrestored', () => {
-    if (studio?.canvas !== canvas) return;
+    // One that was lost when the star map was closed comes back once more.
+    if (studio?.canvas !== canvas) {
+      release(opened.context);
+      return;
+    }
     studio = { canvas, context: new Context(canvas), ball: null };
-    waiting.unshift(...undrawn);
-    undrawn.clear();
-    ask();
+    tryAgain();
   });
   return opened;
 }
 
 /** Returns whether it could, which it cannot if the browser takes the context away meanwhile. */
 function drawBall({ target, planet: { seed, kind, look } }: Job): boolean {
-  studio ??= openStudio();
+  if (!studio) {
+    studio = openStudio();
+    // The browser may have refused one before.
+    tryAgain();
+  }
   const { canvas } = studio;
   const ball = (studio.ball ??= new BareBall(studio.context));
   const { width, height } = target;
@@ -190,9 +203,11 @@ function copy(canvas: HTMLCanvasElement, target: HTMLCanvasElement): void {
   on?.drawImage(canvas, 0, 0);
 }
 
+const release = ({ gl }: Context): void => gl.getExtension('WEBGL_lose_context')?.loseContext();
+
 function close(): void {
   if (shown > 0) return;
-  studio?.context.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  if (studio) release(studio.context);
   studio = null;
   images.clear();
 }
