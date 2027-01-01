@@ -17,6 +17,7 @@ import {
   factsOf,
   howToUse,
   improvementsOf,
+  landingSections,
   leavingSections,
   loopSections,
   recipesFor,
@@ -36,8 +37,11 @@ const textOfSections = (sections: ReturnType<typeof loopSections>) =>
 /** All that a player can read in it. */
 const everything = (rules: RuleSet) =>
   [
-    textOfSections(loopSections(rules)),
-    ...(rules === 'journey' ? [textOfSections(leavingSections())] : []),
+    ...[true, false].flatMap((isBall) => [
+      textOfSections(loopSections(rules, isBall)),
+      ...(rules === 'journey' ? [textOfSections(leavingSections(isBall))] : []),
+    ]),
+    ...(rules === 'journey' ? [textOfSections(landingSections())] : []),
     DEMOLISH.description,
     ...demolishText(rules),
     JSON.stringify(stageRows(rules)),
@@ -92,7 +96,7 @@ describe('the manual of a journey', () => {
 
   test('says that a field is shared and gives a tenth when it is empty', () => {
     for (const text of [
-      loopSections('journey')[0]?.text.join(' '),
+      loopSections('journey', true)[0]?.text.join(' '),
       howToUse('extractor', 'journey').join(' '),
       howToUse('deep_extractor', 'journey').join(' '),
       howToUse('maw', 'journey').join(' '),
@@ -104,7 +108,7 @@ describe('the manual of a journey', () => {
   });
 
   test('says how far the Engine corrupts its planet', () => {
-    const loop = textOfSections(loopSections('journey'));
+    const loop = textOfSections(loopSections('journey', true));
     expect(loop).toContain('10 tiles from its middle, and 3 more with every further stage');
     expect(loop).toContain('stages 1 to 6 on the first planet, 7 to 12 on the second');
     expect(loop).toContain('After stage 12');
@@ -142,12 +146,53 @@ describe('the manual of a journey', () => {
   });
 
   test('says what leaving costs and brings', () => {
-    const text = textOfSections(leavingSections());
+    const text = textOfSections(leavingSections(true));
     expect(text).toContain('500 Iron Plate');
     expect(text).toContain('50 Stone');
     expect(text).toContain('60 seconds');
     expect(text).toContain('Choose any planet that is left');
     for (const kind of PLANET_KINDS) expect(text).toContain(`${KINDS[kind].name}: `);
+  });
+
+  test('says how to choose a place, with the numbers that the judge uses', () => {
+    const text = textOfSections(landingSections());
+    expect(text).toContain('as large as the Engine, 8 x 8 tiles');
+    expect(text).toContain('at least 26 tiles between its middle');
+    expect(text).toContain(
+      'in sight up to 34 tiles, near up to 50 tiles, far up to 80 tiles, and very far beyond that',
+    );
+    expect(text).toContain('within 32 tiles is land. It is open from 95%');
+    expect(text).toContain('lava or water from 80%');
+    expect(text).toContain('at most 48 tiles away. Only Rich and Scarred planets');
+    expect(text).toContain('crystal from stage 5, and for what lies in mass graves from stage 7');
+    for (const word of ['Shift', 'Enter', 'Esc', 'Page Up', 'Choose for me', 'Land here'])
+      expect(text).toContain(word);
+    // A refusal must not give hidden ore away, and the manual would explain it.
+    expect(text).not.toMatch(/reached|cut off|two (crystal|mass)|half/i);
+    expect(textOfSections(leavingSections(true))).toContain('Where to land');
+  });
+
+  test('says how to move, and what rests from afar', () => {
+    const ball = textOfSections(loopSections('journey', true));
+    expect(ball).toContain('Page Up tilts the view');
+    expect(ball).toContain('come back to where you began');
+    expect(ball).toContain('From afar, tools rest');
+    for (const rules of RULE_SETS) {
+      const flat = textOfSections(loopSections(rules, false));
+      expect(flat).toContain('tools rest');
+      expect(flat).not.toMatch(/page up|spin|come back/i);
+    }
+  });
+
+  test('counts the fields of the planets that can be chosen, and of an older one', () => {
+    for (const isBall of [true, false])
+      expect(textOfSections(leavingSections(isBall))).toContain(
+        'Crystal: Eight crystal fields instead of four',
+      );
+    expect(textOfSections(leavingSections(true))).not.toContain('older game');
+    expect(textOfSections(leavingSections(false))).toContain(
+      '2 where these have 4, and 4 where these have 8',
+    );
   });
 
   test('lists the stages of the journey', () => {
@@ -209,7 +254,7 @@ describe('the manual of linked planets', () => {
   });
 
   test('explains the loop, the stages and demolishing', () => {
-    const text = loopSections('linked')
+    const text = loopSections('linked', false)
       .flatMap((section) => section.text)
       .join(' ');
     expect(text).toContain('50 Stone, 100 Iron Plate');

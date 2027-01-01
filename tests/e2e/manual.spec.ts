@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BUILDINGS } from '../../src/data/buildings';
 import { buildingsIn } from '../../src/ui/manualText';
-import { continueGame, openGame, openMenu } from './helpers';
+import { continueGame, openGame, openMenu, openRound } from './helpers';
+import { openBelt } from './savedBelt';
 import { prepare, stage4 } from './savedGame';
 
 const manual = (page: Page) => page.getByRole('region', { name: 'Manual' });
@@ -28,6 +29,8 @@ test('the menu opens the manual, which has a page with a picture for every tool'
     .getByRole('button', { name: /^Demolish/ })
     .click();
   await expect(article(page)).toContainText('The Core gets back');
+  await contents(page).getByRole('button', { name: 'Where to land' }).click();
+  await expect(article(page)).toContainText('Choose for me');
   await contents(page).getByRole('button', { name: 'Leaving a planet' }).click();
   await expect(article(page)).toContainText('starter kit');
   await contents(page).getByRole('button', { name: 'Stages of the Engine' }).click();
@@ -84,6 +87,21 @@ test('in a game, Esc closes the manual and leaves the tool in hand', async ({ pa
   await manual(page).getByRole('button', { name: 'Close' }).click();
   await expect(manual(page)).toHaveCount(0);
   expect(problems).toEqual([]);
+});
+
+test('the manual of a game tells of the planet that it is played on', async ({ browser, page }) => {
+  await openRound(page);
+  await page.keyboard.press('F1');
+  await expect(article(page)).toContainText('A round planet is seen as a whole');
+  await expect(article(page)).not.toContainText('Page Up');
+  await contents(page).getByRole('button', { name: 'Leaving a planet' }).click();
+  await expect(article(page)).toContainText('2 where these have 4');
+
+  const ball = (await openBelt(await browser.newContext())).page;
+  await ball.keyboard.press('F1');
+  await expect(article(ball)).toContainText('Page Up');
+  await contents(ball).getByRole('button', { name: 'Leaving a planet' }).click();
+  await expect(article(ball)).not.toContainText('older game');
 });
 
 test('the manual fits in a small window with the largest text', async ({ context }) => {

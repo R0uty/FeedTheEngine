@@ -65,6 +65,7 @@ export function Menu({
           <Manual
             className="h-168 min-h-0 w-200 max-w-[calc(100%-1.5rem)] p-1"
             pictureOf={pictureOf}
+            isBall
             closeLabel="Back"
             onClose={() => show('start')}
           />

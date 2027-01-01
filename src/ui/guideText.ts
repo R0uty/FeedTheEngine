@@ -156,7 +156,7 @@ function textOf(step: GuideStep, progress: Progress, look: Look): string {
     case 'overload':
       return `The Demon Gate is full. Click the Engine and overload it to leave the planet.`;
     case 'leaving':
-      return 'The Engine is overloaded. The Demon Gate takes cargo until the end, as long as it has room. Then you choose the next planet.';
+      return 'The Engine is overloaded. The Demon Gate takes cargo until the end, as long as it has room. Then you choose the next planet, and where to land on it.';
     case 'feeding':
       return 'The Engine is being fed. More machines feed it faster.';
     case 'done': {

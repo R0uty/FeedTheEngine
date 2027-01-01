@@ -22,7 +22,7 @@ export const LANDING = {
 export const landingShare = (kind: PlanetKind): number => (kind === 'scarred' ? 0.1 : 0.15);
 
 /** Up to this distance to the middle of a field. Beyond the last one, it is very far. */
-const HOW_FAR: readonly (readonly [HowFar, number])[] = [
+export const HOW_FAR: readonly (readonly [HowFar, number])[] = [
   ['in_sight', START_SIGHT],
   ['near', 50],
   ['far', 80],

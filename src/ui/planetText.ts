@@ -1,4 +1,5 @@
 import { FIELD } from '../data/journey';
+import { HOW_FAR as LIMITS } from '../data/landing';
 import { beltFields, engineReach, KINDS, roundFields } from '../data/kinds';
 import type { LandingProblem } from '../shared/hud';
 import type { SaveInfo } from '../shared/savesModel';
@@ -86,6 +87,10 @@ const HOW_FAR: Readonly<Record<HowFar, string>> = {
   far: 'far',
   very_far: 'very far',
 };
+
+/** What the words for a distance mean. */
+export const distanceText = (): string =>
+  `${LIMITS.map(([far, most]) => `${HOW_FAR[far]} up to ${most} tiles`).join(', ')}, and ${HOW_FAR.very_far} beyond that`;
 
 const LIQUID: Readonly<Record<Look, string>> = { cinder: 'lava', green: 'water' };
 

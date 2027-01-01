@@ -12,7 +12,8 @@ import {
 import { CORRUPTION, GROWTH_PER_TICK, PARTS_PER_TILE } from '../data/corruption';
 import { ENGINE_STAGES, firstOre } from '../data/engine';
 import { COUNTDOWN_TICKS, FIELD, GATE, PLACES, STARTER_KIT } from '../data/journey';
-import { engineReach, KINDS } from '../data/kinds';
+import { beltFields, engineReach, KINDS, roundFields } from '../data/kinds';
+import { CORRUPTION_NEAR, LANDING, ROOM } from '../data/landing';
 import { LANDING_STOCK, PLANETS } from '../data/planets';
 import { mayNeed, powerNeed } from '../data/power';
 import {
@@ -40,7 +41,7 @@ import type { RuleSet } from '../shared/journey';
 import { PLANET_KINDS } from '../shared/planet';
 import { TECHNOLOGY_IDS } from '../shared/technology';
 import { opensWhen } from './guideText';
-import { kindText } from './planetText';
+import { distanceText, kindText } from './planetText';
 import { describeCost, describeItems } from './ItemList';
 
 // The words of the manual. Whatever `src/data` knows is read from there and never typed here.
@@ -49,8 +50,12 @@ import { describeCost, describeItems } from './ItemList';
 const TICKS_PER_SECOND = 20;
 const TICKS_PER_MINUTE = 60 * TICKS_PER_SECOND;
 
-/** `leaving` is there in a journey only. */
-export type ManualPage = 'loop' | 'stages' | 'research' | 'leaving' | BuildableType | 'demolish';
+/** `landing` and `leaving` are there in a journey only. */
+export type ManualPage =
+  'loop' | 'stages' | 'research' | 'landing' | 'leaving' | BuildableType | 'demolish';
+
+/** Of pages that others name. */
+export const TITLES = { landing: 'Where to land', leaving: 'Leaving a planet' } as const;
 
 export interface Section {
   readonly title: string;
@@ -419,7 +424,7 @@ const planetsSection = (): Section => ({
   title: '7. Use the planet up and leave it',
   text: [
     `Each planet has an Engine of its own, which is fed some of the stages, whichever planet it is: ${stagesByPlace()}.`,
-    `Once these are complete, a ${nameOf('gate')} leads on from every planet but the last. You load it, overload the Engine, and the planet is gone. The page Leaving a planet says what that costs and brings.`,
+    `Once these are complete, a ${nameOf('gate')} leads on from every planet but the last. You load it, overload the Engine, and the planet is gone. The page ${TITLES.leaving} says what that costs and brings.`,
     endText(LAST_PLACE?.until ?? 0),
   ],
 });
@@ -475,8 +480,53 @@ export function technologyCost({ cost, after }: Technology): string {
 export const technologyRows = (rules: RuleSet): Technology[] =>
   offeredTechnologies(rules).map((id) => TECHNOLOGIES[id]);
 
+/** Such as "stage 5", the first one that asks for it. */
+const stageAskingFor = (item: ItemId): string =>
+  `stage ${ENGINE_STAGES.findIndex(({ demand }) => demand[item]) + 1}`;
+
+/** How the player chooses a place on a planet, before a new game and after each departure. */
+export function landingSections(): Section[] {
+  const scarred = PLANET_KINDS.filter((kind) => KINDS[kind].scars > 0).map(
+    (kind) => KINDS[kind].name,
+  );
+  const percent = (share: number) => `${Math.round(share * 100)}%`;
+  return [
+    {
+      title: '1. Look at the planet',
+      text: [
+        'Choose a planet on the star map and press Approach. You see its ground, its lava or water and its old corruption. You do not see its ore, as finding that is part of the game.',
+        'Drag to turn the planet. The wheel comes closer. Page Up tilts the view, and Page Down tilts it back.',
+      ],
+    },
+    {
+      title: '2. Mark a place',
+      text: [
+        `The outline under the pointer is as large as the Engine, ${square(BUILDINGS.engine.size)}. It is pale where the Engine can land. Where it cannot, the outline is dark with a cross, and you are told why.`,
+        `The Engine needs firm ground, not too near a pole, and at least ${LANDING.fromScar} tiles between its middle and that of old corruption.`,
+        'Click to mark the place. Only then are you told what it is like. Each click moves the mark, so you can compare places. A click where the Engine cannot land leaves it where it was.',
+      ],
+    },
+    {
+      title: '3. Compare what you are told',
+      text: [
+        `Nearest crystal and nearest mass grave: ${distanceText()}. You never learn in which direction. The Engine asks for crystal from ${stageAskingFor('crystal')}, and for what lies in mass graves from ${stageAskingFor('soul_essence')}.`,
+        `Room: how much of the ground within ${ROOM.reach} tiles is land. It is open from ${percent(ROOM.open)}, has some lava or water from ${percent(ROOM.someLava)}, and is tight below that. Where it is tight, conveyors go a long way around.`,
+        `Old corruption: near if its middle is at most ${CORRUPTION_NEAR} tiles away. Only ${both(scarred)} planets have any. It slows ordinary machines down, but the ${nameOf('gate')} can stand on it.`,
+        'Iron, copper, coal and stone lie around every place. What the Engine, the Core or these four fields come to lie on is lost.',
+      ],
+    },
+    {
+      title: '4. Land',
+      text: [
+        'Land here brings the Engine down on the marked place. Choose for me marks a good one. Back returns to the star map. Until the Engine has landed, time stands still.',
+        'With the keys: the arrows move the outline by one tile, or with Shift by as much as the Engine is wide. Enter marks the place, and Enter again lands there. Esc goes back.',
+      ],
+    },
+  ];
+}
+
 /** What a journey does between two planets. */
-export function leavingSections(): Section[] {
+export function leavingSections(isBall: boolean): Section[] {
   const opened = buildingOpenedBy('gate');
   const stage = opened.by === 'stage' ? opened.stage : 0;
   return [
@@ -504,9 +554,10 @@ export function leavingSections(): Section[] {
     {
       title: '4. Choose where to go',
       text: [
-        'Then the star map opens. Choose any planet that is left. Until then time stands still, and the game waits also if you close it.',
+        `Then the star map opens. Choose any planet that is left, and a place on it: see ${TITLES.landing}. Until the Engine has landed, time stands still, and the game waits also if you close it.`,
         'You can look at the map before, from the top of the game, and pack for the planet you want.',
         ...PLANET_KINDS.map((kind) => `${KINDS[kind].name}: ${kindText(kind)}`),
+        ...(isBall ? [] : [olderPlanetText()]),
       ],
     },
     {
@@ -520,11 +571,34 @@ export function leavingSections(): Section[] {
   ];
 }
 
+/** Every planet that can be chosen has a belt, but an older game may still be on one without. */
+const olderPlanetText = (): string => {
+  const [usual, most] = (['ordinary', 'crystal'] as const).map(
+    (kind) => `${roundFields(kind, 'crystal')} where these have ${beltFields(kind, 'crystal')}`,
+  );
+  return `The planet that you are on comes from an older game and has fewer crystal fields and mass graves: ${usual}, and ${most}.`;
+};
+
+/** How to move the view. Only a planet with a belt is a ball on which the factory stands. */
+const movingSection = (isBall: boolean): Section => ({
+  title: 'Moving around',
+  text: isBall
+    ? [
+        'Drag with the middle mouse button, or use WASD or the arrow keys. In the east and west there is no edge: go on, and you come back to where you began. In the north and south the ground ends before the poles.',
+        'The wheel zooms, from close by to the whole planet. Page Up tilts the view towards the horizon, and Page Down tilts it back. North is always up.',
+        'From afar, tools rest: you can neither build nor demolish, nor click a building. Drag to spin the planet, and click a place to go there.',
+      ]
+    : [
+        'Drag with the middle mouse button, or use WASD or the arrow keys.',
+        'The wheel zooms. A round planet is seen as a whole from furthest out, and tools rest meanwhile. Zoom in to go on building.',
+      ],
+});
+
 const stagesIn = (rules: RuleSet) =>
   rules === 'linked' ? ENGINE_STAGES : ENGINE_STAGES.slice(0, LAST_PLACE?.until);
 
 /** The whole game in a few paragraphs. */
-export function loopSections(rules: RuleSet): Section[] {
+export function loopSections(rules: RuleSet, isBall: boolean): Section[] {
   const isLinked = rules === 'linked';
   const stages = stagesIn(rules);
   const [first] = ENGINE_STAGES;
@@ -577,6 +651,7 @@ export function loopSections(rules: RuleSet): Section[] {
       ],
     },
     ...(isLinked ? [] : [corruptionSection(), planetsSection()]),
+    movingSection(isBall),
     {
       title: 'Tools in hand',
       text: [

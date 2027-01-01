@@ -13,6 +13,7 @@ import {
   factsOf,
   howToUse,
   improvementsOf,
+  landingSections,
   leavingSections,
   loopSections,
   recipesFor,
@@ -21,12 +22,12 @@ import {
   stageRows,
   technologyCost,
   technologyRows,
+  TITLES,
   type ManualPage,
   type Section,
 } from './manualText';
 import { Sprite, type PictureOf } from './Sprite';
 
-const LEAVING = 'Leaving a planet';
 const RESEARCH = 'Research and records';
 
 const CATEGORIES = ['logistics', 'production', 'power'] as const;
@@ -45,6 +46,7 @@ export function Manual({
   className,
   pictureOf,
   progress,
+  isBall,
   closeLabel,
   onClose,
 }: {
@@ -53,6 +55,8 @@ export function Manual({
   pictureOf: PictureOf;
   /** Only in a game. The menu has none, so nothing there is open or closed. */
   progress?: Progress;
+  /** Whether the planet has a belt, as that of every new game. */
+  isBall: boolean;
   closeLabel: string;
   onClose: () => void;
 }) {
@@ -113,7 +117,8 @@ export function Manual({
             {entry('loop', 'How it works')}
             {entry('stages', 'Stages of the Engine')}
             {entry('research', RESEARCH)}
-            {rules === 'journey' && entry('leaving', LEAVING)}
+            {rules === 'journey' && entry('landing', TITLES.landing)}
+            {rules === 'journey' && entry('leaving', TITLES.leaving)}
           </ul>
           {CATEGORIES.map((category) => (
             <section key={category}>
@@ -142,8 +147,9 @@ export function Manual({
           aria-label="Page"
           className="min-w-0 flex-1 overflow-y-auto px-4 py-2 leading-relaxed [scrollbar-color:var(--color-bronze)_transparent] focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-bronze"
         >
-          {page === 'loop' && <LoopPage rules={rules} />}
-          {page === 'leaving' && <LeavingPage />}
+          {page === 'loop' && <LoopPage rules={rules} isBall={isBall} />}
+          {page === 'landing' && <LandingPage />}
+          {page === 'leaving' && <LeavingPage isBall={isBall} />}
           {page === 'research' && <ResearchPage rules={rules} />}
           {page === 'stages' && (
             <StagesPage
@@ -159,6 +165,7 @@ export function Manual({
           {page !== 'loop' &&
             page !== 'stages' &&
             page !== 'research' &&
+            page !== 'landing' &&
             page !== 'leaving' &&
             page !== 'demolish' && (
               <BuildingPage type={page} rules={rules} pictureOf={pictureOf} progress={progress} />
@@ -192,26 +199,39 @@ const Sections = ({ sections }: { sections: readonly Section[] }) =>
     </section>
   ));
 
-function LoopPage({ rules }: { rules: RuleSet }) {
+function LoopPage({ rules, isBall }: { rules: RuleSet; isBall: boolean }) {
   return (
     <>
       <Title>How it works</Title>
       <p className="mt-1 text-bone/70">
         Extract, transport, process, feed the Engine. What it opens makes the next round larger.
       </p>
-      <Sections sections={loopSections(rules)} />
+      <Sections sections={loopSections(rules, isBall)} />
     </>
   );
 }
 
-function LeavingPage() {
+function LandingPage() {
   return (
     <>
-      <Title>{LEAVING}</Title>
+      <Title>{TITLES.landing}</Title>
+      <p className="mt-1 text-bone/70">
+        You choose where the Engine lands. This is how, and what makes one place better than
+        another.
+      </p>
+      <Sections sections={landingSections()} />
+    </>
+  );
+}
+
+function LeavingPage({ isBall }: { isBall: boolean }) {
+  return (
+    <>
+      <Title>{TITLES.leaving}</Title>
       <p className="mt-1 text-bone/70">
         A planet is used up and left for good. This is how, and what it costs and brings.
       </p>
-      <Sections sections={leavingSections()} />
+      <Sections sections={leavingSections(isBall)} />
     </>
   );
 }

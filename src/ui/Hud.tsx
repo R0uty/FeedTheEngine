@@ -92,6 +92,7 @@ function TopBar({
   const [panel, setPanel] = useState<Panel | null>(null);
   const toggle = (name: Panel) => setPanel(panel === name ? null : name);
   const progress = useProgress();
+  const isBall = useWorldStore((world) => world.isBall);
   const share = useHudStore((hud) => shareOf(hud.research));
   const tick = useHudStore((hud) => hud.tick);
   const paused = useHudStore((hud) => hud.paused);
@@ -197,6 +198,7 @@ function TopBar({
           className="absolute top-full right-2 z-10 mt-1 h-[min(40rem,calc(100vh-14rem))] w-184 max-w-[calc(100%-1rem)] whitespace-normal"
           pictureOf={pictureOf}
           progress={progress}
+          isBall={isBall}
           closeLabel="Close"
           onClose={() => setPanel(null)}
         />
