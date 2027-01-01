@@ -86,8 +86,13 @@ describe('the pieces of a ball', () => {
   });
 
   it('are the same for the same seed, and smaller where the cracks begin', () => {
-    expect(makePieces(5)).toEqual(makePieces(5));
-    expect(makePieces(5).corners).not.toEqual(makePieces(6).corners);
+    // Not `toEqual`, which would print all the numbers for minutes.
+    const textOf = (seed: number) => {
+      const { corners, triangles, pieces } = makePieces(seed);
+      return [corners.join(), triangles.join(), JSON.stringify(pieces)].join();
+    };
+    expect(textOf(5) === textOf(5)).toBe(true);
+    expect(textOf(5) === textOf(6)).toBe(false);
     const { pieces } = makePieces(5);
     const mean = (some: readonly Piece[]) =>
       some.reduce((sum, { radius }) => sum + radius, 0) / some.length;
