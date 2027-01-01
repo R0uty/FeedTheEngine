@@ -359,14 +359,14 @@ test('a drag whose end is not heard lets the planet go, and the right button ope
     await passTime(page, 4000);
   }
 
-  const isPrevented = page.evaluate(
-    () =>
-      new Promise((resolve) =>
-        window.addEventListener('contextmenu', (event) => resolve(event.defaultPrevented)),
-      ),
-  );
+  await page.evaluate(() => {
+    const menus: boolean[] = [];
+    Object.assign(window, { menus });
+    window.addEventListener('contextmenu', (event) => menus.push(event.defaultPrevented));
+  });
   await page.mouse.click(at.x, at.y, { button: 'right' });
-  expect(await isPrevented).toBe(true);
+  const menus = () => page.evaluate(() => (window as unknown as { menus: boolean[] }).menus);
+  await expect.poll(menus).toEqual([true]);
   expect(problems).toEqual([]);
 });
 
