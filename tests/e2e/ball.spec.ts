@@ -5,6 +5,7 @@ import { gridOf } from '../../src/world/grid';
 import {
   calmly,
   compiled,
+  countDraws,
   giveBack,
   holdTime,
   loseContexts,
@@ -12,6 +13,7 @@ import {
   passTime,
   refuse,
   refuseShader,
+  type Counted,
   type Lost,
 } from './graphics';
 import { changedBox, nextFrames, photo } from './helpers';
@@ -248,24 +250,14 @@ test('says so if the planet cannot be drawn, and tries again', async ({ page }) 
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-type Watched = Shown & { gl: WebGL2RenderingContext | null; draws: number };
+type Watched = Shown & Counted & { gl: WebGL2RenderingContext | null };
 
 /** Counts what is drawn, and keeps the context of the planet within reach after it is gone. */
 async function watch(page: Page): Promise<void> {
+  await countDraws(page);
   await page.evaluate((canvas) => {
-    const watched = window as unknown as Watched;
-    watched.draws = 0;
-    const prototype = WebGL2RenderingContext.prototype;
-    for (const name of ['drawArrays', 'drawElements', 'clear'] as const) {
-      const original = prototype[name] as (...args: unknown[]) => void;
-      Object.assign(prototype, {
-        [name](this: WebGL2RenderingContext, ...args: unknown[]) {
-          watched.draws += 1;
-          original.apply(this, args);
-        },
-      });
-    }
-    watched.gl = document.querySelector<HTMLCanvasElement>(canvas)?.getContext('webgl2') ?? null;
+    (window as unknown as Watched).gl =
+      document.querySelector<HTMLCanvasElement>(canvas)?.getContext('webgl2') ?? null;
   }, CANVAS);
 }
 const stop = (page: Page) =>

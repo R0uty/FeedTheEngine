@@ -6,6 +6,7 @@ import type { Simulation } from '../../src/simulation/simulation';
 import { generateWorld } from '../../src/world/generateWorld';
 import { editState, leaveFor, PLENTY, ticks } from '../unit/factory';
 import { gateOf } from '../unit/gateSite';
+import { countDraws, drawnNow, hide } from './graphics';
 import { continueGame, nextFrames, openGame, openMenu, TILE, untilRunning } from './helpers';
 import { bring, choose, leaving, NEXT, ready, SEED, textOf } from './leavingGame';
 import { database, openQuietPage, prepare, tickOf } from './savedGame';
@@ -47,12 +48,6 @@ async function select(page: Page, x: number, y: number): Promise<void> {
   await nextFrames(page);
 }
 const selectEngine = (page: Page) => select(page, 128, 128);
-
-const hide = (page: Page, hidden: boolean) =>
-  page.evaluate((value) => {
-    Object.defineProperty(document, 'hidden', { value, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, hidden);
 
 const overload = (page: Page) => page.getByRole('button', { name: 'Overload the Engine' });
 const question = (page: Page) => page.getByRole('button', { name: /The planet will not remain/ });
@@ -233,8 +228,12 @@ test('a page closed or hidden while the planet breaks up gets there later', asyn
   // A tab in the background draws nothing. Time must not run on without anyone to see it.
   await hide(page, true);
   await hide(page, false);
+  await countDraws(page);
   const map = page.getByRole('main', { name: 'Next planet' });
   await expect(map).toBeVisible({ timeout: 40_000 });
+  // Nothing goes on behind it.
+  await expect(page.locator('#world canvas')).toHaveCount(0);
+  expect(await drawnNow(page)).toBe(0);
   // The choice can wait, and there is a way out of it.
   await map.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();

@@ -77,6 +77,38 @@ export async function giveBack(page: Page): Promise<void> {
     .toBe(false);
 }
 
+/** Tells the page that its tab is hidden or seen again. */
+export const hide = (page: Page, hidden: boolean) =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, 'hidden', { value, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+export type Counted = Window & { draws: number };
+
+/** From now on, counts in `draws` what is drawn. */
+export const countDraws = (page: Page) =>
+  page.evaluate(() => {
+    const counted = window as unknown as Counted;
+    counted.draws = 0;
+    const prototype = WebGL2RenderingContext.prototype;
+    for (const name of ['drawArrays', 'drawElements', 'clear'] as const) {
+      const original = prototype[name] as (...args: unknown[]) => void;
+      Object.assign(prototype, {
+        [name](this: WebGL2RenderingContext, ...args: unknown[]) {
+          counted.draws += 1;
+          original.apply(this, args);
+        },
+      });
+    }
+  });
+/** How much is drawn in a few frames. */
+export async function drawnNow(page: Page): Promise<number> {
+  await page.evaluate(() => void ((window as unknown as Counted).draws = 0));
+  await nextFrames(page);
+  return page.evaluate(() => (window as unknown as Counted).draws);
+}
+
 export type Broken = Window & { broken: { isOn: boolean; compiled: number } };
 
 /** The driver refuses every shader that contains a text, for as long as `broken.isOn`. */
