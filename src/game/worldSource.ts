@@ -54,6 +54,8 @@ export interface WorldViewOptions {
   settings: () => Pick<Settings, 'cameraSpeed' | 'calmEffects'>;
   /** Called once if some pictures could not be loaded and are missing in the world. */
   onPicturesMissing: () => void;
+  /** Whether the planet is about to break up, which nothing can stop. */
+  isCountingDown: () => boolean;
   /** The planet breaks up. `null` until then. */
   farewell: () => FarewellPicture | null;
 }

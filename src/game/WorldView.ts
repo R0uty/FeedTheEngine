@@ -18,6 +18,7 @@ import { readAtlas } from './render/atlas';
 import type { BallLight } from './render/ballLight';
 import { BallScreen } from './render/ballScreen';
 import { BreakPass } from './render/breakPass';
+import { makePieces, type Pieces } from './render/pieces';
 import { CapPass } from './render/capPass';
 import type { Context, Texture } from './render/context';
 import { GroundPass, SMALLEST_GROUND, type Layer } from './render/groundPass';
@@ -101,6 +102,10 @@ export class WorldView {
   #planet: PlanetId;
   #input: WorldInput | null = null;
   #lastMs: number | null = null;
+  /** What a ball will break into. Made only when it is about to. */
+  #pieces: Pieces | null = null;
+  #isPrepared = false;
+  #isStopped = false;
 
   constructor(options: WorldViewOptions) {
     this.#options = options;
@@ -189,7 +194,16 @@ export class WorldView {
     };
   }
 
+  /** Takes the picture away for good, once something else covers it. */
+  stop(): void {
+    this.#isStopped = true;
+    this.#pieces = null;
+    this.#stage.close();
+    this.#far.close();
+  }
+
   #frame(nowMs: number): void {
+    if (this.#isStopped) return;
     // First of all, so that a frame that breaks off is not the last one.
     requestAnimationFrame((next) => this.#frame(next));
     const elapsedMs = nowMs - (this.#lastMs ?? nowMs);
@@ -228,6 +242,8 @@ export class WorldView {
           this.#bidFarewell(onGpu, planet, projection, now, farewell);
           return;
         }
+        if (this.#options.isCountingDown() && projection.kind === 'ball')
+          this.#prepareEarly(onGpu, projection);
         const { brushes } = onGpu;
         brushes.begin(projection);
         const inView = this.#buildings.add(brushes, projection, now);
@@ -258,16 +274,10 @@ export class WorldView {
     now: ReturnType<BuildingsView['now']>,
     farewell: FarewellPicture,
   ): void {
-    const { context, brushes, ball } = onGpu;
+    const { brushes, ball } = onGpu;
     if (!ball) return;
-    if (!ball.breaking) {
-      const { grid, start } = this.#options.source.world;
-      ball.breaking = new BreakPass(context, grid.key(start.x, start.y));
-      // Drivers finish a shader when it is first used, which would hold up the first crack. So it is used
-      // now, on a single pixel that is drawn over.
-      context.gl.viewport(0, 0, 1, 1);
-      this.#drawBreaking(ball.caps, ball.breaking, view, { ...farewell, crack: 1, flash: 1 });
-    }
+    // Not yet there if the graphics context was lost, or if a save is opened at the very end.
+    while (!ball.breaking) this.#prepareBreaking(onGpu, view);
     const { breaking, caps } = ball;
     if (!breaking.has(view)) {
       brushes.begin(view);
@@ -279,6 +289,32 @@ export class WorldView {
       if (farewell.crack < UNSEEN) return;
     }
     this.#drawBreaking(caps, breaking, view, farewell);
+  }
+
+  /** While the countdown runs, as the first frame of the end would take long. One part in each frame. */
+  #prepareEarly(onGpu: OnGpu, view: BallView): void {
+    if (this.#isPrepared) return;
+    this.#isPrepared = this.#pieces !== null;
+    try {
+      this.#prepareBreaking(onGpu, view);
+    } catch {
+      // The factory can still be drawn. It is tried again at the end, where the player is told.
+    }
+  }
+
+  /** Makes the next part of what the end of a ball needs. What is drawn here has to be drawn over. */
+  #prepareBreaking({ context, ball }: OnGpu, view: BallView): void {
+    if (!ball || ball.breaking) return;
+    if (!this.#pieces) {
+      const { grid, start } = this.#options.source.world;
+      this.#pieces = makePieces(grid.key(start.x, start.y));
+      return;
+    }
+    ball.breaking = new BreakPass(context, this.#pieces);
+    // Drivers finish a shader when it is first used. So it is used now, on a single pixel.
+    context.gl.viewport(0, 0, 1, 1);
+    const end: FarewellPicture = { ms: 0, zoom: 1, crack: 1, flash: 1, shake: 0 };
+    this.#drawBreaking(ball.caps, ball.breaking, view, end);
   }
 
   #drawBreaking(

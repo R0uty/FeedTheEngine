@@ -50,6 +50,12 @@ export class FarView {
     this.#globe?.refresh();
   }
 
+  /** It is not shown any more. */
+  close(): void {
+    this.#box.remove();
+    this.#globe?.close();
+  }
+
   /** `key` changes whenever the picture has to be painted again. */
   frame(
     world: WorldMap,

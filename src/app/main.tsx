@@ -1,4 +1,5 @@
 import { StrictMode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { createWorldView } from '../game/createWorldView';
 import { PLACES } from '../data/journey';
@@ -221,7 +222,7 @@ const tools: Tools = new Tools(
 
 const world = requireElement('world');
 useWorldStore.setState({ isBall: viewed.world.grid.wraps });
-createWorldView({
+const worldView = createWorldView({
   element: world,
   source: viewed,
   sound,
@@ -231,6 +232,7 @@ createWorldView({
   tickFraction: () => loop.tickFraction,
   settings: () => useSettingsStore.getState(),
   onPicturesMissing: () => useWorldStore.setState({ arePicturesMissing: true }),
+  isCountingDown: () => simulation.state.journey?.countdown != null,
   farewell: () => farewell?.now ?? null,
 });
 root.render(
@@ -267,16 +269,20 @@ function whereabouts(): Whereabouts | null {
 function chooseNext(): void {
   const where = whereabouts();
   if (!where) return;
-  root.render(
-    <StrictMode>
-      <NextPlanet
-        {...where}
-        sky={sky}
-        saves={keeper}
-        land={(planet) => void keeper.carryOn(planet)}
-      />
-    </StrictMode>,
+  // At once, so that no frame shows neither the world nor what comes after it.
+  flushSync(() =>
+    root.render(
+      <StrictMode>
+        <NextPlanet
+          {...where}
+          sky={sky}
+          saves={keeper}
+          land={(planet) => void keeper.carryOn(planet)}
+        />
+      </StrictMode>,
+    ),
   );
+  worldView.stop();
 }
 
 /** The countdown is over: the planet breaks up, and then the player chooses the next one. */

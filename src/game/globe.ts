@@ -150,6 +150,7 @@ export class Globe {
   #last: number | null = null;
   /** Whether something changed since it was drawn. */
   #isStale = true;
+  #isClosed = false;
 
   /** `null` if the browser or the driver cannot draw it. */
   static on(canvas: HTMLCanvasElement): Globe | null {
@@ -175,6 +176,11 @@ export class Globe {
       canvas.style.visibility = 'hidden';
     });
     canvas.addEventListener('webglcontextrestored', () => {
+      // One that was lost when the globe was closed comes back once more.
+      if (this.#isClosed) {
+        this.#release();
+        return;
+      }
       try {
         this.#prepare();
       } catch (error) {
@@ -278,5 +284,16 @@ export class Globe {
   /** Draws it again, also when it stands still. */
   refresh(): void {
     this.#isStale = true;
+  }
+
+  /** It is not needed any more. */
+  close(): void {
+    this.#isClosed = true;
+    this.#release();
+  }
+
+  /** Browsers allow only a few contexts, and take their time to notice that one is not needed. */
+  #release(): void {
+    this.#gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }

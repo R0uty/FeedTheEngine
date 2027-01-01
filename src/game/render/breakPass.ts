@@ -6,7 +6,6 @@ import {
   cloudAt,
   FOLLOWS,
   FRONT,
-  makePieces,
   moved,
   PIECE_PARTS,
   THICKNESS,
@@ -198,8 +197,7 @@ export class BreakPass {
   /** Of which view the photo is. */
   #shown = '';
 
-  /** The same `seed` breaks a ball into the same pieces. */
-  constructor(context: Context, seed: number) {
+  constructor(context: Context, pieces: Pieces) {
     this.#context = context;
     const { gl } = context;
     this.#programs = {
@@ -213,7 +211,7 @@ export class BreakPass {
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
       return buffer;
     };
-    this.#pieces = makePieces(seed);
+    this.#pieces = pieces;
     this.#ground = context.vertices(PIECE_PARTS);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#ground.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.#pieces.corners, gl.STATIC_DRAW);
