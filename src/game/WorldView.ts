@@ -6,7 +6,7 @@ import { BallCamera } from './ballCamera';
 import { WorldCamera, type View, type WorldEye } from './camera';
 import { FarView } from './farView';
 import { breakingAt, FLASH, lurchAt, type FarewellPicture } from './farewell';
-import { load, readImage, readJson } from './files';
+import { load, pixelsOf, readImage, readJson } from './files';
 import { BEYOND, Dark } from './fog';
 import { AIR } from './globe';
 import { CORRUPTION_SHEET, ORE_SHEET, SHEETS } from './ground';
@@ -14,6 +14,7 @@ import { WorldInput } from './input';
 import { Overlay } from './overlay';
 import { addEdge, edgeRadius } from './planetEdge';
 import { PlanetGround } from './planetGround';
+import { Lift, nearnessOf, raisedUnder, Relief, type Rise } from './relief';
 import { readAtlas } from './render/atlas';
 import type { BallLight } from './render/ballLight';
 import { BallScreen } from './render/ballScreen';
@@ -29,6 +30,7 @@ import {
   type Point,
   type Projection,
 } from './render/projection';
+import { RELIEF_IMAGE } from './render/reliefSheet';
 import { Shapes } from './render/shapes';
 import { GLOWS, type Scenery } from './scenery';
 import { SKY } from './sky';
@@ -53,6 +55,8 @@ interface Pictures {
   atlas: ReturnType<typeof readAtlas>;
   /** In the order of the atlas. */
   sprites: (HTMLImageElement | null)[];
+  /** How high buildings are. */
+  relief: Relief | null;
   ground: ReadonlyMap<string, HTMLImageElement | null>;
   /** Whether nothing is missing. */
   isComplete: boolean;
@@ -86,9 +90,11 @@ async function loadPictures(scenery: Scenery): Promise<Pictures> {
     ...files.map((file) => load(file, readImage)),
   ]);
   const sprites = await Promise.all((atlas?.images ?? []).map((file) => load(file, readImage)));
+  const heights = sprites[atlas?.images.indexOf(RELIEF_IMAGE) ?? -1];
   return {
     atlas: atlas ?? { images: [], frames: new Map() },
     sprites,
+    relief: atlas && heights ? new Relief(atlas.frames, pixelsOf(heights)) : null,
     ground: new Map(files.map((file, i) => [file, images[i] ?? null])),
     isComplete: ![atlas, ...images, ...sprites].includes(null),
   };
@@ -111,6 +117,12 @@ export class WorldView {
   /** What a ball will break into. Made only when it is about to. */
   #pieces: Pieces | null = null;
   #isPrepared = false;
+  #relief: Relief | null = null;
+  /** Whether there is no graphics card, which would take too long over raised buildings. */
+  #isSlow = false;
+  readonly #lift = new Lift();
+  /** How buildings stand in this frame. `null` on a flat map, where they always are flat. */
+  #rise: Rise | null = null;
   readonly #closing = new AbortController();
 
   constructor(options: WorldViewOptions) {
@@ -147,6 +159,7 @@ export class WorldView {
     const { element, source, tools, togglePause, switchPlanet, settings } = this.#options;
     const pictures = await loadPictures(source.scenery);
     if (!pictures.isComplete) this.#options.onPicturesMissing();
+    this.#relief = pictures.relief;
     this.#stage.open((context) => this.#putOnGpu(context, pictures));
     // Until now, the mouse did nothing here.
     this.#input = new WorldInput(
@@ -173,6 +186,7 @@ export class WorldView {
   /** Makes everything on the GPU. The planets follow when they are in view. */
   #putOnGpu(context: Context, { atlas, sprites, ground }: Pictures): OnGpu {
     const isBall = this.#isBall;
+    this.#isSlow = context.isSlow;
     const texture = (image: HTMLImageElement | null, smaller: number) =>
       image
         ? // A flat map has few zoom levels, where a mix of two sizes costs little.
@@ -243,6 +257,9 @@ export class WorldView {
         this.#camera.isCalm = this.#options.settings().calmEffects;
         this.#camera.update(elapsedMs);
       }
+    }
+    this.#raise(elapsedMs);
+    if (!farewell) {
       // The camera may have moved under a still pointer.
       this.#updateHover();
       tools.refresh();
@@ -266,7 +283,7 @@ export class WorldView {
           this.#prepareEarly(onGpu, projection);
         const { brushes } = onGpu;
         brushes.begin(projection);
-        const inView = this.#buildings.add(brushes, projection, now);
+        const inView = this.#buildings.add(brushes, projection, now, this.#rise);
         if (!isAfar) heard = inView;
         this.#overlay.add(brushes, zoom);
         this.#draw(onGpu, planet, projection);
@@ -301,7 +318,7 @@ export class WorldView {
     const { breaking, caps } = ball;
     if (!breaking.has(view)) {
       brushes.begin(view);
-      this.#buildings.add(brushes, view, now);
+      this.#buildings.add(brushes, view, now, this.#rise);
       this.#draw(onGpu, planet, view);
       if (farewell.zoom === 1) breaking.photograph(view);
       // Both in one frame would take long. No crack can be seen yet, unless the graphics context was lost
@@ -464,6 +481,18 @@ export class WorldView {
     );
   }
 
+  /** Buildings stand up, but not from afar, nor while there is a tool in hand: they would hide the ground. */
+  #raise(elapsedMs: number): void {
+    const { tools, settings } = this.#options;
+    const isUp = settings().raised && !this.#isSlow && tools.mode === 'select';
+    const up = this.#lift.update(isUp, elapsedMs);
+    const { projection } = this.#camera;
+    this.#rise = null;
+    if (projection.kind !== 'ball' || !this.#relief) return;
+    const shade = nearnessOf(projection);
+    this.#rise = { relief: this.#relief, share: up * shade, shade };
+  }
+
   #updateHover(): void {
     const { source, tools } = this.#options;
     const pointer = this.#input?.pointer;
@@ -476,12 +505,22 @@ export class WorldView {
       tools.hover(null);
       return;
     }
+    const { grid, terrainAt } = source.world;
+    const { projection } = this.#camera;
+    // With a tool in hand, the ground counts.
+    if (this.#rise && tools.mode === 'select' && projection.kind === 'ball') {
+      const { buildingAt } = source;
+      const raised = raisedUnder(projection, pointer, this.#rise, grid, (x, y) => buildingAt(x, y));
+      if (raised) {
+        tools.hover(raised);
+        return;
+      }
+    }
     const at = this.#camera.toWorld(pointer.x, pointer.y);
     if (!at) {
       tools.hover(null);
       return;
     }
-    const { grid, terrainAt } = source.world;
     const x = grid.column(Math.floor(at.x / TILE_SIZE));
     const y = Math.floor(at.y / TILE_SIZE);
     tools.hover(terrainAt(x, y) === null ? null : { x, y });

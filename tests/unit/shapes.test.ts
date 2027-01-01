@@ -6,8 +6,8 @@ import { ShapeList, STRIDE } from '../../src/game/render/shapes';
 const shape = (list: ShapeList, index: number) =>
   Array.from(list.data.subarray(index * STRIDE, (index + 1) * STRIDE));
 
-/** The last four numbers: all of it is one piece. */
-const ALL = [-1, -1, 1, 1];
+/** The last six numbers: all of it is one piece, and lies on the ground. */
+const ALL = [-1, -1, 1, 1, 0, 0];
 
 describe('ShapeList', () => {
   it('makes a box along each piece of a line, without joints', () => {
@@ -30,6 +30,23 @@ describe('ShapeList', () => {
     expect(rest[6]).toBeCloseTo(0x80 / 255);
     expect(rest.slice(7)).toEqual([0.5, 0.5, 0.5, ...ALL]);
     expect(shape(list, 1).slice(0, 8)).toEqual([30, 50, 0, 1, 10, 2, 0, 0]);
+  });
+
+  it('keeps how high a line is at both ends of each piece', () => {
+    const list = new ShapeList();
+    list.line(
+      [
+        { x: 0, y: 0, lift: 9 },
+        { x: 5, y: 0, lift: 4 },
+        { x: 9, y: 0 },
+      ],
+      1,
+      0,
+    );
+    expect([0, 1].map((i) => shape(list, i).slice(-2))).toEqual([
+      [9, 4],
+      [4, 0],
+    ]);
   });
 
   it('draws an outline along the middle of its line', () => {

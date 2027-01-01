@@ -34,6 +34,22 @@ export const passTime = (page: Page, ms: number) =>
     }
   }, ms);
 
+/**
+ * The game believes that there is a graphics card, and draws what is left out without one. To be called
+ * before the page is opened.
+ */
+export const pretendCard = (on: Pick<Page, 'addInitScript'>) =>
+  on.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const real = gl.getParameter;
+    // Both of its names: RENDERER, and the one of WEBGL_debug_renderer_info.
+    gl.getParameter = function (this: WebGL2RenderingContext, name: number) {
+      return [0x1f01, 0x9246].includes(name)
+        ? 'A graphics card'
+        : (real.call(this, name) as unknown);
+    };
+  });
+
 export async function pause(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();

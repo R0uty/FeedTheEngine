@@ -12,6 +12,41 @@ export interface Cut {
   readonly isSeen: (x: number, y: number, reach: number) => boolean;
 }
 
+/**
+ * Goes through the pieces of a rectangle that can be seen: their borders, and the same as shares of the
+ * whole, from 0 to 1. Neighbours reckon the same numbers for the corners that they share, so no gap opens.
+ */
+export function forPieces(
+  { longest, isSeen }: Cut,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  take: (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    u0: number,
+    v0: number,
+    u1: number,
+    v1: number,
+  ) => void,
+): void {
+  const [columns, lines] = [width, height].map((side) =>
+    Math.max(Math.ceil(side / longest), 1),
+  ) as [number, number];
+  const reach = Math.hypot(width / columns, height / lines) / 2;
+  for (let line = 0; line < lines; line++)
+    for (let column = 0; column < columns; column++) {
+      const [u0, u1] = [column / columns, (column + 1) / columns];
+      const [v0, v1] = [line / lines, (line + 1) / lines];
+      const [x0, x1] = [left + u0 * width, left + u1 * width];
+      const [y0, y1] = [top + v0 * height, top + v1 * height];
+      if (isSeen((x0 + x1) / 2, (y0 + y1) / 2, reach)) take(x0, y0, x1, y1, u0, v0, u1, v1);
+    }
+}
+
 /** As on a flat map. */
 export const WHOLE: Cut = { longest: Infinity, isSeen: () => true };
 

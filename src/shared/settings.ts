@@ -10,6 +10,8 @@ export interface Settings {
   readonly cameraSpeed: number;
   /** More light, less smoke, and no ash or snow in the air, sparks or flicker. */
   readonly calmEffects: boolean;
+  /** Buildings stand up from the ground of a ball. Takes a graphics card some effort. */
+  readonly raised: boolean;
   /** Names the next step above the build bar. */
   readonly guide: boolean;
   /** Shows the Demonsmith beside the build bar, where there is room. */
@@ -20,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   interfaceSize: 100,
   cameraSpeed: 100,
   calmEffects: false,
+  raised: true,
   guide: true,
   smith: true,
 };

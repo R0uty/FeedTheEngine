@@ -1,7 +1,7 @@
 import type { Frame } from './atlas';
 import { BALL_LIGHT, setBallLight } from './ballLight';
 import type { Context, Texture } from './context';
-import { cutFor, WHOLE, type Cut } from './cut';
+import { cutFor, forPieces, WHOLE, type Cut } from './cut';
 import { ON_BALL, ON_SCREEN, setProjection, type Projection } from './projection';
 
 export type Blend = 'normal' | 'add' | 'screen' | 'multiply';
@@ -15,6 +15,8 @@ export interface Look {
   tint?: number;
   alpha?: number;
   blend?: Blend;
+  /** World pixels above the ground. Means nothing on a flat map. */
+  lift?: number;
 }
 
 /** Pictures next to each other that are blended alike. */
@@ -26,9 +28,10 @@ export interface Run {
 
 /**
  * The numbers of one corner of a picture: x and y in the world; x and y on its sheet; its colour,
- * premultiplied; its sheet; pixels of the sheet for one unit of the world.
+ * premultiplied; its sheet; pixels of the sheet for one unit of the world; height above
+ * the ground.
  */
-export const STRIDE = 10;
+export const STRIDE = 11;
 
 /** What a batch packs for the GPU. Knows nothing of WebGL. */
 export class Packer {
@@ -56,24 +59,14 @@ export class Packer {
     const height = frame.h * scale;
     const left = x - originX * width;
     const top = y - originY * height;
-    const { longest, isSeen } = this.cut;
+    const { longest } = this.cut;
     const first = this.count;
     if (width <= longest && height <= longest)
       this.#pack(frame, look, left, top, left + width, top + height, 0, 0, 1, 1);
-    else {
-      const [columns, lines] = [Math.ceil(width / longest), Math.ceil(height / longest)];
-      const reach = Math.hypot(width / columns, height / lines) / 2;
-      // Neighbours reckon the same numbers for the corners that they share, so no gap opens.
-      for (let line = 0; line < lines; line++)
-        for (let column = 0; column < columns; column++) {
-          const [u0, u1] = [column / columns, (column + 1) / columns];
-          const [v0, v1] = [line / lines, (line + 1) / lines];
-          const [x0, x1] = [left + u0 * width, left + u1 * width];
-          const [y0, y1] = [top + v0 * height, top + v1 * height];
-          if (isSeen((x0 + x1) / 2, (y0 + y1) / 2, reach))
-            this.#pack(frame, look, x0, y0, x1, y1, u0, v0, u1, v1);
-        }
-    }
+    else
+      forPieces(this.cut, left, top, width, height, (...piece) =>
+        this.#pack(frame, look, ...piece),
+      );
     if (this.count > first) this.#extend(look.blend ?? 'normal', first);
   }
 
@@ -83,7 +76,7 @@ export class Packer {
    */
   #pack(
     { x, y, w, h, sheet }: Frame,
-    { scale = 1, tint = 0xffffff, alpha = 1 }: Look,
+    { scale = 1, tint = 0xffffff, alpha = 1, lift = 0 }: Look,
     left: number,
     top: number,
     right: number,
@@ -116,6 +109,7 @@ export class Packer {
       data[at + 7] = alpha;
       data[at + 8] = sheet;
       data[at + 9] = 1 / scale;
+      data[at + 10] = lift;
       at += STRIDE;
     }
     this.count += 1;
@@ -158,7 +152,7 @@ void main() {
 `;
 
 /** Smaller copies of a sheet than this would show the pictures beside, which are 8 pixels away. */
-const SMALLEST = 3;
+export const SMALLEST = 3;
 
 // Each corner lies where it belongs, and what is between them is flat: see `Cut`.
 const vertexShaderOnBall = (sheets: number) => `#version 300 es
@@ -169,6 +163,7 @@ layout(location = 1) in vec2 part;
 layout(location = 2) in vec4 colour;
 layout(location = 3) in float sheet;
 layout(location = 4) in float density;
+layout(location = 5) in float lift;
 out vec2 uv;
 out vec4 tint;
 flat out int onSheet;
@@ -182,12 +177,23 @@ void main() {
   tint = colour * (1.0 - airBefore(clamp(spot.steep, 0.0, 1.0)));
   tint.rgb *= daylightAt(spot.up);
   level = min(log2(density * spot.scale), ${SMALLEST}.0);
-  gl_Position = spot.at;
+  gl_Position = raised(spot, lift);
 }
 `;
 
-// A sampler can only be picked by a constant. Inside a branch the level is undefined unless it is given,
-// and giving the derivatives instead would cost much more without a graphics card.
+/**
+ * GLSL: `vec4 texel`, the colour at `uv` on the sheet `onSheet`. A sampler can only be picked by a
+ * constant. Inside a branch the level is undefined unless it is given, and giving the derivatives instead
+ * would cost much more without a graphics card.
+ */
+export const PICK_SHEET = (sheets: number) => `  vec4 texel = vec4(0.0);
+  switch (onSheet) {
+${Array.from(
+  { length: sheets },
+  (_, i) => `    case ${i}: texel = textureLod(sheets[${i}], uv, level); break;`,
+).join('\n')}
+  }`;
+
 const fragmentShader = (sheets: number, level: 'flat in' | 'in') => `#version 300 es
 precision highp float;
 uniform sampler2D sheets[${sheets}];
@@ -197,13 +203,7 @@ flat in int onSheet;
 ${level} float level;
 out vec4 result;
 void main() {
-  vec4 texel = vec4(0.0);
-  switch (onSheet) {
-${Array.from(
-  { length: sheets },
-  (_, i) => `    case ${i}: texel = textureLod(sheets[${i}], uv, level); break;`,
-).join('\n')}
-  }
+${PICK_SHEET(sheets)}
   result = texel * tint;
 }
 `;
@@ -217,7 +217,7 @@ const BLENDS = {
 } as const;
 
 /** The sizes of the attributes of the vertex shader, in the order of the packed numbers. */
-const PARTS = [2, 2, 4, 1, 1] as const;
+const PARTS = [2, 2, 4, 1, 1, 1] as const;
 
 /** Pictures in the order in which they are added, drawn with as few calls as the blends allow. */
 export class Batch {

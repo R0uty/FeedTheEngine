@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pretendCard } from './graphics';
 import {
   changedBox,
   leaveWorld,
@@ -338,5 +339,20 @@ test('build, rotate, refuse, inspect and demolish, also while paused', async ({ 
   await page.getByRole('button', { name: 'Resume' }).click();
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('on a flat map, buildings stay as they are painted', async ({ page }) => {
+  await pretendCard(page);
+  const problems = await openGame(page);
+  await holdStill(page);
+  await leaveWorld(page);
+  const before = await photo(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('checkbox', { name: /Raised buildings/ }).uncheck();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await leaveWorld(page);
+  await page.waitForTimeout(400);
+  expect(await photo(page)).toBe(before);
   expect(problems).toEqual([]);
 });

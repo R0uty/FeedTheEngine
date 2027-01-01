@@ -32,6 +32,8 @@ import {
   type Speck,
 } from './mood';
 import { seenOnBall, shrinkOf, zoomFrom, type Projection } from './render/projection';
+import { RELIEF_SCALE, SHADOW_START } from './render/reliefSheet';
+import type { Rise } from './relief';
 import { GLOWS, type Scenery } from './scenery';
 import { SOUND_OF } from './soundMix';
 import type { LoopName } from './synth';
@@ -87,6 +89,10 @@ interface Drawn<T extends Building = Building> {
   /** What it looks like now. `null` if it is not in view. */
   frame: string | null;
 }
+
+/** How high items lie over their conveyor where buildings stand up, in world pixels. */
+const ITEM_LIFT = 7;
+const ITEM_SHADOW = { x: 4, y: 3, alpha: 0.5 } as const;
 
 const isBelt = (drawn: Drawn): drawn is Drawn<Conveyor> => drawn.building.type === 'conveyor';
 
@@ -185,8 +191,11 @@ export class BuildingsView {
     return { time, passed };
   }
 
-  /** Adds everything in view to what the brushes will draw. Says what can be heard of it. */
-  add(brushes: Brushes, projection: Projection, moment: Moment): Heard {
+  /**
+   * Adds everything in view to what the brushes will draw. Says what can be heard of it. Without a
+   * `rise`, buildings are flat and cast no shadows.
+   */
+  add(brushes: Brushes, projection: Projection, moment: Moment, rise: Rise | null = null): Heard {
     const { source, settings } = this.#options;
     this.#sync();
     this.#hangWires(brushes);
@@ -195,8 +204,10 @@ export class BuildingsView {
 
     brushes.light.begin(projection, ambientColour(source.scenery, calm));
     this.#addAir(brushes, view, moment.time, calm);
-    this.#addBelts(brushes, view, moment.time);
-    return this.#addMachines(brushes, view, moment, calm);
+    // The overlay shows the wires of a selected pole once more.
+    brushes.wires.share = brushes.overlay.share = rise?.share ?? 0;
+    this.#addBelts(brushes, view, moment.time, rise?.share ?? 0);
+    return this.#addMachines(brushes, view, moment, calm, rise);
   }
 
   #sync(): void {
@@ -257,7 +268,7 @@ export class BuildingsView {
   }
 
   /** The conveyors, and what they carry. */
-  #addBelts({ standing }: Brushes, view: View, time: number): void {
+  #addBelts({ standing }: Brushes, view: View, time: number, share: number): void {
     const { source, tickFraction } = this.#options;
     const loaded: Conveyor[] = [];
     for (const { building, shape } of this.#belts) {
@@ -266,20 +277,37 @@ export class BuildingsView {
       if (building.items.length > 0) loaded.push(building);
     }
     const behind = 1 - tickFraction();
-    for (const belt of loaded) {
+    const items = loaded.flatMap((belt) => {
       const moved = source.itemMovement(belt.id);
-      belt.items.forEach(({ item, pos, from }, i) => {
+      return belt.items.map(({ item, pos, from }, i) => {
         const at = itemPoint(belt, pos - (moved[i] ?? 0) * behind, from);
         // They lie on the conveyor, a little above the ground.
-        standing.add(`item-${item}`, at.x * TILE_SIZE, at.y * TILE_SIZE - 3);
+        return { frame: `item-${item}`, x: at.x * TILE_SIZE, y: at.y * TILE_SIZE - 3 };
       });
-    }
+    });
+    // All shadows first, as one would fall on the item before it.
+    if (share > 0)
+      for (const { frame, x, y } of items)
+        standing.add(frame, x + ITEM_SHADOW.x, y + ITEM_SHADOW.y, {
+          tint: 0,
+          alpha: ITEM_SHADOW.alpha * share,
+        });
+    for (const { frame, x, y } of items) standing.add(frame, x, y, { lift: ITEM_LIFT * share });
   }
 
   /** What every other building does, with its smoke, sparks and light. */
-  #addMachines(brushes: Brushes, view: View, { time, passed }: Moment, calm: boolean): Heard {
+  #addMachines(
+    brushes: Brushes,
+    view: View,
+    { time, passed }: Moment,
+    calm: boolean,
+    rise: Rise | null,
+  ): Heard {
     const { source } = this.#options;
-    const { standing, light, glows, sparks, smoke, markers } = brushes;
+    const { light, glows, sparks, smoke, markers } = brushes;
+    const share = rise?.share ?? 0;
+    // Towers and shadows reach further into view.
+    const margin = rise && rise.shade > 0 ? 2 : 1;
     // The Engine with its fire at full height, drawn over the dark one.
     const engine = this.#engineFire(time, calm);
     const isTileSeen = (tile: Tile) => source.isSeen(tile.x, tile.y);
@@ -301,17 +329,21 @@ export class BuildingsView {
 
       // Only the dead Engine can stand where nobody has been.
       const isSeen = type !== 'dead_engine' || footprint(building).some(isTileSeen);
-      if (isSeen && view.isNear(building, size, 1)) {
+      if (isSeen && view.isNear(building, size, margin))
         drawn.frame = frameOf(building, source, time);
+      if (isSeen && view.isNear(building, size, 1)) {
         const loop = works ? SOUND_OF[type] : undefined;
         if (loop) heard.set(loop, (heard.get(loop) ?? 0) + 1);
         if (type === 'engine') isEngineHeard = true;
         const marker = markerOf(building, source);
+        const middle = (size * TILE_SIZE) / 2;
         if (marker && marked > 0)
           markers.add(marker, (x + size / 2) * TILE_SIZE, (y + size / 2) * TILE_SIZE, {
             // Also to be seen from far away.
             scale: Math.max(1.2, 0.55 / view.zoom),
             alpha: marked,
+            // Not down in a pit.
+            lift: share * Math.max(rise?.relief.at(type, middle, middle) ?? 0, 0),
           });
       }
       if (type === 'barge_pad') this.#addBarge(brushes, building);
@@ -321,12 +353,14 @@ export class BuildingsView {
       if (fire <= 0) continue;
       const [left, top] = [x * TILE_SIZE, y * TILE_SIZE];
       const kind = lightOf(building);
-      for (const { x: dx, y: dy, radius, strength } of glowsOf(type, id, time, fire, calm)) {
+      for (const glow of glowsOf(type, id, time, fire, calm)) {
+        const { x: dx, y: dy, radius, strength, lift = 0 } = glow;
         glows.add('glow', left + dx, top + dy, {
           tint: LIGHT[kind],
           scale: radius / 64,
           alpha: Math.min(strength * 0.6, 1),
           blend: 'add',
+          lift: lift * share,
         });
         light.add(left + dx, top + dy, radius * 2.1, SHINE[kind], strength * 1.8);
       }
@@ -334,20 +368,66 @@ export class BuildingsView {
       if (smoking < MAX_SMOKE)
         for (const puff of smokeOf(type, id, time, burning, calm)) {
           smoking += 1;
-          smoke.add(puff.frame, left + puff.x, top + puff.y, puff);
+          smoke.add(puff.frame, left + puff.x, top + puff.y, { ...puff, lift: puff.lift * share });
         }
-      for (const { frame, x: dx, y: dy, scale, alpha } of sparksOf(type, id, time, burning, calm))
-        sparks.add(frame, left + dx, top + dy, { scale, alpha, blend: 'add' });
+      for (const spark of sparksOf(type, id, time, burning, calm))
+        sparks.add(spark.frame, left + spark.x, top + spark.y, {
+          scale: spark.scale,
+          alpha: spark.alpha,
+          blend: 'add',
+          lift: spark.lift * share,
+        });
     }
 
+    this.#addBodies(brushes, engine, rise);
+    return { machines: heard, engine: isEngineHeard };
+  }
+
+  /** The pictures of what is in view, with shadows and arrows, and raised as far as it stands up. */
+  #addBodies(
+    { standing, raised, ports: arrows }: Brushes,
+    engine: { frame: string; alpha: number },
+    rise: Rise | null,
+  ): void {
+    const share = rise?.share ?? 0;
+    if (rise && rise.shade > 0)
+      for (const { building, frame } of this.#southwards) {
+        const { type, x, y } = building;
+        const heights = rise.relief.of(type);
+        if (!frame || !heights) continue;
+        // Something thin that lies flat has none to be seen.
+        const shade = rise.shade * (heights.isUpright ? share : 1);
+        if (shade <= 0) continue;
+        const top = (y + BUILDINGS[type].size) * TILE_SIZE - heights.frame.h * RELIEF_SCALE;
+        const [left, above] = [x * TILE_SIZE - SHADOW_START, top - SHADOW_START];
+        for (const part of heights.shadow)
+          standing.add(part.frame, left + part.x, above + part.y, {
+            originX: 0,
+            originY: 0,
+            scale: RELIEF_SCALE,
+            alpha: shade,
+          });
+      }
+    if (share > 0) raised.share = share;
     for (const { building, frame } of this.#southwards) {
       if (!frame) continue;
-      addStanding(standing, frame, building);
-      if (building.type === 'engine') addStanding(standing, engine.frame, building, engine.alpha);
+      const { type, x, y } = building;
+      const layers = [{ frame, alpha: 1 }, ...(type === 'engine' ? [engine] : [])];
+      const heights = share > 0 ? rise?.relief.of(type) : null;
+      for (const layer of layers) {
+        // It would be seen beside the one that stands.
+        if (!heights?.isUpright) addStanding(standing, layer.frame, building, layer.alpha);
+        const bottom = (y + BUILDINGS[type].size) * TILE_SIZE;
+        if (heights) raised.add(layer.frame, x * TILE_SIZE, bottom, layer.alpha, heights);
+      }
     }
-    for (const { ports, frame } of this.#machines)
-      if (frame) for (const port of ports) standing.add(port.frame, port.x, port.y);
-    return { machines: heard, engine: isEngineHeard };
+    for (const { building, ports, frame } of this.#machines)
+      if (frame)
+        for (const port of ports) {
+          const [east, south] = [port.x - building.x * TILE_SIZE, port.y - building.y * TILE_SIZE];
+          const height = share > 0 ? rise?.relief.at(building.type, east, south) : 0;
+          arrows.add(port.frame, port.x, port.y, { lift: share * (height ?? 0) });
+        }
   }
 
   /** Brighter with every stage, a little with every delivery, and most of all after a stage. */

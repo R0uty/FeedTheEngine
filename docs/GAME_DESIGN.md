@@ -377,6 +377,7 @@ It should look like a professional desktop strategy game: dense, compact and qui
 
 - The view goes around it without an end. In the north and south it stops at the edges of the belt. North is always up.
 - The wheel zooms without steps, from 2x to the whole planet. Page Up tilts the view up to 35 degrees towards the horizon, Page Down back, unless a panel that scrolls has the focus: then they scroll it. From far away the tilt gives way.
+- **Buildings stand up from the ground,** but not from afar. With a tool in hand they sink flat, so that nothing is hidden while building. Without one, a click takes the building that is seen there, also at its tower. A setting keeps them flat.
 - **From afar tools rest:** once tiles are smaller than 8 pixels, or the whole planet is in view. Nothing can be built, demolished or inspected there. A drag spins the planet, which runs on until it rests or is pressed; with calmer effects it stops at once. A click leads to that place, at 1x, but a press that stops a spin is no click. In the sky and on the caps it does nothing. The hint line says so.
 - **Home leads back to the Engine,** as close as the view is, or at 1x from afar. Where nothing in view was ever uncovered, the screen is nearly black, and the hint line names that key instead of anything else.
 - A drag ends as what it began as. A conveyor that was begun close by can be drawn while zooming out, and a spin never builds. A conveyor that is let go over the sky is not built.

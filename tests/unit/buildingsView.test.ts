@@ -9,9 +9,11 @@ import {
   type FlatView,
   type Projection,
 } from '../../src/game/render/projection';
+import type { Rise } from '../../src/game/relief';
 import type { WorldSource } from '../../src/game/worldSource';
 import { TILE_SIZE } from '../../src/shared/grid';
 import type { MapKind } from '../../src/shared/planet';
+import { RELIEF } from './relief';
 import { gridOf } from '../../src/world/grid';
 import type { Building } from '../../src/simulation/simulation';
 
@@ -34,16 +36,37 @@ function pretend() {
       clear: () => (added.length = 0),
     };
   };
-  const [standing, glows, wires, sparks, smoke, flakes, barges, markers] = Array.from(
-    { length: 8 },
+  const [standing, ports, glows, wires, sparks, smoke, flakes, barges, markers] = Array.from(
+    { length: 9 },
     layer,
   );
   const light = { begin() {}, add() {}, cover() {}, end() {} };
-  const layers = { standing, glows, wires, sparks, smoke, flakes, barges, markers };
-  const clear = () => Object.values(layers).forEach((it) => it?.clear());
+  const layers = { standing, ports, glows, wires, sparks, smoke, flakes, barges, markers };
+  const raised = {
+    added: [] as { name: string; left: number; bottom: number; alpha: number }[],
+    share: 0,
+    add: (name: string, left: number, bottom: number, alpha: number) =>
+      raised.added.push({ name, left, bottom, alpha }),
+  };
+  const clear = () => {
+    Object.values(layers).forEach((it) => it?.clear());
+    Object.assign(raised, { added: [], share: 0 });
+  };
   return {
-    brushes: { ...layers, light, begin: clear, wiresKey: '' } as unknown as Brushes,
-    standing: () => standing?.added.map(({ name }) => name) ?? [],
+    brushes: {
+      ...layers,
+      overlay: {},
+      raised,
+      light,
+      begin: clear,
+      wiresKey: '',
+    } as unknown as Brushes,
+    /** From below. */
+    standing: () => [standing, ports].flatMap((it) => it?.added.map(({ name }) => name) ?? []),
+    ports: () => ports?.added ?? [],
+    smoke: () => smoke?.added ?? [],
+    raised,
+    wires: wires as unknown as { share: number },
     glow: () => glows?.added[0]?.alpha ?? 0,
     glows: () => glows?.added.length,
     flakes: () => flakes?.added ?? [],
@@ -98,9 +121,10 @@ function viewOf(
     source: source as unknown as WorldSource,
     sound: { play: (name) => played.push(name), setLoops: () => undefined },
     tickFraction: () => 0,
-    settings: () => ({ cameraSpeed: 100, calmEffects: calm, interfaceSize: 100 }),
+    settings: () => ({ cameraSpeed: 100, calmEffects: calm, raised: true, interfaceSize: 100 }),
   });
-  const { brushes, standing, glow, glows, flakes, markers, lines } = pretend();
+  const { brushes, standing, ports, smoke, raised, wires, glow, glows, flakes, markers, lines } =
+    pretend();
   const flat: FlatView = {
     kind: 'flat',
     left: 0,
@@ -113,6 +137,10 @@ function viewOf(
   return {
     source,
     standing,
+    ports,
+    smoke,
+    raised,
+    wires,
     glow,
     glows,
     flakes,
@@ -122,9 +150,9 @@ function viewOf(
     /** A frame while the ground is out of view. */
     pass: () => view.now(),
     /** One in which it is drawn. Says what is heard. */
-    draw: (projection: Projection = flat) => {
+    draw: (projection: Projection = flat, rise: Rise | null = null) => {
       brushes.begin(projection);
-      return view.add(brushes, projection, view.now());
+      return view.add(brushes, projection, view.now(), rise);
     },
   };
 }
@@ -347,4 +375,64 @@ it('leaves marks over buildings out where tiles are tiny', () => {
   expect(markers()[0]?.alpha).toBe(1);
   draw(ball(0.12));
   expect(markers()).toEqual([]);
+});
+
+it('raises what stands on a ball, with its shadow below, and arrows and smoke as high as they belong', () => {
+  const { draw, standing, raised, ports, smoke } = viewOf(
+    [furnace(1, 2, 60, true), conveyor(2, 2, 63)],
+    { map: 'belt' },
+  );
+  draw(ball(1), { relief: RELIEF, share: 0.5, shade: 1 });
+  const parts = RELIEF.of('furnace')?.shadow.map(() => 'shadow') ?? [];
+  expect(parts.length).toBeGreaterThan(0);
+  expect(standing().map((name) => name.split('-')[0])).toEqual([
+    'belt',
+    // Its shadow, and itself.
+    'item',
+    'item',
+    ...parts,
+    'furnace',
+    'port',
+    'port',
+  ]);
+  expect(raised.share).toBe(0.5);
+  expect(raised.added).toHaveLength(1);
+  expect(raised.added[0]).toMatchObject({ left: 2 * TILE_SIZE, bottom: 62 * TILE_SIZE, alpha: 1 });
+  for (const { x, y, lift } of ports())
+    expect(lift).toBe(0.5 * (RELIEF.at('furnace', x - 2 * TILE_SIZE, y - 60 * TILE_SIZE) ?? NaN));
+  expect(smoke()[0]?.lift).toBe(50);
+});
+
+it('raises the fire of the Engine with the Engine', () => {
+  const fed = { type: 'engine', from: 0, until: 6, stage: 3 };
+  const engine = { ...furnace(1, 0, 58), ...fed } as unknown as Building;
+  const { draw, raised, source } = viewOf([engine], { map: 'belt' });
+  source.engineProgress.stage = 3;
+  draw(ball(1), { relief: RELIEF, share: 1, shade: 1 });
+  expect(raised.added.map(({ name }) => name)).toEqual(['engine-8', 'engine-8-awake']);
+});
+
+it.each([
+  ['lie flat', { share: 0, shade: 1 }, true],
+  ['are seen from afar', { share: 0, shade: 0 }, false],
+])('raises nothing where buildings %s', (_, how, hasShadow) => {
+  const { draw, standing, raised, ports } = viewOf([furnace(1, 2, 60)], { map: 'belt' });
+  draw(ball(1), { relief: RELIEF, ...how });
+  expect(raised.added).toEqual([]);
+  expect(ports().every(({ lift }) => lift === 0)).toBe(true);
+  expect(standing().some((name) => name.startsWith('shadow'))).toBe(hasShadow);
+});
+
+it('lifts items off their conveyor, and stands poles up instead of laying them down', () => {
+  const pole = { id: 9, type: 'power_pole', x: 5, y: 60, rotation: 0 } as Building;
+  const { draw, wires, standing, raised } = viewOf([conveyor(2, 2, 63), pole], { map: 'belt' });
+  const names = () => standing().filter((name) => !name.startsWith('belt'));
+  draw(ball(1), { relief: RELIEF, share: 0, shade: 1 });
+  expect(names()).toEqual(['item-iron_plate', 'power_pole']);
+  expect(wires.share).toBe(0);
+  draw(ball(1), { relief: RELIEF, share: 0.5, shade: 1 });
+  // The first is the shadow of the second.
+  expect(names()).toEqual(['item-iron_plate', 'item-iron_plate', 'shadow-power_pole-0']);
+  expect(raised.added.map(({ name }) => name)).toEqual(['power_pole']);
+  expect(wires.share).toBe(0.5);
 });

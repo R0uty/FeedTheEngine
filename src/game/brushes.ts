@@ -8,6 +8,7 @@ import type { Frame } from './render/atlas';
 import { Batch } from './render/batch';
 import type { Context, Texture } from './render/context';
 import { cutFor, WHOLE } from './render/cut';
+import { RaisedPass } from './render/raisedPass';
 import { LightPass, type Shade } from './render/lightPass';
 import type { Projection } from './render/projection';
 import { Shapes, type ShapeList } from './render/shapes';
@@ -24,6 +25,7 @@ export function addWire(shapes: ShapeList, a: Tile, b: Tile, colour: number, gri
   const points = [0, 0.25, 0.5, 0.75, 1].map((t) => ({
     x: from.x + (to.x - from.x) * t,
     y: from.y + (to.y - from.y) * t + sag * 4 * t * (1 - t),
+    lift: from.lift - sag * 1.6 * t * (1 - t),
   }));
   shapes.line(points, 4, colour);
 }
@@ -41,8 +43,12 @@ export function addStanding(
 
 /** What the buildings are drawn with. All of it is on the GPU. */
 export class Brushes {
-  /** Conveyors, items, machines and ports, in this order. */
+  /** Conveyors, items, shadows and machines, in this order. */
   readonly standing: Batch;
+  /** The same machines once more, as far as they stand up. */
+  readonly raised: RaisedPass;
+  /** Where items go in and out. */
+  readonly ports: Batch;
   readonly light: LightPass;
   // Over the light, from below.
   readonly glows: Batch;
@@ -61,6 +67,8 @@ export class Brushes {
   constructor(context: Context, frames: ReadonlyMap<string, Frame>, sheets: readonly Texture[]) {
     const batch = () => new Batch(context, frames, sheets);
     this.standing = batch();
+    this.raised = new RaisedPass(context, frames, sheets);
+    this.ports = batch();
     this.light = new LightPass(context, frames, sheets);
     this.glows = batch();
     this.wires = new Shapes(context);
@@ -78,9 +86,11 @@ export class Brushes {
    * from now on is meant for this view.
    */
   begin(projection: Projection): void {
-    const { standing, glows, sparks, smoke, flakes, barges, preview, overlay, markers } = this;
-    for (const layer of [standing, glows, sparks, smoke, flakes, barges, preview, markers])
+    const { standing, raised, ports, glows, sparks, smoke, flakes, barges, preview } = this;
+    const { overlay, markers } = this;
+    for (const layer of [standing, raised, ports, glows, sparks, smoke, flakes, barges, preview])
       layer.begin(projection);
+    markers.begin(projection);
     overlay.clear();
     overlay.cut = cutFor(projection);
     // These stay while the view moves.
@@ -92,7 +102,7 @@ export class Brushes {
    * a ball. `drawSky` is called once all that light falls on is there.
    */
   draw(projection: Projection, dark: Texture, beyond?: Shade, drawSky?: () => void): void {
-    this.standing.draw(projection);
+    for (const layer of [this.standing, this.raised, this.ports]) layer.draw(projection);
     this.light.cover(dark, beyond);
     this.light.end();
     drawSky?.();

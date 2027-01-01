@@ -140,19 +140,20 @@ export function axesAt(
   return [east, north, up];
 }
 
-/** `null` behind the horizon. On a flat map there is none. */
+/** `null` behind the horizon. On a flat map there is none. `lift` is in world pixels above the ground. */
 export function toScreen(p: FlatView, x: number, y: number): Point;
-export function toScreen(p: Projection, x: number, y: number): Point | null;
-export function toScreen(p: Projection, x: number, y: number): Point | null {
+export function toScreen(p: Projection, x: number, y: number, lift?: number): Point | null;
+export function toScreen(p: Projection, x: number, y: number, lift = 0): Point | null {
   if (p.kind === 'flat') return { x: (x - p.left) * p.zoom, y: (y - p.top) * p.zoom };
   const { sinTilt, cosTilt } = anglesOf(p);
   const [right, up, back] = upAt(p, x, y);
   const eye = cosTilt + p.altitude;
   if (up * sinTilt + back * eye <= 1) return null;
-  const size = p.height / (2 * HALF * (eye - back));
+  const out = 1 + lift / BALL_RADIUS;
+  const size = p.height / (2 * HALF * (eye - back * out));
   return {
-    x: p.width / 2 + right * size,
-    y: p.height / 2 - (up - sinTilt) * size,
+    x: p.width / 2 + right * out * size,
+    y: p.height / 2 - (up * out - sinTilt) * size,
   };
 }
 
@@ -329,6 +330,12 @@ Spot onBall(highp vec2 world) {
   spot.steep = (from.y * tilt.x + from.z * (tilt.y + altitude) + altitude * tilt.y) / length(vec3(from.xy, far));
   spot.scale = far * lens.y * 2.0 / viewPixels.y * RADIUS / ring / sqrt(max(spot.steep, 0.05));
   return spot;
+}
+
+// The clip position of a point so many world pixels above that place.
+highp vec4 raised(Spot spot, highp float lift) {
+  highp float rise = lift / RADIUS;
+  return vec4(spot.at.xy + spot.up.xy * rise / lens, 0.0, spot.at.w - spot.up.z * rise);
 }
 `;
 

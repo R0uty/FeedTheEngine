@@ -20,22 +20,22 @@ const corners = (packer: Packer, index: number) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe('Packer', () => {
-  it('packs place, place on the sheet, colour, sheet and density, with the middle as origin', () => {
+  it('packs place, place on the sheet, colour, sheet, density and height, with the middle as origin', () => {
     const packer = new Packer(frames);
     packer.add('small', 1000, 500);
-    packer.add('other', 10, 20);
+    packer.add('other', 10, 20, { lift: 7 });
     expect(packer.count).toBe(2);
     expect(corners(packer, 0)).toEqual([
-      [968, 484, 8, 16, 1, 1, 1, 1, 0, 1],
-      [1032, 484, 72, 16, 1, 1, 1, 1, 0, 1],
-      [968, 516, 8, 48, 1, 1, 1, 1, 0, 1],
-      [1032, 516, 72, 48, 1, 1, 1, 1, 0, 1],
+      [968, 484, 8, 16, 1, 1, 1, 1, 0, 1, 0],
+      [1032, 484, 72, 16, 1, 1, 1, 1, 0, 1, 0],
+      [968, 516, 8, 48, 1, 1, 1, 1, 0, 1, 0],
+      [1032, 516, 72, 48, 1, 1, 1, 1, 0, 1, 0],
     ]);
     expect(corners(packer, 1)).toEqual([
-      [5, 10, 100, 200, 1, 1, 1, 1, 3, 1],
-      [15, 10, 110, 200, 1, 1, 1, 1, 3, 1],
-      [5, 30, 100, 220, 1, 1, 1, 1, 3, 1],
-      [15, 30, 110, 220, 1, 1, 1, 1, 3, 1],
+      [5, 10, 100, 200, 1, 1, 1, 1, 3, 1, 7],
+      [15, 10, 110, 200, 1, 1, 1, 1, 3, 1, 7],
+      [5, 30, 100, 220, 1, 1, 1, 1, 3, 1, 7],
+      [15, 30, 110, 220, 1, 1, 1, 1, 3, 1, 7],
     ]);
   });
 

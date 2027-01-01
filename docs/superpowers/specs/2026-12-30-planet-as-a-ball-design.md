@@ -20,7 +20,7 @@ Everything else below was proposed here and approved as a whole, with Phaser rep
 - Where to land is a real choice, with reasons that are told before landing.
 - Everything the game can do today still works, with the same artwork.
 
-**Not goals:** building on the poles, buildings with real height, a free camera, frozen planets in a journey, any change to recipes, costs or stages.
+**Not goals:** building on the poles, buildings with real height (since 2027-01-01 [they have it](2027-01-01-raised-buildings-design.md)), a free camera, frozen planets in a journey, any change to recipes, costs or stages.
 
 **It has failed if** building is less exact than today, if a planet offers a landing place where the game cannot be finished, or if an old save no longer opens.
 

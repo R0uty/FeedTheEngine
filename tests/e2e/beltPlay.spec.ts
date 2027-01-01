@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { BallCamera } from '../../src/game/ballCamera';
-import { altitudeAt } from '../../src/game/render/projection';
+import { nearnessOf } from '../../src/game/relief';
+import { altitudeAt, toScreen, underPoint } from '../../src/game/render/projection';
 import { parseSave } from '../../src/saves/saveGame';
-import { holdTime, ownTime, passTime } from './graphics';
+import { holdTime, ownTime, passTime, pretendCard } from './graphics';
 import { leaveWorld, nextFrames, photo } from './helpers';
 import { BELT, boxOf, firstCamera, openBelt } from './savedBelt';
 import { database } from './savedGame';
+import { RELIEF } from '../unit/relief';
 import { TILE_SIZE } from '../../src/shared/grid';
 
 // A game on a ball, played with the mouse and the keys of a player. The game stands still, unless said
@@ -458,5 +460,105 @@ test('lost over ground that nobody has seen, a hint names the key that leads bac
   camera.goTo(x * TILE_SIZE, y * TILE_SIZE, altitudeAt(1, 720));
   await clickOn(page, camera, x, y);
   await expect(inspector(page)).toContainText('Engine');
+  expect(problems).toEqual([]);
+});
+
+/** A point on a horn of the north-western tower of the Engine, as it is seen when the Engine stands up. */
+function hornOf(camera: BallCamera) {
+  const engine = before.find(({ type }) => type === 'engine');
+  const height = RELIEF.at('engine', 106, 35);
+  if (!engine || !height) throw new Error('No tower');
+  // Not at their full height in so small a window.
+  const lift = height * nearnessOf(camera.view);
+  const at = toScreen(camera.view, engine.x * TILE_SIZE + 106, engine.y * TILE_SIZE + 35, lift);
+  if (!at) throw new Error('Out of view');
+  return at;
+}
+/** More than buildings take to sink or to rise. */
+const MOVED = 300;
+const switchRaised = async (page: Page) => {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('checkbox', { name: /Raised buildings/ }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await leaveWorld(page);
+};
+
+test('a click on a tower opens the Engine, and with a tool one builds on the ground behind it', async ({
+  context,
+}) => {
+  // Here the processor draws what is meant for a graphics card.
+  test.slow();
+  await ownTime(context);
+  await pretendCard(context);
+  const { page, problems } = await openBelt(context);
+  await holdTime(page);
+  const camera = firstCamera();
+  await hold(page, 'PageUp', 1500);
+  camera.tiltBy(10);
+  const horn = hornOf(camera);
+  const ground = underPoint(camera.view, horn.x, horn.y);
+  const [x, y] = [ground?.x, ground?.y].map((way) => Math.floor((way ?? NaN) / TILE_SIZE)) as [
+    number,
+    number,
+  ];
+  const column = (x + 384) % 384;
+  const engine = before.find(({ type }) => type === 'engine');
+  expect(y).toBeLessThan(engine?.y ?? NaN);
+
+  await page.mouse.click(horn.x, horn.y);
+  await expect(inspector(page).getByRole('heading')).toHaveText(/Engine/);
+  await page.keyboard.press('Escape');
+  await leaveWorld(page);
+  const standing = await photo(page);
+
+  // The game is paused, and buildings sink all the same.
+  await page.keyboard.press('1');
+  await passTime(page, MOVED);
+  const flat = await photo(page);
+  expect(flat).not.toBe(standing);
+  await page.mouse.click(horn.x, horn.y);
+  await page.keyboard.press('Escape');
+  await leaveWorld(page);
+  await passTime(page, MOVED);
+  expect(at(await buildingsOf(page), column, y)).toMatchObject({ type: 'conveyor' });
+  expect(problems).toEqual([]);
+});
+
+test('buildings rise again when the tool is put away, and the setting keeps them flat', async ({
+  context,
+}) => {
+  // Here the processor draws what is meant for a graphics card.
+  test.slow();
+  await ownTime(context);
+  await pretendCard(context);
+  const { page, problems } = await openBelt(context);
+  await holdTime(page);
+  await hold(page, 'PageUp', 1500);
+  const standing = await photo(page);
+  await page.keyboard.press('x');
+  await passTime(page, MOVED);
+  const flat = await photo(page);
+  expect(flat).not.toBe(standing);
+  await page.keyboard.press('x');
+  await passTime(page, MOVED);
+  expect(await photo(page)).toBe(standing);
+  await switchRaised(page);
+  await passTime(page, MOVED);
+  expect(await photo(page)).toBe(flat);
+  expect(problems).toEqual([]);
+});
+
+test('without a graphics card, buildings are flat and only cast shadows', async ({ context }) => {
+  await ownTime(context);
+  const { page, problems } = await openBelt(context);
+  await holdTime(page);
+  const resting = await photo(page);
+  await page.keyboard.press('x');
+  await passTime(page, MOVED);
+  expect(await photo(page)).toBe(resting);
+  await page.keyboard.press('x');
+  await switchRaised(page);
+  await passTime(page, MOVED);
+  expect(await photo(page)).toBe(resting);
   expect(problems).toEqual([]);
 });

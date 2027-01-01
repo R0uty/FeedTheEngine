@@ -60,6 +60,11 @@ export function SettingsPanel({
         on={settings.calmEffects}
         onChange={(calmEffects) => controls.change({ calmEffects })}
       />
+      <Switch
+        label="Raised buildings: turn off if the game runs slowly"
+        on={settings.raised}
+        onChange={(raised) => controls.change({ raised })}
+      />
       <Heading>Help</Heading>
       <Switch
         label="Name the next step above the build bar"

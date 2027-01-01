@@ -51,7 +51,7 @@ export interface WorldViewOptions {
   switchPlanet: () => void;
   /** How far time has come towards the next tick, from 0 to 1. */
   tickFraction: () => number;
-  settings: () => Pick<Settings, 'cameraSpeed' | 'calmEffects' | 'interfaceSize'>;
+  settings: () => Pick<Settings, 'cameraSpeed' | 'calmEffects' | 'raised' | 'interfaceSize'>;
   /** Called once if some pictures could not be loaded and are missing in the world. */
   onPicturesMissing: () => void;
   /** Whether the planet is about to break up, which nothing can stop. */

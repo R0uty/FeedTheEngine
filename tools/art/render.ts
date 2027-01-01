@@ -4,7 +4,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import { RELIEF_IMAGE } from '../../src/game/render/reliefSheet.ts';
 import { bordersSheet, corruptionSheet, depositsSheet, greenBordersSheet } from './ground.ts';
+import { reliefPictures, type Part } from './heights.ts';
 import { fromCache, toPng } from './png.ts';
 import { render, type Picture } from './solid.ts';
 import { allSprites } from './sprites.ts';
@@ -79,12 +81,40 @@ async function main(): Promise<void> {
   pack(sprites.map(({ name }) => ({ name, picture: fromCache(readFileSync(file(name))) })));
 }
 
-/** Puts all pictures on as few sheets as possible, in rows of similar height. */
-function pack(pictures: { name: string; picture: Picture }[]): void {
+interface Named {
+  name: string;
+  picture: Picture;
+  /** Pieces of it that are drawn on their own. */
+  parts?: readonly Part[];
+}
+
+/** Puts all pictures on sheets, and the heights and shadows of buildings on one of their own. */
+function pack(pictures: Named[]): void {
+  const relief = reliefPictures(pictures);
+  const textures = [
+    ...arrange(pictures, (i) => `sprites-${i}.png`),
+    ...arrange(
+      relief,
+      (i) => {
+        if (i > 0) throw new Error('The heights need more than one sheet.');
+        return RELIEF_IMAGE;
+      },
+      true,
+    ),
+  ];
+  // Sheets of an earlier run that needed more of them.
+  for (let i = textures.length - 1; existsSync(`${OUT}/sprites-${i}.png`); i++)
+    rmSync(`${OUT}/sprites-${i}.png`);
+  writeFileSync(`${OUT}/sprites.json`, JSON.stringify({ textures }) + '\n');
+  console.log(`${pictures.length} pictures on ${textures.length - 1} sheets`);
+}
+
+/** Writes them on as few sheets as possible, in rows of similar height. `isShort` cuts off empty rows. */
+function arrange(pictures: Named[], nameOf: (sheet: number) => string, isShort = false) {
   pictures.sort((a, b) => b.picture.height - a.picture.height || (a.name < b.name ? -1 : 1));
   const sheets: { picture: Picture; frames: Frame[] }[] = [];
   let [x, y, row] = [SHEET, SHEET, 0];
-  for (const { name, picture } of pictures) {
+  for (const { name, picture, parts = [] } of pictures) {
     const [w, h] = [picture.width, picture.height];
     if (x + w + GAP > SHEET) [x, y, row] = [GAP, y + row + GAP, 0];
     if (y + h + GAP > SHEET || sheets.length === 0) {
@@ -105,15 +135,24 @@ function pack(pictures: { name: string; picture: Picture }[]): void {
       }
     }
     sheet.frames.push({ filename: name, frame: { x, y, w, h } });
+    for (const part of parts)
+      sheet.frames.push({
+        filename: part.name,
+        frame: { x: x + part.x, y: y + part.y, w: part.w, h: part.h },
+      });
     x += w + GAP;
     row = Math.max(row, h);
   }
-  const textures = sheets.map(({ picture, frames }, i) => {
-    writeFileSync(`${OUT}/sprites-${i}.png`, toPng(picture));
+  return sheets.map(({ picture, frames }, i) => {
+    if (isShort) {
+      picture.height = Math.max(...frames.map(({ frame }) => frame.y + frame.h)) + GAP;
+      picture.pixels = picture.pixels.slice(0, SHEET * picture.height * 4);
+    }
+    writeFileSync(`${OUT}/${nameOf(i)}`, toPng(picture));
     return {
-      image: `sprites-${i}.png`,
+      image: nameOf(i),
       format: 'RGBA8888',
-      size: { w: SHEET, h: SHEET },
+      size: { w: SHEET, h: picture.height },
       scale: 1,
       frames: frames.map((entry) => ({
         ...entry,
@@ -124,9 +163,4 @@ function pack(pictures: { name: string; picture: Picture }[]): void {
       })),
     };
   });
-  // Sheets of an earlier run that needed more of them.
-  for (let i = sheets.length; existsSync(`${OUT}/sprites-${i}.png`); i++)
-    rmSync(`${OUT}/sprites-${i}.png`);
-  writeFileSync(`${OUT}/sprites.json`, JSON.stringify({ textures }) + '\n');
-  console.log(`${pictures.length} pictures on ${sheets.length} sheets`);
 }

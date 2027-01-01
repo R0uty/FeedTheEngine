@@ -21,6 +21,7 @@ describe('settings', () => {
       interfaceSize: 130,
       cameraSpeed: 150,
       calmEffects: true,
+      raised: false,
       guide: false,
       smith: false,
     };

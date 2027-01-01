@@ -349,6 +349,14 @@ The owner keeps the bonus at 50%.
 
 **Exit:** the owner has played a planet with it.
 
+## Buildings with height (after Milestone 9, asked for by the owner)
+
+The approved design, with its steps and what has to hold at the end, is in [superpowers/specs/2027-01-01-raised-buildings-design.md](superpowers/specs/2027-01-01-raised-buildings-design.md).
+
+**Status: built 2027-01-02, all six steps.** The figures are in [ARCHITECTURE.md](ARCHITECTURE.md). While the view moves, a few single points still shimmer: at most about 150 in one frame, of the 920,000 on a screen of 1280 x 720, and up to about 50 with flat buildings.
+
+**Exit:** the owner has played a planet with it.
+
 ## Expansions
 
 | Milestone | Contents |

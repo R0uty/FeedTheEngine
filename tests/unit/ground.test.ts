@@ -11,6 +11,7 @@ import { Ground, oldCorruption } from '../../src/simulation/corruption';
 import { makePlanet } from '../../src/world/belt';
 import { generateWorld, type Terrain, type WorldMap } from '../../src/world/generateWorld';
 import { gridOf, makeGrid } from '../../src/world/grid';
+import { RAISED } from '../../tools/art/heights';
 
 /** A map of 3 x 3 tiles from letters: a for ash, r for rock, l for lava, s for snow, i for ice, c for chasm. */
 function tiny(...rows: string[]): WorldMap {
@@ -152,8 +153,12 @@ test('there is a picture for everything the game asks for', () => {
       'cold',
     ],
     ...['barge_pad', 'barge', 'barge-shadow', 'dead_engine'],
+    ...Object.keys(RAISED).flatMap((type) => [`height-${type}`, `shadow-${type}`]),
   ];
-  expect(names.toSorted()).toEqual(wanted.toSorted());
+  // A shadow is drawn in parts, as many as its building leaves to be seen.
+  const isPart = (name: string) => /^shadow-.*-\d$/.test(name);
+  expect(names.filter(isPart).length).toBeGreaterThanOrEqual(Object.keys(RAISED).length);
+  expect(names.filter((name) => !isPart(name)).toSorted()).toEqual(wanted.toSorted());
 });
 
 test('old corruption covers the same tiles as in a game that begins there', () => {

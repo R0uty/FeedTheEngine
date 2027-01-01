@@ -356,6 +356,9 @@ The alternatives that were weighed are in the approved design, `superpowers/spec
 | 233 | The Engine still cannot land within 26 tiles of old corruption | The rule decides how planets are made (ARCHITECTURE.md, Persistence), so the ground below old games would change |
 | 234 | The guide tells of corruption once, while that of the Engine grows from 6 to 8 tiles on the first planet | So it takes half a minute, comes when the first corrupted ground shows, and needs nothing in the state |
 | 235 | The bonus stays at 50%, although stage 6 comes 35% sooner on Rich planets (owner) | It hardly sets the pace: [without any](ROADMAP.md#corruption-is-good-after-milestone-9-asked-for-by-the-owner), stage 6 still comes 32% sooner there. If the game proves too short, the prices of the stages are the better place to change |
+| 236 | Buildings get height on a ball, by a height map over the painted pictures, not by 3D models. They sink while a tool is in hand and from afar. Without a graphics card there are only shadows, and a setting turns the height off. Flat maps stay as they are. This replaces a point of the design of the ball, which ruled out real height | The owner found the buildings flat on the ball, and approved the plan after a trial. [Design](superpowers/specs/2027-01-01-raised-buildings-design.md) |
+| 237 | Without a graphics card, or with the setting off, poles and items cast no shadow, unlike other buildings. The design promised one for every raised structure | There can be thousands of items, and every shadow costs time where the processor draws |
+| 238 | Up to 1x, slices lie at most one pixel of the screen apart, not two | With two, up to twice as many points shimmered in most moves of the view. The slowest benchmark view still takes 4.9 ms a frame, and the limit is 8 |
 
 ## Open questions for the owner
 

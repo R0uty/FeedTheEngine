@@ -63,9 +63,9 @@ export class Context {
   /**
    * Draws rectangles from the bound vertex array. Each has four vertices: upper left, upper right,
    * lower left, lower right. Not as instances: without a graphics card each instance costs about as
-   * much as a draw call of its own.
+   * much as a draw call of its own. Where there is a card, `times` draws all of them so often.
    */
-  drawQuads(first: number, count: number): void {
+  drawQuads(first: number, count: number, times = 1): void {
     const { gl } = this;
     // The vertex array remembers this buffer, but a new one does not know it yet.
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.#corners);
@@ -77,7 +77,9 @@ export class Context {
         indices[i] = Math.floor(i / 6) * 4 + (corners[i % 6] ?? 0);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
     }
-    gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_INT, first * 6 * 4);
+    const [corners, from] = [count * 6, first * 6 * 4];
+    if (times === 1) gl.drawElements(gl.TRIANGLES, corners, gl.UNSIGNED_INT, from);
+    else gl.drawElementsInstanced(gl.TRIANGLES, corners, gl.UNSIGNED_INT, from, times);
   }
 
   /** Compiled only once, so whoever uses it must set all of its uniforms that may differ. */
