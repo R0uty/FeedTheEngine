@@ -1,6 +1,7 @@
 import { BALL_LIGHT, setBallLight, type BallLight, type Colour } from './ballLight';
 import type { Context, Vertices } from './context';
 import {
+  add,
   after,
   cloudAt,
   FOLLOWS,
@@ -9,14 +10,13 @@ import {
   moved,
   PIECE_PARTS,
   THICKNESS,
+  times,
   turned,
   WIDEST,
   type Breaking,
   type Pieces,
   type Turn,
   type Vector,
-  add,
-  times,
 } from './pieces';
 import {
   axesAt,

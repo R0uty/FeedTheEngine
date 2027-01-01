@@ -63,12 +63,12 @@ export const times = (a: Vector, factor: number): Vector => [
   a[2] * factor,
 ];
 const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const cross = (a: Vector, b: Vector): Vector => [
+const cross = (a: Vector, b: Vector): Vector => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ];
-export const unit = (a: Vector): Vector => times(a, 1 / Math.hypot(...a));
+const unit = (a: Vector): Vector => times(a, 1 / Math.hypot(...a));
 const angleBetween = (a: Vector, b: Vector) => Math.atan2(Math.hypot(...cross(a, b)), dot(a, b));
 
 /** The same numbers from 0 to 1 for the same seed. */

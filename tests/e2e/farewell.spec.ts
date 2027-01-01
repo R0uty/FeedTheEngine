@@ -7,6 +7,9 @@ import { leavingBelt } from './savedBelt';
 
 // The end of a planet that is a belt: the ball that was played on breaks up.
 
+// Without a graphics card, and with other tests beside them, these take long.
+test.describe.configure({ timeout: 180_000 });
+
 const NAME = 'Ossery';
 /** When the first crack opens, and when the planet bursts. */
 const [CRACKS, BURSTS] = [2250, 6100];
@@ -49,7 +52,6 @@ test('the pieces take over the ball that was played on without a trace', async (
   context,
   page,
 }) => {
-  test.setTimeout(120_000);
   // Without lurching, so that only the cracks change anything.
   await calmly(context);
   const problems = await openEnd(context, page);
@@ -103,7 +105,8 @@ test('a planet that breaks up comes back after a lost graphics context', async (
 });
 
 test('there is one flash, and nothing flickers', async ({ context, page }) => {
-  test.setTimeout(180_000);
+  // Many pictures, of which only the brightness counts.
+  await page.setViewportSize({ width: 480, height: 270 });
   await openEnd(context, page);
   await passTime(page, CRACKS);
   const seen: number[] = [];
